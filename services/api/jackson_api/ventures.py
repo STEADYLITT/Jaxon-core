@@ -34,6 +34,17 @@ STEPS: dict[str, dict] = {
     "ad_draft": {"hands": [["meta_ads"], ["tiktok_ads"]], "what": "draft a PAUSED ad "
                  "campaign (spends nothing until a Launch with ads switches it on)",
                  "params": ["platform", "name", "objective", "daily_budget_cents", "copy"]},
+    "community_setup": {"hands": [["var:DISCORD_BOT_TOKEN", "var:DISCORD_GUILD_ID"]],
+                        "what": "build out the community space Steady created once: channels "
+                        "and roles (only the missing ones) and a pinned welcome; on Telegram, "
+                        "pin the welcome", "params": ["platform", "channels", "roles",
+                                                      "welcome"]},
+    "community_bot": {"hands": [["var:DISCORD_BOT_TOKEN", "var:DISCORD_GUILD_ID"]],
+                      "what": "run one of Jackson's own scheduled bots in the community: "
+                      "watchlist (real market data, educational, not financial advice), promo "
+                      "(Steady's own offer), role_sync (Whop access)",
+                      "params": ["platform", "bot", "channel", "symbols", "text", "hour_utc",
+                                 "days"]},
     "human": {"hands": [], "what": "something only Steady can do (create an account, verify "
               "a phone or ID, add a payment method, log in, create a server); Jackson asks "
               "once and continues after", "params": ["ask"]},
@@ -49,6 +60,11 @@ def _hand_groups(kind: str, params: dict | None) -> list[list[str]]:
         return [[str(p["platform"])]]
     if kind == "ad_draft" and p.get("platform") in ("meta", "tiktok"):
         return [[f"{p['platform']}_ads"]]
+    if kind in ("community_setup", "community_bot") and p.get("platform") == "telegram":
+        return [["var:TELEGRAM_BOT_TOKEN", "var:TELEGRAM_CHAT_ID"]]
+    if kind == "community_bot" and p.get("bot") == "watchlist":
+        return [[*STEPS[kind]["hands"][0], "var:ALPACA_PAPER_KEY_ID",
+                 "var:ALPACA_PAPER_SECRET_KEY"]]
     return STEPS[kind]["hands"]
 
 
@@ -59,9 +75,13 @@ def hands_missing(kind: str, params: dict | None = None) -> list[str]:
     groups = _hand_groups(kind, params)
     if not groups:
         return []
+    import os
+
     best = None
     for group in groups:
-        miss = [v for cid in group for v in C.missing(C.BY_ID[cid])]
+        miss = [v for cid in group for v in (
+            ([cid[4:]] if not os.environ.get(cid[4:]) else []) if cid.startswith("var:")
+            else C.missing(C.BY_ID[cid]))]
         if not miss:
             return []
         best = miss if best is None or len(miss) < len(best) else best
@@ -89,12 +109,16 @@ def scope_for(steps: list[dict], budget_usd: float | None, days: int | None) -> 
                      if s["kind"] == "social_post" and s["params"].get("channel")})
     social += sorted({str(s["params"].get("platform")) for s in steps
                       if s["kind"] == "announce" and s["params"].get("platform")})
+    social += sorted({str(s["params"].get("platform") or "discord") for s in steps
+                      if s["kind"] in ("community_setup", "community_bot")} - set(social))
     ads = any(s["kind"] == "ad_draft" for s in steps)
+    admin = any(s["kind"] == "community_setup" for s in steps)
     budget = max(0, int(round((budget_usd or 0) * 100)))
     d = max(1, min(int(days or 14), 90))
     return {"total_budget_cents": budget, "daily_cap_cents": max(budget // d, min(budget, 500)),
             "duration_days": d, "channels": {"social_accounts": social, "ads": ads,
-                                             "shopify_publish": False, "email_lists": []}}
+                                             "shopify_publish": False, "email_lists": [],
+                                             "community_admin": admin}}
 
 
 # --- The runner ----------------------------------------------------------------------------
@@ -124,6 +148,19 @@ def _execute(ctx, kind: str, p: dict) -> dict:
         r = community.announce_handler(sub({"platform": p.get("platform"),
                                             "text": str(p.get("text") or "")}))
         return dict(r.output)
+    if kind == "community_setup":
+        from . import community_factory as F
+        return F.setup(ctx, p)
+    if kind == "community_bot":
+        from . import community_factory as F
+        if p.get("bot") not in F.BOTS:
+            raise NonRetryableError(f"bot must be one of {F.BOTS}")
+        nxt = F.next_run(int(p.get("hour_utc") or 13), str(p.get("days") or "weekdays")
+                         != "daily")
+        return {"bot": p.get("bot"), "scheduled_from": nxt.isoformat(),
+                "_follow_ups": [("community_bot", f"Bot: {p.get('bot')}",
+                                 {"launch_id": str(ctx.input.get("_launch_id")),
+                                  "params": p}, {"next_attempt_at": nxt})]}
     if kind == "ad_draft":
         r = ads.draft_handler(sub({k: p.get(k) for k in STEPS[kind]["params"]}))
         return {k: v for k, v in r.output.items() if k in ("ad_campaign_id", "platform",
@@ -169,8 +206,11 @@ def step_handler(ctx):
                                step.ask, "summary": f"waiting on Steady: {step.ask}"})
         step.status, step.task_id, step.updated_at = "running", ctx.task_id, datetime.now(UTC)
         db.commit()
+    extra = []
     try:
-        result, status = _execute(ctx, kind, params), "done"
+        result, status = _execute(dataclasses.replace(ctx, input={
+            **(ctx.input or {}), "_launch_id": str(lid)}), kind, params), "done"
+        extra = result.pop("_follow_ups", [])
     except NonRetryableError as e:  # recorded; the plan moves on (approval waits propagate)
         result, status = {"error": str(e)[:500]}, "failed"
     with ctx.db_session() as db:
@@ -179,7 +219,8 @@ def step_handler(ctx):
         step.done_at = step.updated_at = datetime.now(UTC)
         db.commit()
     return TaskResult({"launch_id": str(lid), "step": title, "status": status, **result},
-                      follow_ups=[("venture_step", "Next venture step", {"launch_id": str(lid)})])
+                      follow_ups=[*extra, ("venture_step", "Next venture step",
+                                           {"launch_id": str(lid)})])
 
 
 def waiting_on_steady(db, tenant_id) -> list[dict]:

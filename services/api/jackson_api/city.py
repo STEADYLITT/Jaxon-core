@@ -71,6 +71,9 @@ BUILT_IN = {
                             "records real clip views and payouts (never estimated)"),
     "creator_earnings_import": ("creators", "earnings", "Earnings Recorder",
                                 "records each signed creator's real earnings"),
+    "community_bot": ("community", "onboarding", "Community Bot",
+                      "Jackson's scheduled bots in Steady's community (watchlist, promos, "
+                      "role sync)"),
     "venture_step": ("rnd", "board", "Venture Runner",
                      "runs approved ventures step by step with Jackson's connected accounts"),
     "idea_scan": ("rnd", "board", "Idea Scout",
