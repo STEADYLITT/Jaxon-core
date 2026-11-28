@@ -36,6 +36,7 @@ How to paste a variable into Railway (same every time):
 | 13 | **TikTok ads** (steps below) | `TIKTOK_ACCESS_TOKEN`, `TIKTOK_ADVERTISER_ID` | your advertiser name and status |
 | 14 | **Reddit** (steps below) | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USERNAME`, `REDDIT_PASSWORD` | your account name and karma |
 | — | **Claude** | `ANTHROPIC_API_KEY` (already set) | how many models your key can use (free call) |
+| — | **Cheap model lane** (optional, see `docs/LOCAL_MODEL.md`) | `LOCAL_MODEL_BASE_URL`, `LOCAL_MODEL_NAME`, optional `LOCAL_MODEL_API_KEY` | the model is listed and replies, with the latency |
 
 Not built yet: SMS/calls, so it always shows MOCK. File storage (S3) is optional, because files live on the Railway disk.
 

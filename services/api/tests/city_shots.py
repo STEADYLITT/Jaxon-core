@@ -395,3 +395,24 @@ def test_rhythm_shots(client, world, make_token, maker, owner_db, drain, where, 
         page.locator("#co-week").scroll_into_view_if_needed()
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-week.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_lane_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-071: Finance's model lanes after one bulk call on the local model."""
+    from test_cheap_lane import FakeLocal, _go
+    from test_console_ui import console
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    _go(client, world, auth(make_token, world.alice), maker, FakeLocal())
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#ml-sum:has-text('Saved')")
+        page.click("#ml-h ~ details summary")
+        page.locator("#ml-h").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-model-lanes.png"))
+        row = page.wait_for_selector("#connections li[data-connector=local_model]")
+        row.scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-local-model-connection.png"))

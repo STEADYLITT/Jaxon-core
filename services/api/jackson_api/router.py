@@ -151,7 +151,7 @@ def by_rules(text: str, ln: Line | None = None) -> dict | None:
 
 
 def by_model(ctx, text: str) -> dict | None:
-    resp = ctx.call_model("fast", ModelRequest(
+    resp = ctx.call_model("bulk", ModelRequest(  # cheap lane: internal routing only
         system="You route a business owner's command to one agent. Answer with JSON.",
         user=("Agents: daily_report (the owner's briefing), content_generate (drafts social "
               "posts from a brief), opportunity_research (needs source URLs in the command), "
