@@ -32,6 +32,8 @@ class Channels(BaseModel):
     ads: bool = False
     ad_platforms: list[Literal["meta", "tiktok"]] = Field(
         default_factory=list, description="which ad platforms may spend (needs ads=true)")
+    community_admin: bool = Field(default=False, description="Jackson may set up channels, "
+                                  "roles and a welcome in Steady's community (ADR-064)")
 
     def stored(self) -> dict:
         return {"shopify_publish": self.shopify_publish,
@@ -39,7 +41,8 @@ class Channels(BaseModel):
                                                if a.strip()})},
                 "email": {"lists": sorted({x.strip() for x in self.email_lists if x.strip()})},
                 "ads": self.ads,
-                "ad_platforms": sorted(set(self.ad_platforms)) if self.ads else []}
+                "ad_platforms": sorted(set(self.ad_platforms)) if self.ads else [],
+                "community_admin": self.community_admin}
 
 
 class KillRules(BaseModel):
@@ -79,7 +82,8 @@ def _out(db, la: Launch, with_metrics=True) -> dict:
                       "social_accounts": (ch.get("social") or {}).get("accounts", []),
                       "email_lists": (ch.get("email") or {}).get("lists", []),
                       "ads": bool(ch.get("ads")),
-                      "ad_platforms": ch.get("ad_platforms") or []},
+                      "ad_platforms": ch.get("ad_platforms") or [],
+                      "community_admin": bool(ch.get("community_admin"))},
          "kill_rules": la.kill_rules, "starts_at": la.starts_at, "ends_at": la.ends_at,
          "version": la.version, "approved_by": str(la.approved_by) if la.approved_by else None,
          "approved_at": la.approved_at, "created_at": la.created_at}

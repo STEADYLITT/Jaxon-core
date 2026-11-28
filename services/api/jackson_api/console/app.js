@@ -469,6 +469,7 @@ async function submitLaunch(ev) {
     total_budget_cents: dollars("lf-budget"), daily_cap_cents: dollars("lf-cap"),
     duration_days: Number($("lf-days").value),
     channels: { shopify_publish: $("lf-shopify").checked, ads: $("lf-ads").checked,
+      community_admin: $("lf-community").checked,
       social_accounts: list("lf-social"), email_lists: list("lf-email") },
     kill_rules: {
       max_cac_cents: $("lf-cac").value ? dollars("lf-cac") : null,
@@ -537,6 +538,7 @@ async function proposeVenture(i) {
     days.value = dv;
     $("lf-social").value = (sc.channels.social_accounts || []).join(", ");
     $("lf-ads").checked = !!sc.channels.ads;
+    $("lf-community").checked = !!sc.channels.community_admin;
     const ol = $("lf-steplist"); clear(ol);
     la.steps.forEach((st) => li(ol, `${st.title}` + (st.kind === "human" ? " (asks you)" :
       st.hands_missing.length ? ` (needs ${st.hands_missing.join(", ")})` : "")));

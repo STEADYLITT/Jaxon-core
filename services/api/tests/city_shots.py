@@ -219,3 +219,43 @@ def test_venture_shots(client, world, make_token, maker, owner_db, drain, where)
     with console(client, world, tok, viewport=vp) as (page, errors):
         page.wait_for_selector(".jk-m.jk-ask")
         page.screenshot(path=str(OUT / f"{where}-venture-ask.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_community_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-064: a community venture: setup + a scheduled bot, community admin in scope."""
+    from sqlalchemy import update
+    from test_console_ui import console
+
+    from jackson_api.models import Opportunity
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    owner_db.execute(update(Business).where(Business.id == world.biz_a)
+                     .values(line="community", name="Replay Trainer"))
+    owner_db.add(Opportunity(
+        tenant_id=world.tenant_a, title="Replay Trainer community", category="community",
+        dedupe_key=f"idea:community:replay-{uuid.uuid4().hex[:6]}", signals=[],
+        created_by="run", summary="A members' community for Replay Trainer users.",
+        score=62, uncertainty=0.4, sources=[{"url": "https://a.example/c", "fact": "x"}],
+        scores={"probability": 0.6, "kind": "improvement", "business_id": str(world.biz_a),
+                "plan": {"budget_usd": 25, "days": 21, "steps": [
+                    {"kind": "community_setup", "title": "Build out the server",
+                     "params": {"platform": "discord", "channels": ["welcome", "watchlist"],
+                                "roles": ["Member"], "welcome": "Welcome in."}},
+                    {"kind": "community_bot", "title": "Weekday morning watchlist",
+                     "params": {"platform": "discord", "bot": "watchlist",
+                                "channel": "watchlist", "symbols": "SPY|QQQ",
+                                "hour_utc": "13"}}]}}))
+    owner_db.commit()
+    tok = make_token(world.alice)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, tok, viewport=vp) as (page, errors):
+        page.wait_for_selector(".jk-card:has-text('Improvement to your business')")
+        page.click(".jk-card button:has-text('Propose Launch')")
+        page.wait_for_selector("#launchdlg[open] #lf-steps:not([hidden])")
+        assert page.is_checked("#lf-community")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-community-steps.png"))
+        page.locator("#lf-community").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-community-scope.png"))

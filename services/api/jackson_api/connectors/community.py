@@ -92,6 +92,31 @@ class Discord:
         return str(body.get("id") or "")
 
 
+    # --- Community factory (ADR-064): Jackson builds out a server Steady created once.
+    # The bot needs Manage Channels, Manage Roles and Manage Messages in that server.
+    def channels(self) -> list[dict]:
+        return _discord_check(self._client.get(f"{DISCORD}/guilds/{self.guild}/channels",
+                                               headers=self._h), "channel list") or []
+
+    def roles(self) -> list[dict]:
+        return _discord_check(self._client.get(f"{DISCORD}/guilds/{self.guild}/roles",
+                                               headers=self._h), "role list") or []
+
+    def create_channel(self, name: str, topic: str = "") -> dict:
+        return _discord_check(self._client.post(
+            f"{DISCORD}/guilds/{self.guild}/channels", headers=self._h,
+            json={"name": name[:100], "type": 0, "topic": topic[:1024]}), "channel create")
+
+    def create_role(self, name: str) -> dict:
+        return _discord_check(self._client.post(
+            f"{DISCORD}/guilds/{self.guild}/roles", headers=self._h,
+            json={"name": name[:100], "mentionable": True}), "role create")
+
+    def pin(self, channel_id: str, message_id: str) -> None:
+        _discord_check(self._client.put(f"{DISCORD}/channels/{channel_id}/pins/{message_id}",
+                                        headers=self._h), "pin")
+
+
 class Telegram:
     def __init__(self, token: str, chat_id: str, client: httpx.Client | None = None):
         self._base = f"{TELEGRAM}/bot{token}"
@@ -150,6 +175,22 @@ class Telegram:
     def post(self, text: str) -> str:
         return str(self._call("sendMessage", chat_id=self.chat, text=text[:4096])
                    .get("message_id") or "")
+
+    def pin(self, message_id: str) -> None:
+        self._call("pinChatMessage", chat_id=self.chat, message_id=int(message_id),
+                   disable_notification=True)
+
+
+def discord_admin_configured() -> bool:
+    """Enough to build out a server: the bot and the server Steady created."""
+    return all(os.environ.get(v) for v in ("DISCORD_BOT_TOKEN", "DISCORD_GUILD_ID"))
+
+
+def discord_admin() -> Discord:
+    if not discord_admin_configured():
+        raise NonRetryableError("Discord isn't connected: set DISCORD_BOT_TOKEN and "
+                                "DISCORD_GUILD_ID in Railway")
+    return Discord(os.environ["DISCORD_BOT_TOKEN"], os.environ["DISCORD_GUILD_ID"])
 
 
 def discord() -> Discord:
