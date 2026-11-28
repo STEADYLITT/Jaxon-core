@@ -279,27 +279,6 @@ LINES: list[Line] = [
          proposed=[_spec("community-manager", "community: onboarding and renewals",
                          "Draft onboarding and renewal messages from approved templates",
                          "Only to paying members; templates approved by Steady.")]),
-    Line("trading", "Trading (APEX-7 & bots)", "#ffd166", 11,
-         [("research", "Research"), ("backtests", "Backtests & Sim"),
-          ("propfirm", "Prop-Firm Rules"), ("reports", "Performance Reports")],
-         "APEX-7, Steady's automated bots and indicators: research, backtests, paper/sim "
-         "trading, prop-firm account rule checks, performance reports from real "
-         "backtest/sim data only.",
-         ["Research a strategy.", "Backtest on real historical data.",
-          "Paper/sim trade.", "Check prop-firm rules.", "Report real results."],
-         ["Live orders on real accounts are a restricted action: never inside a Launch, "
-          "always Steady's explicit approval, with daily loss caps and a kill switch. Not "
-          "built yet: Jackson refuses live orders until a broker connector with those "
-          "controls exists.", "Results only from real backtest/sim data."],
-         ("trading", "backtest", "apex", "apex-7", "mnq", "futures", "prop firm",
-          "paper trade", "indicator", "trading strategy", "trading bot"),
-         ["models", "broker", "databento", "apex7"],
-         [("BROKER_API_KEY", "live orders (restricted; not built)")],
-         _ch(note="Launches cover research and simulation only"),
-         restricted=["live_trade"], budget_monthly_cents=2_000,
-         proposed=[_spec("backtest-runner", "trading: backtests and sim reports",
-                         "Run and report backtests/paper trading from real data",
-                         "Real data only. Simulation only. Never place orders.")]),
     Line("realestate", "Real Estate (wholesaling)", "#c9a46a", 12,
          [("comps", "Comps Research"), ("underwriting", "Underwriting"),
           ("leads", "Lead Lists")],
@@ -330,7 +309,7 @@ LINES: list[Line] = [
          proposed=[_spec("contract-drafter", "legal: drafts from templates",
                          "Draft contracts and packets from Steady's templates for review",
                          "Drafts only; flag anything that needs a lawyer; never file.")]),
-    Line("finance", "Finance & Ops", "#ffe08a", 14,
+    Line("finance", "Finance & Ops", "#ffe08a", 11,
          [("briefing", "CEO Briefing"), ("ledger", "Ledger & Forecast"),
           ("ops", "Ops & Agents")],
          "Cost ledger, revenue by business (real sources only), cash forecast, budgets, "
@@ -610,29 +589,6 @@ def kpis(db: Session, tenant_id, key: str) -> list[dict]:  # noqa: C901 - one br
                      "whop_members", "no Whop members reported yet"),
                 _kpi("Renewals this month", None, "", "",
                      "counted once Whop has reported a full month of payments")]
-    if key == "trading":
-        paper = db.scalar(select(Artifact.meta).where(
-            Artifact.tenant_id == tenant_id,
-            Artifact.meta["type"].as_string() == "paper_account")
-            .order_by(Artifact.created_at.desc()).limit(1)) or {}
-        last_bt = db.scalar(select(Artifact.meta).where(
-            Artifact.tenant_id == tenant_id,
-            Artifact.meta["type"].as_string() == "backtest")
-            .order_by(Artifact.created_at.desc()).limit(1)) or {}
-        n_bt = count(select(func.count()).select_from(Artifact).where(
-            Artifact.tenant_id == tenant_id, Artifact.meta["type"].as_string() == "backtest"))
-        return [_kpi("Backtests recorded (APEX-7)", n_bt, "", "artifacts (backtest)"),
-                _kpi("Latest backtest net P&L", last_bt.get("net_pnl"), "USD",
-                     "artifacts (latest backtest)", "no APEX-7 results recorded yet"),
-                _kpi("Latest backtest win rate", last_bt.get("win_rate_pct"), "%",
-                     "artifacts (latest backtest)", "no APEX-7 results recorded yet"),
-                _kpi("Paper P&L, last month (Alpaca paper)", paper.get("month_pl"), "USD",
-                     "artifacts (latest paper_account snapshot)",
-                     "no paper snapshot yet (connect Alpaca paper, then Snapshot)"),
-                _kpi("Paper equity", paper.get("equity"), "USD",
-                     "artifacts (latest paper_account snapshot)", "no paper snapshot yet"),
-                _kpi("Live orders placed", 0, "", "policy (refused until a broker connector "
-                     "with loss caps and a kill switch exists)")]
     if key == "realestate":
         return [_kpi("Deals analyzed", count(select(func.count()).select_from(Opportunity)
                      .where(Opportunity.tenant_id == tenant_id,

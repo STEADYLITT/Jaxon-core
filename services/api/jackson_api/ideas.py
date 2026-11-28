@@ -38,7 +38,6 @@ LINE_QUERIES = {  # what R&D searches for, per line (queries, not ideas)
     "influencers": "AI influencer accounts growth niche brands",
     "ecommerce": "trending products to sell online this month",
     "community": "paid community niches growing membership",
-    "trading": "futures trading education demand",
     "realestate": "wholesale real estate markets rising demand",
 }
 MAX_IDEAS = 12

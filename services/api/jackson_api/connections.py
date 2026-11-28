@@ -18,7 +18,6 @@ one real, harmless call (ADR-038).
     Telegram    getMe + getChat (the bot and the group, read-only)
     Netlify     GET /api/v1/user (the account behind the token)
     BatchData   no free endpoint: checks the token and price are set (no call, no charge)
-    Alpaca      GET paper-api /v2/account (the PAPER account; live is never called)
     Meta ads    GET act_{id}?fields=name,account_status,currency,amount_spent
     TikTok ads  GET advertiser/info/ (the advertiser account)
     GitHub      GET /user (who the token is)
@@ -26,8 +25,6 @@ one real, harmless call (ADR-038).
     Twitch      app token + GET /helix/games/top?first=1
     Amazon      LWA token + GET /sellers/v1/marketplaceParticipations
     eBay        app token + one Browse search (limit 1)
-    Databento   GET metadata.list_datasets (free)
-    APEX-7      GET APEX7_RESULTS_URL (reads the runs it publishes)
     Clip payouts GET the CLIP_PAYOUTS_SOURCE feed (reads it; records nothing)
     Creator earnings GET the CREATOR_EARNINGS_SOURCE feed (reads it; records nothing)
     Followers   reads today's follower counts (YouTube 1 quota unit; records nothing)
@@ -48,11 +45,10 @@ SECRET_VARS = ("ANTHROPIC_API_KEY", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_ADMIN_API_
                "ELEVENLABS_API_KEY", "APIFY_TOKEN",
                "DISCORD_BOT_TOKEN", "TELEGRAM_BOT_TOKEN",
                "NETLIFY_AUTH_TOKEN", "BATCHDATA_API_TOKEN", "TELEGRAM_WEBHOOK_SECRET",
-               "ALPACA_PAPER_SECRET_KEY",
                "META_ACCESS_TOKEN", "TIKTOK_ACCESS_TOKEN",
                "GITHUB_APP_TOKEN", "YOUTUBE_API_KEY", "TWITCH_CLIENT_SECRET",
                "AMAZON_SP_CLIENT_SECRET", "AMAZON_SP_REFRESH_TOKEN", "EBAY_CLIENT_SECRET",
-               "DATABENTO_API_KEY", "APEX7_RESULTS_TOKEN", "CLIP_PAYOUTS_TOKEN",
+               "CLIP_PAYOUTS_TOKEN",
                "CREATOR_EARNINGS_TOKEN", "TIKTOK_DISPLAY_TOKEN",
                "TWILIO_AUTH_TOKEN")
 
@@ -360,18 +356,6 @@ def test_batchdata(ctx: dict) -> dict:
                     "the real check"}
 
 
-def test_alpaca(ctx: dict) -> dict:
-    from .connectors.broker import AlpacaPaper
-
-    try:
-        a = AlpacaPaper(os.environ["ALPACA_PAPER_KEY_ID"], os.environ["ALPACA_PAPER_SECRET_KEY"],
-                        client=_new_client()).account()
-    except Exception as e:  # noqa: BLE001
-        raise TestFailed(str(e)) from None
-    return {"paper_account": a["account"], "status": a["status"], "equity": a["equity"],
-            "note": "PAPER only: live orders stay refused"}
-
-
 def test_meta_ads(ctx: dict) -> dict:
     from .connectors.ads import MetaAds
 
@@ -448,17 +432,6 @@ def test_ebay(ctx: dict) -> dict:
     return {"app_login": "ok", "listings_for_test_search": r["total_listings"]}
 
 
-def test_databento(ctx: dict) -> dict:
-    from .connectors.apex7 import Databento
-
-    try:
-        ds = Databento(os.environ["DATABENTO_API_KEY"], client=_new_client()).datasets()
-    except Exception as e:  # noqa: BLE001
-        raise TestFailed(str(e)) from None
-    return {"datasets": len(ds), "cme_futures": "GLBX.MDP3" in ds,
-            "note": "free check; every data pull shows Databento's own price first"}
-
-
 def test_clip_payouts(ctx: dict) -> dict:
     return _test_payouts("clips")
 
@@ -521,17 +494,6 @@ def _test_payouts(line: str) -> dict:
                                                    2)}
 
 
-def test_apex7(ctx: dict) -> dict:
-    from .connectors.apex7 import pull_results
-
-    try:
-        runs = pull_results()["runs"]
-    except Exception as e:  # noqa: BLE001
-        raise TestFailed(str(e)) from None
-    return {"runs_published": len(runs),
-            "trades_in_latest": len(runs[-1].get("trades") or []) if runs else 0}
-
-
 # --- The list -----------------------------------------------------------------------------------
 
 @dataclass
@@ -573,8 +535,6 @@ CONNECTORS = [
                "REDDIT_PASSWORD"], test=test_reddit),
     Connector("realestate", "Real-estate data (BatchData)",
               ["BATCHDATA_API_TOKEN", "BATCHDATA_CENTS_PER_RECORD"], test=test_batchdata),
-    Connector("broker", "Trading: Alpaca PAPER + market data",
-              ["ALPACA_PAPER_KEY_ID", "ALPACA_PAPER_SECRET_KEY"], test=test_alpaca),
     Connector("meta_ads", "Ads: Meta (Facebook/Instagram)",
               ["META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID"], optional=["META_PAGE_ID"],
               test=test_meta_ads),
@@ -591,11 +551,6 @@ CONNECTORS = [
               test=test_amazon),
     Connector("ebay", "eBay (Browse research)", ["EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET"],
               test=test_ebay),
-    Connector("databento", "Futures market data (Databento)", ["DATABENTO_API_KEY"],
-              test=test_databento),
-    Connector("apex7", "APEX-7 results feed", ["APEX7_RESULTS_URL"],
-              optional=["APEX7_RESULTS_TOKEN"], test=test_apex7,
-              note="or upload results: POST /trading/backtests"),
     Connector("dns", "Domain checks (DNS)", ["SITE_DOMAIN_VERIFY"],
               note="set to dns when you launch a site on your own domain; no key needed"),
     Connector("hosting", "Website hosting (Netlify)", ["NETLIFY_AUTH_TOKEN"],

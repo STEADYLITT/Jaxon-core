@@ -1,6 +1,6 @@
 """ADR-064: the community factory. Inside an approved venture Jackson builds out the server
 Steady created once (only the missing channels and roles, a pinned welcome) and runs his own
-scheduled bots there. Discord's, Telegram's and Alpaca's networks are faked."""
+scheduled bots there. Discord's and Telegram's networks are faked."""
 
 import json
 import uuid
@@ -14,7 +14,6 @@ from test_ventures import idea
 
 from jackson_api import community_factory as F
 from jackson_api import ventures as V
-from jackson_api.connectors import broker
 from jackson_api.connectors import community as K
 from jackson_api.models import Approval, Launch, LaunchStep, Task
 from jackson_api.worker import Worker
@@ -39,11 +38,6 @@ class FakeServer:
             self.tg.append((meth, json.loads(req.content or b"{}")))
             return httpx.Response(200, json={"ok": True, "result": {"message_id": 7}
                                              if meth == "sendMessage" else True})
-        if req.url.host == "data.alpaca.markets":
-            sym = p.split("/")[-2]
-            return httpx.Response(200, json={"bars": [{"t": "d1", "c": 100.0},
-                                                      {"t": "d2", "c": 102.5}]
-                                             if sym == "SPY" else []})
         assert req.headers["authorization"] == f"Bot {BOT}"
         g = f"/api/v10/guilds/{GUILD}"
         if p == f"{g}/channels" and m == "GET":
@@ -88,9 +82,9 @@ def alice(make_token, world):
 
 PLAN = {"budget_usd": 0, "days": 30, "steps": [
     {"kind": "community_setup", "title": "Build out the server", "params": {
-        "platform": "discord", "channels": ["welcome", "general", "Daily Watchlist"],
+        "platform": "discord", "channels": ["welcome", "general", "Daily Lessons"],
         "roles": ["Student", "Member"], "welcome": "Welcome to Replay Traders. Start in "
-        "#daily-watchlist and read the pinned rules."}},
+        "#daily-lessons and read the pinned rules."}},
     {"kind": "community_bot", "title": "Course promo every weekday", "params": {
         "platform": "discord", "bot": "promo", "channel": "general", "hour_utc": "14",
         "text": "The Replay Trainer course is open. Details in #welcome."}},
@@ -101,14 +95,6 @@ def _steps(owner_db, lid):
     owner_db.expire_all()
     return {s.seq: s for s in owner_db.scalars(select(LaunchStep).where(
         LaunchStep.launch_id == uuid.UUID(lid)))}
-
-
-def test_watchlist_is_real_data_or_nothing_and_always_says_not_advice():
-    assert F.watchlist_text([]) is None
-    assert F.watchlist_text([{"symbol": "SPY", "close": None, "prev_close": 1}]) is None
-    t = F.watchlist_text([{"symbol": "SPY", "close": 102.5, "prev_close": 100.0}])
-    assert "SPY: 102.50 (+2.50% vs prior close)" in t and F.NFA in t
-    assert not any(w in t.lower() for w in ("buy ", "sell ", "target"))
 
 
 def test_bots_skip_weekends_and_run_at_their_hour():
@@ -122,10 +108,6 @@ def test_the_scope_asks_for_community_admin_and_the_platform():
     sc = V.scope_for(V.clean_steps(PLAN["steps"]), 0, 30)
     assert sc["channels"]["community_admin"] is True
     assert sc["channels"]["social_accounts"] == ["discord"]
-    # a bot that reads market data needs those keys too, named exactly
-    import os
-    os.environ.pop("ALPACA_PAPER_KEY_ID", None)
-    assert "ALPACA_PAPER_KEY_ID" in V.hands_missing("community_bot", {"bot": "watchlist"})
 
 
 def test_one_approval_builds_the_server_then_the_bot_runs_on_its_schedule(
@@ -143,7 +125,7 @@ def test_one_approval_builds_the_server_then_the_bot_runs_on_its_schedule(
     s = _steps(owner_db, la["id"])
     assert s[1].status == "done", s[1].result
     # only what was missing was created; nothing duplicated
-    assert s[1].result["channels_created"] == ["welcome", "daily-watchlist"]
+    assert s[1].result["channels_created"] == ["welcome", "daily-lessons"]
     assert s[1].result["roles_created"] == ["Member"]
     names = [c["name"] for c in server.channels]
     assert names.count("general") == 1 and names.count("welcome") == 1
@@ -209,23 +191,3 @@ def test_without_community_admin_the_setup_waits_for_steady(client, world, alice
     assert t.status == "waiting_approval"
     assert [c["name"] for c in server.channels] == ["general", "Voice"]  # nothing changed
 
-
-def test_watchlist_posts_real_closes_and_skips_symbols_without_data(world, server,
-                                                                    monkeypatch):
-    monkeypatch.setenv("ALPACA_PAPER_KEY_ID", "PK" + "x" * 18)
-    monkeypatch.setenv("ALPACA_PAPER_SECRET_KEY", "s" * 40)
-    monkeypatch.setattr(broker, "_new_client",
-                        lambda: httpx.Client(transport=httpx.MockTransport(server)),
-                        raising=False)
-
-    class Ctx:
-        tenant_id = world.tenant_a
-
-        def authorize(self, action):
-            self.action = action
-
-    c = Ctx()
-    out = F.tick(c, {"bot": "watchlist", "platform": "telegram", "symbols": "SPY|QQQ"})
-    assert out["posted"] is True and c.action.target == "telegram"
-    text = server.tg[-1][1]["text"]
-    assert "SPY: 102.50" in text and "QQQ" not in text and F.NFA in text

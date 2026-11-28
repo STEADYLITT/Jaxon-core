@@ -28,9 +28,6 @@ OWNER_BUSINESSES = [  # (source_id, name, kind, description, business line — A
     ("steady-ventures", "Steady Ventures", "agency",
      "Marketing agency for other companies. Client work runs in separate client tenants "
      "(ADR-010).", "agency"),
-    ("apex-7", "APEX-7", "trading_research",
-     "Simulated futures bot. Research and paper trading only; no live trades (ADR-011).",
-     "trading"),
     ("shopify-store", "Shopify Store", "ecommerce", None, "ecommerce"),
     ("clip-farming", "Clip Farming", "clip_farming",
      "Clips from creators who allow clipping, posted to TikTok/Shorts/Reels.", "clips"),

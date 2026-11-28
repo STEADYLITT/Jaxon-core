@@ -41,9 +41,8 @@ STEPS: dict[str, dict] = {
                                                       "welcome"]},
     "community_bot": {"hands": [["var:DISCORD_BOT_TOKEN", "var:DISCORD_GUILD_ID"]],
                       "what": "run one of Jackson's own scheduled bots in the community: "
-                      "watchlist (real market data, educational, not financial advice), promo "
-                      "(Steady's own offer), role_sync (Whop access)",
-                      "params": ["platform", "bot", "channel", "symbols", "text", "hour_utc",
+                      "promo (Steady's own offer), role_sync (Whop access)",
+                      "params": ["platform", "bot", "channel", "text", "hour_utc",
                                  "days"]},
     "community_post": {"hands": [["reddit"]], "what": "one genuinely useful, disclosed post "
                        "in a public community where the audience already is (subreddit); "
@@ -67,9 +66,6 @@ def _hand_groups(kind: str, params: dict | None) -> list[list[str]]:
         return [[f"{p['platform']}_ads"]]
     if kind in ("community_setup", "community_bot") and p.get("platform") == "telegram":
         return [["var:TELEGRAM_BOT_TOKEN", "var:TELEGRAM_CHAT_ID"]]
-    if kind == "community_bot" and p.get("bot") == "watchlist":
-        return [[*STEPS[kind]["hands"][0], "var:ALPACA_PAPER_KEY_ID",
-                 "var:ALPACA_PAPER_SECRET_KEY"]]
     return STEPS[kind]["hands"]
 
 

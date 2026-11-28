@@ -498,7 +498,7 @@ const pct = (p) => `${Math.round((p || 0) * 100)}%`;
 const LINE_NAMES = { rnd: "R&D", courses: "Courses", marketing: "Marketing", agency: "Agency",
   sales: "Sales", factory: "App Factory", clips: "Clips", creators: "Creators",
   influencers: "AI Influencers", ecommerce: "E-commerce", community: "Community",
-  trading: "Trading", realestate: "Real Estate", legal: "Legal", finance: "Finance" };
+  realestate: "Real Estate", legal: "Legal", finance: "Finance" };
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);

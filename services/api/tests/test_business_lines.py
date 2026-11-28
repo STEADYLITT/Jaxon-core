@@ -1,6 +1,6 @@
-"""ADR-039: Jackson is the CEO of all of Steady's businesses: 15 departments. Every one is a City
-building with real agents (or proposed ones), a playbook, real-data KPIs, connectors,
-a launch template, and routing from the command bar."""
+"""ADR-039: Jackson is the CEO of all of Steady's businesses: 14 departments (trading is its
+own project now, ADR-072). Every one is a City building with real agents (or proposed
+ones), a playbook, real-data KPIs, connectors, a launch template, and command-bar routing."""
 
 import uuid
 
@@ -15,7 +15,7 @@ from jackson_api.worker import Worker
 
 LINE_OF = {"marketing": "STU", "courses": "AI Wealth Academy", "clips": "Clips",
            "creators": "Creators", "ecommerce": "Shop", "influencers": "Influencers",
-           "agency": "Agency", "factory": "GOTTINK", "trading": "APEX-7"}
+           "agency": "Agency", "factory": "GOTTINK"}
 
 
 def setup_lines(owner_db, world):
@@ -46,11 +46,11 @@ def routed(owner_db, run_id):
                                                 Event.type == "command.routed")).one()
 
 
-def test_fifteen_departments_and_every_worker_has_one():
+def test_fourteen_departments_and_every_worker_has_one():
     assert [ln.key for ln in LINES] == [
         "rnd", "courses", "marketing", "agency", "sales", "factory", "clips", "creators",
-        "influencers", "ecommerce", "community", "trading", "realestate", "legal", "finance"]
-    assert sorted(ln.slot for ln in LINES) == list(range(15))
+        "influencers", "ecommerce", "community", "realestate", "legal", "finance"]
+    assert sorted(ln.slot for ln in LINES) == list(range(14))
     assert sum(len(ln.proposed) for ln in LINES) <= MAX_PROPOSED_AGENTS
     assert [d[0] for d in city.DEPARTMENTS] == [ln.key for ln in LINES]
     for kind, (dept, floor, _n, _r) in city.BUILT_IN.items():
@@ -60,7 +60,7 @@ def test_fifteen_departments_and_every_worker_has_one():
     assert line_of_text("make 10 posts for Replay Trainer")[0].key == "marketing"
     assert line_of_text("AI trading course is trending, build it")[0].key == "courses"
     assert line_of_text("build a landing page for GOTTINK")[0].key == "factory"
-    assert line_of_text("backtest APEX-7 on MNQ last 30 days")[0].key == "trading"
+    assert all(ln.key != "trading" for ln in LINES)  # trading is its own project (ADR-072)
     assert line_of_text("pull comps and underwrite 12 Oak St")[0].key == "realestate"
     assert line_of_text("draft an NDA for the Atom Labs partner")[0].key == "legal"
     assert line_of_text("sync Discord roles for new members")[0].key == "community"
@@ -78,7 +78,7 @@ def test_lines_api_shows_playbook_kpis_connectors_agents(client, world, make_tok
     h = auth(make_token, world.alice)
     lines = {x["key"]: x for x in client.get(f"/tenants/{world.tenant_a}/lines",
                                               headers=h).json()}
-    assert len(lines) == 15
+    assert len(lines) == 14
     clips = lines["clips"]
     assert clips["staffed"] is True  # the built-in Clip Scout (ADR-052) works there
     assert lines["legal"]["staffed"] is False  # nobody until Steady approves an agent
@@ -95,9 +95,7 @@ def test_lines_api_shows_playbook_kpis_connectors_agents(client, world, make_tok
     whop = next(k for k in courses["kpis"] if "Whop" in k["name"])
     assert whop["value"] is None and "WHOP_API_KEY" in courses["missing_variables"]
     assert courses["playbook"]["version"] == 1 and courses["playbook"]["rules"]
-    trading = {k["name"]: k for k in lines["trading"]["kpis"]}
-    assert trading["Paper P&L, last month (Alpaca paper)"]["value"] is None
-    assert trading["Live orders placed"]["value"] == 0
+    assert "trading" not in lines
     assert any("never filed" in r.lower() for r in lines["legal"]["playbook"]["rules"])
     assert lines["ecommerce"]["launch"]["template"]["channels"]["shopify_publish"] is True
     creators = lines["creators"]
@@ -197,13 +195,12 @@ def test_playbook_edits_are_versioned_and_owner_only(client, world, make_token, 
 
 def test_full_scope_examples_route_with_reasons(client, world, make_token, maker, owner_db,
                                                 drain, monkeypatch):
-    for v in ("WHOP_API_KEY", "APEX7_RESULTS_SOURCE", "MARKET_DATA_API_KEY"):
+    for v in ("WHOP_API_KEY",):
         monkeypatch.delenv(v, raising=False)
     setup_lines(owner_db, world)
     w = Worker(maker, retry_base_seconds=0)
     cases = [("AI trading course is trending, build it", "courses", "Course Builder"),
              ("build a landing page for GOTTINK", "factory", "web-developer"),
-             ("backtest APEX-7 on MNQ last 30 days", "trading", "backtest-runner"),
              ("draft an NDA for the Atom Labs partner", "legal", "contract-drafter")]
     for text, line, agent in cases:
         rid = command(client, world, make_token, text)
@@ -216,24 +213,34 @@ def test_full_scope_examples_route_with_reasons(client, world, make_token, maker
     assert "never filed automatically" in legal
 
 
-def test_live_trades_are_refused_before_planning(client, world, make_token, maker, owner_db,
-                                                 drain):
-    setup_lines(owner_db, world)
-    rid = command(client, world, make_token, "go live with APEX-7 on my real account")
-    Worker(maker, retry_base_seconds=0).run_once()
-    e = routed(owner_db, rid)
-    assert e.payload["refused"] is True and e.payload["line"] == "trading"
-    assert "kill switch" in e.payload["reason"] and "loss caps" in e.payload["reason"]
-    assert [t.kind for t in run_state(owner_db, rid)[1]] == ["plan"]
-    owner_db.expire_all()
-    assert owner_db.scalar(select(Event.id).where(Event.run_id == uuid.UUID(rid),
-                                                  Event.type == "tool.called")) is None
-
-
 def test_proposed_agents_are_capped(owner_db, world, monkeypatch):
     from jackson_api import lines
 
     monkeypatch.setattr(lines, "MAX_PROPOSED_AGENTS", 3)
     assert propose_line_agents(owner_db, world.tenant_a, None) == 3
     assert propose_line_agents(owner_db, world.tenant_a, None) == 0
+    owner_db.rollback()
+
+
+def test_trading_is_gone_from_jackson(client, world, make_token, owner_db):
+    """ADR-072: trading bots are a separate project: no department, agents, connectors,
+    keys, routes or task kinds here; a 'trading' business line is refused."""
+    import pytest
+    from sqlalchemy.exc import IntegrityError
+
+    from jackson_api import city, connections
+    from jackson_api.worker import default_handlers
+
+    assert not {"apex7_import", "futures_bars", "paper_snapshot", "paper_order"} & set(
+        default_handlers())
+    assert all(v[0] != "trading" for v in city.BUILT_IN.values())
+    assert not {"broker", "databento", "apex7"} & set(connections.BY_ID)
+    assert not {"ALPACA_PAPER_SECRET_KEY", "DATABENTO_API_KEY", "APEX7_RESULTS_TOKEN"} & set(
+        connections.SECRET_VARS)
+    h = auth(make_token, world.alice)
+    assert client.post(f"/tenants/{world.tenant_a}/trading/backtests", headers=h,
+                       json={}).status_code == 404
+    owner_db.add(Business(tenant_id=world.tenant_a, name="Bot", kind="x", line="trading"))
+    with pytest.raises(IntegrityError):
+        owner_db.flush()
     owner_db.rollback()

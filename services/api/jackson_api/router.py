@@ -50,19 +50,12 @@ def refused(text: str) -> str | None:
     return None
 
 
-LIVE_TRADE_WORDS = ("live order", "live trade", "real account", "go live", "place an order",
-                    "place order", "buy ", "sell ", "enter a trade", "take the trade")
 FILING_WORDS = ("file the", "file it", "submit the", "sign the", "send the contract")
 
 
 def restricted(ln: Line | None, text: str) -> str | None:
-    """Restricted actions (vol. 04) a sentence can never start: say why, plan nothing."""
-    low = f"{text.lower()} "
-    if ln is not None and ln.key == "trading" and any(w in low for w in LIVE_TRADE_WORDS):
-        return ("live orders on real accounts are a restricted action: never inside a Launch, "
-                "always your explicit approval with daily loss caps and a kill switch. No "
-                "broker connector with those controls exists yet, so Jackson won't place it; "
-                "he can backtest or paper-trade it instead")
+    """Restricted actions (vol. 04) a sentence can never start: say why, plan nothing.
+    (None today: trading, the only sentence-level case, moved to its own project.)"""
     return None
 
 

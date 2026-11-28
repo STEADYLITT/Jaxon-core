@@ -32,10 +32,9 @@ How to paste a variable into Railway (same every time):
 | 9 | **Telegram** (steps below) | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | your bot and group name |
 | 10 | **Netlify** (steps below) | `NETLIFY_AUTH_TOKEN` | your Netlify account name |
 | 11 | **BatchData** (steps below) | `BATCHDATA_API_TOKEN`, `BATCHDATA_CENTS_PER_RECORD` | that the token and your price are set (BatchData has no free test call) |
-| 12 | **Alpaca paper** (steps below) | `ALPACA_PAPER_KEY_ID`, `ALPACA_PAPER_SECRET_KEY` | your paper account number, status and equity |
-| 13 | **Meta ads** (steps below) | `META_ACCESS_TOKEN`, `META_AD_ACCOUNT_ID` | your ad account name, status and currency |
-| 14 | **TikTok ads** (steps below) | `TIKTOK_ACCESS_TOKEN`, `TIKTOK_ADVERTISER_ID` | your advertiser name and status |
-| 15 | **Reddit** (steps below) | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USERNAME`, `REDDIT_PASSWORD` | your account name and karma |
+| 12 | **Meta ads** (steps below) | `META_ACCESS_TOKEN`, `META_AD_ACCOUNT_ID` | your ad account name, status and currency |
+| 13 | **TikTok ads** (steps below) | `TIKTOK_ACCESS_TOKEN`, `TIKTOK_ADVERTISER_ID` | your advertiser name and status |
+| 14 | **Reddit** (steps below) | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USERNAME`, `REDDIT_PASSWORD` | your account name and karma |
 | — | **Claude** | `ANTHROPIC_API_KEY` (already set) | how many models your key can use (free call) |
 
 Not built yet: SMS/calls, so it always shows MOCK. File storage (S3) is optional, because files live on the Railway disk.
@@ -408,32 +407,6 @@ Jackson posts only from **your** account, only inside a Launch that covers `redd
 
 ---
 
-## Trading: Alpaca PAPER account and market data (APEX-7)
-
-**What Jackson does:**
-- **Snapshot** (`POST /tenants/{t}/trading/paper/snapshot`):
-  - Reads your Alpaca **paper** account: equity, cash, today's P&L, positions and last month's equity curve.
-  - Also reads 30 days of daily bars for the symbols you watch.
-  - Trading's KPIs show the real **Paper P&L** and **Paper equity** from the latest snapshot. They are never estimated.
-- **Paper orders** (`POST /tenants/{t}/trading/paper/orders`): market orders on the paper account only. Jackson's Alpaca connector has no way to reach a live account: the paper address is built in.
-- **MNQ and other futures:** Alpaca doesn't offer futures, neither trading nor data. Jackson tests APEX-7's MNQ ideas on **QQQ** (the Nasdaq-100 ETF) and says so on every result.
-  - For real MNQ paper trading, a futures broker (Tradovate, NinjaTrader or Interactive Brokers) would be a separate connector. Say which one you use.
-- **Live orders stay refused.** That needs a separate live broker connector with daily loss caps, a kill switch and your approval on every order.
-
-### Click steps
-1. Sign in at **app.alpaca.markets**. Top left, switch to your **Paper** account (the account number starts with PA). To start fresh, choose **Open New Paper Account** ($100k of paper money by default).
-2. On the paper dashboard, find **API Keys** on the right → **Generate New Keys**. Copy both the **Key ID** and the **Secret Key**; the secret is shown only once.
-   - These must be **paper** keys. Live keys won't work: Jackson only talks to the paper API.
-3. In Railway, add `ALPACA_PAPER_KEY_ID` and `ALPACA_PAPER_SECRET_KEY`. **Seal** both.
-4. **Connections → Trading: Alpaca PAPER → Test**. It shows your paper account number and equity.
-
-### Variables
-| Name | What to paste |
-|---|---|
-| `ALPACA_PAPER_KEY_ID` | the paper account's Key ID |
-| `ALPACA_PAPER_SECRET_KEY` | the paper account's Secret Key (secret, seal it) |
-
----
 
 ## Paid ads: Meta (Facebook/Instagram) and TikTok
 
@@ -600,37 +573,5 @@ Jackson posts only from **your** account, only inside a Launch that covers `redd
 
 ---
 
-## APEX-7 results and futures market data (Trading)
-
-**APEX-7 results:** every number on the Trading building comes from APEX-7's real trades.
-- **Upload** (no key needed): `POST /tenants/{t}/trading/backtests`. Send either:
-  - the trades as JSON: `side`, `qty`, `entry_price`, `exit_price`, or a `pnl` per trade; or
-  - a CSV export from APEX-7, NinjaTrader, or TradingView's "List of trades".
-- **Or a feed:** if APEX-7 publishes its runs at an https address, set `APEX7_RESULTS_URL` (and `APEX7_RESULTS_TOKEN` if it needs one). Then `POST /tenants/{t}/trading/backtests/pull`.
-- **How the numbers are worked out:**
-  - Jackson computes trades, win rate, net P&L, profit factor, max drawdown, average win and loss, and expectancy.
-  - P&L uses the real contract size: MNQ = $2 a point, NQ $20, MES $5, ES $50.
-  - A trade with no result (no P&L and no exit price) is left out and counted as skipped, never guessed.
-  - Trading KPIs show the number of backtests recorded, plus the latest run's net P&L and win rate.
-
-**Futures data (Databento):** Alpaca has no futures, so real CME bars for MNQ come from Databento.
-- `POST /tenants/{t}/trading/futures/bars` with `symbol` (e.g. `MNQ`), `schema` (`ohlcv-1d`, `ohlcv-1h` or `ohlcv-1m`), `start` and `end` (YYYY-MM-DD).
-- Jackson first asks Databento what the pull costs and shows that exact price in **Approvals**. Nothing is downloaded until you approve.
-- It uses the front-month continuous contract, which is not back-adjusted.
-
-### Click steps
-1. **Databento:**
-   - Sign up at **databento.com**, then **Portal** → **API keys** → copy your key. New accounts usually get free credit.
-   - In Railway, add `DATABENTO_API_KEY` and **Seal** it.
-   - **Connections → Futures market data → Test** is a free check.
-2. **APEX-7 feed (optional):**
-   - Have APEX-7 publish its runs as JSON at an https address, in the same shape as the upload.
-   - Set `APEX7_RESULTS_URL`, plus `APEX7_RESULTS_TOKEN` if it needs one, and seal the token.
-   - **Connections → APEX-7 results feed → Test**.
-
-### Variables
-| Name | What to paste |
-|---|---|
-| `DATABENTO_API_KEY` | the Databento API key (secret, seal it) |
-| `APEX7_RESULTS_URL` | optional: https address where APEX-7 publishes its runs |
-| `APEX7_RESULTS_TOKEN` | optional: the token for that address (seal it) |
+## Trading
+Trading (APEX-7, the other bots, indicators, Alpaca and Databento) is **not part of Jackson OS**. It lives in its own trading-bot project, with its own keys. Don't add trading keys to Jaxon-core.
