@@ -21,6 +21,7 @@ function kpiText(k) {
 
 async function loadCompanies() {
   const box = $("co-list"); if (!box) return;
+  loadSignal();
   try {
     const d = await api("/companies");
     $("co-yes").textContent = String(d.holding.waiting_on_yes);
@@ -54,6 +55,80 @@ async function loadCompanies() {
       sug.appendChild(b);
     }
   } catch (e) { $("co-msg").textContent = `Couldn't load companies (${e.message}).`; }
+}
+
+const KIND_LABEL = { hot_lead: "Hot lead", angry_customer: "Angry customer",
+  invoice_late_30: "Invoice 30 days late", weird_payment: "Weird payment",
+  refund_over_limit: "Refund over the limit", ai_credits_low: "AI credits low" };
+
+function btn(text, fn) {
+  const b = el("button", "btn", text); b.type = "button";
+  b.addEventListener("click", fn); return b;
+}
+
+async function loadSignal() {
+  const list = $("sg-ints"); if (!list) return;
+  try {
+    const s = await api("/signal");
+    $("sg-scan").checked = !!s.scanning;
+    state.interrupts = s.interrupts.length;
+    if (lastDash) greet(lastDash);
+    clear(list);
+    if (!s.interrupts.length) li(list, "Nothing needs you. Everything else runs without you.");
+    s.interrupts.forEach((i) => {
+      const row = li(list, "", `sg-int sg-${i.kind}`);
+      row.dataset.interrupt = i.id;
+      row.append(el("b", "", KIND_LABEL[i.kind] || i.kind), ` ${i.summary} `);
+      row.appendChild(btn("Resolved", async () => {
+        try {
+          await api(`/interrupts/${i.id}/resolve`, { method: "POST", body: "{}" });
+          loadCompanies();
+        } catch (e) { $("co-msg").textContent = `Couldn't resolve it (${e.message}).`; }
+      }));
+    });
+  } catch (e) { $("co-msg").textContent = `Couldn't load interrupts (${e.message}).`; }
+}
+
+async function companySignal(c) {
+  const s = await api(`/signal?business_id=${c.id}`);
+  const tk = $("co-tickets"); clear(tk);
+  if (!s.tickets.length) li(tk, "No open tickets.");
+  s.tickets.forEach((t) => {
+    const row = li(tk, "", `sg-t mood-${t.mood}`);
+    row.append(el("span", "co-chip", t.mood),
+      ` ${t.from || t.channel}: ${(t.subject || t.body).slice(0, 120)} → ${t.routed_to || "routing…"} `);
+    row.appendChild(btn("Close", async () => {
+      await api(`/tickets/${t.id}`, { method: "PUT", body: JSON.stringify({ status: "closed" }) });
+      companySignal(c);
+    }));
+  });
+  const iv = $("co-invoices"); clear(iv);
+  if (!s.invoices.length) li(iv, "No open invoices.");
+  s.invoices.forEach((v) => {
+    const row = li(iv, `${v.number} · ${v.customer} · $${(v.amount_cents / 100).toLocaleString()} · ${v.status}` +
+      (v.days_late ? ` · ${v.days_late} days late · ${v.reminders_sent} reminder(s)` : ""));
+    row.dataset.invoice = v.id;
+    if (v.status === "draft") {
+      row.appendChild(btn("Mark sent", async () => {
+        await api(`/invoices/${v.id}/sent`, { method: "POST", body: "{}" }); companySignal(c);
+      }));
+    }
+    if (v.status === "sent") {
+      row.appendChild(btn("Mark paid", async () => {
+        await api(`/invoices/${v.id}/paid`, { method: "POST" }); companySignal(c);
+      }));
+    }
+  });
+  const rf = $("co-refunds"); clear(rf);
+  if (!s.refunds.length) li(rf, "No refund requests.");
+  s.refunds.forEach((r) => {
+    const row = li(rf, `${r.customer} · $${(r.amount_cents / 100).toLocaleString()} · ${r.status} · ${r.reason}`);
+    if (r.status === "approved") {
+      row.appendChild(btn("Mark refunded", async () => {
+        await api(`/refunds/${r.id}/refunded`, { method: "POST" }); companySignal(c);
+      }));
+    }
+  });
 }
 
 function agentRow(c, a) {
@@ -127,6 +202,8 @@ async function openCompany(id) {
     li(ho, `Customers: ${c.handoff.customers}`);
     li(ho, `Vendors: ${c.handoff.vendors}`);
     $("co-kform").dataset.company = c.id;
+    $("co-iform").dataset.company = c.id;
+    await companySignal(c);
     if (!dlg.open) dlg.showModal();
   } catch (e) { $("co-msg").textContent = `Couldn't open it (${e.message}).`; }
 }
@@ -141,6 +218,25 @@ function wireCompanies() {
       $("co-ktitle").value = ""; $("co-kbody").value = "";
       openCompany(f.dataset.company);
     } catch (e) { $("co-dmsg").textContent = `Couldn't save it (${e.message}).`; }
+  });
+  $("co-iform").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const id = $("co-iform").dataset.company;
+    try {
+      await api("/invoices", { method: "POST", body: JSON.stringify({ business_id: id,
+        customer: $("co-icust").value, email: $("co-iemail").value || null,
+        amount_cents: Math.round(Number($("co-iamt").value) * 100) }) });
+      $("co-icust").value = ""; $("co-iemail").value = ""; $("co-iamt").value = "";
+      openCompany(id);
+    } catch (e) { $("co-dmsg").textContent = `Couldn't draft it (${e.message}).`; }
+  });
+  $("sg-scan").addEventListener("change", async (ev) => {
+    try {
+      await api("/signal/scan", { method: "POST", body: JSON.stringify({ enabled: ev.target.checked }) });
+    } catch (e) {
+      ev.target.checked = !ev.target.checked;
+      $("co-msg").textContent = `Couldn't change it (${e.message}).`;
+    }
   });
   $("co-close").addEventListener("click", () => { $("codlg").close(); loadCompanies(); });
 }

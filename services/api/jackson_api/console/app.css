@@ -304,3 +304,11 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 .co-kform { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
 .co-kform textarea { flex-basis: 100%; }
 @media (max-width: 599px) { .co-chiefs { grid-template-columns: 1fr; } }
+.co-signal { margin: .4rem 0 .8rem; }
+.co-signal h3 { margin: 0 0 .3rem; font-size: .95rem; }
+.sg-int b { color: var(--gold); margin-right: .3rem; }
+.sg-int .btn, .co-sig .btn { margin-left: .4rem; padding: .1rem .5rem; font-size: .75rem; }
+.co-sig { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: .7rem; }
+.co-sig h4 { margin: 0 0 .3rem; }
+.mood-angry .co-chip { color: #ff6b6b; border-color: #ff6b6b66; }
+.mood-upset .co-chip { color: var(--gold); }

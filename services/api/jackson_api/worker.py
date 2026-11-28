@@ -170,6 +170,9 @@ def default_handlers() -> dict[str, Handler]:
     from .realestate import skip_trace_handler as skip_trace
     from .research import research_handler
     from .routes_launches import propose_handler as launch_propose
+    from .signal import refund_handler as refund_prepare
+    from .signal import remind_handler as invoice_remind
+    from .signal import scan_handler as signal_scan
     from .sites import build_handler as site_build
     from .sites import launch_handler as site_launch
     from .store_builder import publish_handler, store_build_handler
@@ -199,6 +202,8 @@ def default_handlers() -> dict[str, Handler]:
             "marketplace_research": marketplace_research, "apex7_import": apex7_import,
             "clip_payouts_import": payouts_import, "creator_earnings_import": payouts_import,
             "follower_snapshot": follower_snapshot, "idea_scan": idea_scan,
+            "signal_scan": signal_scan, "invoice_remind": invoice_remind,
+            "refund_prepare": refund_prepare,
             "venture_step": venture_step, "community_bot": community_bot,
             "growth_track": growth_track,
             "futures_bars": futures_bars}

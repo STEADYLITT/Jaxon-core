@@ -122,6 +122,11 @@
       <p class="hint">Jackson Vale is the holding company: the 15 departments are shared
         services. Each business below is its own company: the Brain (its AI CEO), four
         chiefs and 48 agents. You only appear through Human Handoff.</p>
+      <div class="co-signal">
+        <h3>Interrupts <span class="hint">the only things that reach you</span></h3>
+        <label><input id="sg-scan" type="checkbox"> Signal scan (every 10 min)</label>
+        <ul id="sg-ints" class="rows"></ul>
+      </div>
       <div id="co-list" class="co-cards"></div>
       <div id="co-suggest" class="co-suggest"></div>
       <p id="co-msg" role="status"></p>
@@ -181,6 +186,19 @@
         aria-label="Page text"></textarea>
       <button class="btn" type="submit">Add page</button>
     </form>
+    <h3>Signal</h3>
+    <div class="co-sig">
+      <section><h4>Tickets</h4><ul id="co-tickets" class="rows"></ul></section>
+      <section><h4>Invoices</h4><ul id="co-invoices" class="rows"></ul>
+        <form id="co-iform" class="co-kform">
+          <input id="co-icust" placeholder="Customer" aria-label="Customer" required>
+          <input id="co-iemail" type="email" placeholder="Email" aria-label="Email">
+          <input id="co-iamt" type="number" min="1" step="0.01" placeholder="Amount $"
+            aria-label="Amount in dollars" required>
+          <button class="btn" type="submit">Draft invoice</button>
+        </form></section>
+      <section><h4>Refund requests</h4><ul id="co-refunds" class="rows"></ul></section>
+    </div>
     <h3>Servers</h3><ul id="co-servers" class="rows"></ul>
     <h3>Human handoff</h3><ul id="co-handoff" class="rows"></ul>
   </dialog>

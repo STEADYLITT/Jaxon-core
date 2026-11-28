@@ -39,6 +39,7 @@ from .routes_realestate import router as realestate_router
 from .routes_research_web import router as web_research_router
 from .routes_runs import router as runs_router
 from .routes_shop import router as shop_router
+from .routes_signal import router as signal_router
 from .routes_sites import router as sites_router
 from .routes_tools import router as tools_router
 from .routes_trading import router as trading_router
@@ -77,6 +78,7 @@ app.include_router(payouts_router)
 app.include_router(analytics_router)
 app.include_router(jackson_router)
 app.include_router(company_router)
+app.include_router(signal_router)
 app.include_router(ads_router)
 app.include_router(factory_repos_router)
 app.include_router(clips_router)

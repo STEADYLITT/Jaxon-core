@@ -54,7 +54,7 @@ def test_company_view_is_real_rows_only(client, world, alice, owner_db):
     assert agents["call_booker"]["status"] == "not built" and agents["call_booker"]["gap"]
     assert agents["video_maker"]["status"] == "needs keys" and agents["video_maker"]["needs"]
     tickets = agents["support_manager"]["kpis"][0]
-    assert tickets["value"] is None and "phase 2" in tickets["note"]
+    assert tickets["value"] == 0 and tickets["source"] == "tickets"
     assert [k["folder"] for k in c["knowledge"]] == list(CO.FOLDERS)
     assert {s["name"] for s in c["servers"]} == {"Signal", "Content", "Sales", "Agent"}
 

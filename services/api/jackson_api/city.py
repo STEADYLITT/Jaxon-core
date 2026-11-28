@@ -76,6 +76,12 @@ BUILT_IN = {
     "community_bot": ("community", "onboarding", "Community Bot",
                       "Jackson's scheduled bots in Steady's community (watchlist, promos, "
                       "role sync)"),
+    "signal_scan": ("community", "onboarding", "Escalation",
+                    "Signal scan: routes tickets, raises the six interrupts, queues reminders"),
+    "invoice_remind": ("finance", "ledger", "Reminder",
+                       "polite reminders for overdue invoices (with opt-out)"),
+    "refund_prepare": ("finance", "ledger", "Refund Desk",
+                       "prepares refunds; every refund asks Steady"),
     "venture_step": ("rnd", "board", "Venture Runner",
                      "runs approved ventures step by step with Jackson's connected accounts"),
     "idea_scan": ("rnd", "board", "Idea Scout",
