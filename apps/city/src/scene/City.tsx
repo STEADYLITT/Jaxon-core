@@ -14,6 +14,7 @@ import { statusesAt, type PastStatus } from "../lib/replay";
 import { useCity, type Focus } from "../lib/store";
 import { slowFactor } from "../lib/effects";
 import { BeamColumn, CoinBurst, EnvelopeFlight } from "./Life";
+import { IdeaBoard } from "./IdeaBoard";
 import { Streets } from "./Streets";
 import { CeoTower, HoloLot, JaxonOrb, Tower as DeptTower, crownH } from "./Architecture";
 import { Office } from "./Office";
@@ -505,6 +506,7 @@ export default function City({ mode }: { mode: Mode }) {
       {floor ? <Office deptId={floor.deptId} floorId={floor.floorId} layer={layer} light={light} /> : (
         <group name="city" onPointerMissed={() => useCity.getState().setFocus(null)}>
           <Streets count={n} light={light} />
+          <IdeaBoard />
           <Tower inbox={s.inbox.approvals.length} />
           <CeoLabel inbox={s.inbox.approvals.length} />
           <Orb />

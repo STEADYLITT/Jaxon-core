@@ -368,3 +368,16 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
   .walk-hint { bottom: calc(160px + env(safe-area-inset-bottom)); font-size: 0.68rem; }
   .label.holo small.floors { display: none; }
 }
+
+/* the plaza's holographic Opportunities board (ADR-061) */
+.label.board {
+  display: flex; flex-direction: column; gap: 3px; width: 230px; text-align: left;
+  font-size: 0.62rem; letter-spacing: 0.02em; color: #eaf6ff; font-weight: 500;
+  text-shadow: 0 0 6px rgba(90, 200, 255, 0.6);
+}
+.label.board b { color: #ffd98a; letter-spacing: 0.22em; font-size: 0.66rem; margin-bottom: 2px; }
+.label.board .row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.label.board em { font-style: normal; color: #ffd98a; font-weight: 700; margin-right: 2px; }
+.label.board i { font-style: normal; color: #7dffb4; }
+.label.board .none { color: rgba(234, 246, 255, 0.6); }
+@media (max-width: 599px) { .label.board { width: 140px; font-size: 0.5rem; } }

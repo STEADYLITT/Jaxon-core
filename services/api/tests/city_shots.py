@@ -102,3 +102,48 @@ def test_walk_shots(client, world, make_token, maker, owner_db, drain, where):
         page.wait_for_timeout(4000)
         page.screenshot(path=str(OUT / f"{where}-walk.png"))
         assert not [p for p in problems if "WebGL" not in p], problems
+
+
+def seed_ideas(owner_db, world):
+    """Two real-shaped idea rows (as an idea scan saves them) for the board and the home."""
+    from jackson_api.models import Opportunity
+
+    for title, line, p, profit, url in [
+        ("GTA 6 reaction clip channel", "clips", 0.67, 90.0,
+         "https://www.youtube.com/watch?v=gta6clip01"),
+        ("Grip-strength course for climbers", "courses", 0.41, None,
+         "https://example.org/climbing-grip-search")]:
+        owner_db.add(Opportunity(
+            tenant_id=world.tenant_a, title=title, category=line, created_by="run",
+            dedupe_key=f"idea:{line}:{title.lower().replace(' ', '-')}", signals=[],
+            summary="Sourced from the evidence links on the card.", score=p * 100,
+            uncertainty=1 - p, sources=[{"url": url, "fact": "cited evidence"}],
+            economics={"price_usd": 4, "unit_cost_usd": 1, "units_per_month": 30,
+                       "monthly_profit_usd": profit, "assumptions": 1, "inputs": []}
+            if profit else {"monthly_profit_usd": None, "inputs": []},
+            scores={"probability": p, "reason": "", "next_step": "simulate"}))
+    owner_db.commit()
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_ideas_shots(client, world, make_token, maker, owner_db, drain, where):
+    from test_console_ui import console
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    seed_ideas(owner_db, world)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector(".label.board .row", state="attached", timeout=30_000)
+        page.click("#walk-toggle")  # stand on the plaza's avenue, facing the board
+        until(page, "window.__cityWalk && window.__cityWalk().axis === 'z'")
+        page.keyboard.down("ArrowUp")
+        until(page, "window.__cityWalk().s < 26", 60_000)
+        page.keyboard.up("ArrowUp")
+        page.wait_for_timeout(4000)
+        page.screenshot(path=str(OUT / f"{where}-board.png"))
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector(".jk-card h4")
+        page.screenshot(path=str(OUT / f"{where}-jackson-home.png"), full_page=False)

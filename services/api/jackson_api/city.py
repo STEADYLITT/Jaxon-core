@@ -71,6 +71,8 @@ BUILT_IN = {
                             "records real clip views and payouts (never estimated)"),
     "creator_earnings_import": ("creators", "earnings", "Earnings Recorder",
                                 "records each signed creator's real earnings"),
+    "idea_scan": ("rnd", "board", "Idea Scout",
+                  "scans real sources daily for sourced, scored ideas across every line"),
     "follower_snapshot": ("influencers", "growth", "Growth Tracker",
                           "reads real follower counts from YouTube, Instagram and TikTok"),
     "clip_scout": ("clips", "scouting", "Clip Scout",
