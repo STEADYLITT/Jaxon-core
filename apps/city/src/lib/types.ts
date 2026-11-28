@@ -55,6 +55,7 @@ export interface Snapshot {
     agents_online: number; agents_total: number; tasks_in_flight: number;
     done_today: number; failed_today: number; spend_today_usd: number;
     revenue_today_usd: number | null;
+    waiting_on_yes?: number; // owner view only, always on screen (ADR-073)
   };
   inbox: { approvals: InboxApproval[]; alerts: { level: string; kind: string; message?: string }[];
            letters?: CityEvent[] };

@@ -1,19 +1,56 @@
 import { Html } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
 import { createContext, useContext, useRef, type RefObject } from "react";
+import * as THREE from "three";
+
+import { focusKey, useCity } from "../lib/store";
+
+/** ADR-073: closer than this (world units) a label shows by itself: detail on zoom. */
+export const DETAIL_DIST = 46;
 
 // Labels portal into a stable overlay outside the canvas (drei's default target changes
 // when the canvas connects its events, which can drop an early label's content).
 export const LabelLayer = createContext<RefObject<HTMLDivElement | null> | null>(null);
 
-export function Label({ position, className, children }: {
+/** A sign in the City. Calm by default (ADR-073): it shows only when it is `always` on
+ *  (the CEO tower), when its `owner` is focused or under the cursor, or when the camera is
+ *  close. Hidden signs stay in the page, collapsed, so lists and tests still read them. */
+export function Label({ position, className, children, owner, always, near = DETAIL_DIST }: {
   position: [number, number, number]; className: string; children: React.ReactNode;
+  owner?: string; always?: boolean; near?: number;
 }) {
   const layer = useContext(LabelLayer);
+  const anchor = useRef<THREE.Group>(null);
+  const el = useRef<HTMLDivElement>(null);
+  const tmp = useRef(new THREE.Vector3());
+  const tick = useRef(0);
+  useFrame(({ camera }) => {
+    const now = performance.now();
+    if (always || now - tick.current < 120 || !anchor.current || !el.current) return;
+    tick.current = now;
+    const st = useCity.getState();
+    const mine = owner !== undefined && (st.hover === owner || focusKey(st.focus) === owner);
+    const close = anchor.current.getWorldPosition(tmp.current).distanceTo(camera.position) < near;
+    el.current.classList.toggle("off", !(mine || close));
+  });
   return (
-    <Html position={position} center className={className} pointerEvents="none"
-      portal={layer as RefObject<HTMLElement> | undefined}>{children}</Html>
+    <group ref={anchor} position={position}>
+      <Html ref={el} center className={`${className}${always ? "" : " off"}`}
+        pointerEvents="none" portal={layer as RefObject<HTMLElement> | undefined}>
+        {children}</Html>
+    </group>
   );
+}
+
+/** Pointer handlers that light a label (and the cursor) while hovering. */
+export function hoverProps(key: string) {
+  return {
+    onPointerOver: () => { document.body.style.cursor = "pointer"; useCity.getState().setHover(key); },
+    onPointerOut: () => {
+      document.body.style.cursor = "";
+      if (useCity.getState().hover === key) useCity.getState().setHover(null);
+    },
+  };
 }
 
 
@@ -31,7 +68,7 @@ export function LabelDeclutter() {
     const rank = (el: HTMLElement) =>
       el.classList.contains("ceo") ? 0
         : el.classList.contains("holo") || el.classList.contains("venture") ? 1 : 2;
-    const items = [...layer.current.querySelectorAll<HTMLElement>(".label:not(.ticker-holo)")]
+    const items = [...layer.current.querySelectorAll<HTMLElement>(".label:not(.ticker-holo):not(.off)")]
       .map((el) => {
         const r = el.getBoundingClientRect();
         const off = Number(el.dataset.off || 0);

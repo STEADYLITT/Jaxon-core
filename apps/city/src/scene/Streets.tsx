@@ -82,13 +82,14 @@ export function Streets({ count, light }: { count: number; light: boolean }) {
     for (const [x, z] of blocks) for (const [dx, dz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
       out.push({ p: [x + dx * e, 0, z + dz * e], s: [1, 1, 1] });
     }
-    return light ? out.filter((_, i) => i % 2 === 0) : out;
+    return out.filter((_, i) => i % (light ? 4 : 2) === 0); // ADR-073: fewer lamps, calmer streets
   }, [blocks, light]);
 
   const sites = useCity((st) => (st.shareToken ? 0 : st.snapshot?.ventures?.length ?? 0));
   // lot 0: the Agent Factory; then one lot per venture build site (ADR-066)
   const lots = useMemo(() => freeLots(count).slice(1 + sites), [count, sites]);
 
+  const walk = useCity((st) => st.walk); // ADR-073: road markings only at street level
   return (
     <group name="streets">
       {/* asphalt: one slab under the whole grid (blocks sit on raised sidewalks above it) */}
@@ -106,14 +107,14 @@ export function Streets({ count, light }: { count: number; light: boolean }) {
         <ringGeometry args={[7.5, 8.1, 64]} />
         <meshBasicMaterial color={new THREE.Color("#f0b040").multiplyScalar(1.6)} toneMapped={false} />
       </mesh>
-      <Instanced items={dashes}>
+      {walk && <Instanced items={dashes}>
         <boxGeometry args={[1, 0.02, 1]} />
         <meshBasicMaterial color="#c9a24a" toneMapped={false} />
-      </Instanced>
-      <Instanced items={zebras}>
+      </Instanced>}
+      {walk && <Instanced items={zebras}>
         <boxGeometry args={[1, 0.02, 1]} />
         <meshBasicMaterial color="#cfd3e6" transparent opacity={0.55} />
-      </Instanced>
+      </Instanced>}
       {/* lamps: a dark pole and a warm glowing head (bloom does the light) */}
       <Instanced items={lamps.map((l) => ({ ...l, p: [l.p[0], 2.2, l.p[2]] as [number, number, number] }))}>
         <cylinderGeometry args={[0.08, 0.12, 4.4, 6]} />
@@ -124,14 +125,13 @@ export function Streets({ count, light }: { count: number; light: boolean }) {
         <meshBasicMaterial color={LAMP} toneMapped={false} />
       </Instanced>
       {/* empty lots: a faint outline, room for the next department or company */}
-      {lots.map((p, i) => (
+      {walk && lots.map((p, i) => (
         <mesh key={i} position={[p[0], 0.26, p[2]]} rotation-x={-Math.PI / 2} name="free-lot">
           <ringGeometry args={[BLOCK / 2 - 1.4, BLOCK / 2 - 1.1, 4, 1, Math.PI / 4]} />
           <meshBasicMaterial color="#3a3560" transparent opacity={0.6} />
         </mesh>
       ))}
       {!light && <StreetSigns lines={lines} half={half} />}
-      {!light && <WallStTicker />}
     </group>
   );
 }
@@ -142,18 +142,19 @@ function StreetSigns({ lines, half }: { lines: number[]; half: number }) {
   return (
     <group name="street-signs">
       {lines.map((x, k) => (
-        <Label key={`a${k}`} position={[x, 0.6, edge]} className="label street">
+        <Label key={`a${k}`} position={[x, 0.6, edge]} className="label street" near={34}>
           {AVENUES[k % AVENUES.length]}</Label>
       ))}
       {lines.map((z, k) => (
-        <Label key={`s${k}`} position={[-edge, 0.6, z]} className="label street">
+        <Label key={`s${k}`} position={[-edge, 0.6, z]} className="label street" near={34}>
           {STREETS[k % STREETS.length]}</Label>
       ))}
     </group>
   );
 }
 
-/** The three newest real events float along Wall St, in front of the plaza. */
+/** The three newest real events float along Wall St, in front of the plaza. Not drawn since
+ *  ADR-073 (the ticker at the bottom of the screen carries the same real events). */
 function WallStTicker() {
   const ticker = useCity((st) => st.ticker);
   const replay = useCity((st) => st.replay);

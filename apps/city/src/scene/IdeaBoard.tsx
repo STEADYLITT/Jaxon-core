@@ -6,7 +6,7 @@ import { useRef } from "react";
 import * as THREE from "three";
 
 import { useCity } from "../lib/store";
-import { Label } from "./labels";
+import { Label, hoverProps } from "./labels";
 
 const GOLD = new THREE.Color("#f0b040").multiplyScalar(2);
 
@@ -21,9 +21,8 @@ export function IdeaBoard() {
   if (share) return null; // a client's read-only view never sees Steady's ideas
   return (
     <group position={[6.2, 0, 6.2]} rotation-y={-Math.PI / 5} name="idea-board"
-      onClick={(e) => { e.stopPropagation(); window.location.assign("/console#jackson"); }}
-      onPointerOver={() => { document.body.style.cursor = "pointer"; }}
-      onPointerOut={() => { document.body.style.cursor = ""; }}>
+      onClick={(e) => { e.stopPropagation(); useCity.getState().setFocus({ kind: "board" }); }}
+      {...hoverProps("board")}>
       {[-3.1, 3.1].map((x) => (
         <mesh key={x} position={[x, 2.4, 0]}>
           <cylinderGeometry args={[0.07, 0.07, 4.8, 6]} />
@@ -43,7 +42,7 @@ export function IdeaBoard() {
         <planeGeometry args={[6.3, 0.03]} />
         <meshBasicMaterial color="#5ee7ff" transparent opacity={0.45} toneMapped={false} />
       </mesh>
-      <Label position={[0, 4.7, 0.05]} className="label board">
+      <Label position={[0, 4.7, 0.05]} className="label board" owner="board">
         <b>OPPORTUNITIES</b>
         {ideas.length === 0
           ? <span className="none">No sourced ideas yet</span>

@@ -463,3 +463,47 @@ def test_venture_site_shots(client, world, make_token, maker, owner_db, drain, w
         page.evaluate(f"window.__cityFlyTo({{kind: 'venture', id: '{first['id']}'}})")
         page.wait_for_timeout(5000)  # the eased fly-to
         page.screenshot(path=str(OUT / f"{where}-venture-site.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_overview_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-073: the same City (Steady's companies, a venture, real agents) photographed
+    before and after the JARVIS redesign: SHOT_PREFIX=before|after."""
+    from test_ventures import idea
+
+    prefix = os.environ.get("SHOT_PREFIX", "after")
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    h = auth(make_token, world.alice)
+    client.post(f"/tenants/{world.tenant_a}/companies/setup", headers=h, json={"companies": [
+        {"name": n} for n in ("Steady Trades University", "Replay Trainer", "CSW Trades")]})
+    client.post(f"/tenants/{world.tenant_a}/ideas/{idea(owner_db, world)}/propose",
+                headers=h, json={})
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), query="?fxslow", **kw) as (page, problems):
+        page.wait_for_selector(".label.ceo", state="attached", timeout=30_000)
+        page.wait_for_timeout(6000)
+        page.screenshot(path=str(OUT / f"{prefix}-{where}-overview.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_jarvis_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-073: Jarvis answers from real rows and the camera flies to what he's about."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), query="?fxslow", **kw) as (page, problems):
+        page.wait_for_selector(".label.ceo", state="attached", timeout=30_000)
+        page.wait_for_timeout(3000)
+        page.fill("#command", "show me marketing")
+        page.press("#command", "Enter")
+        page.wait_for_selector("[data-jarvis=answer]")
+        page.wait_for_timeout(5000)  # the eased fly-to
+        page.screenshot(path=str(OUT / f"after-{where}-jarvis-show.png"))
+        page.fill("#command", "what is waiting on me?")
+        page.press("#command", "Enter")
+        page.wait_for_selector("[data-jarvis=answer]:has-text('waiting')")
+        page.wait_for_timeout(5000)
+        page.screenshot(path=str(OUT / f"after-{where}-jarvis-waiting.png"))

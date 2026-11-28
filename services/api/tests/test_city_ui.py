@@ -287,7 +287,7 @@ def test_typing_a_command_flies_to_jaxon_and_a_real_agent_starts(client, world, 
     with city(client, world, make_token(world.alice)) as (page, problems):
         page.wait_for_selector(".label.ceo", state="attached", timeout=20_000)
         page.fill("#command", text)
-        page.click(".command-bar button")
+        page.click(".command-bar button.send")
         page.wait_for_selector(".cmd-msg:has-text('Sent to Jaxon')")
         owner_db.expire_all()
         run = owner_db.scalar(select(WorkflowRun).where(WorkflowRun.objective == text))
@@ -549,3 +549,29 @@ def test_agent_factory_approve_flies_the_new_agent_to_its_floor(client, world, m
         until(page, f"window.__city.flown > {before}", 30_000)  # the hire is in the air
         page.wait_for_selector(".ticker li:has-text('New agent: clip-hunter')", timeout=20_000)
         assert problems == [], problems
+
+
+def test_jarvis_answers_in_the_city_and_flies_there(client, world, make_token, maker,
+                                                    owner_db, drain):
+    """ADR-073: ask Jarvis from inside the City; the answer comes from real rows and the
+    camera flies to what it's about. Asking starts nothing."""
+    from jackson_api.models import WorkflowRun
+
+    Worker(maker).city_heartbeat()
+    n0 = owner_db.query(WorkflowRun).count()
+    with city(client, world, make_token(world.alice)) as (page, problems):
+        page.wait_for_selector(".label.ceo", state="attached", timeout=20_000)
+        assert page.is_visible("[data-stat=yes]")  # the yes counter is always on screen
+        page.fill("#command", "how is revenue?")
+        page.click(".command-bar button.ask")
+        page.wait_for_selector("[data-jarvis=answer]:has-text('No sales recorded')")
+        until(page, "window.__cityCamBusy === true || window.__cityCamBusy === false")
+        page.fill("#command", "what is waiting on me")
+        page.press("#command", "Enter")
+        page.wait_for_selector("[data-jarvis=answer]:has-text('Nothing is waiting on you')")
+        # a calm city: building names stay hidden until hovered, focused or zoomed in
+        hidden = page.evaluate("document.querySelectorAll('.label.holo.off').length")
+        assert hidden > 0
+        assert problems == [], problems
+    owner_db.expire_all()
+    assert owner_db.query(WorkflowRun).count() == n0  # asking never starts work
