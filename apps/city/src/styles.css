@@ -345,3 +345,26 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .stat, .toggle, .panel-side, .floor-bar, .command-bar, .replay-open, .replay-bar { background: var(--glass-strong); }
 }
+
+/* --- The street grid (ADR-060) ---------------------------------------------------------- */
+.walk-toggle { top: max(124px, calc(env(safe-area-inset-top) + 114px)); }
+.walk-hint {
+  position: absolute; z-index: 3; left: 50%; transform: translateX(-50%);
+  bottom: calc(112px + env(safe-area-inset-bottom)); margin: 0; padding: 6px 14px;
+  border-radius: 999px; background: var(--glass); border: 1px solid var(--hair);
+  color: rgba(233, 226, 255, 0.8); font-size: 0.78rem; letter-spacing: 0.04em; white-space: nowrap;
+}
+.label.street {
+  font-size: 0.6rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase;
+  color: #b9f3d0; padding: 2px 7px; border-radius: 3px;
+  background: rgba(20, 70, 50, 0.55); border: 1px solid rgba(120, 230, 170, 0.35);
+}
+.label.holo small.floors {
+  display: block; font-size: 0.82em; letter-spacing: 0.04em; text-transform: none;
+  color: rgba(234, 246, 255, 0.72); font-weight: 500; margin-top: 1px;
+}
+@media (max-width: 599px) {
+  .walk-toggle { top: auto; right: 92px; bottom: calc(106px + env(safe-area-inset-bottom)); }
+  .walk-hint { bottom: calc(160px + env(safe-area-inset-bottom)); font-size: 0.68rem; }
+  .label.holo small.floors { display: none; }
+}

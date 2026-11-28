@@ -177,3 +177,37 @@ describe("ticker collapse", () => {
     expect(collapse(done, 3).map((x) => x.n)).toEqual([1, 1, 1]);
   });
 });
+
+describe("street grid (ADR-060)", () => {
+  it("gives every department its own block around the plaza, with room to grow", async () => {
+    const L = await import("../src/lib/layout");
+    expect(L.ringsFor(15)).toBe(2);
+    const cells = L.lotCells(L.ringsFor(15));
+    expect(cells).toHaveLength(24);
+    expect(new Set(cells.map((c) => c.join(","))).size).toBe(24);
+    expect(cells.some(([i, j]) => i === 0 && j === 0)).toBe(false); // the plaza is the CEO's
+    expect(L.freeLots(15)).toHaveLength(9);
+    expect(L.ringsFor(21)).toBe(3); // a 21st company gets a new ring of blocks
+  });
+  it("lots never move and every tower faces a street toward the plaza", async () => {
+    const L = await import("../src/lib/layout");
+    const d = (slot: number) => ({ ...snapshot().departments[0]!, slot });
+    for (let slot = 0; slot < 15; slot++) {
+      const [x, , z] = L.buildingPos(d(slot));
+      expect(Math.max(Math.abs(x), Math.abs(z))).toBeGreaterThanOrEqual(L.PITCH);
+      const r = L.facing(d(slot));
+      const fx = Math.round(Math.sin(r)), fz = Math.round(Math.cos(r));
+      expect(Math.abs(fx) + Math.abs(fz)).toBe(1); // square to the grid
+      expect(fx * x + fz * z).toBeLessThan(0); // the front looks toward the plaza
+    }
+    expect(L.buildingPos(d(3))).toEqual(L.buildingPos(d(3)));
+  });
+  it("a tower gets taller with each floor, above its lobby", async () => {
+    const L = await import("../src/lib/layout");
+    const base = snapshot().departments[0]!;
+    const one = { ...base, floors: base.floors.slice(0, 1) };
+    const two = { ...base, floors: [...one.floors, { ...one.floors[0]!, id: "f2" }] };
+    expect(L.buildingHeight(two) - L.buildingHeight(one)).toBeCloseTo(L.FLOOR_H);
+    expect(L.buildingHeight(one)).toBeGreaterThan(L.LOBBY_H + L.FLOOR_H);
+  });
+});

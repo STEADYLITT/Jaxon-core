@@ -1,15 +1,13 @@
 // Life in the City: everything here moves ONLY because a real event happened (Rule Zero).
 // Envelopes ride courier drones with light trails, beams rise from roofs, revenue bursts
-// into coins, and the ring road carries the real ticker as holographic text.
+// into coins. (The real ticker now runs along Wall St: see Streets.tsx.)
 import { Trail } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 
-import { beamMs, collapse, describeItem, envelopeMs, type Beam, type Envelope } from "../lib/effects";
-import { RING_R } from "../lib/layout";
+import { beamMs, envelopeMs, type Beam, type Envelope } from "../lib/effects";
 import { useCity } from "../lib/store";
-import { Label } from "./labels";
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
@@ -164,65 +162,6 @@ export function CoinBurst({ b }: { b: Beam }) {
         <meshStandardMaterial color="#f0b040" metalness={1} roughness={0.25}
           emissive="#f0b040" emissiveIntensity={0.9} toneMapped={false} />
       </instancedMesh>
-    </group>
-  );
-}
-
-/** The ring road: a glowing two-lane track. Its holographic text is the real ticker. */
-export function RingRoad({ light }: { light: boolean }) {
-  const flow = useRef<THREE.ShaderMaterial>(null);
-  const uniforms = useMemo(() => ({ uTime: { value: 0 },
-    uGold: { value: new THREE.Color("#f0b040") }, uCyan: { value: new THREE.Color("#00e5ff") } }), []);
-  useFrame((_, dt) => { uniforms.uTime.value += dt; });
-  return (
-    <group name="ring-road">
-      <mesh rotation-x={-Math.PI / 2} position-y={0.03}>
-        <ringGeometry args={[RING_R - 8.2, RING_R - 5.4, 160, 1]} />
-        <meshStandardMaterial color="#0c0b18" metalness={0.7} roughness={0.35} />
-      </mesh>
-      <mesh rotation-x={-Math.PI / 2} position-y={0.05}>
-        <ringGeometry args={[RING_R - 8.2, RING_R - 5.4, 160, 1]} />
-        <shaderMaterial ref={flow} transparent depthWrite={false} uniforms={uniforms}
-          vertexShader={/* glsl */ `
-            varying vec2 vP;
-            void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`}
-          fragmentShader={/* glsl */ `
-            uniform float uTime; uniform vec3 uGold, uCyan; varying vec2 vP;
-            void main() {
-              float r = length(vP);
-              float a = atan(vP.y, vP.x);
-              float inner = ${(RING_R - 8.2).toFixed(1)}, outer = ${(RING_R - 5.4).toFixed(1)};
-              float u = (r - inner) / (outer - inner);
-              float edge = smoothstep(0.08, 0.0, u) + smoothstep(0.92, 1.0, u);
-              float mid = smoothstep(0.03, 0.0, abs(u - 0.5)) * step(0.5, fract(a * 24.0));
-              float lane = smoothstep(0.5, 0.0, abs(fract(a * 6.0 - uTime * 0.05) - 0.5));
-              vec3 col = uGold * edge * 2.2 + uCyan * mid * 1.2 + uCyan * lane * 0.12;
-              gl_FragColor = vec4(col, max(max(edge, mid * 0.8), lane * 0.12));
-            }`} />
-      </mesh>
-      {!light && <TickerRing />}
-    </group>
-  );
-}
-
-/** The three newest real events float over the ring road as holographic text. */
-function TickerRing() {
-  const ticker = useCity((st) => st.ticker);
-  const replay = useCity((st) => st.replay);
-  const items = collapse(replay
-    ? replay.events.slice(Math.max(0, replay.index - 499), replay.index + 1).reverse() : ticker, 3);
-  const group = useRef<THREE.Group>(null);
-  useFrame((_, dt) => { if (group.current) group.current.rotation.y += dt * 0.03; });
-  return (
-    <group ref={group}>
-      {items.map((it, i) => {
-        const a = Math.PI / 2 + (i - 1) * 0.42; // in front of the default view
-        const r = RING_R - 6.8;
-        return (
-          <Label key={it.e.id} position={[Math.cos(a) * r, 2.2, Math.sin(a) * r]}
-            className="label holo ticker-holo">{describeItem(it).slice(0, 64)}</Label>
-        );
-      })}
     </group>
   );
 }

@@ -4,7 +4,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 
 import {
-  BUILDING_W, FLOOR_H, ORB, ORB_Y, RING_R, TOWER_H, TOWER_W, buildingHeight, buildingPos, facing,
+  BUILDING_W, FLOOR_H, LOBBY_H, ORB, ORB_Y, PITCH, STREET, TOWER_H, TOWER_W, buildingHeight,
+  buildingPos, cityHalf, facing, ringsFor,
   windowColor, windows, type Vec3,
 } from "../lib/layout";
 import type { Mode } from "../lib/mode";
@@ -12,7 +13,8 @@ import { seeded } from "../lib/rand";
 import { statusesAt, type PastStatus } from "../lib/replay";
 import { useCity, type Focus } from "../lib/store";
 import { slowFactor } from "../lib/effects";
-import { BeamColumn, CoinBurst, EnvelopeFlight, RingRoad } from "./Life";
+import { BeamColumn, CoinBurst, EnvelopeFlight } from "./Life";
+import { Streets } from "./Streets";
 import { CeoTower, HoloLot, JaxonOrb, Tower as DeptTower, crownH } from "./Architecture";
 import { Office } from "./Office";
 import { HAZE, Post, World } from "./World";
@@ -32,7 +34,7 @@ function AutoFog() {
   const { size } = useThree();
   const far = farFor(size.width / Math.max(size.height, 1));
   // the far ground melts into a dusk purple that sits under the nebula's horizon band
-  return <fog attach="fog" args={[HAZE, 110 * far, 430 * far]} />;
+  return <fog attach="fog" args={[HAZE, 170 * far, 560 * far]} />;
 }
 
 /** Where the camera should be for what Steady is looking at. Portrait phones need the
@@ -41,13 +43,17 @@ function poseFor(focus: Focus, s: Snapshot, aspect: number, inOffice: boolean): 
   const far = farFor(aspect);
   if (inOffice) return { pos: [0, 7 * far, 15 * far], target: [0, 2.2, 0], key: "office" };
   // low enough that the horizon (and the galaxy above it) is in the shot
-  if (!focus) return { pos: [0, 44 * far, 92 * far], target: [0, 9, 0], key: "city" };
+  // the whole downtown from above the front avenue, horizon (and the galaxy) in shot
+  if (!focus) return { pos: [0, 92 * far, 168 * far], target: [0, 0, 8], key: "city" };
   if (focus.kind === "building") {
     const d = s.departments.find((x) => x.id === focus.id);
     if (!d) return null;
     const [x, , z] = buildingPos(d, s.departments.length);
     const h = buildingHeight(d);
-    return { pos: [x * 1.9, h + 12 * far, z * 1.9], target: [x, h / 2, z], key: `b${d.id}` };
+    const r = facing(d, s.departments.length); // stand across the street, facing its front
+    const back = 26 * far;
+    return { pos: [x + Math.sin(r) * back, h + 9 * far, z + Math.cos(r) * back],
+      target: [x, h / 2, z], key: `b${d.id}` };
   }
   if (focus.kind === "jaxon") return { pos: [0, ORB_Y + 4, 24 * far], target: ORB, key: "jaxon" };
   if (focus.kind === "ceo") return { pos: [0, TOWER_H + 6, 20 * far], target: [0, TOWER_H - 2, 0], key: "ceo" };
@@ -89,6 +95,10 @@ function CameraRig({ inOffice }: { inOffice: boolean }) {
   const lastKey = useRef("");
   const introDone = useRef(false);
   const lastInput = useRef(performance.now());
+  const walk = useCity((st) => st.walk);
+  const wasWalking = useRef(false);
+  if (walk) { wasWalking.current = true; tween.current = null; }
+  else if (wasWalking.current) { wasWalking.current = false; lastKey.current = "__walk"; }
 
   const begin = (p: Pose, ms: number, via: THREE.Vector3 | null, from?: THREE.Vector3) => {
     const c = controls as unknown as { target: THREE.Vector3 } | null;
@@ -99,7 +109,7 @@ function CameraRig({ inOffice }: { inOffice: boolean }) {
     };
   };
 
-  if (pose && pose.key !== lastKey.current) {
+  if (!walk && pose && pose.key !== lastKey.current) {
     const first = lastKey.current === "";
     lastKey.current = pose.key;
     if (first && !introDone.current && introWanted()) {
@@ -132,6 +142,7 @@ function CameraRig({ inOffice }: { inOffice: boolean }) {
 
   const drift = useMemo(driftWanted, []);
   useFrame(() => {
+    if (useCity.getState().walk) return; // the WalkRig drives the camera
     const c = controls as unknown as { target: THREE.Vector3; update(): void; autoRotate: boolean;
       autoRotateSpeed: number } | null;
     const t = tween.current;
@@ -158,6 +169,104 @@ function CameraRig({ inOffice }: { inOffice: boolean }) {
       }
       lastInput.current = performance.now();
     }
+  });
+  return null;
+}
+
+/** Street level (ADR-060): glide down an avenue or street at eye height. Up/down (or W/S,
+ *  or a vertical swipe) walks; left/right (A/D, a sideways flick) turns at the next
+ *  crossing. Scenery motion only; nothing it shows is invented. */
+function WalkRig({ count }: { count: number }) {
+  const { camera } = useThree();
+  const walk = useCity((st) => st.walk);
+  const half = cityHalf(count) - STREET / 2;
+  const lines = useMemo(() => {
+    const R = ringsFor(count);
+    return Array.from({ length: 2 * R + 2 }, (_, k) => (k - R - 0.5) * PITCH);
+  }, [count]);
+  // start at the front of the avenue just right of the plaza, looking up it toward the CEO
+  const st = useRef({ axis: "z" as "x" | "z", line: PITCH / 2, s: half - 4, dir: -1, turn: 0,
+    yaw: 0, move: 0 });
+  const keys = useRef(new Set<string>());
+  const touch = useRef<{ x: number; y: number; t: number } | null>(null);
+  useEffect(() => {
+    if (!walk) return;
+    st.current = { ...st.current, axis: "z", line: PITCH / 2, s: half - 4, dir: -1, turn: 0,
+      yaw: 0 };
+    const map: Record<string, string> = { ArrowUp: "f", w: "f", W: "f", ArrowDown: "b", s: "b",
+      S: "b", ArrowLeft: "l", a: "l", A: "l", ArrowRight: "r", d: "r", D: "r" };
+    const down = (e: KeyboardEvent) => {
+      const k = map[e.key];
+      if (!k || (e.target as HTMLElement)?.tagName === "INPUT") return;
+      e.preventDefault();
+      if (k === "l" || k === "r") st.current.turn = k === "l" ? 1 : -1;
+      else keys.current.add(k);
+    };
+    const up = (e: KeyboardEvent) => { const k = map[e.key]; if (k) keys.current.delete(k); };
+    const ts = (e: TouchEvent) => {
+      const t = e.touches[0];
+      if (t) touch.current = { x: t.clientX, y: t.clientY, t: performance.now() };
+    };
+    const tm = (e: TouchEvent) => {
+      const t = e.touches[0], o = touch.current;
+      if (!t || !o) return;
+      st.current.move = Math.max(-1, Math.min(1, (o.y - t.clientY) / 80)); // drag up: forward
+    };
+    const te = (e: TouchEvent) => {
+      const t = e.changedTouches[0], o = touch.current;
+      if (t && o && Math.abs(t.clientX - o.x) > 60 && Math.abs(t.clientX - o.x) > Math.abs(t.clientY - o.y)) {
+        st.current.turn = t.clientX < o.x ? -1 : 1; // flick left: turn right, like a page
+      }
+      st.current.move = 0;
+      touch.current = null;
+    };
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("touchstart", ts, { passive: true });
+    window.addEventListener("touchmove", tm, { passive: true });
+    window.addEventListener("touchend", te, { passive: true });
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("touchstart", ts);
+      window.removeEventListener("touchmove", tm);
+      window.removeEventListener("touchend", te);
+      keys.current.clear();
+    };
+  }, [walk, half]);
+  useFrame((_, dt) => {
+    (window as unknown as { __cityWalk?: () => object }).__cityWalk = () => ({ ...st.current });
+    if (!walk) return;
+    const w = st.current;
+    const step = Math.min(dt, 0.1) * 16 * ((keys.current.has("f") ? 1 : 0) -
+      (keys.current.has("b") ? 1 : 0) + w.move);
+    const before = w.s;
+    w.s = Math.max(-half, Math.min(half, w.s + step * w.dir));
+    if (w.turn) { // turn at the crossing being passed (or the one we stand on)
+      const cross = lines.find((l) => Math.abs(l - w.s) < 2.5 ||
+        (before - l) * (w.s - l) < 0);
+      if (cross !== undefined) {
+        const fx = w.axis === "x" ? w.dir : 0, fz = w.axis === "z" ? w.dir : 0;
+        const [nx, nz] = w.turn > 0 ? [fz, -fx] : [-fz, fx]; // left / right of forward
+        const px = w.axis === "x" ? cross : w.line, pz = w.axis === "z" ? cross : w.line;
+        w.axis = nx !== 0 ? "x" : "z";
+        w.dir = (nx || nz) > 0 ? 1 : -1;
+        w.line = w.axis === "x" ? pz : px;
+        w.s = w.axis === "x" ? px : pz;
+        w.turn = 0;
+      } else if (!keys.current.has("f") && !keys.current.has("b") && !w.move) {
+        w.turn = 0; // not near a crossing and standing still: forget it
+      }
+    }
+    const fx = w.axis === "x" ? w.dir : 0, fz = w.axis === "z" ? w.dir : 0;
+    const target = Math.atan2(-fx, -fz);
+    let d = target - w.yaw;
+    d = Math.atan2(Math.sin(d), Math.cos(d));
+    w.yaw += d * (1 - Math.exp(-dt * 6));
+    const x = w.axis === "x" ? w.s : w.line, z = w.axis === "z" ? w.s : w.line;
+    camera.position.lerp(new THREE.Vector3(x, 3.2, z), 1 - Math.exp(-dt * 8));
+    camera.lookAt(camera.position.x - Math.sin(w.yaw) * 30, 7,
+      camera.position.z - Math.cos(w.yaw) * 30);
   });
   return null;
 }
@@ -238,6 +347,13 @@ function Orb() {
   );
 }
 
+/** "2 floors · 5 agents": the tower grows a floor as the department adds one. */
+function floorsLine(d: Department): string {
+  const agents = d.floors.reduce((k, f) => k + f.agents.length, 0);
+  const fl = d.floors.length;
+  return `${fl} floor${fl === 1 ? "" : "s"} · ${agents} agent${agents === 1 ? "" : "s"}`;
+}
+
 function Building({ d, n }: { d: Department; n: number }) {
   const [x, , z] = buildingPos(d, n);
   const rot = facing(d, n);
@@ -259,9 +375,10 @@ function Building({ d, n }: { d: Department; n: number }) {
       onPointerOver={() => pointer(true)} onPointerOut={() => pointer(false)}>
       <DeptTower h={h} color={d.color} slot={d.slot} />
       <Siren id={d.id} h={h} />
-      <Label position={[0, h + crownH(d.slot) + 1.6, 0]} className="label holo">{d.name}</Label>
-      {d.floors.map((f, i) => i === 0 ? null : ( // a thin light band between floors
-        <mesh key={f.id} position-y={i * FLOOR_H + 0.3}>
+      <Label position={[0, h + crownH(d.slot) + 1.6, 0]} className="label holo">{d.name}
+        <small className="floors">{floorsLine(d)}</small></Label>
+      {d.floors.map((f, i) => ( // a light band where each agent floor starts (above the lobby)
+        <mesh key={f.id} position-y={LOBBY_H + i * FLOOR_H + 0.3}>
           <boxGeometry args={[BUILDING_W + 0.06, 0.07, BUILDING_W + 0.06]} />
           <meshBasicMaterial color={new THREE.Color(d.color).multiplyScalar(1.3)} toneMapped={false} />
         </mesh>
@@ -355,6 +472,7 @@ export default function City({ mode }: { mode: Mode }) {
   // A slow GPU drops to the light look on its own (no bloom, 1x pixels).
   const [slow, setSlow] = useState(false);
   const light = mode === "low" || slow;
+  const walk = useCity((st) => st.walk);
   // Adaptive resolution: PerformanceMonitor's factor (0..1) scales the pixel ratio inside a
   // band, never above the screen's own. Desktop aims for 60 fps, phones (light) for 30.
   const [factor, setFactor] = useState(0.5);
@@ -380,12 +498,13 @@ export default function City({ mode }: { mode: Mode }) {
         onChange={({ factor: f }) => setFactor(f)} onDecline={() => { if (!light) setSlow(true); }}
         flipflops={3} />
       <CameraRig inOffice={!!floor} />
+      {!floor && <WalkRig count={n} />}
       <ScreenProbe />
       <LabelDeclutter />
       <World light={light} />
       {floor ? <Office deptId={floor.deptId} floorId={floor.floorId} layer={layer} light={light} /> : (
         <group name="city" onPointerMissed={() => useCity.getState().setFocus(null)}>
-          <RingRoad light={light} />
+          <Streets count={n} light={light} />
           <Tower inbox={s.inbox.approvals.length} />
           <CeoLabel inbox={s.inbox.approvals.length} />
           <Orb />
@@ -394,7 +513,7 @@ export default function City({ mode }: { mode: Mode }) {
           <Effects light={light} />
         </group>
       )}
-      <OrbitControls makeDefault target={[0, 13, 0]} enablePan={false} minDistance={20} maxDistance={260}
+      <OrbitControls makeDefault enabled={!walk} target={[0, 13, 0]} enablePan={false} minDistance={20} maxDistance={340}
         maxPolarAngle={Math.PI / 2.1} />
       {!light && <Post />}
     </Canvas>

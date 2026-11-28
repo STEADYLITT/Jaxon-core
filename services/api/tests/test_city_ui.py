@@ -429,7 +429,7 @@ def test_cinematic_intro_flies_in_from_space_and_any_key_skips_it(client, world,
         page.keyboard.press("Escape")  # any key skips
         until(page, "document.documentElement.dataset.cityIntro === 'done'", 10_000)
         x, y, z = page.evaluate("window.__cityCamera()")
-        assert abs(x) < 1 and 40 < y < 50 and 85 < z < 100  # landed on the overview
+        assert abs(x) < 1 and 85 < y < 100 and 160 < z < 175  # landed on the overview
         assert problems == [], problems
 
 
@@ -503,4 +503,25 @@ def test_every_sign_is_readable_no_two_labels_overlap(client, world, make_token,
                 break
             page.wait_for_timeout(500)
         assert left == [], left
+        assert problems == [], problems
+
+
+def test_walk_the_street_glides_and_turns_at_a_crossing(client, world, make_token, maker,
+                                                        owner_db, drain):
+    Worker(maker).city_heartbeat()
+    with city(client, world, make_token(world.alice)) as (page, problems):
+        page.wait_for_selector(".label.ceo", state="attached", timeout=20_000)
+        page.click("#walk-toggle")
+        page.wait_for_selector(".walk-hint")
+        until(page, "window.__cityWalk && window.__cityWalk().axis === 'z'")
+        start = page.evaluate("window.__cityWalk().s")
+        page.keyboard.down("ArrowUp")
+        until(page, f"window.__cityWalk().s < {start} - 12", 30_000)  # walked up the avenue
+        page.keyboard.press("ArrowLeft")  # turn at the next crossing
+        until(page, "window.__cityWalk().axis === 'x'", 30_000)
+        page.keyboard.up("ArrowUp")
+        y = page.evaluate("window.__cityCamera()[1]")
+        assert 2 < y < 5  # eye height, on the street
+        page.click("#walk-toggle")  # back to the orbit view
+        until(page, "window.__cityCamera()[1] > 40", 30_000)
         assert problems == [], problems
