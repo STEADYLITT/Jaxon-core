@@ -20,6 +20,7 @@ from .routes_browser import router as browser_router
 from .routes_city import router as city_router
 from .routes_clips import router as clips_router
 from .routes_community import router as community_router
+from .routes_company import router as company_router
 from .routes_connections import router as connections_router
 from .routes_content import router as content_router
 from .routes_courses import router as courses_router
@@ -75,6 +76,7 @@ app.include_router(trading_router)
 app.include_router(payouts_router)
 app.include_router(analytics_router)
 app.include_router(jackson_router)
+app.include_router(company_router)
 app.include_router(ads_router)
 app.include_router(factory_repos_router)
 app.include_router(clips_router)

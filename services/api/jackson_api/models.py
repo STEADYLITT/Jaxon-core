@@ -1318,3 +1318,51 @@ class AdCampaign(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False)
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
+
+
+class CompanyAgent(Base):
+    """The owner's autonomy setting for one of a company's agents (ADR-067). No row = the
+    agent's default from company.py. Agents can read it but never change it."""
+
+    __tablename__ = "company_agents"
+    __table_args__ = (
+        CheckConstraint("autonomy BETWEEN 0 AND 3", name="ck_company_agent_autonomy"),
+        UniqueConstraint("business_id", "key", name="uq_company_agent"),
+    )
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id"), nullable=False, index=True
+    )
+    business_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id"), nullable=False)
+    key: Mapped[str] = mapped_column(String(48), nullable=False)
+    autonomy: Mapped[int] = mapped_column(Integer, nullable=False)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()
+
+
+KNOWLEDGE_FOLDERS = ("company", "brand", "offer", "sales", "operations", "finance",
+                     "compliance", "reporting")
+
+
+class KnowledgeDoc(Base):
+    """One page of a company's knowledge layer (knowledge.db, ADR-067)."""
+
+    __tablename__ = "knowledge_docs"
+    __table_args__ = (
+        CheckConstraint(f"folder IN {KNOWLEDGE_FOLDERS}", name="ck_knowledge_folder"),
+        UniqueConstraint("business_id", "folder", "title", name="uq_knowledge_doc"),
+    )
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id"), nullable=False, index=True
+    )
+    business_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id"), nullable=False,
+                                                   index=True)
+    folder: Mapped[str] = mapped_column(String(16), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
+    written_by: Mapped[str] = mapped_column(String(48), nullable=False)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()
