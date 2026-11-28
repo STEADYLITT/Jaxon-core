@@ -28,6 +28,7 @@ from .routes_crm import router as crm_router
 from .routes_dashboard import router as dashboard_router
 from .routes_factory_repos import router as factory_repos_router
 from .routes_jackson import router as jackson_router
+from .routes_jarvis import router as jarvis_router
 from .routes_launches import router as launches_router
 from .routes_lines import router as lines_router
 from .routes_marketplaces import router as marketplaces_router
@@ -75,6 +76,7 @@ app.include_router(realestate_router)
 app.include_router(payouts_router)
 app.include_router(analytics_router)
 app.include_router(jackson_router)
+app.include_router(jarvis_router)
 app.include_router(company_router)
 app.include_router(signal_router)
 app.include_router(ads_router)

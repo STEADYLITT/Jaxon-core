@@ -23,7 +23,8 @@ import { Office } from "./Office";
 import { HAZE, Post, World } from "./World";
 import type { Department, Snapshot } from "../lib/types";
 
-import { Label, LabelDeclutter, LabelLayer } from "./labels";
+import { Dust } from "./Dust";
+import { Label, LabelDeclutter, LabelLayer, hoverProps } from "./labels";
 
 type Pose = { pos: Vec3; target: Vec3; key: string };
 
@@ -37,7 +38,8 @@ function AutoFog() {
   const { size } = useThree();
   const far = farFor(size.width / Math.max(size.height, 1));
   // the far ground melts into a dusk purple that sits under the nebula's horizon band
-  return <fog attach="fog" args={[HAZE, 170 * far, 560 * far]} />;
+  // ADR-073: distant buildings fade sooner, so the eye lands on what's near and lit
+  return <fog attach="fog" args={[HAZE, 110 * far, 380 * far]} />;
 }
 
 /** Where the camera should be for what Steady is looking at. Portrait phones need the
@@ -72,13 +74,14 @@ function poseFor(focus: Focus, s: Snapshot, aspect: number, inOffice: boolean): 
       target: [at[0], 11, at[2]], key: `v${focus.id}` };
   }
   if (focus.kind === "jaxon") return { pos: [0, ORB_Y + 4, 24 * far], target: ORB, key: "jaxon" };
+  if (focus.kind === "board") return { pos: [26 * far, 14, 30 * far], target: [6.2, 4.5, 6.2], key: "board" };
   if (focus.kind === "ceo") return { pos: [0, TOWER_H + 6, 20 * far], target: [0, TOWER_H - 2, 0], key: "ceo" };
   return null; // an agent panel: stay where we are
 }
 
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const INTRO_MS = 3600;
-const FLY_MS = 1500;
+const FLY_MS = 2300; // ADR-073: slower, smoother camera moves
 const IDLE_DRIFT_MS = 12000;
 
 /** Whether the opening fly-in plays: not for reduced motion, and not under automation unless
@@ -352,7 +355,7 @@ function Tower({ inbox }: { inbox: number }) {
 
 function CeoLabel({ inbox }: { inbox: number }) {
   return (
-    <Label position={[0, TOWER_H + 4.6, 0]} className="label ceo">
+    <Label position={[0, TOWER_H + 4.6, 0]} className="label ceo" always>
       CEO · Steady{inbox ? <b className="inbox-count"> {inbox}</b> : null}
     </Label>
   );
@@ -360,7 +363,7 @@ function CeoLabel({ inbox }: { inbox: number }) {
 
 function Orb() {
   return (
-    <group position={ORB} onPointerOver={() => pointer(true)} onPointerOut={() => pointer(false)}>
+    <group position={ORB} {...hoverProps("jaxon")}>
       <JaxonOrb onClick={() => useCity.getState().setFocus({ kind: "jaxon" })} />
     </group>
   );
@@ -380,10 +383,10 @@ function Building({ d, n }: { d: Department; n: number }) {
     return (
       <group position={[x, 0, z]} rotation-y={rot} name={`lot-${d.key}`}
         onClick={(e) => { e.stopPropagation(); useCity.getState().setFocus({ kind: "building", id: d.id }); }}
-        onPointerOver={() => pointer(true)} onPointerOut={() => pointer(false)}>
+        {...hoverProps(`b:${d.id}`)}>
         {/* the lot itself is clickable: its line's playbook, proposed agents and keys */}
         <HoloLot color={d.color} />
-        <Label position={[0, 5.2, 0]} className="label lot">{d.name}<br />not staffed</Label>
+        <Label position={[0, 5.2, 0]} className="label lot" owner={`b:${d.id}`}>{d.name}<br />not staffed</Label>
       </group>
     );
   }
@@ -391,10 +394,10 @@ function Building({ d, n }: { d: Department; n: number }) {
   return (
     <group position={[x, 0, z]} rotation-y={rot} name={`building-${d.key}`}
       onClick={(e) => { e.stopPropagation(); useCity.getState().setFocus({ kind: "building", id: d.id }); }}
-      onPointerOver={() => pointer(true)} onPointerOut={() => pointer(false)}>
+      {...hoverProps(`b:${d.id}`)}>
       <DeptTower h={h} color={d.color} slot={d.slot} />
       <Siren id={d.id} h={h} />
-      <Label position={[0, h + crownH(d.slot) + 1.6, 0]} className="label holo">{d.name}
+      <Label position={[0, h + crownH(d.slot) + 1.6, 0]} className="label holo" owner={`b:${d.id}`}>{d.name}
         <small className="floors">{floorsLine(d)}</small></Label>
       {d.floors.map((f, i) => ( // a light band where each agent floor starts (above the lobby)
         <mesh key={f.id} position-y={LOBBY_H + i * FLOOR_H + 0.3}>
@@ -532,6 +535,7 @@ export default function City({ mode }: { mode: Mode }) {
           <Orb />
           {s.departments.map((d) => <Building key={d.id} d={d} n={n} />)}
           <Windows s={s} />
+          {!light && <Dust />}
           <Effects light={light} />
         </group>
       )}

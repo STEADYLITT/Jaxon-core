@@ -12,7 +12,18 @@ export type Focus =
   | { kind: "trace"; runId: string }
   | { kind: "factory" }
   | { kind: "venture"; id: string }
+  | { kind: "board" }
   | null;
+
+/** The key a label belongs to ("b:<dept id>", "factory", "board", "v:<venture id>"). */
+export function focusKey(f: Focus): string | null {
+  if (!f) return null;
+  if (f.kind === "building") return `b:${f.id}`;
+  if (f.kind === "floor") return `b:${f.deptId}`;
+  if (f.kind === "venture") return `v:${f.id}`;
+  if (f.kind === "factory" || f.kind === "board" || f.kind === "ceo") return f.kind;
+  return null;
+}
 
 export interface Replay {
   events: CityEvent[];
@@ -38,6 +49,8 @@ export interface CityState {
   revenueTicks: number;
   flown: number; // envelopes sent since the page opened (one per real event that has one)
   listView: boolean;
+  hover: string | null; // ADR-073: the label of what's under the cursor shows
+  setHover(k: string | null): void;
   walk: boolean; // street-level walk mode (ADR-060)
   setWalk(on: boolean): void;
   setSnapshot(s: Snapshot): void;
@@ -62,6 +75,8 @@ export const useCity = create<CityState>((set, get) => ({
   pulses: [],
   revenueTicks: 0,
   flown: 0,
+  hover: null,
+  setHover(k) { if (get().hover !== k) set({ hover: k }); },
   walk: false,
   setWalk(on) { set({ walk: on, focus: on ? null : get().focus }); },
   listView: false,

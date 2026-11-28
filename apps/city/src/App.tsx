@@ -6,7 +6,8 @@ import { pickMode, type Mode } from "./lib/mode";
 import { useCity } from "./lib/store";
 import { Hud } from "./ui/Hud";
 import { ListView } from "./ui/ListView";
-import { CommandBar } from "./ui/CommandBar";
+import { JarvisHud } from "./ui/JarvisHud";
+import { JarvisPanel } from "./ui/JarvisPanel";
 import { Panels } from "./ui/Panels";
 import { ReplayBar } from "./ui/ReplayBar";
 import { Ticker } from "./ui/Ticker";
@@ -130,7 +131,8 @@ export function App() {
       )}
       {!showList && !share && <a className="nav-console" href="/console">Classic console</a>}
       <Panels />
-      {!share && !replaying && <CommandBar />}
+      <JarvisHud />
+      {!share && !replaying && <JarvisPanel />}
       {!share && <ReplayBar />}
       <Ticker />
     </div>

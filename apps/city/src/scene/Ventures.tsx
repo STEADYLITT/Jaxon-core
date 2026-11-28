@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { ventureLots, ventureProgress } from "../lib/layout";
 import { useCity } from "../lib/store";
 import type { Venture } from "../lib/types";
-import { Label } from "./labels";
+import { Label, hoverProps } from "./labels";
 
 const FULL_H = 24; // a finished venture's height
 const W = 8;
@@ -35,8 +35,7 @@ function Site({ v, at }: { v: Venture; at: [number, number, number] }) {
   return (
     <group position={at} name={`venture-${v.id}`}
       onClick={(e) => { e.stopPropagation(); useCity.getState().setFocus({ kind: "venture", id: v.id }); }}
-      onPointerOver={() => { document.body.style.cursor = "pointer"; }}
-      onPointerOut={() => { document.body.style.cursor = ""; }}>
+      {...hoverProps(`v:${v.id}`)}>
       <mesh position-y={0.3}>
         <boxGeometry args={[W + 2, 0.12, W + 2]} />
         <meshStandardMaterial color="#2b2a3a" metalness={0.3} roughness={0.8} />
@@ -78,7 +77,7 @@ function Site({ v, at }: { v: Venture; at: [number, number, number] }) {
         </mesh>
       )}
       <Label position={[0, (v.status === "proposed" ? FULL_H : Math.max(h, 4)) + 3, 0]}
-        className="label venture">
+        className="label venture" owner={`v:${v.id}`}>
         <b>{v.title.slice(0, 40)}</b>
         {v.status === "proposed"
           ? <span className="dim">Proposed: waiting for your OK</span>

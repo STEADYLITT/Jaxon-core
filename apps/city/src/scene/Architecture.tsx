@@ -34,6 +34,8 @@ export function glassMaterial(color: string, gold = false): THREE.MeshPhysicalMa
       metalness: gold ? 0.85 : 0.6, roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.08,
       reflectivity: 0.6, envMapIntensity: 1.6, emissive: new THREE.Color(color),
       emissiveIntensity: gold ? 0.05 : 0.035,
+      // ADR-073: holographic glass: see-through bodies, the thin glowing edges carry the shape
+      transparent: true, opacity: gold ? 0.82 : 0.58, depthWrite: true,
     });
     glassCache.set(key, m);
   }

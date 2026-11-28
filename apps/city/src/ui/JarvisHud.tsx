@@ -1,0 +1,46 @@
+// The JARVIS overlay (ADR-073): thin arcs in the corners, a slow scanning sweep, small corner
+// readouts and the always-visible "waiting on your yes" ring. Pure decoration around real
+// numbers: every figure shown comes from the City snapshot (Rule Zero).
+import { useEffect, useState } from "react";
+
+import { useCity } from "../lib/store";
+
+function Arc({ className }: { className: string }) {
+  return (
+    <svg className={`jv-arc ${className}`} viewBox="0 0 120 120" aria-hidden="true">
+      <path d="M8 60 A52 52 0 0 1 60 8" />
+      <path d="M20 60 A40 40 0 0 1 60 20" className="thin" />
+      <circle cx="60" cy="60" r="2" />
+    </svg>
+  );
+}
+
+export function JarvisHud() {
+  const s = useCity((st) => st.snapshot);
+  const share = useCity((st) => st.shareToken);
+  const [clock, setClock] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setClock(new Date()), 30_000);
+    return () => clearInterval(t);
+  }, []);
+  if (!s) return null;
+  const yes = s.hud.waiting_on_yes;
+  return (
+    <div className="jv-hud" aria-hidden={false}>
+      <Arc className="tl" /><Arc className="tr" /><Arc className="bl" /><Arc className="br" />
+      <div className="jv-sweep" aria-hidden="true" />
+      {!share && yes !== undefined && (
+        <button type="button" className={`jv-yes${yes ? " hot" : ""}`} data-stat="yes"
+          aria-label={`${yes} waiting on your yes`}
+          onClick={() => useCity.getState().setFocus({ kind: "ceo" })}>
+          <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" /></svg>
+          <b className="v">{yes}</b><span className="k">waiting on your yes</span>
+        </button>
+      )}
+      <div className="jv-read br-read" aria-label="City time">
+        {clock.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+        <span>{s.hud.tasks_in_flight} in flight</span>
+      </div>
+    </div>
+  );
+}

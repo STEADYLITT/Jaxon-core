@@ -8,7 +8,7 @@ import * as THREE from "three";
 
 import { factoryPos } from "../lib/layout";
 import { useCity } from "../lib/store";
-import { Label } from "./labels";
+import { Label, hoverProps } from "./labels";
 
 const GOLD = new THREE.Color("#f0b040");
 
@@ -44,8 +44,7 @@ export function AgentFactory({ count }: { count: number }) {
   return (
     <group position={[x, 0, z]} name="agent-factory"
       onClick={(e) => { e.stopPropagation(); useCity.getState().setFocus({ kind: "factory" }); }}
-      onPointerOver={() => { document.body.style.cursor = "pointer"; }}
-      onPointerOut={() => { document.body.style.cursor = ""; }}>
+      {...hoverProps("factory")}>
       {/* a wide low hall with a saw-tooth roof, at the back of the lot */}
       <mesh position={[0, 2.6, -2.5]}>
         <boxGeometry args={[13, 5.2, 8]} />
@@ -75,7 +74,7 @@ export function AgentFactory({ count }: { count: number }) {
           <DraftBot x={(i - (shown.length - 1) / 2) * 1.45} ready={d.evaluated} />
         </group>
       ))}
-      <Label position={[0, 9.4, -2.5]} className="label holo factory">AGENT FACTORY
+      <Label position={[0, 9.4, -2.5]} className="label holo factory" owner="factory">AGENT FACTORY
         <small className="floors">{drafts.length} proposed · {f?.active ?? 0}/{f?.cap ?? 25} active</small>
       </Label>
     </group>

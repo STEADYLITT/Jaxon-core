@@ -276,8 +276,7 @@ export function World({ light }: { light: boolean }) {
   return (
     <group name="world">
       <Nebula />
-      <Stars count={light ? 1500 : 5000} />
-      <BrightStars />
+      <Stars count={light ? 600 : 1800} />
       <Ground reflect={!light} />
       {/* what the glass towers reflect: the nebula's colours as soft light panels,
           rendered once into a small cube map (no network, no HDR file) */}
@@ -297,15 +296,14 @@ export function World({ light }: { light: boolean }) {
   );
 }
 
-/** Bloom only on bright emissive things (threshold 0.85), ACES, a soft vignette, SMAA. */
+/** Soft bloom on bright edges only, ACES, a deeper vignette, SMAA (ADR-073: no chromatic
+ *  aberration, fewer stars: a calm dark sky). */
 export function Post() {
   return (
     <EffectComposer multisampling={0}>
-      <Bloom intensity={0.6} luminanceThreshold={0.85} luminanceSmoothing={0.12} mipmapBlur />
-      <ChromaticAberration blendFunction={BlendFunction.NORMAL}
-        offset={new THREE.Vector2(0.0004, 0.0004)} radialModulation modulationOffset={0.4} />
+      <Bloom intensity={0.85} luminanceThreshold={0.8} luminanceSmoothing={0.2} mipmapBlur />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-      <Vignette offset={0.32} darkness={0.62} />
+      <Vignette offset={0.28} darkness={0.75} />
       <SMAA />
     </EffectComposer>
   );

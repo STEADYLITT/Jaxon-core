@@ -137,6 +137,16 @@ export async function follow(after: () => number, onEvent: (e: CityEvent) => voi
 export const post = <T>(path: string, body?: unknown) =>
   api<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
 
+/** Jarvis's spoken reply (ADR-073): audio bytes from the API, only when voice is on. */
+export async function postAudio(path: string, body: unknown): Promise<Blob> {
+  const r = await fetch(`/tenants/${encodeURIComponent(auth.tenant)}${path}`, {
+    method: "POST", body: JSON.stringify(body),
+    headers: { Authorization: `Bearer ${await bearer()}`, "Content-Type": "application/json" },
+  });
+  if (!r.ok) throw new Error(`${r.status}: ${(await r.text()).slice(0, 200)}`);
+  return r.blob();
+}
+
 /** Client view: the signed link is the only credential; read-only, no stream. */
 export async function getSharedState(token: string): Promise<Snapshot> {
   const r = await fetch(`/city/share/${encodeURIComponent(token)}/state`);

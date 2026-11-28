@@ -399,3 +399,93 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
   background: rgba(10, 6, 30, 0.45); }
 .drafts .controls { margin: 6px 0 0; }
 .label.holo.factory { border-color: rgba(240, 176, 64, 0.55); color: #ffe2a8; }
+
+/* ---- ADR-073: calm, JARVIS-style City ------------------------------------------------ */
+/* labels: only for what's focused, hovered or near; hidden ones collapse (still in the DOM) */
+.label.off { display: none !important; }
+.label.holo, .label.venture, .label.board, .label.factory {
+  background: rgba(6, 14, 30, 0.42); border: 1px solid rgba(94, 231, 255, 0.28);
+  border-radius: 4px; padding: 3px 8px; font-weight: 500; letter-spacing: 0.06em;
+  backdrop-filter: blur(3px);
+}
+.label.street { opacity: 0.6; font-size: 0.62rem; }
+
+/* the HUD: thin, quiet readouts instead of boxes */
+.hud { background: none; gap: 2px 18px; padding: 14px 22px; }
+.stat { min-width: 0; padding: 0 0 0 10px; border: none; border-left: 1px solid rgba(94, 231, 255, 0.35);
+  border-radius: 0; background: none; backdrop-filter: none; }
+.stat .v { font-size: 0.95rem; font-weight: 500; color: #bfefff; letter-spacing: 0.04em; }
+.stat .k { font-size: 0.58rem; letter-spacing: 0.16em; color: rgba(191, 239, 255, 0.55); }
+@media (max-width: 599px) { .hud .stat:not(.online):not(.flight) { display: none; } }
+
+.jv-hud { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.jv-arc { position: absolute; width: 86px; height: 86px; fill: none; stroke: rgba(94, 231, 255, 0.45);
+  stroke-width: 1; }
+.jv-arc .thin { stroke: rgba(94, 231, 255, 0.2); }
+.jv-arc circle { fill: rgba(94, 231, 255, 0.6); stroke: none; }
+.jv-arc.tl { top: 6px; left: 6px; }
+.jv-arc.tr { top: 6px; right: 6px; transform: scaleX(-1); }
+.jv-arc.bl { bottom: 6px; left: 6px; transform: scaleY(-1); }
+.jv-arc.br { bottom: 6px; right: 6px; transform: scale(-1, -1); }
+.jv-sweep { position: absolute; left: 0; right: 0; height: 1px; top: 0;
+  background: linear-gradient(90deg, transparent, rgba(94, 231, 255, 0.35), transparent);
+  animation: jv-sweep 9s linear infinite; }
+@keyframes jv-sweep { from { transform: translateY(8vh); } to { transform: translateY(88vh); } }
+@media (prefers-reduced-motion: reduce) { .jv-sweep { animation: none; display: none; } }
+.jv-yes { pointer-events: auto; position: absolute; right: 18px; top: max(14px, env(safe-area-inset-top));
+  display: flex; align-items: center; gap: 8px; background: none; border: none; color: #ffd98a;
+  cursor: pointer; padding: 0; }
+.jv-yes svg { width: 40px; height: 40px; fill: none; stroke: rgba(255, 176, 32, 0.55); stroke-width: 1.5; }
+.jv-yes.hot svg { stroke: #ffb020; filter: drop-shadow(0 0 6px rgba(255, 176, 32, 0.8));
+  animation: jv-pulse 2.4s ease-in-out infinite; }
+@keyframes jv-pulse { 50% { opacity: 0.55; } }
+.jv-yes .v { position: absolute; width: 40px; text-align: center; font-size: 1rem; font-weight: 600; color: #ffd98a; }
+.jv-yes .k { font-size: 0.58rem; letter-spacing: 0.16em; text-transform: uppercase; max-width: 70px;
+  text-align: left; color: rgba(255, 217, 138, 0.8); }
+@media (min-width: 600px) { .toggle { top: max(70px, calc(env(safe-area-inset-top) + 60px)); } }
+.jv-read { position: absolute; font-size: 0.62rem; letter-spacing: 0.16em; color: rgba(191, 239, 255, 0.5);
+  text-transform: uppercase; display: flex; flex-direction: column; gap: 2px; }
+.jv-read.br-read { right: 24px; bottom: 96px; text-align: right; }
+@media (max-width: 599px) { .jv-arc { width: 54px; height: 54px; } .jv-read { display: none; } }
+
+/* Jarvis: the orb, one bar, a mic, and the answer above it */
+.jarvis { position: absolute; z-index: 4; left: 50%; transform: translateX(-50%); bottom: 46px;
+  width: min(760px, calc(100% - 24px)); }
+.jarvis .command-bar { position: relative; left: auto; right: auto; bottom: auto; transform: none;
+  width: 100%; display: flex; align-items: center; gap: 6px; }
+.jv-orb { flex: none; width: 26px; height: 26px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #e9d8ff, #8a5cff 45%, #2a1060 75%);
+  box-shadow: 0 0 14px rgba(138, 92, 255, 0.9), 0 0 2px #fff inset; }
+.jv-orb[data-busy="true"] { animation: jv-pulse 1s ease-in-out infinite; }
+.jarvis .command-bar input { flex: 1; min-width: 0; }
+.jarvis .command-bar button { flex: none; }
+.jv-mic { width: 38px; padding: 0 !important; display: grid; place-items: center; }
+.jv-mic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.jv-mic.on { color: #ff6b8a; box-shadow: 0 0 10px rgba(255, 107, 138, 0.7); }
+.jv-voice { font-size: 0.68rem !important; letter-spacing: 0.08em; opacity: 0.75; }
+.jv-voice.on { opacity: 1; color: #39ff88; }
+.jv-answer { margin-bottom: 8px; padding: 10px 14px; border-radius: 10px;
+  background: rgba(6, 14, 30, 0.72); border: 1px solid rgba(94, 231, 255, 0.3);
+  backdrop-filter: blur(8px); color: #dff6ff; font-size: 0.9rem; max-height: 34vh; overflow: auto; }
+.jv-answer p { margin: 0 0 4px; }
+.jv-answer ul { margin: 4px 0; padding-left: 18px; font-size: 0.82rem; color: #bfe9ff; }
+.jv-answer small { display: block; margin-top: 6px; font-size: 0.66rem; color: rgba(191, 239, 255, 0.55); }
+.jv-act { margin-top: 4px; background: rgba(94, 231, 255, 0.12); color: #bfefff;
+  border: 1px solid rgba(94, 231, 255, 0.5); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+@media (max-width: 599px) {
+  .jarvis { bottom: 40px; }
+  .ticker .empty { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .jv-voice { display: none; }
+  .jarvis .command-bar .ask { display: none; }
+}
+@media (min-width: 600px) {
+  .toggle#list-toggle { top: max(70px, calc(env(safe-area-inset-top) + 60px)); }
+  .toggle.walk-toggle { top: max(118px, calc(env(safe-area-inset-top) + 108px)); }
+}
+.toggle { background: rgba(6, 14, 30, 0.5); border-color: rgba(94, 231, 255, 0.35); }
+.jv-read.br-read { right: auto; left: 22px; bottom: 150px; text-align: left; }
+.jarvis .command-bar button { background: rgba(94, 231, 255, 0.06) !important; color: #bfefff !important;
+  border: 1px solid rgba(94, 231, 255, 0.35) !important; box-shadow: none !important;
+  border-radius: 999px; min-height: 34px; padding: 0 14px; font-weight: 500; }
+.jarvis .command-bar button.send { border-color: rgba(255, 176, 32, 0.55) !important; color: #ffd98a !important; }
+.jarvis .command-bar { background: rgba(6, 14, 30, 0.6) !important; border-color: rgba(94, 231, 255, 0.35) !important; }

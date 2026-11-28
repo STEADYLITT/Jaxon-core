@@ -194,6 +194,7 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
                         for d in depts],
         "agents": agent_rows,
         "hud": {
+            "waiting_on_yes": _waiting(db, tenant_id),  # ADR-073: always on screen
             "agents_online": sum(1 for a in agent_rows if a["online"]),
             "agents_total": len(agent_rows),
             "tasks_in_flight": task_count(TaskState.RUNNING.value,
@@ -216,6 +217,12 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
 
 
 MAX_VENTURE_SITES = 6
+
+
+def _waiting(db, tenant_id) -> int:
+    from .company import waiting_on_yes
+
+    return waiting_on_yes(db, tenant_id)
 
 
 def _ventures(db, tenant_id) -> list[dict]:
