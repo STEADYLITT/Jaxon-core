@@ -1,0 +1,198 @@
+"""Jackson's home (ADR-061): the Opportunities view. Everything here is read from real rows:
+Jackson's messages, today's directive, KPI tiles, sourced ideas and the activity feed.
+Where a source is MOCK the view says so and names the key."""
+
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+from sqlalchemy import func, select
+
+from .deps import DB, TenantMember, TenantWriter
+
+router = APIRouter(tags=["jackson"])
+
+DAILY_KEY = "daily-ideas"
+
+
+def _say(e) -> str:
+    """One line for the activity feed, from a real city event."""
+    p = e.payload or {}
+
+    def t(k):
+        return str(p.get(k) or "")
+    return {
+        "command.issued": f"Steady → Jaxon: {t('text')}",
+        "command.routed": f"Jaxon → {t('agent')}: {t('reason')}",
+        "task.started": f"Started: {t('title')}",
+        "task.completed": f"Done: {t('title')}",
+        "task.failed": f"Failed: {t('title')}",
+        "approval.requested": f"Needs approval: {t('question') or t('title')}",
+        "approval.decided": f"Steady {t('decision')} an approval",
+        "revenue.recorded": f"Revenue ${int(p.get('amount_cents') or 0) / 100:,.2f}",
+        "alert.raised": f"Alert: {t('message')}",
+    }.get(e.type, e.type)
+
+
+def _idea(o) -> dict:
+    s = o.scores or {}
+    e = o.economics or {}
+    return {"id": str(o.id), "title": o.title, "line": o.category, "thesis": o.summary,
+            "probability": s.get("probability", round(o.score / 100, 2)),
+            "probability_reason": s.get("reason"), "next_step": s.get("next_step"),
+            "monthly_profit_usd": e.get("monthly_profit_usd"), "economics": e or None,
+            "evidence": o.sources or [], "status": o.status,
+            "found_at": o.created_at.isoformat(), "updated_at": o.updated_at.isoformat()}
+
+
+def _daily_run(db, tenant_id):
+    from .models import WorkflowRun
+
+    return db.scalar(select(WorkflowRun).where(
+        WorkflowRun.tenant_id == tenant_id,
+        WorkflowRun.idempotency_key.like(f"{DAILY_KEY}-%"),
+        WorkflowRun.status.not_in(("succeeded", "failed", "canceled")))
+        .order_by(WorkflowRun.created_at.desc()).limit(1))
+
+
+@router.get("/tenants/{tenant_id}/jackson/home")
+def home(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    from .ideas import missing_keys
+    from .lines import BY_KEY
+    from .models import Approval, Artifact, Event, Opportunity, Persona, RevenueEntry, Task
+
+    now = datetime.now(UTC)
+    month = now.strftime("%Y-%m")
+    ideas = db.scalars(select(Opportunity).where(
+        Opportunity.tenant_id == tenant_id, Opportunity.dedupe_key.like("idea:%"),
+        Opportunity.status.not_in(("rejected",)), Opportunity.updated_at >= now -
+        timedelta(days=30)).order_by(Opportunity.score.desc()).limit(30)).all()
+    waiting = db.scalar(select(func.count()).select_from(Approval).where(
+        Approval.tenant_id == tenant_id, Approval.status == "pending")) or 0
+    failed = db.scalars(select(Task.title).where(
+        Task.tenant_id == tenant_id, Task.status == "failed",
+        Task.finished_at >= now - timedelta(hours=24)).limit(3)).all()
+    mock = missing_keys()
+
+    feed = []
+    for o in sorted(ideas, key=lambda o: o.updated_at, reverse=True)[:5]:
+        i = _idea(o)
+        money = (f", ${i['monthly_profit_usd']:,.0f}/month profit potential"
+                 if i["monthly_profit_usd"] is not None else "")
+        line = BY_KEY[o.category].name if o.category in BY_KEY else o.category
+        feed.append({"kind": "idea", "id": i["id"],
+                     "text": f"New opportunity detected: {o.title} ({line}), "
+                             f"{round(i['probability'] * 100)}% probability{money}, "
+                             f"{len(i['evidence'])} source(s)"})
+    if waiting:
+        feed.append({"kind": "approvals", "text": f"{waiting} approval(s) waiting for you"})
+    if failed:
+        feed.append({"kind": "failed", "text": f"{len(failed)} task(s) failed in the last "
+                                               f"24 hours, e.g. {failed[0]}"})
+    if mock:
+        feed.append({"kind": "mock", "text": "Idea scanning is partly MOCK: set "
+                                             + ", ".join(mock)})
+
+    top = ideas[0] if ideas else None
+    if top is not None:
+        nxt = (top.scores or {}).get("next_step") or "simulate it"
+        directive = f"Your focus today is {top.title}. Next: {nxt}"
+    elif waiting:
+        directive = f"Your focus today is clearing {waiting} approval(s) so work can continue."
+    elif mock:
+        directive = f"Your focus today is connecting {mock[0]} so Jackson can find real ideas."
+    else:
+        directive = "Your focus today is running an idea scan: no sourced ideas yet."
+
+    has_rev = db.scalar(select(func.count()).select_from(RevenueEntry).where(
+        RevenueEntry.tenant_id == tenant_id)) or 0
+    revenue = (int(db.scalar(select(func.coalesce(func.sum(RevenueEntry.amount_cents), 0))
+                             .where(RevenueEntry.tenant_id == tenant_id,
+                                    RevenueEntry.kind == "actual",
+                                    RevenueEntry.period == month)) or 0) if has_rev else None)
+    tiles = [
+        {"key": "revenue", "label": "Revenue this month", "value": revenue,
+         "unit": "cents", "note": None if has_rev else "no connected revenue source yet"},
+        {"key": "models", "label": "AI models", "value": db.scalar(
+            select(func.count()).select_from(Persona).where(
+                Persona.tenant_id == tenant_id, Persona.kind == "virtual_influencer")) or 0},
+        {"key": "properties", "label": "Properties researched", "value": db.scalar(
+            select(func.count()).select_from(Artifact).where(
+                Artifact.tenant_id == tenant_id,
+                Artifact.meta["type"].as_string().in_(("property_comps", "skip_trace")))) or 0},
+        {"key": "ideas", "label": "Sourced ideas (30 days)", "value": len(ideas)},
+    ]
+    events = db.scalars(select(Event).where(Event.tenant_id == tenant_id)
+                        .order_by(Event.id.desc()).limit(15)).all()
+    activity = [{"id": e.id, "ts": e.ts.isoformat(), "type": e.type, "text": _say(e),
+                 "run_id": str(e.run_id) if e.run_id else None} for e in events
+                if e.type not in ("agent.heartbeat", "agent.log", "agent.offline")]
+    daily = _daily_run(db, tenant_id)
+    return {"feed": feed, "directive": directive, "tiles": tiles,
+            "ideas": [_idea(o) for o in ideas[:12]], "activity": activity, "mock": mock,
+            "daily": {"on": daily is not None, "run_id": str(daily.id) if daily else None}}
+
+
+class ScanIn(BaseModel):
+    urls: list[str] = Field(default_factory=list, max_length=8)
+    web_search: bool = True
+    idempotency_key: str = Field(min_length=8, max_length=200)
+
+
+def _start(db, tenant_id, user_id, key, objective, inp):
+    from .runs import CommandError, create_run
+
+    try:
+        run, created = create_run(db, tenant_id, user_id, {
+            "type": "REPORT", "objective": objective, "idempotency_key": key},
+            first_task={"kind": "idea_scan", "title": objective[:200], "tool_scope":
+                        ["web.fetch"] if inp.get("urls") else [], "input": inp})
+    except CommandError as e:
+        db.rollback()
+        raise HTTPException(e.status, {"code": e.code, "message": e.message}) from None
+    db.commit()
+    return run
+
+
+@router.post("/tenants/{tenant_id}/ideas/scan", status_code=202)
+def scan(tenant_id: uuid.UUID, body: ScanIn, writer: TenantWriter, db: DB) -> dict:
+    """Scan now (on demand). Ideas appear in the Opportunities view when it finishes."""
+    run = _start(db, tenant_id, writer.user_id, f"idea-scan-{body.idempotency_key}",
+                 "Scan for new ideas across every line",
+                 {"urls": body.urls, "web_search": body.web_search})
+    return {"run_id": str(run.id)}
+
+
+class DailyIn(BaseModel):
+    enabled: bool
+    hour_utc: int = Field(default=12, ge=0, le=23, description="12 UTC = 7am/8am Eastern")
+    web_search: bool = True
+
+
+@router.post("/tenants/{tenant_id}/ideas/daily")
+def daily(tenant_id: uuid.UUID, body: DailyIn, writer: TenantWriter, db: DB) -> dict:
+    """Turn the morning scan + email on (one long-running run that queues the next morning
+    each day) or off (cancels that run). The email goes to the signed-in owner."""
+    from .contracts import CommandType
+    from .models import User
+    from .runs import CommandError, control_run
+
+    run = _daily_run(db, tenant_id)
+    if not body.enabled:
+        if run is not None:
+            try:
+                control_run(db, run, CommandType.STOP, writer.user_id)
+            except CommandError as e:
+                db.rollback()
+                raise HTTPException(e.status, e.message) from None
+            db.commit()
+        return {"on": False}
+    if run is not None:
+        return {"on": True, "run_id": str(run.id)}
+    email = db.scalar(select(User.email).where(User.id == writer.user_id))
+    run = _start(db, tenant_id, writer.user_id, f"{DAILY_KEY}-{uuid.uuid4().hex}",
+                 "Daily ideas scan and morning brief",
+                 {"daily": True, "email": email, "hour_utc": body.hour_utc,
+                  "web_search": body.web_search})
+    return {"on": True, "run_id": str(run.id), "email": email}

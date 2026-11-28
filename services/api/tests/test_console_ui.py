@@ -160,3 +160,42 @@ def test_vendor_files_are_allow_listed(client):
     assert client.get("/console/vendor/three.core.min.js").status_code == 200
     assert client.get("/console/vendor/THREE-LICENSE.txt").status_code == 404
     assert client.get("/console/vendor/..%2F..%2Fmain.py").status_code == 404
+
+
+def test_jackson_home_shows_real_ideas_with_sources_and_actions(client, world, make_token,
+                                                                owner_db, monkeypatch):
+    """ADR-061: the Opportunities home, laid out like Steady's suite app, real rows only."""
+    from jackson_api.models import Opportunity
+
+    monkeypatch.delenv("APIFY_TOKEN", raising=False)
+    tok = make_token(world.alice)
+    with console(client, world, tok) as (page, errors):  # nothing yet: honest empty state
+        page.wait_for_selector("#jk-directive:not(:empty)")
+        assert "No sourced ideas yet" in page.text_content("#jk-ideas")
+        assert "APIFY_TOKEN" in page.text_content("#jk-feed")
+    owner_db.add(Opportunity(
+        tenant_id=world.tenant_a, title="GTA 6 reaction clip channel",
+        dedupe_key="idea:clips:6-channel-clip-gta-reaction", category="clips",
+        summary="Trailer reactions pull millions of views.", signals=[], created_by="run",
+        sources=[{"url": "https://www.youtube.com/watch?v=gta6clip01",
+                  "fact": "2.4M views in a day"}], score=67.0, uncertainty=0.33,
+        economics={"price_usd": 4, "unit_cost_usd": 1, "units_per_month": 30,
+                   "monthly_profit_usd": 90.0, "assumptions": 1, "inputs": []},
+        scores={"probability": 0.67, "reason": "proven demand", "next_step": "simulate"}))
+    owner_db.commit()
+    with console(client, world, tok) as (page, errors):
+        page.wait_for_selector(".jk-card h4:has-text('GTA 6 reaction clip channel')")
+        assert "New opportunity detected: GTA 6 reaction clip channel" in page.text_content(
+            "#jk-feed")
+        assert page.text_content("#jk-directive") == ("Your focus today is GTA 6 reaction "
+                                                       "clip channel. Next: simulate")
+        card = page.locator(".jk-card").first
+        assert "67% probability" in card.text_content()
+        assert "= $90/month" in card.text_content()
+        assert card.locator("a").first.get_attribute("href").startswith("https://www.youtube")
+        for b in ("Simulate", "Plan", "Propose Launch"):
+            assert card.locator(f"button:has-text('{b}')").count() == 1
+        assert page.locator("[data-tile=ideas] .v").text_content() == "1"
+        page.click(".jk-card button:has-text('Simulate')")
+        page.wait_for_selector("#jk-msg:has-text('Simulate started')")
+        assert errors == []

@@ -61,6 +61,12 @@ export interface Snapshot {
   sirens?: string[];
   client?: { business: string; read_only: boolean; label?: string; expires_at?: string | null };
   ticker: CityEvent[];
+  ideas?: BoardIdea[]; // the plaza's Opportunities board (owner view only)
+}
+
+export interface BoardIdea {
+  id: string; title: string; line: string | null; probability: number;
+  monthly_profit_usd: number | null; sources: number;
 }
 
 export interface AgentDetail extends Agent {

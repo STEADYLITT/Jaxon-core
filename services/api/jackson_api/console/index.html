@@ -42,6 +42,33 @@
   <div id="dash" hidden>
     <p id="banner" role="status"></p>
 
+    <!-- Jackson's home (ADR-061): his messages, today's focus, KPI tiles, quick links,
+         sourced ideas and the activity feed. Real rows only; MOCK says so with the key. -->
+    <section id="jackson" class="panel jk" aria-labelledby="jk-h">
+      <div class="jk-head">
+        <h2 id="jk-h"><span class="jk-dot" aria-hidden="true"></span>Jackson</h2>
+        <div class="jk-actions">
+          <button id="jk-scan" class="btn btn-primary">Scan for ideas now</button>
+          <label class="jk-switch"><input id="jk-daily" type="checkbox">
+            Morning scan + email</label>
+        </div>
+      </div>
+      <ul id="jk-feed" class="jk-feed" aria-live="polite"></ul>
+      <p id="jk-directive" class="jk-directive"></p>
+      <div id="jk-tiles" class="jk-tiles"></div>
+      <nav class="jk-quick" aria-label="Quick links">
+        <a class="btn" href="#runs-h">Tasks</a><a class="btn" href="#la-h">Calendar</a>
+        <a class="btn" href="#m-h">Analytics</a><a class="btn" href="/city">Live Data</a>
+      </nav>
+      <div class="jk-grid">
+        <section aria-labelledby="jk-ideas-h"><h3 id="jk-ideas-h">Opportunities</h3>
+          <div id="jk-ideas" class="jk-ideas"></div></section>
+        <section aria-labelledby="jk-act-h"><h3 id="jk-act-h">Activity</h3>
+          <ol id="jk-activity" class="jk-activity"></ol></section>
+      </div>
+      <p id="jk-msg" class="jk-msg" role="status"></p>
+    </section>
+
     <div class="hud">
       <!-- Left column: what needs Steady -->
       <div class="col col-left">

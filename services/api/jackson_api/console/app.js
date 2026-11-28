@@ -450,12 +450,137 @@ async function submitLaunch(ev) {
   }
 }
 
+// --- Jackson's home (ADR-061) -------------------------------------------------------------
+const pct = (p) => `${Math.round((p || 0) * 100)}%`;
+const LINE_NAMES = { rnd: "R&D", courses: "Courses", marketing: "Marketing", agency: "Agency",
+  sales: "Sales", factory: "App Factory", clips: "Clips", creators: "Creators",
+  influencers: "AI Influencers", ecommerce: "E-commerce", community: "Community",
+  trading: "Trading", realestate: "Real Estate", legal: "Legal", finance: "Finance" };
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+async function command(type, idea) {
+  const ev = (idea.evidence || []).slice(0, 3).map((x) => x.url).join(", ");
+  const verb = type === "SIMULATE" ? "Simulate" : "Plan";
+  const objective = `${verb} idea: ${idea.title}. ${idea.thesis || ""} Sources: ${ev}`.slice(0, 1900);
+  try {
+    const r = await api("/commands", { method: "POST", body: JSON.stringify({
+      type, objective, route: true, idempotency_key: `${type}-${idea.id}-${Date.now()}` }) });
+    $("jk-msg").textContent = `${verb} started (run ${String(r.run_id || r.id).slice(0, 8)}). ` +
+      "Follow it in the Workflow timeline.";
+  } catch (e) { $("jk-msg").textContent = `Couldn't start it (${e.message}).`; }
+}
+
+function ideaCard(i) {
+  const c = el("article", "jk-card");
+  c.dataset.line = i.line;
+  const top = el("div", "jk-idea-top");
+  top.appendChild(el("span", "jk-line", LINE_NAMES[i.line] || i.line));
+  top.appendChild(el("span", "jk-prob", `${pct(i.probability)} probability`));
+  c.appendChild(top);
+  c.appendChild(el("h4", "", i.title));
+  if (i.thesis) c.appendChild(el("p", "jk-thesis", i.thesis));
+  const e = i.economics || {};
+  const n = (x) => Number(x).toLocaleString();
+  c.appendChild(el("p", "jk-econ", e.monthly_profit_usd != null
+    ? `$${n(e.price_usd)} price - $${n(e.unit_cost_usd)} cost x ${n(e.units_per_month)}/month = $${n(e.monthly_profit_usd)}/month` +
+      (e.assumptions ? ` (${e.assumptions} input(s) are assumptions)` : " (all inputs sourced)")
+    : "Unit economics: not enough sourced numbers yet"));
+  const src = el("ul", "jk-src");
+  (i.evidence || []).slice(0, 4).forEach((x) => {
+    const item = el("li");
+    const a = el("a", "", x.fact || x.url);
+    a.href = x.url; a.target = "_blank"; a.rel = "noopener noreferrer";
+    item.appendChild(a); src.appendChild(item);
+  });
+  c.appendChild(src);
+  if (i.next_step) c.appendChild(el("p", "jk-next", `Next: ${i.next_step}`));
+  const act = el("div", "jk-buttons");
+  const sim = el("button", "btn", "Simulate");
+  sim.addEventListener("click", () => command("SIMULATE", i));
+  const plan = el("button", "btn", "Plan");
+  plan.addEventListener("click", () => command("PLAN", i));
+  act.append(sim, plan);
+  if (i.line !== "realestate") { // real estate stays research only
+    const go = el("button", "btn btn-primary", "Propose Launch");
+    go.addEventListener("click", () => openLaunch(i, (lastDash && lastDash.portfolio &&
+      lastDash.portfolio.businesses) || []));
+    act.appendChild(go);
+  }
+  c.appendChild(act);
+  return c;
+}
+
+function renderHome(h) {
+  const f = $("jk-feed"); clear(f);
+  if (!h.feed.length) li(f, "Jackson has nothing new yet. Scan for ideas to start.", "jk-quiet");
+  h.feed.forEach((m) => li(f, m.text, `jk-m jk-${m.kind}`));
+  $("jk-directive").textContent = h.directive;
+  const t = $("jk-tiles"); clear(t);
+  h.tiles.forEach((x) => {
+    const tile = el("div", "jk-tile"); tile.dataset.tile = x.key;
+    const v = x.value == null ? "—" : x.unit === "cents" ? money(x.value) : x.value.toLocaleString();
+    tile.appendChild(el("span", "v", v));
+    tile.appendChild(el("span", "k", x.label));
+    if (x.note) tile.appendChild(el("span", "n", x.note));
+    t.appendChild(tile);
+  });
+  const ideas = $("jk-ideas"); clear(ideas);
+  if (!h.ideas.length) {
+    ideas.appendChild(el("p", "jk-quiet", h.mock.length
+      ? `No sourced ideas yet. Scanning is MOCK until you set ${h.mock.join(", ")}.`
+      : "No sourced ideas yet. Run a scan."));
+  }
+  h.ideas.forEach((i) => ideas.appendChild(ideaCard(i)));
+  const a = $("jk-activity"); clear(a);
+  if (!h.activity.length) li(a, "No activity yet.");
+  h.activity.forEach((x) => li(a, `${new Date(x.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}  ${x.text}`));
+  $("jk-daily").checked = !!h.daily.on;
+}
+
+async function loadHome() {
+  try { renderHome(await api("/jackson/home")); } catch (e) {
+    $("jk-directive").textContent = `Couldn't load Jackson's home (${e.message}).`;
+  }
+}
+
+function wireHome() {
+  $("jk-scan").addEventListener("click", async () => {
+    $("jk-msg").textContent = "Scanning...";
+    try {
+      const r = await api("/ideas/scan", { method: "POST",
+        body: JSON.stringify({ idempotency_key: `scan-${Date.now()}` }) });
+      $("jk-msg").textContent = `Scan started (run ${r.run_id.slice(0, 8)}). Ideas appear here when it finishes.`;
+    } catch (e) { $("jk-msg").textContent = `Couldn't start a scan (${e.message}).`; }
+  });
+  $("jk-daily").addEventListener("change", async (ev) => {
+    try {
+      const r = await api("/ideas/daily", { method: "POST",
+        body: JSON.stringify({ enabled: ev.target.checked }) });
+      $("jk-msg").textContent = r.on
+        ? `Morning scan on: the brief goes to ${r.email || "you"} each morning.`
+        : "Morning scan off.";
+    } catch (e) {
+      ev.target.checked = !ev.target.checked;
+      $("jk-msg").textContent = `Couldn't change it (${e.message}).`;
+    }
+  });
+}
+
 let coreStarted = false;
+let homeWired = false;
 async function load() {
   try {
     $("err").textContent = "";
     if (!state.me) await loadMe();
     render(await api("/dashboard"));
+    if (!homeWired) { homeWired = true; wireHome(); }
+    loadHome();
     if (!coreStarted) { coreStarted = true; startCore(); }
   } catch (e) {
     $("signin").hidden = false; $("dash").hidden = true;

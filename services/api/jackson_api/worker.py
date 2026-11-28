@@ -160,6 +160,7 @@ def default_handlers() -> dict[str, Handler]:
     from .dashboard import report_handler
     from .factory_repos import push_handler as repo_push
     from .followers import snapshot_handler as follower_snapshot
+    from .ideas import scan_handler as idea_scan
     from .marketplace_research import research_handler as marketplace_research
     from .payouts import import_handler as payouts_import
     from .planner import plan_handler  # lazy: planner imports TaskResult from here
@@ -194,7 +195,7 @@ def default_handlers() -> dict[str, Handler]:
             "repo_push": repo_push, "clip_scout": clip_scout,
             "marketplace_research": marketplace_research, "apex7_import": apex7_import,
             "clip_payouts_import": payouts_import, "creator_earnings_import": payouts_import,
-            "follower_snapshot": follower_snapshot,
+            "follower_snapshot": follower_snapshot, "idea_scan": idea_scan,
             "futures_bars": futures_bars}
 
 

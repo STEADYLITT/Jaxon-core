@@ -209,7 +209,23 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
                   "letters": [event_dict(e) for e in raised]},
         "sirens": sirens,
         "ticker": [event_dict(e) for e in ticker],
+        "ideas": _board(db, tenant_id),
     }
+
+
+def _board(db, tenant_id) -> list[dict]:
+    """The plaza's holographic Opportunities board (ADR-061): the top sourced ideas only."""
+    from .models import Opportunity
+
+    since = datetime.now(UTC) - timedelta(days=30)
+    rows = db.scalars(select(Opportunity).where(
+        Opportunity.tenant_id == tenant_id, Opportunity.dedupe_key.like("idea:%"),
+        Opportunity.status != "rejected", Opportunity.updated_at >= since)
+        .order_by(Opportunity.score.desc()).limit(5)).all()
+    return [{"id": str(o.id), "title": o.title, "line": o.category,
+             "probability": (o.scores or {}).get("probability", round(o.score / 100, 2)),
+             "monthly_profit_usd": (o.economics or {}).get("monthly_profit_usd"),
+             "sources": len(o.sources or [])} for o in rows]
 
 
 @router.get("/tenants/{tenant_id}/city/state")

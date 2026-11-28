@@ -201,3 +201,55 @@ dialog::backdrop { background: rgba(0, 0, 0, .65); }
 .cx-info { color: var(--muted); font-size: .85rem; margin: .2rem 0; overflow-wrap: anywhere; }
 .cx-test { margin-top: .2rem; }
 .cards .wide { grid-column: 1 / -1; }
+
+/* --- Jackson's home (ADR-061) ------------------------------------------------------------ */
+.jk { position: relative; z-index: 1; margin-bottom: 1rem; border-color: rgba(255, 200, 92, 0.35);
+  box-shadow: 0 0 40px rgba(94, 231, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.05); }
+.jk-head { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center;
+  justify-content: space-between; }
+.jk-head h2 { margin: 0; display: flex; align-items: center; gap: .5rem; letter-spacing: .08em; }
+.jk-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--cyan);
+  box-shadow: 0 0 12px var(--cyan); }
+.jk-actions { display: flex; flex-wrap: wrap; gap: .75rem; align-items: center; }
+.jk-switch { display: inline-flex; align-items: center; gap: .4rem; color: var(--muted); }
+.jk-feed { list-style: none; margin: .9rem 0 .5rem; padding: 0; display: grid; gap: .45rem; }
+.jk-m { padding: .6rem .8rem; border-radius: 10px; background: rgba(94, 231, 255, 0.07);
+  border-left: 3px solid var(--cyan); }
+.jk-m.jk-idea { border-left-color: var(--gold); background: rgba(255, 200, 92, 0.07); }
+.jk-m.jk-failed { border-left-color: var(--red); }
+.jk-m.jk-mock { border-left-color: #8a8fb0; color: var(--muted); }
+.jk-directive { margin: .6rem 0 1rem; padding: .75rem 1rem; border-radius: 12px; font-weight: 600;
+  background: linear-gradient(90deg, rgba(255, 200, 92, 0.14), rgba(94, 231, 255, 0.06));
+  border: 1px solid rgba(255, 200, 92, 0.35); color: #ffe2a8; }
+.jk-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; }
+.jk-tile { display: flex; flex-direction: column; padding: .8rem; border-radius: 12px;
+  background: var(--glass); border: 1px solid var(--line); }
+.jk-tile .v { font-size: 1.5rem; font-weight: 700; color: var(--cyan);
+  font-variant-numeric: tabular-nums; }
+.jk-tile[data-tile=revenue] .v { color: var(--gold); }
+.jk-tile .k { font-size: .75rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.jk-tile .n { font-size: .72rem; color: #8a8fb0; }
+.jk-quick { display: flex; flex-wrap: wrap; gap: .5rem; margin: .9rem 0; }
+.jk-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; }
+.jk-grid h3 { margin: .3rem 0 .6rem; font-size: .85rem; letter-spacing: .12em;
+  text-transform: uppercase; color: var(--muted); }
+.jk-ideas { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .7rem; }
+.jk-card { padding: .8rem; border-radius: 12px; background: rgba(10, 22, 38, 0.8);
+  border: 1px solid var(--line); display: flex; flex-direction: column; gap: .35rem; }
+.jk-card h4 { margin: 0; font-size: 1rem; }
+.jk-idea-top { display: flex; justify-content: space-between; gap: .5rem; font-size: .75rem; }
+.jk-line { color: var(--cyan); letter-spacing: .08em; text-transform: uppercase; }
+.jk-prob { color: var(--gold); font-weight: 700; }
+.jk-thesis, .jk-econ, .jk-next { margin: 0; font-size: .85rem; color: var(--muted); }
+.jk-econ { color: var(--text); font-variant-numeric: tabular-nums; }
+.jk-src { margin: 0; padding-left: 1rem; font-size: .8rem; }
+.jk-src a { color: var(--cyan); }
+.jk-buttons { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .3rem; }
+.jk-activity { margin: 0; padding-left: 1.1rem; font-size: .85rem; color: var(--muted);
+  max-height: 420px; overflow-y: auto; }
+.jk-quiet { color: var(--muted); }
+.jk-msg { color: var(--gold); min-height: 1.2em; margin: .6rem 0 0; }
+@media (max-width: 760px) {
+  .jk-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .jk-grid { grid-template-columns: 1fr; }
+}
