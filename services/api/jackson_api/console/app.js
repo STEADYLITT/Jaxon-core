@@ -72,6 +72,36 @@ function describeResult(r) {
     .map(([k, v]) => `${k.replace(/_/g, " ")} ${Array.isArray(v) ? v.join(", ") : v}`).join(" · ");
 }
 
+// The exact URL each service posts its events to, with this tenant's id, ready to copy.
+function webhookRow(w) {
+  const box = document.createElement("div");
+  box.className = "cx-hook";
+  const label = document.createElement("span");
+  label.className = "cx-hook-label";
+  label.textContent = "Webhook URL";
+  const code = document.createElement("code");
+  code.textContent = w.url || w.path;
+  const copy = document.createElement("button");
+  copy.className = "secondary cx-copy";
+  copy.textContent = "Copy";
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(w.url || w.path);
+      copy.textContent = "Copied";
+    } catch (_) { // no clipboard permission: select it so Ctrl/Cmd+C works
+      const r = document.createRange(); r.selectNodeContents(code);
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+      copy.textContent = "Selected: press Ctrl/Cmd+C";
+    }
+    setTimeout(() => { copy.textContent = "Copy"; }, 2500);
+  });
+  const where = document.createElement("p");
+  where.className = "cx-hook-where";
+  where.textContent = w.where + (w.note ? ` (${w.note})` : "");
+  box.append(label, code, copy, where);
+  return box;
+}
+
 async function renderConnections() {
   const ul = $("connections");
   let rows;
@@ -96,6 +126,7 @@ async function renderConnections() {
     if (c.testable && !c.missing.length) parts.push(describeResult(c.last_test));
     info.textContent = parts.join(" — ");
     el.appendChild(info);
+    if (c.webhook) el.appendChild(webhookRow(c.webhook));
     if (c.testable) {
       const b = document.createElement("button");
       b.className = "secondary cx-test";
