@@ -259,3 +259,49 @@ def test_community_shots(client, world, make_token, maker, owner_db, drain, wher
         page.locator("#lf-community").scroll_into_view_if_needed()
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-community-scope.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_growth_shots(client, world, make_token, maker, owner_db, drain, where, monkeypatch):
+    """ADR-065: a growth venture's approval (rules-first community posts) and the Reddit
+    connection Steady connects once (his own account)."""
+    from sqlalchemy import update
+    from test_console_ui import console
+
+    from jackson_api.connectors import reddit as R
+    from jackson_api.models import Opportunity
+
+    for v in R.VARS:
+        monkeypatch.delenv(v, raising=False)
+    OUT.mkdir(parents=True, exist_ok=True)
+    owner_db.execute(update(Business).where(Business.id == world.biz_a)
+                     .values(line="courses", name="Replay Trainer"))
+    owner_db.add(Opportunity(
+        tenant_id=world.tenant_a, title="Teach replay practice where traders learn",
+        category="courses", dedupe_key=f"idea:courses:growth-{uuid.uuid4().hex[:6]}",
+        signals=[], created_by="run", score=58, uncertainty=0.4,
+        summary="Useful, disclosed posts in communities that allow them.",
+        sources=[{"url": "https://a.example/g", "fact": "x"}],
+        scores={"probability": 0.55, "kind": "improvement", "business_id": str(world.biz_a),
+                "plan": {"budget_usd": 0, "days": 21, "steps": [
+                    {"kind": "community_post", "title": "Replay routine in r/learnprogramming",
+                     "params": {"platform": "reddit", "community": "learnprogramming",
+                                "brief": "A daily replay-practice routine; no links."}},
+                    {"kind": "community_post", "title": "Ask r/Daytrading how they practise",
+                     "params": {"platform": "reddit", "community": "Daytrading",
+                                "brief": "A genuine question about practice routines."}}]}}))
+    owner_db.commit()
+    tok = make_token(world.alice)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, tok, viewport=vp) as (page, errors):
+        page.wait_for_selector(".jk-card:has-text('Improvement to your business')")
+        page.click(".jk-card button:has-text('Propose Launch')")
+        page.wait_for_selector("#launchdlg[open] #lf-steps:not([hidden])")
+        assert page.input_value("#lf-social") == "reddit"
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-growth-approve.png"))
+        page.click("#launchdlg button[value=cancel]")
+        row = page.wait_for_selector("#connections li[data-connector=reddit]")
+        row.scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-reddit-connection.png"))

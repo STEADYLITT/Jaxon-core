@@ -35,6 +35,7 @@ How to paste a variable into Railway (same every time):
 | 12 | **Alpaca paper** (steps below) | `ALPACA_PAPER_KEY_ID`, `ALPACA_PAPER_SECRET_KEY` | your paper account number, status and equity |
 | 13 | **Meta ads** (steps below) | `META_ACCESS_TOKEN`, `META_AD_ACCOUNT_ID` | your ad account name, status and currency |
 | 14 | **TikTok ads** (steps below) | `TIKTOK_ACCESS_TOKEN`, `TIKTOK_ADVERTISER_ID` | your advertiser name and status |
+| 15 | **Reddit** (steps below) | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USERNAME`, `REDDIT_PASSWORD` | your account name and karma |
 | — | **Claude** | `ANTHROPIC_API_KEY` (already set) | how many models your key can use (free call) |
 
 Not built yet: SMS/calls, so it always shows MOCK. File storage (S3) is optional, because files live on the Railway disk.
@@ -318,6 +319,28 @@ fal.ai keeps generated files on its own servers. Post a clip within a few days o
 | `TELEGRAM_BOT_TOKEN` | the BotFather token (secret, seal it) |
 | `TELEGRAM_CHAT_ID` | your group's id (starts with -100) |
 | `TELEGRAM_WEBHOOK_SECRET` | auto-invite: 16 to 64 random letters/digits you make up (secret, seal it) |
+
+**Community factory (ADR-064).** To let Jackson build out a server inside a venture, give the bot **Manage Channels**, **Manage Roles** and **Manage Messages** in that server. Only `DISCORD_BOT_TOKEN` and `DISCORD_GUILD_ID` are needed for that. One server per brand: you create it and invite the bot, and Jackson does the rest once a Launch allows "Set up my community".
+
+---
+
+## Reddit (member growth from your own account, ADR-065)
+
+Jackson posts only from **your** account, only inside a Launch that covers `reddit`, and only after reading each community's rules. He skips any community whose rules limit promotion. Every post ends with "Disclosure: I run <your business>."
+
+### Click steps
+1. Log in to Reddit as the account Jackson should post from. A script app can't use an account with two-factor sign-in.
+2. Go to reddit.com/prefs/apps → **create another app** → type **script**, any name, redirect uri `http://localhost`.
+3. Under the app's name is the **client id**; **secret** is the client secret.
+4. If Reddit asks you to register for API access, do that first. It is Reddit's one-time approval.
+
+### Variables
+| Name | What |
+|---|---|
+| `REDDIT_CLIENT_ID` | the app's client id |
+| `REDDIT_CLIENT_SECRET` | the app's secret (secret, seal it) |
+| `REDDIT_USERNAME` | the account's username, without u/ |
+| `REDDIT_PASSWORD` | the account's password (secret, seal it) |
 
 ---
 
