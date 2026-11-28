@@ -210,7 +210,35 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
         "sirens": sirens,
         "ticker": [event_dict(e) for e in ticker],
         "ideas": _board(db, tenant_id),
+        "factory": _factory(db, tenant_id),
     }
+
+
+def _factory(db, tenant_id) -> dict:
+    """The Agent Factory (ADR-062): proposed agents (drafts) waiting for Steady, and the
+    cap. Only Steady approves; agents can only ever propose drafts."""
+    from .agents import MAX_ACTIVE_SPECS
+    from .models import AgentSpec, Task
+
+    active_names = set(db.scalars(select(AgentSpec.name).where(
+        AgentSpec.tenant_id == tenant_id, AgentSpec.status == "active")).all())
+    drafts = db.scalars(select(AgentSpec).where(
+        AgentSpec.tenant_id == tenant_id, AgentSpec.status == "draft")
+        .order_by(AgentSpec.created_at.desc()).limit(40)).all()
+    out, seen = [], set()
+    for d in drafts:
+        if d.name in seen:
+            continue  # the newest version of each proposal
+        seen.add(d.name)
+        passed = db.scalar(select(Task.output).where(
+            Task.agent_spec_id == d.id, Task.kind == "agent_eval", Task.status == "succeeded")
+            .order_by(Task.finished_at.desc()).limit(1))
+        out.append({"id": str(d.id), "name": d.name, "role": d.role, "version": d.version,
+                    "line": city._spec_line(db, d) or city.spec_department(d.name, d.role),
+                    "upgrade": d.name in active_names, "created_by": d.created_by,
+                    "evaluated": bool(passed and passed.get("passed")),
+                    "tools": list(d.allowed_tools or [])})
+    return {"drafts": out[:20], "active": len(active_names), "cap": MAX_ACTIVE_SPECS}
 
 
 def _board(db, tenant_id) -> list[dict]:

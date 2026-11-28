@@ -85,7 +85,7 @@ export function Streets({ count, light }: { count: number; light: boolean }) {
     return light ? out.filter((_, i) => i % 2 === 0) : out;
   }, [blocks, light]);
 
-  const lots = useMemo(() => freeLots(count), [count]);
+  const lots = useMemo(() => freeLots(count).slice(1), [count]); // lot 0: the Agent Factory
 
   return (
     <group name="streets">
@@ -167,8 +167,8 @@ function WallStTicker() {
         <meshBasicMaterial ref={glow} color="#00e5ff" transparent toneMapped={false} />
       </mesh>
       {items.map((it, i) => (
-        <Label key={it.e.id} position={[(i - 1) * 22, 2.4, z]} className="label holo ticker-holo">
-          {describeItem(it).slice(0, 64)}</Label>
+        <Label key={it.e.id} position={[(i - 1) * 40, 2.4, z]} className="label holo ticker-holo">
+          {describeItem(it).slice(0, 40)}</Label>
       ))}
     </group>
   );

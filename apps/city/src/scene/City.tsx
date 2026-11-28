@@ -5,7 +5,7 @@ import * as THREE from "three";
 
 import {
   BUILDING_W, FLOOR_H, LOBBY_H, ORB, ORB_Y, PITCH, STREET, TOWER_H, TOWER_W, buildingHeight,
-  buildingPos, cityHalf, facing, ringsFor,
+  buildingPos, cityHalf, facing, factoryPos, ringsFor,
   windowColor, windows, type Vec3,
 } from "../lib/layout";
 import type { Mode } from "../lib/mode";
@@ -14,6 +14,7 @@ import { statusesAt, type PastStatus } from "../lib/replay";
 import { useCity, type Focus } from "../lib/store";
 import { slowFactor } from "../lib/effects";
 import { BeamColumn, CoinBurst, EnvelopeFlight } from "./Life";
+import { AgentFactory } from "./Factory";
 import { IdeaBoard } from "./IdeaBoard";
 import { Streets } from "./Streets";
 import { CeoTower, HoloLot, JaxonOrb, Tower as DeptTower, crownH } from "./Architecture";
@@ -55,6 +56,10 @@ function poseFor(focus: Focus, s: Snapshot, aspect: number, inOffice: boolean): 
     const back = 26 * far;
     return { pos: [x + Math.sin(r) * back, h + 9 * far, z + Math.cos(r) * back],
       target: [x, h / 2, z], key: `b${d.id}` };
+  }
+  if (focus.kind === "factory") { // across the street from the Agent Factory
+    const [x, , z] = factoryPos(s.departments.length);
+    return { pos: [x, 14 * far, z + 30 * far], target: [x, 3, z], key: "factory" };
   }
   if (focus.kind === "jaxon") return { pos: [0, ORB_Y + 4, 24 * far], target: ORB, key: "jaxon" };
   if (focus.kind === "ceo") return { pos: [0, TOWER_H + 6, 20 * far], target: [0, TOWER_H - 2, 0], key: "ceo" };
@@ -507,6 +512,7 @@ export default function City({ mode }: { mode: Mode }) {
         <group name="city" onPointerMissed={() => useCity.getState().setFocus(null)}>
           <Streets count={n} light={light} />
           <IdeaBoard />
+          <AgentFactory count={n} />
           <Tower inbox={s.inbox.approvals.length} />
           <CeoLabel inbox={s.inbox.approvals.length} />
           <Orb />

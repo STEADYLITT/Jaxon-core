@@ -62,6 +62,12 @@ export interface Snapshot {
   client?: { business: string; read_only: boolean; label?: string; expires_at?: string | null };
   ticker: CityEvent[];
   ideas?: BoardIdea[]; // the plaza's Opportunities board (owner view only)
+  factory?: { drafts: DraftAgent[]; active: number; cap: number }; // ADR-062
+}
+
+export interface DraftAgent {
+  id: string; name: string; role: string; version: number; line: string;
+  upgrade: boolean; created_by: string; evaluated: boolean; tools: string[];
 }
 
 export interface BoardIdea {

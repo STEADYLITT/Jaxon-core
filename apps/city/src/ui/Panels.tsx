@@ -393,6 +393,47 @@ function FloorPanel({ deptId, floorId }: { deptId: string; floorId: string }) {
   );
 }
 
+/** The Agent Factory (ADR-062): proposed agents wait here for Steady. Evaluate runs the
+ *  spec's sandbox tests; Approve (owner only, after a passing evaluation, within the cap,
+ *  with only tools Steady has granted) sends the agent to its department's floor. */
+function FactoryPanel() {
+  const setFocus = useCity((st) => st.setFocus);
+  const f = useCity((st) => st.snapshot?.factory);
+  const [busy, setBusy] = useState("");
+  const [msg, setMsg] = useState("");
+  async function act(id: string, what: "evaluate" | "activate", name: string) {
+    setBusy(id + what); setMsg("");
+    try {
+      await post(`/agents/${id}/${what}`);
+      setMsg(what === "evaluate" ? `Evaluating ${name} in the sandbox…`
+        : `${name} approved: watch it fly to its floor.`);
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy("");
+  }
+  const drafts = f?.drafts ?? [];
+  return (
+    <Shell title="Agent Factory" label="factory" onClose={() => setFocus(null)}>
+      <p className="muted">{drafts.length} proposed · {f?.active ?? 0} of {f?.cap ?? 25} active
+        agents. Only you approve; agents can only propose drafts.</p>
+      {drafts.length === 0 && <p className="muted">No proposals waiting.</p>}
+      <ol className="drafts">
+        {drafts.map((d) => (
+          <li key={d.id} data-draft={d.name}>
+            <b>{d.name}</b> <span className="muted">v{d.version}{d.upgrade ? " (update)" : ""} · {d.role}</span>
+            <div className="muted">goes to: {d.line} · tools: {d.tools.length ? d.tools.join(", ") : "none"}
+              {" · "}{d.evaluated ? "sandbox test passed" : "not evaluated yet"}</div>
+            <div className="controls">
+              <button disabled={!!busy} onClick={() => act(d.id, "evaluate", d.name)}>Evaluate</button>
+              <button disabled={!!busy || !d.evaluated} onClick={() => act(d.id, "activate", d.name)}>Approve</button>
+            </div>
+          </li>
+        ))}
+      </ol>
+      {msg && <p className="msg">{msg}</p>}
+    </Shell>
+  );
+}
+
 export function Panels() {
   const focus: Focus = useCity((st) => st.focus);
   const share = useCity((st) => st.shareToken);
@@ -405,6 +446,7 @@ export function Panels() {
     case "jaxon": return <JaxonPanel />;
     case "ceo": return <InboxPanel />;
     case "trace": return <TracePanel runId={focus.runId} />;
+    case "factory": return <FactoryPanel />;
     default: return null;
   }
 }
