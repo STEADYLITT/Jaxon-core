@@ -235,3 +235,120 @@ def setup(tenant_id: uuid.UUID, body: SetupIn, m: TenantMember, db: DB) -> dict:
         made.append({"id": str(b.id), "name": name, "line": line})
     db.commit()
     return {"created": made}
+
+
+# --- Rhythm (ADR-069) -----------------------------------------------------------------------
+
+WEEKLY_KEY = "weekly-plan"
+
+
+def _weekly_run(db, tenant_id):
+    from .models import WorkflowRun
+
+    return db.scalar(select(WorkflowRun).where(
+        WorkflowRun.tenant_id == tenant_id,
+        WorkflowRun.idempotency_key.like(f"{WEEKLY_KEY}-%"),
+        WorkflowRun.status.not_in(("succeeded", "failed", "canceled"))).limit(1))
+
+
+class WeeklyIn(BaseModel):
+    enabled: bool = True
+
+
+@router.post("/tenants/{tenant_id}/companies/weekly")
+def weekly(tenant_id: uuid.UUID, body: WeeklyIn, m: TenantMember, db: DB) -> dict:
+    """The Brain's weekly plan for every company: now, then each Monday 07:00 UTC."""
+    from .contracts import CommandType
+    from .runs import CommandError, control_run, create_run
+
+    _owner(m)
+    run = _weekly_run(db, tenant_id)
+    if not body.enabled:
+        if run is not None:
+            try:
+                control_run(db, run, CommandType.STOP, m.user_id)
+            except CommandError as e:
+                db.rollback()
+                raise HTTPException(e.status, e.message) from None
+            db.commit()
+        return {"on": False}
+    if run is not None:
+        return {"on": True, "run_id": str(run.id)}
+    try:
+        run, _ = create_run(db, tenant_id, m.user_id, {
+            "type": "REPORT", "objective": "Weekly plan for every company",
+            "idempotency_key": f"{WEEKLY_KEY}-{uuid.uuid4().hex}"},
+            first_task={"kind": "weekly_plan", "title": "Weekly plan", "tool_scope": [],
+                        "input": {"repeat": True}})
+    except CommandError as e:
+        db.rollback()
+        raise HTTPException(e.status, {"code": e.code, "message": e.message}) from None
+    db.commit()
+    return {"on": True, "run_id": str(run.id)}
+
+
+@router.get("/tenants/{tenant_id}/companies-morning")
+def morning(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
+    from .rhythm import morning_pages, pages_text
+
+    pages = morning_pages(db, tenant_id)
+    return {"pages": pages, "text": "\n".join(pages_text(pages)),
+            "weekly_on": _weekly_run(db, tenant_id) is not None}
+
+
+@router.get("/tenants/{tenant_id}/companies/{bid}/week")
+def week(tenant_id: uuid.UUID, bid: uuid.UUID, m: TenantMember, db: DB) -> dict:
+    from .models import WeeklyPlan
+
+    _biz(db, tenant_id, bid)
+    p = db.scalar(select(WeeklyPlan).where(WeeklyPlan.business_id == bid)
+                  .order_by(WeeklyPlan.week_start.desc()).limit(1))
+    if p is None:
+        return {"plan": None}
+    return {"plan": {"id": str(p.id), "week_start": p.week_start.isoformat(),
+                     "status": p.status, "mode": p.mode, "reason": p.reason, "plan": p.plan,
+                     "pnl_30d": (p.numbers or {}).get("pnl_30d")}}
+
+
+class AssignIn(BaseModel):
+    chief: Literal["cmo", "cro", "coo", "cfo"]
+    index: int = Field(ge=0, le=5)
+
+
+@router.post("/tenants/{tenant_id}/companies/{bid}/assignments", status_code=201)
+def start_assignment(tenant_id: uuid.UUID, bid: uuid.UUID, body: AssignIn, m: TenantWriter,
+                     db: DB) -> dict:
+    """Start one of this week's tasks: a plan run for that company (policy governs it)."""
+    from .models import WeeklyPlan
+    from .runs import CommandError, create_run
+
+    _biz(db, tenant_id, bid)
+    p = db.scalar(select(WeeklyPlan).where(WeeklyPlan.business_id == bid,
+                                           WeeklyPlan.status == "ready")
+                  .order_by(WeeklyPlan.week_start.desc()).limit(1))
+    tasks = ((p.plan or {}).get(body.chief) or []) if p else []
+    if body.index >= len(tasks):
+        raise HTTPException(404, "no such task in this week's plan")
+    t = tasks[body.index]
+    try:
+        run, _ = create_run(db, tenant_id, m.user_id, {
+            "type": "PLAN", "business_id": str(bid),
+            "objective": f"{CO.CHIEFS[body.chief][0]}: {t['task']} (measure: {t['measure']})",
+            "idempotency_key": f"assign-{p.id}-{body.chief}-{body.index}"})
+    except CommandError as e:
+        db.rollback()
+        raise HTTPException(e.status, {"code": e.code, "message": e.message}) from None
+    db.commit()
+    return {"run_id": str(run.id)}
+
+
+@router.get("/tenants/{tenant_id}/companies/{bid}/export.csv")
+def export(tenant_id: uuid.UUID, bid: uuid.UUID, m: TenantMember, db: DB):
+    from fastapi.responses import PlainTextResponse
+
+    from .rhythm import export_csv
+
+    b = _biz(db, tenant_id, bid)
+    return PlainTextResponse(export_csv(db, tenant_id, b.id), media_type="text/csv",
+                             headers={"Content-Disposition":
+                                      f'attachment; filename="{b.name[:40]}-tax-export.csv"'})

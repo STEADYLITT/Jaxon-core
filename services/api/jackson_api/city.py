@@ -76,6 +76,8 @@ BUILT_IN = {
     "community_bot": ("community", "onboarding", "Community Bot",
                       "Jackson's scheduled bots in Steady's community (watchlist, promos, "
                       "role sync)"),
+    "weekly_plan": ("finance", "briefing", "The Brain",
+                    "each company's weekly goals and tasks for its four chiefs"),
     "signal_scan": ("community", "onboarding", "Escalation",
                     "Signal scan: routes tickets, raises the six interrupts, queues reminders"),
     "invoice_remind": ("finance", "ledger", "Reminder",

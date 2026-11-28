@@ -22,6 +22,7 @@ function kpiText(k) {
 async function loadCompanies() {
   const box = $("co-list"); if (!box) return;
   loadSignal();
+  loadMorning();
   try {
     const d = await api("/companies");
     $("co-yes").textContent = String(d.holding.waiting_on_yes);
@@ -131,6 +132,40 @@ async function companySignal(c) {
   });
 }
 
+
+const CHIEF_T = { cmo: "AI CMO", cro: "AI CRO", coo: "AI COO", cfo: "AI CFO" };
+
+async function loadMorning() {
+  try {
+    const m = await api("/companies-morning");
+    $("mp-text").textContent = m.text;
+    $("wk-on").checked = !!m.weekly_on;
+  } catch (e) { $("mp-text").textContent = `Couldn't load it (${e.message}).`; }
+}
+
+async function companyWeek(c) {
+  const box = $("co-week"); clear(box);
+  const w = (await api(`/companies/${c.id}/week`)).plan;
+  if (!w) { box.appendChild(el("p", "hint", "No weekly plan yet. Turn on the weekly plan above.")); return; }
+  if (w.status === "skipped") { box.appendChild(el("p", "hint", `Week of ${w.week_start}: skipped — ${w.reason}`)); return; }
+  box.appendChild(el("p", "", `Week of ${w.week_start} · goals: ${w.plan.goals.join(" · ")}`));
+  ["cmo", "cro", "coo", "cfo"].forEach((ch) => {
+    const col = el("section", "co-wcol"); col.dataset.week = ch;
+    col.appendChild(el("h4", "", CHIEF_T[ch]));
+    (w.plan[ch] || []).forEach((t, i) => {
+      const p = el("p", "co-wtask"); p.append(el("b", "", t.task), ` — ${t.measure} `);
+      p.appendChild(btn("Start", async () => {
+        try {
+          await api(`/companies/${c.id}/assignments`, { method: "POST", body: JSON.stringify({ chief: ch, index: i }) });
+          $("co-dmsg").textContent = `${CHIEF_T[ch]} started: ${t.task}`;
+        } catch (e) { $("co-dmsg").textContent = `Couldn't start it (${e.message}).`; }
+      }));
+      col.appendChild(p);
+    });
+    box.appendChild(col);
+  });
+}
+
 function agentRow(c, a) {
   const row = el("details", `co-agent st-${a.status.replace(" ", "-")}`);
   row.dataset.agent = a.key;
@@ -204,6 +239,14 @@ async function openCompany(id) {
     $("co-kform").dataset.company = c.id;
     $("co-iform").dataset.company = c.id;
     await companySignal(c);
+    await companyWeek(c);
+    $("co-export").onclick = async (ev) => {
+      ev.preventDefault();
+      const r = await fetch(`/tenants/${encodeURIComponent(state.tenant)}/companies/${c.id}/export.csv`,
+        { headers: { Authorization: `Bearer ${await bearer()}` } });
+      const url = URL.createObjectURL(new Blob([await r.text()], { type: "text/csv" }));
+      const a = document.createElement("a"); a.href = url; a.download = `${c.name}-tax-export.csv`; a.click();
+    };
     if (!dlg.open) dlg.showModal();
   } catch (e) { $("co-msg").textContent = `Couldn't open it (${e.message}).`; }
 }
@@ -229,6 +272,14 @@ function wireCompanies() {
       $("co-icust").value = ""; $("co-iemail").value = ""; $("co-iamt").value = "";
       openCompany(id);
     } catch (e) { $("co-dmsg").textContent = `Couldn't draft it (${e.message}).`; }
+  });
+  $("wk-on").addEventListener("change", async (ev) => {
+    try {
+      await api("/companies/weekly", { method: "POST", body: JSON.stringify({ enabled: ev.target.checked }) });
+    } catch (e) {
+      ev.target.checked = !ev.target.checked;
+      $("co-msg").textContent = `Couldn't change it (${e.message}).`;
+    }
   });
   $("sg-scan").addEventListener("change", async (ev) => {
     try {

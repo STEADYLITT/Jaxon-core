@@ -169,6 +169,7 @@ def default_handlers() -> dict[str, Handler]:
     from .realestate import comps_handler as property_comps
     from .realestate import skip_trace_handler as skip_trace
     from .research import research_handler
+    from .rhythm import weekly_handler as weekly_plan
     from .routes_launches import propose_handler as launch_propose
     from .signal import refund_handler as refund_prepare
     from .signal import remind_handler as invoice_remind
@@ -203,7 +204,7 @@ def default_handlers() -> dict[str, Handler]:
             "clip_payouts_import": payouts_import, "creator_earnings_import": payouts_import,
             "follower_snapshot": follower_snapshot, "idea_scan": idea_scan,
             "signal_scan": signal_scan, "invoice_remind": invoice_remind,
-            "refund_prepare": refund_prepare,
+            "refund_prepare": refund_prepare, "weekly_plan": weekly_plan,
             "venture_step": venture_step, "community_bot": community_bot,
             "growth_track": growth_track,
             "futures_bars": futures_bars}

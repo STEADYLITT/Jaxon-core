@@ -70,7 +70,7 @@ BRAIN = R("brain", "The Brain", "ceo", "AI CEO: weekly goals, strategy, what mat
            "Set this week's goals and assign concrete tasks to each chief",
            "Every morning: send the page (came in, went out, numbers, waiting on Steady)",
            "Escalate only the interrupts; everything else runs"),
-          kinds=("plan", "daily_report"), hands=("models",),
+          kinds=("plan", "weekly_plan"), hands=("models",),
           triggers=("weekly Monday 07:00", "daily 07:00", "an interrupt"),
           kpis=("revenue_30d", "tasks_done_7d", "waiting_on_yes"), autonomy=3, shared="rnd")
 
@@ -210,8 +210,8 @@ AGENTS: tuple[Role, ...] = (
       kpis=("checks_failed_30d",), autonomy=3, shared="factory"),
     R("sop_writer", "SOP Writer", "coo", "writes how-we-do-it pages into /operations",
       ("Write the SOP from what was done", "Save it to the knowledge base"),
-      hands=("models",), triggers=("new process",), kpis=("knowledge_docs",), autonomy=3,
-      gap="writes to the knowledge base from phase 3 (weekly rhythm)",
+      hands=("models",), kinds=("weekly_plan",), triggers=("new process",),
+      kpis=("knowledge_docs",), autonomy=3,
       shared="factory"),
     R("support_manager", "Support Manager", "coo", "owns the support queue and response "
       "times", ("Watch open tickets", "Escalate angry customers"), hands=("email",),
@@ -272,9 +272,9 @@ AGENTS: tuple[Role, ...] = (
       triggers=("daily",), kpis=("members_active", "members_lost_30d"), autonomy=3,
       shared="finance"),
     R("finance_manager", "Finance Manager", "cfo", "owns the P&L from real rows",
-      ("Revenue minus costs, by business", "Report weekly"), triggers=("weekly",),
+      ("Revenue minus costs, by business", "Report weekly"), kinds=("weekly_plan",),
+      triggers=("weekly",),
       kpis=("revenue_30d", "spend_30d"), autonomy=3,
-      gap="the weekly P&L arrives with the rhythm (phase 3)",
       shared="finance"),
     R("bookkeeper", "Bookkeeper", "cfo", "records every money movement exactly once",
       ("Record payouts and sales as reported",), kinds=("clip_payouts_import",
@@ -292,10 +292,11 @@ AGENTS: tuple[Role, ...] = (
       gap="needs subscription prices from Whop plans before it projects"),
     R("tax_prep", "Tax Prep", "cfo", "keeps a clean export for the accountant (never files)",
       ("Export revenue and costs by month",), triggers=("monthly",), kpis=(),
-      autonomy=1, shared="finance", gap="the export lands with the morning page (phase 3)"),
+      autonomy=1, shared="finance",
+      extra={"built_in": "month-by-month CSV export on the company page"}),
     R("morning_reporter", "Morning Reporter", "cfo", "sends the morning page",
       ("What came in, what went out, the numbers, what's waiting on Steady",),
-      kinds=("daily_report",), hands=("email",), triggers=("daily 07:00",),
+      kinds=("idea_scan", "daily_report"), hands=("email",), triggers=("daily 07:00",),
       kpis=("waiting_on_yes",), autonomy=3, shared="finance"),
 )
 BY_KEY = {a.key: a for a in (BRAIN, *AGENTS)}
