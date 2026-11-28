@@ -38,9 +38,9 @@ function Instanced({ items, children }: {
   return <instancedMesh ref={ref} args={[undefined, undefined, items.length]}>{children}</instancedMesh>;
 }
 
-export function Streets({ count, light }: { count: number; light: boolean }) {
-  const R = ringsFor(count);
-  const half = cityHalf(count);
+export function Streets({ count, light, extra = 0 }: { count: number; light: boolean; extra?: number }) {
+  const R = ringsFor(count + extra);
+  const half = cityHalf(count, extra);
   const lines = useMemo(() => Array.from({ length: 2 * R + 2 }, (_, k) => (k - R - 0.5) * PITCH), [R]);
   const blocks = useMemo(() => {
     const out: [number, number][] = [];
@@ -85,9 +85,8 @@ export function Streets({ count, light }: { count: number; light: boolean }) {
     return out.filter((_, i) => i % (light ? 4 : 2) === 0); // ADR-073: fewer lamps, calmer streets
   }, [blocks, light]);
 
-  const sites = useCity((st) => (st.shareToken ? 0 : st.snapshot?.ventures?.length ?? 0));
-  // lot 0: the Agent Factory; then one lot per venture build site (ADR-066)
-  const lots = useMemo(() => freeLots(count).slice(1 + sites), [count, sites]);
+  // lot 0: the Agent Factory; then company districts (ADR-070) and venture sites (ADR-066)
+  const lots = useMemo(() => freeLots(count, extra).slice(1 + extra), [count, extra]);
 
   const walk = useCity((st) => st.walk); // ADR-073: road markings only at street level
   return (

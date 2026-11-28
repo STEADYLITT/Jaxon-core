@@ -489,3 +489,16 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
   border-radius: 999px; min-height: 34px; padding: 0 14px; font-weight: 500; }
 .jarvis .command-bar button.send { border-color: rgba(255, 176, 32, 0.55) !important; color: #ffd98a !important; }
 .jarvis .command-bar { background: rgba(6, 14, 30, 0.6) !important; border-color: rgba(94, 231, 255, 0.35) !important; }
+/* ADR-070: company districts and the always-visible yes counter */
+.hud .stat.yes { border-color: rgba(255, 176, 32, 0.7); }
+.hud .stat.yes b, .hud .stat.yes strong { color: #ffb020; }
+.label.district { width: 170px; padding: 5px 8px; border-color: rgba(240, 176, 64, 0.5); }
+.label.district b { display: block; color: #ffd98a; font-size: 0.66rem; }
+.label.district .dim { display: block; color: rgba(234, 246, 255, 0.7); }
+.label.district .ask { display: block; color: #ffb020; }
+@media (max-width: 599px) { .label.district { width: 118px; font-size: 0.5rem; } }
+.label.ceo .holding { display: block; font-size: 0.55em; letter-spacing: 0.14em; color: rgba(255, 217, 138, 0.8); }
+
+/* ADR-070 + ADR-073: a district's sign looks like every other calm sign */
+.label.district { background: rgba(6, 14, 30, 0.42); border: 1px solid rgba(94, 231, 255, 0.28);
+  border-radius: 4px; font-weight: 500; letter-spacing: 0.06em; backdrop-filter: blur(3px); }

@@ -23,7 +23,9 @@ function flyTo(f: Answer["focus"]) {
   let to: Focus = null;
   if (f.kind === "ceo") to = { kind: "ceo" };
   else if (f.kind === "board") to = { kind: "board" };
-  else if (f.kind === "department" || f.kind === "company") {
+  else if (f.kind === "company" && f.id && (st.snapshot?.companies ?? []).some((c) => c.id === f.id)) {
+    to = { kind: "company", id: f.id };
+  } else if (f.kind === "department" || f.kind === "company") {
     const key = f.kind === "department" ? f.key : f.line;
     const d = depts.find((x) => x.key === key);
     to = d ? { kind: "building", id: d.id } : { kind: "ceo" };

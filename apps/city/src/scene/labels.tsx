@@ -67,7 +67,8 @@ export function LabelDeclutter() {
     tick.current = now;
     const rank = (el: HTMLElement) =>
       el.classList.contains("ceo") ? 0
-        : el.classList.contains("holo") || el.classList.contains("venture") ? 1 : 2;
+        : el.classList.contains("holo") || el.classList.contains("venture") ||
+          el.classList.contains("district") ? 1 : 2;
     const items = [...layer.current.querySelectorAll<HTMLElement>(".label:not(.ticker-holo):not(.off)")]
       .map((el) => {
         const r = el.getBoundingClientRect();

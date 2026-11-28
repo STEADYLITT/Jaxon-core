@@ -51,7 +51,7 @@ export function windowState(a: Agent, now = Date.now()): string {
 // department gets its own block (lot) facing the street toward the plaza; the blocks that
 // are left stay empty, ready for a new department or one of Steady's companies.
 export const BLOCK = 18;      // a block's buildable square
-export const STREET = 12;     // street width, kerb to kerb
+export const STREET = 16;     // street width, kerb to kerb (ADR-073: more air)
 export const PITCH = BLOCK + STREET;
 export const LOBBY_H = 4;     // a tower's ground-floor lobby; agent floors stack above it
 export const MIN_RINGS = 2;   // 5 x 5 blocks: 24 lots around the plaza
@@ -98,20 +98,30 @@ export function buildingPos(d: Department, count = 15): Vec3 {
 }
 
 /** Lots with no department yet (room for new departments or companies). */
-export function freeLots(count: number): Vec3[] {
-  const cells = lotCells(ringsFor(count));
+export function freeLots(count: number, extra = 0): Vec3[] {
+  const cells = lotCells(ringsFor(count + extra));
   return cells.slice(count).map(([i, j]) => [i * PITCH, 0, j * PITCH] as Vec3);
 }
 
 /** The Agent Factory (ADR-062) stands on the first empty lot. */
-export function factoryPos(count: number): Vec3 {
-  return freeLots(count)[0] ?? [0, 0, 0];
+export function factoryPos(count: number, extra = 0): Vec3 {
+  return freeLots(count, extra)[0] ?? [0, 0, 0];
+}
+
+/** Company districts (ADR-070): the lots right after the Agent Factory's. */
+export function companyLots(count: number, extra: number, companies: number): Vec3[] {
+  return freeLots(count, extra).slice(1, 1 + companies);
+}
+
+/** Lots beyond the departments that the City needs: company districts + venture sites. */
+export function extraLots(s: { companies?: unknown[]; ventures?: unknown[] }): number {
+  return (s.companies?.length ?? 0) + Math.min(s.ventures?.length ?? 0, MAX_VENTURE_SITES);
 }
 
 /** Venture build sites (ADR-066): the empty lots after the Agent Factory's. */
 export const MAX_VENTURE_SITES = 6;
-export function ventureLots(count: number): Vec3[] {
-  return freeLots(count).slice(1, 1 + MAX_VENTURE_SITES);
+export function ventureLots(count: number, extra = 0, companies = 0): Vec3[] {
+  return freeLots(count, extra).slice(1 + companies, 1 + companies + MAX_VENTURE_SITES);
 }
 
 /** Share of a venture's plan that is finished (done, failed or skipped), 0..1. */
@@ -121,8 +131,8 @@ export function ventureProgress(v: { steps: number; done: number; failed: number
 }
 
 /** Half the size of the street grid, kerb of the outer street included. */
-export function cityHalf(count: number): number {
-  return (ringsFor(count) + 0.5) * PITCH + STREET / 2;
+export function cityHalf(count: number, extra = 0): number {
+  return (ringsFor(count + extra) + 0.5) * PITCH + STREET / 2;
 }
 
 export function buildingHeight(d: Department): number {
@@ -173,7 +183,7 @@ export function anchor(s: Snapshot, kind: string | undefined, id: string | undef
   if (kind === "ceo") return CEO_TOP;
   if (kind === "jaxon") return ORB;
   if (kind === "factory") {
-    const [x, , z] = factoryPos(s.departments.length);
+    const [x, , z] = factoryPos(s.departments.length, extraLots(s));
     return [x, 7, z];
   }
   if (kind === "department") {

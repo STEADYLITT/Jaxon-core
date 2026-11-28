@@ -5,7 +5,7 @@ import * as THREE from "three";
 
 import {
   BUILDING_W, FLOOR_H, LOBBY_H, ORB, ORB_Y, PITCH, STREET, TOWER_H, TOWER_W, buildingHeight,
-  buildingPos, cityHalf, facing, factoryPos, ringsFor, ventureLots,
+  buildingPos, cityHalf, companyLots, extraLots, facing, factoryPos, ringsFor, ventureLots,
   windowColor, windows, type Vec3,
 } from "../lib/layout";
 import type { Mode } from "../lib/mode";
@@ -16,6 +16,7 @@ import { slowFactor } from "../lib/effects";
 import { BeamColumn, CoinBurst, EnvelopeFlight } from "./Life";
 import { AgentFactory } from "./Factory";
 import { IdeaBoard } from "./IdeaBoard";
+import { Districts } from "./Districts";
 import { VentureSites } from "./Ventures";
 import { Streets } from "./Streets";
 import { CeoTower, HoloLot, JaxonOrb, Tower as DeptTower, crownH } from "./Architecture";
@@ -61,17 +62,26 @@ function poseFor(focus: Focus, s: Snapshot, aspect: number, inOffice: boolean): 
       target: [x, h / 2, z], key: `b${d.id}` };
   }
   if (focus.kind === "factory") { // across the street from the Agent Factory
-    const [x, , z] = factoryPos(s.departments.length);
+    const [x, , z] = factoryPos(s.departments.length, extraLots(s));
     return { pos: [x, 14 * far, z + 30 * far], target: [x, 3, z], key: "factory" };
   }
   if (focus.kind === "venture") { // across the street from a venture's build site
     const i = (s.ventures ?? []).findIndex((v) => v.id === focus.id);
-    const at = ventureLots(s.departments.length)[i];
+    const at = ventureLots(s.departments.length, extraLots(s), s.companies?.length ?? 0)[i];
     if (!at) return null;
     const len = Math.hypot(at[0], at[2]) || 1; // stand outside the grid, looking in
     const back = 40 * far;
     return { pos: [at[0] + (at[0] / len) * back, 26 * far, at[2] + (at[2] / len) * back],
       target: [at[0], 11, at[2]], key: `v${focus.id}` };
+  }
+  if (focus.kind === "company") { // outside the grid, looking at the district
+    const i = (s.companies ?? []).findIndex((c) => c.id === focus.id);
+    const at = companyLots(s.departments.length, extraLots(s), s.companies?.length ?? 0)[i];
+    if (!at) return null;
+    const len = Math.hypot(at[0], at[2]) || 1;
+    const back = 36 * far;
+    return { pos: [at[0] + (at[0] / len) * back, 24 * far, at[2] + (at[2] / len) * back],
+      target: [at[0], 6, at[2]], key: `c${focus.id}` };
   }
   if (focus.kind === "jaxon") return { pos: [0, ORB_Y + 4, 24 * far], target: ORB, key: "jaxon" };
   if (focus.kind === "board") return { pos: [26 * far, 14, 30 * far], target: [6.2, 4.5, 6.2], key: "board" };
@@ -202,7 +212,7 @@ function WalkRig({ count }: { count: number }) {
   const lines = useMemo(() => {
     const R = ringsFor(count);
     return Array.from({ length: 2 * R + 2 }, (_, k) => (k - R - 0.5) * PITCH);
-  }, [count]);
+  }, [count]);  // count here = departments + extra lots (the whole grid)
   // start at the front of the avenue just right of the plaza, looking up it toward the CEO
   const st = useRef({ axis: "z" as "x" | "z", line: PITCH / 2, s: half - 4, dir: -1, turn: 0,
     yaw: 0, move: 0 });
@@ -357,6 +367,7 @@ function CeoLabel({ inbox }: { inbox: number }) {
   return (
     <Label position={[0, TOWER_H + 4.6, 0]} className="label ceo" always>
       CEO · Steady{inbox ? <b className="inbox-count"> {inbox}</b> : null}
+      <small className="holding">Jackson Vale · holding company</small>
     </Label>
   );
 }
@@ -506,6 +517,7 @@ export default function City({ mode }: { mode: Mode }) {
   }, [light, dpr]);
   if (!s) return null;
   const n = s.departments.length;
+  const extra = extraLots(s);
   return (
     <>
     <div ref={layer} className="label-layer" />
@@ -520,16 +532,17 @@ export default function City({ mode }: { mode: Mode }) {
         onChange={({ factor: f }) => setFactor(f)} onDecline={() => { if (!light) setSlow(true); }}
         flipflops={3} />
       <CameraRig inOffice={!!floor} />
-      {!floor && <WalkRig count={n} />}
+      {!floor && <WalkRig count={n + extra} />}
       <ScreenProbe />
       <LabelDeclutter />
       <World light={light} />
       {floor ? <Office deptId={floor.deptId} floorId={floor.floorId} layer={layer} light={light} /> : (
         <group name="city" onPointerMissed={() => useCity.getState().setFocus(null)}>
-          <Streets count={n} light={light} />
+          <Streets count={n} light={light} extra={extra} />
           <IdeaBoard />
-          <AgentFactory count={n} />
-          <VentureSites count={n} />
+          <AgentFactory count={n} extra={extra} />
+          <Districts count={n} extra={extra} />
+          <VentureSites count={n} extra={extra} />
           <Tower inbox={s.inbox.approvals.length} />
           <CeoLabel inbox={s.inbox.approvals.length} />
           <Orb />
