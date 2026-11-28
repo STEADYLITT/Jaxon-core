@@ -42,7 +42,8 @@ def _idea(o) -> dict:
             "probability": s.get("probability", round(o.score / 100, 2)),
             "probability_reason": s.get("reason"), "next_step": s.get("next_step"),
             "monthly_profit_usd": e.get("monthly_profit_usd"), "economics": e or None,
-            "evidence": o.sources or [], "status": o.status,
+            "evidence": o.sources or [], "status": o.status, "kind": s.get("kind"),
+            "plan": s.get("plan"),
             "found_at": o.created_at.isoformat(), "updated_at": o.updated_at.isoformat()}
 
 
@@ -75,7 +76,11 @@ def home(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
         Task.finished_at >= now - timedelta(hours=24)).limit(3)).all()
     mock = missing_keys()
 
-    feed = []
+    from .ventures import waiting_on_steady
+
+    asks = waiting_on_steady(db, tenant_id)
+    feed = [{"kind": "ask", "text": f"Jackson needs one thing for {a['venture']}: {a['ask']}",
+             "launch_id": a["launch_id"], "step_id": a["step_id"]} for a in asks]
     for o in sorted(ideas, key=lambda o: o.updated_at, reverse=True)[:5]:
         i = _idea(o)
         money = (f", ${i['monthly_profit_usd']:,.0f}/month profit potential"
@@ -95,7 +100,10 @@ def home(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
                                              + ", ".join(mock)})
 
     top = ideas[0] if ideas else None
-    if top is not None:
+    if asks:
+        directive = (f"Your focus today is one thing Jackson can't do himself: {asks[0]['ask']}"
+                     f" ({asks[0]['venture']}). He takes it from there.")
+    elif top is not None:
         nxt = (top.scores or {}).get("next_step") or "simulate it"
         directive = f"Your focus today is {top.title}. Next: {nxt}"
     elif waiting:
@@ -131,7 +139,8 @@ def home(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     daily = _daily_run(db, tenant_id)
     return {"feed": feed, "directive": directive, "tiles": tiles,
             "ideas": [_idea(o) for o in ideas[:12]], "activity": activity, "mock": mock,
-            "daily": {"on": daily is not None, "run_id": str(daily.id) if daily else None}}
+            "daily": {"on": daily is not None, "run_id": str(daily.id) if daily else None},
+            "asks": asks}
 
 
 class ScanIn(BaseModel):
@@ -196,3 +205,54 @@ def daily(tenant_id: uuid.UUID, body: DailyIn, writer: TenantWriter, db: DB) -> 
                  {"daily": True, "email": email, "hour_utc": body.hour_utc,
                   "web_search": body.web_search})
     return {"on": True, "run_id": str(run.id), "email": email}
+
+
+class ProposeIn(BaseModel):
+    business_id: uuid.UUID | None = None
+
+
+@router.post("/tenants/{tenant_id}/ideas/{opp_id}/propose", status_code=201)
+def propose(tenant_id: uuid.UUID, opp_id: uuid.UUID, body: ProposeIn, writer: TenantWriter,
+            db: DB) -> dict:
+    """Turn Jackson's idea and its plan into a proposed venture (a Launch with steps).
+    Steady approves it once with a scope and budget; Jackson then runs every step."""
+    from .lines import BY_KEY
+    from .models import Business, Launch, LaunchStep, Opportunity
+    from .routes_launches import _out
+    from .ventures import clean_steps, scope_for
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner can propose a launch from an idea")
+    o = db.get(Opportunity, opp_id)
+    if o is None or o.tenant_id != tenant_id:
+        raise HTTPException(404, "idea not found")
+    if o.category == "realestate":
+        raise HTTPException(409, "real estate ideas are research only")
+    sc = o.scores or {}
+    plan = sc.get("plan") or {}
+    steps = clean_steps(plan.get("steps") or [])
+    if not steps:
+        raise HTTPException(409, "this idea has no step plan yet: run a new scan")
+    biz = body.business_id or (uuid.UUID(sc["business_id"]) if sc.get("business_id") else None)
+    if biz is None:  # the first business of the idea's line
+        biz = db.scalar(select(Business.id).where(Business.tenant_id == tenant_id,
+                                                  Business.line == o.category).limit(1))
+    if biz is None or db.scalar(select(Business.id).where(
+            Business.id == biz, Business.tenant_id == tenant_id)) is None:
+        line = BY_KEY[o.category].name if o.category in BY_KEY else o.category
+        raise HTTPException(409, f"add a business for {line} first, then propose this launch")
+    plan_text = "\n".join(f"{i}. {s['title']} ({s['kind']})" for i, s in enumerate(steps, 1))
+    la = Launch(tenant_id=tenant_id, business_id=biz, opportunity_id=o.id,
+                title=f"Venture: {o.title}"[:200], plan=f"{o.summary or ''}\n\n{plan_text}",
+                proposed_by="jackson", status="proposed", version=1)
+    db.add(la)
+    db.flush()
+    for i, s in enumerate(steps, 1):
+        db.add(LaunchStep(tenant_id=tenant_id, launch_id=la.id, seq=i, kind=s["kind"],
+                          title=s["title"], params=s["params"]))
+    db.flush()
+    out = {**_out(db, la, with_metrics=False),
+           "suggested_scope": scope_for(steps, plan.get("budget_usd"), plan.get("days"))}
+    db.commit()
+    return out
+

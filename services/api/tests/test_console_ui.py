@@ -199,3 +199,54 @@ def test_jackson_home_shows_real_ideas_with_sources_and_actions(client, world, m
         page.click(".jk-card button:has-text('Simulate')")
         page.wait_for_selector("#jk-msg:has-text('Simulate started')")
         assert errors == []
+
+
+def test_a_venture_is_one_approval_then_jackson_asks_for_one_thing(client, world, make_token,
+                                                                   owner_db, maker, drain,
+                                                                   monkeypatch):
+    """ADR-063: Propose Launch from an idea with a plan opens the approval prefilled with
+    Jackson's steps; after approval, his one human request shows with a Done button."""
+    from sqlalchemy import select, update
+
+    from jackson_api.models import Business, LaunchStep, Opportunity
+    from jackson_api.worker import Worker
+
+    owner_db.execute(update(Business).where(Business.id == world.biz_a)
+                     .values(line="community"))
+    owner_db.add(Opportunity(
+        tenant_id=world.tenant_a, title="Replay Trainer community", category="community",
+        dedupe_key="idea:community:replay-community-trainer", signals=[], created_by="run",
+        summary="A community for Replay Trainer users.", score=60, uncertainty=0.4,
+        sources=[{"url": "https://a.example/c", "fact": "x"}],
+        scores={"probability": 0.6, "kind": "improvement", "business_id": str(world.biz_a),
+                "plan": {"budget_usd": 10, "days": 14, "steps": [
+                    {"kind": "human", "title": "Create the Discord server",
+                     "params": {"ask": "Create a Discord server and add Jackson's bot"}},
+                    {"kind": "announce", "title": "Welcome post",
+                     "params": {"platform": "discord", "text": "Welcome!"}}]}}))
+    owner_db.commit()
+    tok = make_token(world.alice)
+    with console(client, world, tok) as (page, errors):
+        page.wait_for_selector(".jk-card:has-text('Improvement to your business')")
+        page.click(".jk-card button:has-text('Propose Launch')")
+        page.wait_for_selector("#launchdlg[open] #lf-steps:not([hidden])")
+        steps = page.text_content("#lf-steplist")
+        assert "Create the Discord server (asks you)" in steps and "Welcome post" in steps
+        assert page.input_value("#lf-budget") == "10"
+        assert page.input_value("#lf-social") == "discord"
+        page.click("#lf-go")
+        page.wait_for_selector("#launchdlg", state="hidden")
+        assert page.text_content("#lf-err") == ""
+        assert errors == []
+    Worker(maker, retry_base_seconds=0).run_once()  # Jackson starts on his own
+    with console(client, world, tok) as (page, errors):
+        ask = page.wait_for_selector(".jk-m.jk-ask:has-text('Create a Discord server')")
+        assert "Your focus today is one thing Jackson can't do himself" in page.text_content(
+            "#jk-directive")
+        ask.query_selector("button.jk-done").click()
+        page.wait_for_selector("#jk-msg:has-text('Jackson continues by himself')")
+        assert errors == []
+    owner_db.expire_all()
+    first = owner_db.scalar(select(LaunchStep).where(LaunchStep.seq == 1,
+                                                     LaunchStep.tenant_id == world.tenant_a))
+    assert first.status == "done" and first.result == {"by": "steady"}

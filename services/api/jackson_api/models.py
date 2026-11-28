@@ -1251,6 +1251,36 @@ class FollowerSnapshot(Base):
     created_at: Mapped[datetime] = _created()
 
 
+class LaunchStep(Base):
+    """One step of a venture's plan (ADR-063): a known step kind done with Jackson's real
+    hands, or one thing only Steady can do. Run in order after the Launch is approved."""
+
+    __tablename__ = "launch_steps"
+    __table_args__ = (
+        CheckConstraint("status IN ('pending','running','done','failed','waiting_human',"
+                        "'skipped')", name="ck_launch_step_status"),
+        UniqueConstraint("launch_id", "seq", name="uq_launch_step_seq"),
+    )
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id"), nullable=False, index=True
+    )
+    launch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("launches.id"), nullable=False,
+                                                 index=True)
+    seq: Mapped[int] = mapped_column(Integer, nullable=False)
+    kind: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    params: Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), "postgresql"),
+                                         nullable=False, server_default="{}")
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
+    ask: Mapped[str | None] = mapped_column(Text)
+    task_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("tasks.id"))
+    result: Mapped[dict | None] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
+    done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()
+
+
 class AdCampaign(Base):
     """A paid-ads campaign Jackson drafted on Meta or TikTok (ADR-048). Created paused; it
     can only be switched on inside an active Launch, and is paused when that Launch stops."""

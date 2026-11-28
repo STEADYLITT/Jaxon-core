@@ -85,7 +85,38 @@ def _out(db, la: Launch, with_metrics=True) -> dict:
          "approved_at": la.approved_at, "created_at": la.created_at}
     if with_metrics and la.status not in ("proposed", "rejected"):
         d["metrics"] = L.metrics(db, la)
+    d["steps"] = _steps(db, la)
     return d
+
+
+def _steps(db, la: Launch) -> list[dict]:
+    """A venture's plan (ADR-063): each step and where it stands."""
+    from .models import LaunchStep
+    from .ventures import STEPS, hands_missing
+
+    rows = db.scalars(select(LaunchStep).where(LaunchStep.launch_id == la.id)
+                      .order_by(LaunchStep.seq)).all()
+    return [{"id": str(r.id), "seq": r.seq, "kind": r.kind, "title": r.title,
+             "params": r.params, "status": r.status, "ask": r.ask, "result": r.result,
+             "what": STEPS.get(r.kind, {}).get("what"),
+             "hands_missing": hands_missing(r.kind, r.params) if r.kind in STEPS else [],
+             "done_at": r.done_at.isoformat() if r.done_at else None} for r in rows]
+
+
+def _run_steps(db, la: Launch, user_id, why: str) -> str | None:
+    """Start (or continue) Jackson's work on a venture's steps inside the launch scope."""
+    from .models import LaunchStep
+
+    if not db.scalar(select(func.count()).select_from(LaunchStep).where(
+            LaunchStep.launch_id == la.id, LaunchStep.status.in_(("pending", "running")))):
+        return None
+    run, _ = create_run(db, la.tenant_id, user_id, {
+        "type": "EXECUTE", "business_id": la.business_id,
+        "objective": f"Venture: {la.title} ({why})"[:2000],
+        "idempotency_key": f"venture-{la.id}-{uuid.uuid4().hex[:12]}"}, launch_id=la.id,
+        first_task={"kind": "venture_step", "title": f"Run the plan: {la.title}"[:200],
+                    "tool_scope": [], "input": {"launch_id": str(la.id)}})
+    return str(run.id)
 
 
 def _get(db, tenant_id, lid) -> Launch:
@@ -169,7 +200,45 @@ def approve_proposal(tenant_id: uuid.UUID, lid: uuid.UUID, body: Scope, writer: 
           scope=_scope_record(la))
     db.flush()
     db.refresh(la)
-    out = _out(db, la)
+    try:  # a venture: Jackson starts on its steps right away, no further asks in scope
+        run_id = _run_steps(db, la, writer.user_id, "approved")
+    except CommandError as e:
+        db.rollback()
+        raise HTTPException(e.status, {"code": e.code, "message": e.message}) from None
+    out = {**_out(db, la), "run_id": run_id}
+    db.commit()
+    return out
+
+
+@router.post("/tenants/{tenant_id}/launches/{lid}/steps/{sid}/done")
+def step_done(tenant_id: uuid.UUID, lid: uuid.UUID, sid: uuid.UUID, writer: TenantWriter,
+              db: DB) -> dict:
+    """Steady did the one thing Jackson asked for (or connected the missing account).
+    Jackson continues by himself."""
+    from .models import LaunchStep
+
+    _owner(writer)
+    la = _get(db, tenant_id, lid)
+    st = db.get(LaunchStep, sid)
+    if st is None or st.launch_id != la.id:
+        raise HTTPException(404, "step not found")
+    if st.status != "waiting_human":
+        raise HTTPException(409, f"step is {st.status}")
+    # a human step is now done; a step that waited for a connection gets tried again
+    st.status = "done" if st.kind == "human" else "pending"
+    st.result = {"by": "steady"} if st.kind == "human" else None
+    st.done_at = func.now() if st.kind == "human" else None
+    audit(db, tenant_id, writer.user_id, "launch.step_done", "Launch", la.id,
+          step=st.title, kind=st.kind)
+    db.flush()
+    run_id = None
+    if la.status == "active":
+        try:
+            run_id = _run_steps(db, la, writer.user_id, f"continuing after: {st.title}")
+        except CommandError as e:
+            db.rollback()
+            raise HTTPException(e.status, {"code": e.code, "message": e.message}) from None
+    out = {**_out(db, la), "run_id": run_id}
     db.commit()
     return out
 

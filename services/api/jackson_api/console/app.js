@@ -298,7 +298,7 @@ function greet(d) {
   const part = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   const name = (state.me && state.me.display_name) || "Steady";
   const n = d.approvals.pending + d.launches.filter((x) => x.status === "proposed").length +
-    d.alerts.filter((a) => a.level !== "info").length;
+    d.alerts.filter((a) => a.level !== "info").length + (state.asks || 0);
   const g = $("greeting"); clear(g);
   g.append(`${part}, ${name} — `);
   const strong = document.createElement("strong");
@@ -452,6 +452,8 @@ function openLaunch(opp, businesses) {
   $("lf-title").value = `Launch: ${opp.title}`.slice(0, 200);
   $("lf-err").textContent = "";
   $("launchform").dataset.opportunity = opp.id;
+  delete $("launchform").dataset.launch;
+  $("lf-steps").hidden = true;
   $("launchdlg").showModal();
 }
 
@@ -473,7 +475,15 @@ async function submitLaunch(ev) {
       zero_sales_after_days: $("lf-zero").value ? Number($("lf-zero").value) : null },
   };
   try {
-    await api("/launches", { method: "POST", body: JSON.stringify(body) });
+    const lid = $("launchform").dataset.launch;
+    if (lid) { // approving a venture Jackson proposed: its steps start right away
+      const scope = { total_budget_cents: body.total_budget_cents,
+        daily_cap_cents: body.daily_cap_cents, duration_days: body.duration_days,
+        channels: body.channels, kill_rules: body.kill_rules };
+      await api(`/launches/${lid}/approve`, { method: "POST", body: JSON.stringify(scope) });
+    } else {
+      await api("/launches", { method: "POST", body: JSON.stringify(body) });
+    }
     $("launchdlg").close();
     load();
   } catch (e) {
@@ -507,6 +517,42 @@ async function command(type, idea) {
   } catch (e) { $("jk-msg").textContent = `Couldn't start it (${e.message}).`; }
 }
 
+async function proposeVenture(i) {
+  $("jk-msg").textContent = "Preparing the venture…";
+  try {
+    const la = await api(`/ideas/${i.id}/propose`, { method: "POST", body: "{}" });
+    const sc = la.suggested_scope;
+    openLaunch({ id: i.id, title: i.title, business_id: la.business_id },
+      (lastDash && lastDash.portfolio && lastDash.portfolio.businesses) || []);
+    $("launchform").dataset.launch = la.id;
+    $("lf-title").value = la.title;
+    $("lf-plan").value = la.plan;
+    $("lf-budget").value = String(sc.total_budget_cents / 100);
+    $("lf-cap").value = String(sc.daily_cap_cents / 100);
+    const days = $("lf-days"), dv = String(sc.duration_days);
+    if (![...days.options].some((o) => o.value === dv)) {
+      const o = document.createElement("option");
+      o.value = dv; o.textContent = `${dv} days`; days.appendChild(o);
+    }
+    days.value = dv;
+    $("lf-social").value = (sc.channels.social_accounts || []).join(", ");
+    $("lf-ads").checked = !!sc.channels.ads;
+    const ol = $("lf-steplist"); clear(ol);
+    la.steps.forEach((st) => li(ol, `${st.title}` + (st.kind === "human" ? " (asks you)" :
+      st.hands_missing.length ? ` (needs ${st.hands_missing.join(", ")})` : "")));
+    $("lf-steps").hidden = false;
+    $("jk-msg").textContent = "";
+  } catch (e) { $("jk-msg").textContent = `Couldn't prepare it (${e.message}).`; }
+}
+
+async function stepDone(a) {
+  try {
+    await api(`/launches/${a.launch_id}/steps/${a.step_id}/done`, { method: "POST" });
+    $("jk-msg").textContent = "Thanks: Jackson continues by himself.";
+    loadHome();
+  } catch (e) { $("jk-msg").textContent = `Couldn't mark it done (${e.message}).`; }
+}
+
 function ideaCard(i) {
   const c = el("article", "jk-card");
   c.dataset.line = i.line;
@@ -531,6 +577,13 @@ function ideaCard(i) {
   });
   c.appendChild(src);
   if (i.next_step) c.appendChild(el("p", "jk-next", `Next: ${i.next_step}`));
+  if (i.plan && i.plan.steps && i.plan.steps.length) {
+    const pl = el("ol", "jk-plan");
+    i.plan.steps.forEach((st) => pl.appendChild(el("li", "", st.title)));
+    c.appendChild(el("p", "jk-plan-h", i.kind === "improvement"
+      ? "Improvement to your business · Jackson's plan:" : "Jackson's plan:"));
+    c.appendChild(pl);
+  }
   const act = el("div", "jk-buttons");
   const sim = el("button", "btn", "Simulate");
   sim.addEventListener("click", () => command("SIMULATE", i));
@@ -539,8 +592,9 @@ function ideaCard(i) {
   act.append(sim, plan);
   if (i.line !== "realestate") { // real estate stays research only
     const go = el("button", "btn btn-primary", "Propose Launch");
-    go.addEventListener("click", () => openLaunch(i, (lastDash && lastDash.portfolio &&
-      lastDash.portfolio.businesses) || []));
+    go.addEventListener("click", () => ((i.plan && i.plan.steps && i.plan.steps.length)
+      ? proposeVenture(i)
+      : openLaunch(i, (lastDash && lastDash.portfolio && lastDash.portfolio.businesses) || [])));
     act.appendChild(go);
   }
   c.appendChild(act);
@@ -548,9 +602,18 @@ function ideaCard(i) {
 }
 
 function renderHome(h) {
+  state.asks = (h.asks || []).length;
+  if (lastDash) greet(lastDash);
   const f = $("jk-feed"); clear(f);
   if (!h.feed.length) li(f, "Jackson has nothing new yet. Scan for ideas to start.", "jk-quiet");
-  h.feed.forEach((m) => li(f, m.text, `jk-m jk-${m.kind}`));
+  h.feed.forEach((m) => {
+    const row = li(f, m.text, `jk-m jk-${m.kind}`);
+    if (m.kind === "ask") {
+      const b = el("button", "btn jk-done", "Done");
+      b.addEventListener("click", () => stepDone(m));
+      row.appendChild(b);
+    }
+  });
   $("jk-directive").textContent = h.directive;
   const t = $("jk-tiles"); clear(t);
   h.tiles.forEach((x) => {
