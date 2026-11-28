@@ -108,6 +108,18 @@ export function factoryPos(count: number): Vec3 {
   return freeLots(count)[0] ?? [0, 0, 0];
 }
 
+/** Venture build sites (ADR-066): the empty lots after the Agent Factory's. */
+export const MAX_VENTURE_SITES = 6;
+export function ventureLots(count: number): Vec3[] {
+  return freeLots(count).slice(1, 1 + MAX_VENTURE_SITES);
+}
+
+/** Share of a venture's plan that is finished (done, failed or skipped), 0..1. */
+export function ventureProgress(v: { steps: number; done: number; failed: number;
+  skipped: number }): number {
+  return v.steps ? (v.done + v.failed + v.skipped) / v.steps : 0;
+}
+
 /** Half the size of the street grid, kerb of the outer street included. */
 export function cityHalf(count: number): number {
   return (ringsFor(count) + 0.5) * PITCH + STREET / 2;

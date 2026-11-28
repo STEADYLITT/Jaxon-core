@@ -211,7 +211,38 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
         "ticker": [event_dict(e) for e in ticker],
         "ideas": _board(db, tenant_id),
         "factory": _factory(db, tenant_id),
+        "ventures": _ventures(db, tenant_id),
     }
+
+
+MAX_VENTURE_SITES = 6
+
+
+def _ventures(db, tenant_id) -> list[dict]:
+    """Ventures (ADR-063..066): Jackson's plans that Steady is asked to approve, and the ones
+    being built, each with its real step progress. Finished/stopped ones leave the street."""
+    from .models import Business, Launch, LaunchStep
+
+    las = db.scalars(select(Launch).where(
+        Launch.tenant_id == tenant_id, Launch.proposed_by == "jackson",
+        Launch.status.in_(("proposed", "active", "paused")))
+        .order_by(Launch.created_at).limit(MAX_VENTURE_SITES)).all()
+    out = []
+    for la in las:
+        steps = db.scalars(select(LaunchStep).where(LaunchStep.launch_id == la.id)
+                           .order_by(LaunchStep.seq)).all()
+        if not steps:
+            continue
+        by = [s.status for s in steps]
+        ask = next((s.ask for s in steps if s.status == "waiting_human"), None)
+        now = next((s.title for s in steps if s.status in ("running", "pending")), None)
+        biz = db.get(Business, la.business_id)
+        out.append({"id": str(la.id), "title": la.title.removeprefix("Venture: "),
+                    "status": la.status, "line": biz.line if biz else None,
+                    "steps": len(by), "done": by.count("done"), "failed": by.count("failed"),
+                    "skipped": by.count("skipped"), "waiting": by.count("waiting_human"),
+                    "ask": ask, "next": now})
+    return out
 
 
 def _factory(db, tenant_id) -> dict:

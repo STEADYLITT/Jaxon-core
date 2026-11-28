@@ -85,7 +85,9 @@ export function Streets({ count, light }: { count: number; light: boolean }) {
     return light ? out.filter((_, i) => i % 2 === 0) : out;
   }, [blocks, light]);
 
-  const lots = useMemo(() => freeLots(count).slice(1), [count]); // lot 0: the Agent Factory
+  const sites = useCity((st) => (st.shareToken ? 0 : st.snapshot?.ventures?.length ?? 0));
+  // lot 0: the Agent Factory; then one lot per venture build site (ADR-066)
+  const lots = useMemo(() => freeLots(count).slice(1 + sites), [count, sites]);
 
   return (
     <group name="streets">

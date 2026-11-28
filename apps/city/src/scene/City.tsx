@@ -5,7 +5,7 @@ import * as THREE from "three";
 
 import {
   BUILDING_W, FLOOR_H, LOBBY_H, ORB, ORB_Y, PITCH, STREET, TOWER_H, TOWER_W, buildingHeight,
-  buildingPos, cityHalf, facing, factoryPos, ringsFor,
+  buildingPos, cityHalf, facing, factoryPos, ringsFor, ventureLots,
   windowColor, windows, type Vec3,
 } from "../lib/layout";
 import type { Mode } from "../lib/mode";
@@ -16,6 +16,7 @@ import { slowFactor } from "../lib/effects";
 import { BeamColumn, CoinBurst, EnvelopeFlight } from "./Life";
 import { AgentFactory } from "./Factory";
 import { IdeaBoard } from "./IdeaBoard";
+import { VentureSites } from "./Ventures";
 import { Streets } from "./Streets";
 import { CeoTower, HoloLot, JaxonOrb, Tower as DeptTower, crownH } from "./Architecture";
 import { Office } from "./Office";
@@ -60,6 +61,15 @@ function poseFor(focus: Focus, s: Snapshot, aspect: number, inOffice: boolean): 
   if (focus.kind === "factory") { // across the street from the Agent Factory
     const [x, , z] = factoryPos(s.departments.length);
     return { pos: [x, 14 * far, z + 30 * far], target: [x, 3, z], key: "factory" };
+  }
+  if (focus.kind === "venture") { // across the street from a venture's build site
+    const i = (s.ventures ?? []).findIndex((v) => v.id === focus.id);
+    const at = ventureLots(s.departments.length)[i];
+    if (!at) return null;
+    const len = Math.hypot(at[0], at[2]) || 1; // stand outside the grid, looking in
+    const back = 40 * far;
+    return { pos: [at[0] + (at[0] / len) * back, 26 * far, at[2] + (at[2] / len) * back],
+      target: [at[0], 11, at[2]], key: `v${focus.id}` };
   }
   if (focus.kind === "jaxon") return { pos: [0, ORB_Y + 4, 24 * far], target: ORB, key: "jaxon" };
   if (focus.kind === "ceo") return { pos: [0, TOWER_H + 6, 20 * far], target: [0, TOWER_H - 2, 0], key: "ceo" };
@@ -291,6 +301,9 @@ function ScreenProbe() {
         return [(v.x + 1) / 2 * size.width, (1 - v.y) / 2 * size.height];
       };
     (window as unknown as { __cityCamera?: () => number[] }).__cityCamera = () => camera.position.toArray();
+    // screenshots only: fly to a place a real click can't reach from the current view
+    (window as unknown as { __cityFlyTo?: (f: Focus) => void }).__cityFlyTo =
+      (f: Focus) => useCity.getState().setFocus(f);
   });
   return null;
 }
@@ -513,6 +526,7 @@ export default function City({ mode }: { mode: Mode }) {
           <Streets count={n} light={light} />
           <IdeaBoard />
           <AgentFactory count={n} />
+          <VentureSites count={n} />
           <Tower inbox={s.inbox.approvals.length} />
           <CeoLabel inbox={s.inbox.approvals.length} />
           <Orb />

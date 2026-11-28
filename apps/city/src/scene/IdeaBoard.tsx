@@ -12,6 +12,7 @@ const GOLD = new THREE.Color("#f0b040").multiplyScalar(2);
 
 export function IdeaBoard() {
   const ideas = useCity((st) => st.snapshot?.ideas) ?? [];
+  const ventures = useCity((st) => st.snapshot?.ventures) ?? [];
   const share = useCity((st) => st.shareToken);
   const scan = useRef<THREE.Mesh>(null);
   useFrame(({ clock }) => { // a slow scan line: scenery, not data
@@ -52,6 +53,13 @@ export function IdeaBoard() {
               {i.monthly_profit_usd != null ? <i> ${Math.round(i.monthly_profit_usd).toLocaleString()}/mo</i> : null}
             </span>
           ))}
+        {ventures.length > 0 && <b className="sub">VENTURES</b>}
+        {ventures.slice(0, 4).map((v) => (
+          <span key={v.id} className={`row venture ${v.status}`}>
+            <em>{v.status === "proposed" ? "OK?" : `${v.done}/${v.steps}`}</em> {v.title.slice(0, 30)}
+            {v.waiting > 0 ? <i className="ask"> needs you</i> : null}
+          </span>
+        ))}
       </Label>
     </group>
   );
