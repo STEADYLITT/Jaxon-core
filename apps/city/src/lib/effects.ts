@@ -15,7 +15,7 @@ export const slowFactor = () => SLOW;
 
 export const ENVELOPE_COLOR: Record<string, string> = {
   command: "#00e5ff", task: "#ff3df2", report: "#39ff88", failed: "#ff3355",
-  approval: "#ff2244", decision: "#ffd166",
+  approval: "#ff2244", decision: "#ffd166", hire: "#f0b040",
 };
 
 export interface Envelope {
@@ -53,6 +53,7 @@ export function effectsFor(ev: CityEvent, s: Snapshot, now: number): Effect[] {
     case "approval.requested": out.push(env("approval", true)); break;
     case "alert.raised": out.push(env("approval", true)); break; // a red letter to Steady
     case "approval.decided": out.push(env("decision")); break;
+    case "agent.hired": out.push(env("hire")); break; // Factory -> its floor (ADR-062)
     case "revenue.recorded":
       out.push({ kind: "beam", eventId: ev.id, at: CEO_TOP, color: "#ffd166", start: now });
       break;
@@ -92,6 +93,7 @@ export function describe(ev: CityEvent): string {
     case "cost.recorded": return `Cost $${Number(p["usd"] ?? 0).toFixed(4)}`;
     case "revenue.recorded": return `Revenue $${(Number(p["amount_cents"] ?? 0) / 100).toFixed(2)}`;
     case "agent.offline": return "Agent went offline";
+    case "agent.hired": return `New agent: ${t("name")}${p["floor"] ? ` → ${t("floor")}` : ""}`;
     case "alert.raised": return `⚠ ${t("message")}`;
     case "agent.paused": return p["reason"] ? `Paused by the ${t("reason")}` : "Agent paused";
     case "agent.resumed": return "Agent resumed";

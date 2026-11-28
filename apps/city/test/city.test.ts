@@ -211,3 +211,23 @@ describe("street grid (ADR-060)", () => {
     expect(L.buildingHeight(one)).toBeGreaterThan(L.LOBBY_H + L.FLOOR_H);
   });
 });
+
+describe("agent factory (ADR-062)", () => {
+  it("stands on the first empty lot and a hire flies from it to the agent's floor", async () => {
+    const L = await import("../src/lib/layout");
+    const E = await import("../src/lib/effects");
+    const s = snapshot();
+    const fp = L.factoryPos(s.departments.length);
+    expect(L.freeLots(s.departments.length)[0]).toEqual(fp);
+    const hire = E.effectsFor(ev(40, "agent.hired", { agent_id: "a1",
+      from: { kind: "factory", id: "factory" }, to: { kind: "department", id: "d-mkt" },
+      payload: { name: "scout", floor: "Content" } }), s, 0);
+    expect(hire).toHaveLength(1);
+    expect(hire[0]).toMatchObject({ kind: "envelope", color: "#f0b040" });
+    const env = hire[0] as { from: number[]; to: number[] };
+    expect([env.from[0], env.from[2]]).toEqual([fp[0], fp[2]]);
+    expect(env.to).toEqual(L.anchor(s, "department", "d-mkt", "a1"));
+    expect(E.describe(ev(41, "agent.hired", { payload: { name: "scout", floor: "Content" } })))
+      .toBe("New agent: scout → Content");
+  });
+});

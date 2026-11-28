@@ -381,3 +381,10 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .label.board i { font-style: normal; color: #7dffb4; }
 .label.board .none { color: rgba(234, 246, 255, 0.6); }
 @media (max-width: 599px) { .label.board { width: 140px; font-size: 0.5rem; } }
+
+/* the Agent Factory panel (ADR-062) */
+.drafts { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 10px; }
+.drafts li { padding: 8px 10px; border-radius: 10px; border: 1px solid var(--hair-soft);
+  background: rgba(10, 6, 30, 0.45); }
+.drafts .controls { margin: 6px 0 0; }
+.label.holo.factory { border-color: rgba(240, 176, 64, 0.55); color: #ffe2a8; }

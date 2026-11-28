@@ -10,6 +10,7 @@ export type Focus =
   | { kind: "jaxon" }
   | { kind: "ceo" }
   | { kind: "trace"; runId: string }
+  | { kind: "factory" }
   | null;
 
 export interface Replay {

@@ -103,6 +103,11 @@ export function freeLots(count: number): Vec3[] {
   return cells.slice(count).map(([i, j]) => [i * PITCH, 0, j * PITCH] as Vec3);
 }
 
+/** The Agent Factory (ADR-062) stands on the first empty lot. */
+export function factoryPos(count: number): Vec3 {
+  return freeLots(count)[0] ?? [0, 0, 0];
+}
+
 /** Half the size of the street grid, kerb of the outer street included. */
 export function cityHalf(count: number): number {
   return (ringsFor(count) + 0.5) * PITCH + STREET / 2;
@@ -155,6 +160,10 @@ export function anchor(s: Snapshot, kind: string | undefined, id: string | undef
   agentId?: string | null): Vec3 | null {
   if (kind === "ceo") return CEO_TOP;
   if (kind === "jaxon") return ORB;
+  if (kind === "factory") {
+    const [x, , z] = factoryPos(s.departments.length);
+    return [x, 7, z];
+  }
   if (kind === "department") {
     const d = s.departments.find((x) => x.id === id);
     if (!d) return null;

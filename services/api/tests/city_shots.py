@@ -147,3 +147,33 @@ def test_ideas_shots(client, world, make_token, maker, owner_db, drain, where):
     with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
         page.wait_for_selector(".jk-card h4")
         page.screenshot(path=str(OUT / f"{where}-jackson-home.png"), full_page=False)
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_factory_shots(client, world, make_token, maker, owner_db, drain, where):
+    from test_agents import create, evaluate
+    from test_city_ui import click3d
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    alice = auth(make_token, world.alice)
+    ready = create(client, world, alice, name="clip-hunter", role="clips: find clippable moments")
+    create(client, world, alice, name="deal-scout", role="realestate: comps research")
+    create(client, world, alice, name="trend-reader", role="R&D: trend research")
+    evaluate(client, world, alice, maker, ready["id"])
+    Worker(maker).city_heartbeat()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), query="?fxslow", **kw) as (page, problems):
+        page.wait_for_selector(".label.factory", state="attached", timeout=30_000)
+        click3d(page, "agent-factory")
+        page.wait_for_selector("[data-panel=factory] [data-draft=clip-hunter]")
+        page.wait_for_timeout(6000)  # the eased fly-to
+        page.screenshot(path=str(OUT / f"{where}-factory.png"))
+        before = page.evaluate("window.__city.flown")
+        page.click("[data-draft=clip-hunter] button:has-text('Approve')")
+        until(page, f"window.__city.flown > {before}", 30_000)
+        page.click("[data-panel=factory] .close")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-hire.png"))
+        assert not [p for p in problems if "WebGL" not in p], problems

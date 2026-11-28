@@ -168,9 +168,29 @@ def activate(tenant_id: uuid.UUID, spec_id: uuid.UUID, writer: TenantWriter, db:
     spec.status = "active"
     audit(db, tenant_id, writer.user_id, "agent.activated", "AgentSpec", spec.id,
           name=spec.name, version=spec.version, evaluation_mode=ev.get("mode"))
+    _hired(db, spec)
     out = _out(db, spec)
     db.commit()
     return out
+
+
+def _hired(db, spec: AgentSpec) -> None:
+    """The City shows it (ADR-062): the approved agent leaves the Agent Factory and takes
+    its floor and desk in its department's tower. A real event; nothing is animated
+    without one."""
+    from . import city
+    from .models import Floor
+
+    a = city.ensure_agent(db, spec.tenant_id, "agent", spec.name, spec.role,
+                          city._spec_line(db, spec))
+    if a.department_id is None:
+        return
+    floor = db.get(Floor, a.floor_id) if a.floor_id else None
+    city.emit(db, spec.tenant_id, "agent.hired", from_=("factory", "factory"),
+              to=("department", str(a.department_id)), agent_id=a.id,
+              payload={"name": spec.name, "role": spec.role, "version": spec.version,
+                       "floor": floor.name if floor else None,
+                       "level": floor.level if floor else None})
 
 
 @router.post("/tenants/{tenant_id}/agents/{spec_id}/retire", response_model=SpecOut)

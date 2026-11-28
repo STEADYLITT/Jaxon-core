@@ -525,3 +525,27 @@ def test_walk_the_street_glides_and_turns_at_a_crossing(client, world, make_toke
         page.click("#walk-toggle")  # back to the orbit view
         until(page, "window.__cityCamera()[1] > 40", 30_000)
         assert problems == [], problems
+
+
+def test_agent_factory_approve_flies_the_new_agent_to_its_floor(client, world, make_token,
+                                                                maker, owner_db, drain):
+    """ADR-062: a proposed agent waits at the Factory; Steady evaluates and approves it in
+    the Factory panel; a real agent.hired event flies it to its department."""
+    from test_agents import create, evaluate
+
+    alice = auth(make_token, world.alice)
+    s = create(client, world, alice, name="clip-hunter", role="clips: find clippable moments")
+    evaluate(client, world, alice, maker, s["id"])
+    Worker(maker).city_heartbeat()
+    with city(client, world, make_token(world.alice)) as (page, problems):
+        page.wait_for_selector(".label.factory", state="attached", timeout=20_000)
+        assert "1 proposed" in page.text_content(".label.factory")
+        click3d(page, "agent-factory")
+        page.wait_for_selector("[data-panel=factory] [data-draft=clip-hunter]")
+        assert "sandbox test passed" in page.text_content("[data-draft=clip-hunter]")
+        before = page.evaluate("window.__city.flown")
+        page.click("[data-draft=clip-hunter] button:has-text('Approve')")
+        page.wait_for_selector("[data-panel=factory] .msg:has-text('approved')")
+        until(page, f"window.__city.flown > {before}", 30_000)  # the hire is in the air
+        page.wait_for_selector(".ticker li:has-text('New agent: clip-hunter')", timeout=20_000)
+        assert problems == [], problems
