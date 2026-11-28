@@ -11,6 +11,7 @@ export type Focus =
   | { kind: "ceo" }
   | { kind: "trace"; runId: string }
   | { kind: "factory" }
+  | { kind: "venture"; id: string }
   | null;
 
 export interface Replay {

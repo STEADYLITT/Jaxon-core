@@ -416,3 +416,50 @@ def test_lane_shots(client, world, make_token, maker, owner_db, drain, where):
         row.scroll_into_view_if_needed()
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-local-model-connection.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_venture_site_shots(client, world, make_token, maker, owner_db, drain, where,
+                            monkeypatch, live):  # noqa: F811 - the faked Apify
+    """ADR-066: a proposed venture (hologram) and an approved one being built, on the board
+    and on their lots. Real launches and steps from the fixtures and the worker."""
+    from sqlalchemy import update
+    from test_ventures import PLAN, idea
+
+    from jackson_api.models import Opportunity
+
+    building = {"budget_usd": 20, "days": 14, "steps": [
+        {"kind": "research", "title": "Find where replay traders talk",
+         "params": {"terms": ["trading replay practice"]}},
+        {"kind": "research", "title": "Find competing communities",
+         "params": {"terms": ["trading community discord"]}},
+        {"kind": "human", "title": "Create the Discord server",
+         "params": {"ask": "Create a Discord server named 'Replay Traders' and add "
+                           "Jackson's bot"}}]}
+
+    monkeypatch.delenv("DISCORD_BOT_TOKEN", raising=False)
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    alice = auth(make_token, world.alice)
+    first = client.post(f"/tenants/{world.tenant_a}/ideas/"
+                        f"{idea(owner_db, world, plan=building)}/propose",
+                        headers=alice, json={}).json()
+    client.post(f"/tenants/{world.tenant_a}/launches/{first['id']}/approve", headers=alice,
+                json=first["suggested_scope"])
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(4):
+        w.run_once()
+    second = idea(owner_db, world, plan=PLAN)
+    owner_db.execute(update(Opportunity).where(Opportunity.id == second)
+                     .values(title="Replay Trainer watchlist bot"))
+    owner_db.commit()
+    client.post(f"/tenants/{world.tenant_a}/ideas/{second}/propose", headers=alice, json={})
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), query="?fxslow", **kw) as (page, problems):
+        page.wait_for_selector(".label.venture", state="attached", timeout=30_000)
+        # the site sits behind the CEO tower from the overview: fly there directly
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate(f"window.__cityFlyTo({{kind: 'venture', id: '{first['id']}'}})")
+        page.wait_for_timeout(5000)  # the eased fly-to
+        page.screenshot(path=str(OUT / f"{where}-venture-site.png"))

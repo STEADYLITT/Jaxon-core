@@ -63,6 +63,13 @@ export interface Snapshot {
   ticker: CityEvent[];
   ideas?: BoardIdea[]; // the plaza's Opportunities board (owner view only)
   factory?: { drafts: DraftAgent[]; active: number; cap: number }; // ADR-062
+  ventures?: Venture[]; // ADR-066: Jackson's ventures, proposed or being built
+}
+
+export interface Venture {
+  id: string; title: string; status: "proposed" | "active" | "paused"; line: string | null;
+  steps: number; done: number; failed: number; skipped: number; waiting: number;
+  ask: string | null; next: string | null;
 }
 
 export interface DraftAgent {

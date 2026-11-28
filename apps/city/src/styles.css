@@ -379,6 +379,17 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .label.board .row { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .label.board em { font-style: normal; color: #ffd98a; font-weight: 700; margin-right: 2px; }
 .label.board i { font-style: normal; color: #7dffb4; }
+.label.board b.sub { margin-top: 4px; font-size: 0.56rem; color: #9fd8ff; }
+.label.board .venture.proposed em { color: #9fd8ff; }
+.label.board i.ask { color: #ffb020; }
+.label.venture { width: 170px; padding: 5px 8px; border-color: rgba(240, 176, 64, 0.5); }
+.label.venture b { display: block; color: #ffd98a; font-size: 0.62rem; }
+.label.venture .bar { display: block; height: 4px; margin: 4px 0 2px; border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+.label.venture .bar > span { display: block; height: 100%; background: #39ff88; }
+.label.venture .ask { display: block; color: #ffb020; white-space: normal; }
+.label.venture .dim { color: rgba(234, 246, 255, 0.65); }
+@media (max-width: 599px) { .label.venture { width: 120px; font-size: 0.5rem; } }
 .label.board .none { color: rgba(234, 246, 255, 0.6); }
 @media (max-width: 599px) { .label.board { width: 140px; font-size: 0.5rem; } }
 

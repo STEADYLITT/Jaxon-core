@@ -189,6 +189,14 @@ describe("street grid (ADR-060)", () => {
     expect(L.freeLots(15)).toHaveLength(9);
     expect(L.ringsFor(21)).toBe(3); // a 21st company gets a new ring of blocks
   });
+  it("venture sites take the lots after the Agent Factory and grow with real steps", async () => {
+    const L = await import("../src/lib/layout");
+    const lots = L.ventureLots(15);
+    expect(lots).toHaveLength(6);
+    expect(lots[0]).toEqual(L.freeLots(15)[1]); // lot 0 stays the Factory's
+    expect(L.ventureProgress({ steps: 4, done: 2, failed: 1, skipped: 0 })).toBe(0.75);
+    expect(L.ventureProgress({ steps: 0, done: 0, failed: 0, skipped: 0 })).toBe(0);
+  });
   it("lots never move and every tower faces a street toward the plaza", async () => {
     const L = await import("../src/lib/layout");
     const d = (slot: number) => ({ ...snapshot().departments[0]!, slot });
