@@ -213,7 +213,7 @@ def test_snapshot_is_built_only_from_real_rows(client, world, make_token, maker,
     depts = {d["key"]: d for d in s["departments"]}
     assert depts["legal"]["staffed"] is False and depts["marketing"]["staffed"] is True
     assert [f["name"] for f in depts["marketing"]["floors"]][:2] == ["Content", "Email & Funnels"]
-    assert len(s["departments"]) == 15  # one building per department
+    assert len(s["departments"]) == 14  # one building per department
     planner = next(a for a in s["agents"] if a["key"] == "kind:plan")
     assert planner["id"] in s["jaxon"]["agents"]
     assert planner["status"] == "done" and planner["online"] is True

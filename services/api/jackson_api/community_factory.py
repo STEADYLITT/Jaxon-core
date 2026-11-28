@@ -7,9 +7,6 @@ space Steady created once (Discord server / Telegram group) and runs his own bot
   pins the welcome in TELEGRAM_CHAT_ID. A PRODUCTION_CHANGE on channel "community_admin":
   only a Launch that allows community admin covers it.
 - bots, each a scheduled task in the venture's run that stops when the Launch does:
-  * watchlist: a morning list from REAL market data (Alpaca daily bars: last close and
-    change vs the prior close). Educational only, with a not-financial-advice line; never
-    a buy/sell call. No data -> no post (Rule Zero).
   * promo: Steady's own offer text (claims-checked), labelled as from the community's owner.
   * role_sync: Whop memberships -> Discord/Telegram access (community_sync).
   Every post is a PUBLIC_POST to that platform: inside the Launch's social accounts it goes
@@ -22,9 +19,7 @@ from datetime import UTC, datetime, timedelta
 
 from .worker_errors import NonRetryableError
 
-NFA = ("Educational only, not financial advice. Do your own research; trading involves "
-       "risk of loss.")
-BOTS = ("watchlist", "promo", "role_sync")
+BOTS = ("promo", "role_sync")
 
 
 def _names(v, limit: int = 12) -> list[str]:
@@ -92,21 +87,6 @@ def setup(ctx, p: dict) -> dict:
 
 # --- Bots ----------------------------------------------------------------------------------
 
-def watchlist_text(rows: list[dict]) -> str | None:
-    """rows: {symbol, close, prev_close} from real bars. None when there is no data."""
-    lines = []
-    for r in rows:
-        c, pc = r.get("close"), r.get("prev_close")
-        if not isinstance(c, int | float) or not isinstance(pc, int | float) or not pc:
-            continue
-        ch = (c - pc) / pc * 100
-        lines.append(f"• {r['symbol']}: {c:,.2f} ({ch:+.2f}% vs prior close)")
-    if not lines:
-        return None
-    day = datetime.now(UTC).strftime("%a %b %d")
-    return f"Morning watchlist · {day}\n" + "\n".join(lines) + f"\n\n{NFA}"
-
-
 def next_run(hour_utc: int, weekdays: bool, now: datetime | None = None) -> datetime:
     now = now or datetime.now(UTC)
     t = now.replace(hour=max(0, min(23, hour_utc)), minute=0, second=0, microsecond=0)
@@ -136,28 +116,13 @@ def _post(ctx, platform: str, channel: str | None, text: str) -> str:
 def tick(ctx, p: dict) -> dict:
     """One run of a bot. Returns what it really did."""
     from . import community
-    from .connectors import broker
     from .connectors.claims import check_claims
 
     bot, platform = str(p.get("bot")), str(p.get("platform") or "discord")
     if bot == "role_sync":
         r = community.sync_handler(dataclasses.replace(ctx, input={}))
         return {"bot": bot, **{k: v for k, v in r.output.items() if isinstance(v, int | str)}}
-    if bot == "watchlist":
-        if not broker.configured():
-            raise NonRetryableError("market data needs ALPACA_PAPER_KEY_ID and "
-                                    "ALPACA_PAPER_SECRET_KEY")
-        api = broker.paper()
-        rows = []
-        for sym in _names(p.get("symbols") or "SPY|QQQ", 10):
-            bars = api.bars(sym.upper(), "1Day", 2)
-            if len(bars) >= 2:
-                rows.append({"symbol": sym.upper(), "close": bars[-1]["c"],
-                             "prev_close": bars[-2]["c"]})
-        text = watchlist_text(rows)
-        if text is None:
-            return {"bot": bot, "posted": False, "reason": "no market data today"}
-    elif bot == "promo":
+    if bot == "promo":
         text = str(p.get("text") or "").strip()
         if not text:
             raise NonRetryableError("a promo needs its text")

@@ -48,7 +48,7 @@ Write a plan for the command below. Return JSON matching the schema.
   category of action it needs (read, draft, simulation, sandbox_change, spend,
   public_post, outbound_campaign, payment, account_creation, production_change,
   sensitive_data, live_trade). Use the most restrictive category that honestly applies.
-  Trading stays research and simulation only.
+  Jackson does not trade: trading bots live in a separate project.
 - assumptions: what you're taking as given that could be wrong.
 - risks: what could lose money, time, reputation or compliance standing.
 - evidence_needed: facts to check before spending anything.

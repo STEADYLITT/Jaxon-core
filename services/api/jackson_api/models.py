@@ -101,7 +101,7 @@ class Membership(Base):
 # ADR-039: the 15 department keys (lines.LINE_KEYS; migration 0020 holds the same list).
 LINE_SQL = (
     "('rnd','courses','marketing','agency','sales','factory','clips','creators',"
-    "'influencers','ecommerce','community','trading','realestate','legal','finance')")
+    "'influencers','ecommerce','community','realestate','legal','finance')")
 
 
 class Business(Base):

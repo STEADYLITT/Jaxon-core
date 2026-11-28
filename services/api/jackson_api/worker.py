@@ -145,8 +145,6 @@ def default_handlers() -> dict[str, Handler]:
     from .ads import insights_handler as ad_insights
     from .ads import pause_handler as ad_pause
     from .agent_handlers import agent_handler, eval_handler, factory_handler
-    from .apex7 import bars_handler as futures_bars
-    from .apex7 import import_handler as apex7_import
     from .clip_scout import scout_handler as clip_scout
     from .community import announce_handler as community_announce
     from .community import sync_handler as community_sync
@@ -177,8 +175,6 @@ def default_handlers() -> dict[str, Handler]:
     from .sites import build_handler as site_build
     from .sites import launch_handler as site_launch
     from .store_builder import publish_handler, store_build_handler
-    from .trading import order_handler as paper_order
-    from .trading import snapshot_handler as paper_snapshot
     from .ventures import step_handler as venture_step
     from .voice import voice_handler as voice_generate
     from .webresearch import research_handler as web_research
@@ -196,18 +192,16 @@ def default_handlers() -> dict[str, Handler]:
             "voice_generate": voice_generate, "web_research": web_research,
             "community_sync": community_sync, "community_announce": community_announce,
             "course_publish": course_publish, "property_comps": property_comps,
-            "skip_trace": skip_trace, "paper_snapshot": paper_snapshot,
-            "paper_order": paper_order, "ad_draft": ad_draft, "ad_activate": ad_activate,
+            "skip_trace": skip_trace, "ad_draft": ad_draft, "ad_activate": ad_activate,
             "ad_pause": ad_pause, "ad_creative": ad_creative, "ad_insights": ad_insights,
             "repo_push": repo_push, "clip_scout": clip_scout,
-            "marketplace_research": marketplace_research, "apex7_import": apex7_import,
+            "marketplace_research": marketplace_research,
             "clip_payouts_import": payouts_import, "creator_earnings_import": payouts_import,
             "follower_snapshot": follower_snapshot, "idea_scan": idea_scan,
             "signal_scan": signal_scan, "invoice_remind": invoice_remind,
             "refund_prepare": refund_prepare, "weekly_plan": weekly_plan,
             "venture_step": venture_step, "community_bot": community_bot,
-            "growth_track": growth_track,
-            "futures_bars": futures_bars}
+            "growth_track": growth_track}
 
 
 class ModelBudgetExhausted(NonRetryableError):

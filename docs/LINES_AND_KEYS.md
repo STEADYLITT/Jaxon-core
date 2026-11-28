@@ -1,4 +1,4 @@
-# The 15 departments: what each one needs in Railway
+# The 14 departments: what each one needs in Railway
 
 Paste values only in **Railway → Jaxon-core → Variables**, and seal secrets. Never paste a key in chat. Click steps for the built connectors are in [`CONNECTORS.md`](CONNECTORS.md).
 
@@ -44,13 +44,9 @@ Paste values only in **Railway → Jaxon-core → Variables**, and seal secrets.
 | 11 | **Community** | `WHOP_API_KEY` | built: paying members and their linked Discord accounts |
 | | | `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`, `DISCORD_MEMBER_ROLE_ID`, `DISCORD_ANNOUNCE_CHANNEL_ID` | built: the member role follows Whop access; announcements approved first |
 | | | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET` | built: paying members let in automatically (join link), lapsed members removed, announcements approved first |
-| 12 | **Trading** | `ALPACA_PAPER_KEY_ID`, `ALPACA_PAPER_SECRET_KEY` | built: market data and a PAPER account for APEX-7 (real paper P&L; MNQ tested on QQQ, since Alpaca has no futures) |
-| | | `APEX7_RESULTS_URL` (optional `APEX7_RESULTS_TOKEN`), or upload | built: APEX-7's real backtest/sim trades with win rate, profit factor and drawdown computed from them |
-| | | `DATABENTO_API_KEY` | built: real CME futures bars (MNQ etc.), with Databento's price shown and approved first |
-| | | `BROKER_API_KEY` | **not built, on purpose**: live orders stay refused until a broker connector with daily loss caps, a kill switch and your explicit approval per order exists |
-| 13 | **Real Estate (wholesaling)** | `BATCHDATA_API_TOKEN`, `BATCHDATA_CENTS_PER_RECORD` | built: comps and skip tracing (BatchData), research only, every lookup approved first |
-| 14 | **Legal & Admin** | none | Drafts only; always sent to you; never filed automatically |
-| 15 | **Finance & Ops** | none | Uses everything above. Revenue is real only when Whop or Shopify report it, or when you record a referenced entry. |
+| 12 | **Real Estate (wholesaling)** | `BATCHDATA_API_TOKEN`, `BATCHDATA_CENTS_PER_RECORD` | built: comps and skip tracing (BatchData), research only, every lookup approved first |
+| 13 | **Legal & Admin** | none | Drafts only; always sent to you; never filed automatically |
+| 14 | **Finance & Ops** | none | Uses everything above. Revenue is real only when Whop or Shopify report it, or when you record a referenced entry. |
 
 **Fastest money first:** Shopify and Whop are both built and waiting on your keys. One Whop key unlocks Courses, Marketing sales and Community numbers.
 
@@ -72,15 +68,12 @@ Paste these in **Railway → Jaxon-core → Variables**. **Seal** every secret. 
 | Telegram | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TELEGRAM_WEBHOOK_SECRET` (auto-invite) | yes: the bot token and the webhook secret |
 | Website hosting (Netlify) | `NETLIFY_AUTH_TOKEN`; optional `NETLIFY_SITE_PREFIX` | yes: the token |
 | Real-estate data (BatchData) | `BATCHDATA_API_TOKEN`, `BATCHDATA_CENTS_PER_RECORD` | yes: the token |
-| Trading, PAPER only (Alpaca) | `ALPACA_PAPER_KEY_ID`, `ALPACA_PAPER_SECRET_KEY` | yes: the secret |
 | Meta ads | `META_ACCESS_TOKEN`, `META_AD_ACCOUNT_ID`, `META_PAGE_ID` | yes: the token |
 | TikTok ads | `TIKTOK_ACCESS_TOKEN`, `TIKTOK_ADVERTISER_ID`, `TIKTOK_IDENTITY_ID` (optional `TIKTOK_IDENTITY_TYPE`) | yes: the token |
 | Amazon research (SP-API) | `AMAZON_SP_CLIENT_ID`, `AMAZON_SP_CLIENT_SECRET`, `AMAZON_SP_REFRESH_TOKEN` | yes: the secret and the refresh token |
 | eBay research | `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET` | yes: the secret |
 | Clip scouting | `YOUTUBE_API_KEY`, `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET`; optional `CLIP_ALLOWED_CREATORS` | yes: the key and the Twitch secret |
 | GitHub repos (App Factory) | `GITHUB_APP_TOKEN`, `GITHUB_OWNER`; optional `GITHUB_REPO_PREFIX` | yes: the token |
-| APEX-7 results feed | `APEX7_RESULTS_URL`; optional `APEX7_RESULTS_TOKEN` (or upload results, no key needed) | yes: the token |
-| Futures data (Databento) | `DATABENTO_API_KEY` | yes |
 | SMS and calls (Twilio) | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` (E.164, e.g. +12175550000). In Twilio, set the number's "A message comes in" webhook to `https://<your app>/webhooks/twilio/<tenant id>` (HTTP POST) | yes: the auth token |
 | Follower analytics | `PLATFORM_ANALYTICS` (list: `youtube,instagram,tiktok`); YouTube: `YOUTUBE_API_KEY` + `YOUTUBE_CHANNEL_IDS`; Instagram: `META_ACCESS_TOKEN` + `INSTAGRAM_USER_IDS`; TikTok: `TIKTOK_DISPLAY_TOKEN` | yes: the TikTok token (the others are already listed) |
 | Creator earnings | `CREATOR_EARNINGS_SOURCE` (an https feed address, or `import` to upload CSV statements); optional `CREATOR_EARNINGS_TOKEN` | yes: the token |
@@ -88,4 +81,4 @@ Paste these in **Railway → Jaxon-core → Variables**. **Seal** every secret. 
 | Domain checks | `SITE_DOMAIN_VERIFY=dns` | no |
 | File storage (optional) | `S3_BUCKET` | no |
 
-Still not built: live trading (on purpose). Everything else on this page is built and shows MOCK until its key is set.
+Trading lives in its own project (ADR-072), not in Jackson OS. Everything on this page is built and shows MOCK until its key is set.
