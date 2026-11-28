@@ -669,6 +669,23 @@ function wireHome() {
   });
 }
 
+
+// Finance (ADR-071): which model ran, what it cost, what the cheap lane saved (estimate).
+async function loadLanes() {
+  try {
+    const f = await api("/finance/model-lanes");
+    $("ml-sum").textContent = `Saved by the cheap lane: ~$${f.month_saved_estimate_usd.toFixed(4)} ` +
+      `(estimate: same tokens at ${f.compared_with} list price) · fallbacks to Claude: ${f.fallbacks_this_month}`;
+    const l = $("ml-lanes"); clear(l);
+    if (!f.lanes.length) li(l, "No model calls this month.");
+    f.lanes.forEach((x) => li(l, `${x.provider}/${x.model} · ${x.profile} · ${x.calls} calls · ` +
+      `$${x.cost_usd.toFixed(4)}` + (x.saved_vs_claude_usd !== null ? ` · saved ~$${x.saved_vs_claude_usd.toFixed(4)}` : "")));
+    const r = $("ml-recent"); clear(r);
+    f.recent.forEach((x) => li(r, `${(x.task || x.kind || "call")} → ${x.ran_on} (${x.profile})` +
+      (x.saved_vs_claude_usd !== null ? ` · saved ~$${x.saved_vs_claude_usd.toFixed(4)}` : ` · $${x.cost_usd.toFixed(4)}`)));
+  } catch (e) { $("ml-sum").textContent = `Couldn't load model lanes (${e.message}).`; }
+}
+
 let coreStarted = false;
 let homeWired = false;
 async function load() {
@@ -679,6 +696,7 @@ async function load() {
     if (!homeWired) { homeWired = true; wireHome(); }
     loadHome();
     if (window.loadCompanies) window.loadCompanies();
+    loadLanes();
     if (!coreStarted) { coreStarted = true; startCore(); }
   } catch (e) {
     $("signin").hidden = false; $("dash").hidden = true;

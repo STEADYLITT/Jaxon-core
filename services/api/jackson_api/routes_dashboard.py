@@ -197,3 +197,49 @@ def console_asset(name: str) -> Response:
     if not re.fullmatch(r"[a-z]+\.(js|css)", name) or not (CONSOLE / name).is_file():
         raise HTTPException(404, "not found")
     return _static(name, "text/javascript" if name.endswith(".js") else "text/css")
+
+
+@router.get("/tenants/{tenant_id}/finance/model-lanes")
+def model_lanes(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """Finance (ADR-071): which model ran each call this month, what it cost, and what the
+    cheap lane saved. The saving is an ESTIMATE: the same tokens at Claude's list price."""
+    from sqlalchemy import func, select
+
+    from .models import ModelUsage, RunEvent, Task
+    from .models_ai.base import cost_micros
+    from .models_ai.router import DEFAULT_ROUTES
+
+    claude = DEFAULT_ROUTES["fast"][1]
+    month = func.date_trunc("month", func.now())
+    lanes = []
+    saved = 0
+    for prov, model, prof, n, tin, tout, cost in db.execute(
+            select(ModelUsage.provider, ModelUsage.model, ModelUsage.profile, func.count(),
+                   func.sum(ModelUsage.input_tokens), func.sum(ModelUsage.output_tokens),
+                   func.sum(ModelUsage.cost_usd_micros))
+            .where(ModelUsage.tenant_id == tenant_id, ModelUsage.created_at >= month)
+            .group_by(ModelUsage.provider, ModelUsage.model, ModelUsage.profile)).all():
+        est = cost_micros(claude, int(tin or 0), int(tout or 0)) if prov == "local" else None
+        saved += (est or 0) - (int(cost or 0) if est is not None else 0)
+        lanes.append({"provider": prov, "model": model, "profile": prof, "calls": int(n),
+                      "input_tokens": int(tin or 0), "output_tokens": int(tout or 0),
+                      "cost_usd": int(cost or 0) / 1e6,
+                      "saved_vs_claude_usd": round((est or 0) / 1e6, 6) if est is not None
+                      else None})
+    recent = db.execute(
+        select(ModelUsage.created_at, ModelUsage.provider, ModelUsage.model,
+               ModelUsage.profile, ModelUsage.cost_usd_micros, ModelUsage.input_tokens,
+               ModelUsage.output_tokens, Task.title, Task.kind)
+        .join(Task, Task.id == ModelUsage.task_id, isouter=True)
+        .where(ModelUsage.tenant_id == tenant_id)
+        .order_by(ModelUsage.created_at.desc()).limit(30)).all()
+    fallbacks = int(db.scalar(select(func.count()).select_from(RunEvent).where(
+        RunEvent.tenant_id == tenant_id, RunEvent.type == "model.fallback",
+        RunEvent.created_at >= month)) or 0)
+    return {"month_saved_estimate_usd": round(saved / 1e6, 6), "fallbacks_this_month": fallbacks,
+            "compared_with": claude, "lanes": lanes,
+            "recent": [{"at": at.isoformat(), "task": title, "kind": kind,
+                        "ran_on": f"{p}/{m}", "profile": prof, "cost_usd": c / 1e6,
+                        "saved_vs_claude_usd": round((cost_micros(claude, ti, to) or 0) / 1e6, 6)
+                        if p == "local" else None}
+                       for at, p, m, prof, c, ti, to, title, kind in recent]}

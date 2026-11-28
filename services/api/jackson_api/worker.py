@@ -586,8 +586,24 @@ class Worker:
                 f"monthly model budget used up ({spent / 1e6:.2f} of "
                 f"{self.model_budget_micros / 1e6:.2f} USD)")
         route = self.router.select(profile)
-        resp = route.provider.complete(replace(req, effort=route.effort), route.model)
-        resp.notes = [route.reason, *resp.notes]
+        try:
+            resp = route.provider.complete(replace(req, effort=route.effort), route.model)
+            resp.notes = [route.reason, *resp.notes]
+        except Exception as e:  # noqa: BLE001 - the cheap lane falls back, the rest raise
+            if route.fallback is None:
+                raise
+            why = f"local model unreachable ({type(e).__name__}: {str(e)[:160]}); " \
+                  f"fell back to Claude"
+            with self.maker() as db:
+                db.add(RunEvent(tenant_id=tenant_id, run_id=run_id, type="model.fallback",
+                                data={"task_id": str(task_id), "profile": profile,
+                                      "from": f"{route.provider.name}/{route.model}",
+                                      "reason": why}))
+                db.commit()
+            fb = route.fallback
+            resp = fb.provider.complete(replace(req, effort=fb.effort), fb.model)
+            resp.notes = [why, fb.reason, *resp.notes]
+            route = fb
         with self.maker() as db:
             db.add(ModelUsage(tenant_id=tenant_id, run_id=run_id, task_id=task_id,
                               provider=resp.provider, model=resp.model, mode=resp.mode,

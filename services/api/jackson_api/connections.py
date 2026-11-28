@@ -332,6 +332,39 @@ def test_reddit(ctx: dict) -> dict:
                       "community's rules"}
 
 
+def test_local_model(ctx: dict) -> dict:
+    """The cheap lane (ADR-071): the endpoint answers, the model is there, one tiny reply."""
+    import time
+
+    base = os.environ["LOCAL_MODEL_BASE_URL"].rstrip("/")
+    name = os.environ["LOCAL_MODEL_NAME"]
+    h = {"Authorization": f"Bearer {os.environ.get('LOCAL_MODEL_API_KEY', 'not-needed')}"}
+    try:
+        with _new_client() as c:
+            r = c.get(f"{base}/models", headers=h, timeout=10)
+            if r.status_code in (401, 403):
+                raise TestFailed("the endpoint refused the key (LOCAL_MODEL_API_KEY)")
+            r.raise_for_status()
+            ids = [m.get("id") for m in (r.json().get("data") or [])]
+            if name not in ids:
+                raise TestFailed(f"'{name}' isn't on this endpoint (it has: "
+                                 f"{', '.join(map(str, ids[:8])) or 'nothing'})")
+            t0 = time.monotonic()
+            r = c.post(f"{base}/chat/completions", headers=h, timeout=60, json={
+                "model": name, "max_tokens": 5,
+                "messages": [{"role": "user", "content": "Reply with the word OK."}]})
+            r.raise_for_status()
+            ms = round((time.monotonic() - t0) * 1000)
+    except TestFailed:
+        raise
+    except Exception as e:  # noqa: BLE001
+        raise TestFailed(f"can't reach the local model ({type(e).__name__}); is the PC on "
+                         f"and the tunnel running? Jackson uses Claude until it's back") \
+            from None
+    return {"model": name, "reply_ms": ms,
+            "used_for": "low-stakes bulk work only; Claude stays the brain"}
+
+
 def test_netlify(ctx: dict) -> dict:
     from .connectors.hosting import NetlifyHost
 
@@ -509,6 +542,10 @@ class Connector:
 
 CONNECTORS = [
     Connector("models", "Claude (thinking)", ["ANTHROPIC_API_KEY"], test=test_models),
+    Connector("local_model", "Cheap model lane (Ollama / Hermes, optional)",
+              ["LOCAL_MODEL_BASE_URL", "LOCAL_MODEL_NAME"], optional=["LOCAL_MODEL_API_KEY"],
+              test=test_local_model,
+              note="bulk work only; falls back to Claude when unset or unreachable"),
     Connector("shopify", "Shopify store (drafts)", ["SHOPIFY_STORE_DOMAIN"],
               any_of=[["SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET"],
                       ["SHOPIFY_ADMIN_API_TOKEN"]], test=test_shopify),

@@ -7,6 +7,13 @@ can change routes with JACKSON_MODEL_PROVIDER / JACKSON_MODEL_<PROFILE> env vars
 
 If the chosen provider isn't configured, the router returns the MOCK provider with a note
 saying why. It never pretends a mock is live.
+
+The cheap lane (ADR-071): profile "bulk" is for low-stakes bulk work only (sorting/tagging,
+routing, summaries, first drafts that a person or a Claude step checks). It runs on an
+OpenAI-compatible open-source model (Ollama / Hermes) at LOCAL_MODEL_BASE_URL +
+LOCAL_MODEL_NAME (+ LOCAL_MODEL_API_KEY). Unset -> Claude, with the reason; unreachable
+-> the worker falls back to Claude and logs it. CEO decisions, plans and anything
+customer-facing never use "bulk".
 """
 
 import os
@@ -22,7 +29,9 @@ DEFAULT_ROUTES: dict[str, tuple[str, str, str]] = {
     "planning": ("anthropic", "claude-opus-5-5", "high"),
     "standard": ("anthropic", "claude-opus-5-5", "medium"),
     "fast": ("anthropic", "claude-opus-5-5", "low"),
+    "bulk": ("local", "", "low"),  # the cheap lane; falls back to "fast"
 }
+CHEAP_LANE_FALLBACK = "fast"
 
 
 @dataclass
@@ -31,6 +40,7 @@ class Route:
     model: str
     effort: str
     reason: str
+    fallback: "Route | None" = None  # used when this provider is unreachable
 
 
 class ModelRouter:
@@ -45,6 +55,16 @@ class ModelRouter:
         self.routes = dict(routes or DEFAULT_ROUTES)
 
     def select(self, profile: str = "standard") -> Route:
+        if profile == "bulk" and not os.environ.get("JACKSON_MODEL_PROVIDER"):
+            claude = self.select(CHEAP_LANE_FALLBACK)
+            local = self.providers.get("local")
+            if local is None or not local.available():
+                claude.reason = ("bulk: no local model (set LOCAL_MODEL_BASE_URL and "
+                                 "LOCAL_MODEL_NAME); using Claude. " + claude.reason)
+                return claude
+            model = getattr(local, "default_model", None) or ""
+            return Route(local, model, "low", f"profile 'bulk' -> local/{model}",
+                         fallback=claude)
         provider_name, model, effort = self.routes.get(profile, self.routes["standard"])
         forced = os.environ.get("JACKSON_MODEL_PROVIDER")
         if forced:
