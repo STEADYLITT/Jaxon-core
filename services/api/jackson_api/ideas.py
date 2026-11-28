@@ -413,8 +413,12 @@ def department_activity(db, tenant_id, hours: int = 24) -> list[dict]:
 
 
 def brief_text(ideas: list[dict], activity: list[dict], mock: list[str],
-               asks: list[dict] | None = None) -> str:
+               asks: list[dict] | None = None, pages: list[dict] | None = None) -> str:
     lines = ["Good morning Steady,", ""]
+    if pages is not None:
+        from .rhythm import pages_text
+
+        lines += pages_text(pages)
     if asks:
         lines.append("JACKSON NEEDS FROM YOU (then he continues by himself)")
         lines += [f"- {a['venture']}: {a['ask']}" for a in asks]
@@ -455,7 +459,10 @@ def send_brief(ctx, to: str, ideas: list[dict]) -> dict:
     with ctx.db_session() as db:
         activity = department_activity(db, ctx.tenant_id)
         asks = waiting_on_steady(db, ctx.tenant_id)
-    text = brief_text(ideas, activity, missing_keys(), asks)
+        from .rhythm import morning_pages
+
+        pages = morning_pages(db, ctx.tenant_id)
+    text = brief_text(ideas, activity, missing_keys(), asks, pages)
     r = email.email_backend()
     if r is None:
         return {"sent": False, "mock": True, "reason": "email is MOCK: set RESEND_API_KEY and "

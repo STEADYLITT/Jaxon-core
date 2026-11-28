@@ -125,6 +125,8 @@
       <div class="co-signal">
         <h3>Interrupts <span class="hint">the only things that reach you</span></h3>
         <label><input id="sg-scan" type="checkbox"> Signal scan (every 10 min)</label>
+        <label><input id="wk-on" type="checkbox"> Weekly plan (the Brain, Mondays 07:00 UTC)</label>
+        <details id="mp-box"><summary>This morning's page</summary><pre id="mp-text"></pre></details>
         <ul id="sg-ints" class="rows"></ul>
       </div>
       <div id="co-list" class="co-cards"></div>
@@ -174,6 +176,8 @@
     <p id="co-top" class="co-top"></p>
     <p id="co-dmsg" role="status"></p>
     <h3>The Brain</h3><div id="co-brain"></div>
+    <h3>This week <a id="co-export" class="hint" href="#">Tax export (CSV)</a></h3>
+    <div id="co-week" class="co-week"></div>
     <h3>Chiefs</h3><div id="co-chiefs" class="co-chiefs"></div>
     <h3>Knowledge</h3><div id="co-knowledge" class="co-knowledge"></div>
     <form id="co-kform" class="co-kform">

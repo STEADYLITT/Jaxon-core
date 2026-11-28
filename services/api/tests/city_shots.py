@@ -357,3 +357,41 @@ def test_signal_shots(client, world, make_token, maker, owner_db, drain, where):
         page.locator(".co-sig").scroll_into_view_if_needed()
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-company-signal.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_rhythm_shots(client, world, make_token, maker, owner_db, drain, where, monkeypatch):
+    """ADR-069: the Brain's week for a company and the morning page."""
+    import json as _json
+    from dataclasses import replace as _replace
+
+    from test_console_ui import console
+    from test_rhythm import PLAN
+
+    from jackson_api.models_ai.mock_provider import MockProvider
+
+    real = MockProvider.complete
+
+    def complete(self, req, model):  # the Brain's answer, labelled live in the test only
+        r = real(self, req, model)
+        if "cmo" in (req.json_schema or {}).get("properties", {}):
+            return _replace(r, mode="live", text=_json.dumps(PLAN))
+        return r
+    monkeypatch.setattr(MockProvider, "complete", complete)
+    OUT.mkdir(parents=True, exist_ok=True)
+    h = auth(make_token, world.alice)
+    client.post(f"/tenants/{world.tenant_a}/companies/weekly", headers=h, json={"enabled": True})
+    Worker(maker, retry_base_seconds=0).run_once()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#wk-on:checked")
+        page.click("#mp-box summary")
+        page.wait_for_selector("#mp-text:has-text('YOUR COMPANIES')")
+        page.locator("#mp-box").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-morning-page.png"))
+        page.click(f".co-card[data-company='{world.biz_a}']")
+        page.wait_for_selector("[data-week=cfo]")
+        page.locator("#co-week").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-week.png"))

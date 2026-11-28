@@ -1481,3 +1481,27 @@ class Interrupt(Base):
     note: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
+
+
+class WeeklyPlan(Base):
+    """The Brain's plan for one company's week (ADR-069): goals and tasks per chief, from
+    the week's real numbers. Skipped (with the reason) when only a MOCK model is there."""
+
+    __tablename__ = "weekly_plans"
+    __table_args__ = (
+        CheckConstraint("status IN ('ready','skipped')", name="ck_weekly_plan_status"),
+        UniqueConstraint("business_id", "week_start", name="uq_weekly_plan"),
+    )
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False,
+                                                 index=True)
+    business_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id"), nullable=False)
+    week_start: Mapped[date] = mapped_column(Date, nullable=False)
+    status: Mapped[str] = mapped_column(String(8), nullable=False)
+    mode: Mapped[str] = mapped_column(String(8), nullable=False)
+    numbers: Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), "postgresql"),
+                                          nullable=False, default=dict)
+    plan: Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), "postgresql"),
+                                       nullable=False, default=dict)
+    reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created()

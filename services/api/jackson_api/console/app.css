@@ -312,3 +312,10 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 .co-sig h4 { margin: 0 0 .3rem; }
 .mood-angry .co-chip { color: #ff6b6b; border-color: #ff6b6b66; }
 .mood-upset .co-chip { color: var(--gold); }
+.co-week { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem; }
+.co-week > p { grid-column: 1 / -1; margin: 0; }
+.co-wcol { border: 1px solid var(--line); border-radius: 10px; padding: .5rem; }
+.co-wcol h4 { margin: 0 0 .3rem; color: var(--cyan); }
+.co-wtask { margin: .2rem 0; font-size: .85rem; }
+.co-wtask .btn { margin-left: .3rem; padding: .1rem .5rem; font-size: .75rem; }
+#mp-text { white-space: pre-wrap; font-size: .8rem; color: var(--muted); max-height: 18rem; overflow: auto; }
