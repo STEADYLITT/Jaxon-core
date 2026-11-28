@@ -36,6 +36,8 @@ export interface CityState {
   revenueTicks: number;
   flown: number; // envelopes sent since the page opened (one per real event that has one)
   listView: boolean;
+  walk: boolean; // street-level walk mode (ADR-060)
+  setWalk(on: boolean): void;
   setSnapshot(s: Snapshot): void;
   onEvent(e: CityEvent, now?: number): void;
   step(now: number): void;
@@ -58,6 +60,8 @@ export const useCity = create<CityState>((set, get) => ({
   pulses: [],
   revenueTicks: 0,
   flown: 0,
+  walk: false,
+  setWalk(on) { set({ walk: on, focus: on ? null : get().focus }); },
   listView: false,
   setSnapshot(s) {
     // The stream cursor is set from the first snapshot only; after that only streamed

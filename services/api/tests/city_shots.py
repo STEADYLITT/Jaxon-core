@@ -84,3 +84,21 @@ def test_intro_and_office_shots(client, world, make_token, maker, owner_db, drai
         page.wait_for_timeout(15_000)  # the eased fly-to is stretched by ?fxslow
         page.screenshot(path=str(OUT / f"{where}-office.png"))
         assert not [p for p in problems if "WebGL" not in p], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_walk_shots(client, world, make_token, maker, owner_db, drain, where):
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector(".label.ceo", state="attached", timeout=30_000)
+        page.click("#walk-toggle")
+        until(page, "window.__cityWalk && window.__cityWalk().axis === 'z'")
+        page.keyboard.down("ArrowUp")
+        until(page, "window.__cityWalk().s < 40", 60_000)
+        page.keyboard.up("ArrowUp")
+        page.wait_for_timeout(4000)
+        page.screenshot(path=str(OUT / f"{where}-walk.png"))
+        assert not [p for p in problems if "WebGL" not in p], problems

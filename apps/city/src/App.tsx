@@ -119,6 +119,7 @@ export function App() {
           {listView ? "City" : "List"}
         </button>
       )}
+      {mode !== "list" && !showList && <WalkToggle />}
       {!has && <p className="loading">Loading the city…</p>}
       {has && showList && <ListView />}
       {has && mode !== "list" && (
@@ -135,3 +136,17 @@ export function App() {
     </div>
   );
 }
+
+/** Street level: glide down the avenues (arrow keys / WASD, or swipe on a phone). */
+function WalkToggle() {
+  const walk = useCity((st) => st.walk);
+  const setWalk = useCity((st) => st.setWalk);
+  return (
+    <>
+      <button className="toggle walk-toggle" id="walk-toggle" aria-pressed={walk}
+        onClick={() => setWalk(!walk)}>{walk ? "Fly" : "Walk"}</button>
+      {walk && <p className="walk-hint" role="note">↑ ↓ walk · ← → turn at a crossing · swipe on a phone</p>}
+    </>
+  );
+}
+

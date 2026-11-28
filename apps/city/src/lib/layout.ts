@@ -3,12 +3,11 @@ import type { Agent, AgentStatus, Department, Snapshot } from "./types";
 
 export type Vec3 = [number, number, number];
 
-export const RING_R = 36; // room for 15 departments
 export const FLOOR_H = 3.2;
 export const BUILDING_W = 6;
-export const TOWER_H = 22;
-export const TOWER_W = 6;
-export const ORB_Y = 37;
+export const TOWER_H = 32; // the CEO tower: tallest on the skyline (ADR-060)
+export const TOWER_W = 7.5;
+export const ORB_Y = 48;
 export const CEO_TOP: Vec3 = [0, TOWER_H + 0.6, 0];
 export const ORB: Vec3 = [0, ORB_Y, 0];
 
@@ -46,25 +45,78 @@ export function windowState(a: Agent, now = Date.now()): string {
   return a.status;
 }
 
-// Offset by half a slot so no building hides straight behind the CEO tower in the
-// default (front) view.
-export function slotAngle(slot: number, count = 7): number {
-  return ((slot + 0.5) / count) * Math.PI * 2 - Math.PI / 2;
+// --- The street grid (ADR-060) -------------------------------------------------------------
+// A downtown, not a ring: square blocks separated by avenues (running north-south, along z)
+// and streets (east-west, along x). The CEO tower stands on the centre plaza block; each
+// department gets its own block (lot) facing the street toward the plaza; the blocks that
+// are left stay empty, ready for a new department or one of Steady's companies.
+export const BLOCK = 18;      // a block's buildable square
+export const STREET = 12;     // street width, kerb to kerb
+export const PITCH = BLOCK + STREET;
+export const LOBBY_H = 4;     // a tower's ground-floor lobby; agent floors stack above it
+export const MIN_RINGS = 2;   // 5 x 5 blocks: 24 lots around the plaza
+
+export const AVENUES = ["1st Ave", "2nd Ave", "Broadway", "Jaxon Ave", "5th Ave", "6th Ave",
+  "7th Ave", "8th Ave"];
+export const STREETS = ["Pearl St", "Water St", "Wall St", "Pine St", "Liberty St", "Cedar St",
+  "Rector St", "Fulton St"];
+
+/** Block cells around the plaza, nearest first; within a ring, starting in front of the
+ *  plaza (toward the default camera) and going round. Deterministic, so a department's
+ *  lot never moves. */
+export function lotCells(rings: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (let r = 1; r <= rings; r++) {
+    const ring: [number, number][] = [];
+    for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
+      if (Math.max(Math.abs(i), Math.abs(j)) === r) ring.push([i, j]);
+    }
+    const ang = ([i, j]: [number, number]) => {
+      const a = Math.atan2(i, j); // 0 = straight toward the camera (+z)
+      return (a + Math.PI * 2) % (Math.PI * 2);
+    };
+    ring.sort((p, q) => ang(p) - ang(q));
+    out.push(...ring);
+  }
+  return out;
 }
 
-export function buildingPos(d: Department, count = 7): Vec3 {
-  const a = slotAngle(d.slot, count);
-  return [Math.cos(a) * RING_R, 0, Math.sin(a) * RING_R];
+/** How many rings of blocks the city needs for `count` departments, keeping spare lots. */
+export function ringsFor(count: number): number {
+  let r = MIN_RINGS;
+  while (lotCells(r).length < count + 4) r++; // always at least 4 empty lots to grow into
+  return r;
+}
+
+export function cellOf(slot: number, count = 15): [number, number] {
+  return lotCells(ringsFor(count))[slot] ?? [0, 0];
+}
+
+export function buildingPos(d: Department, count = 15): Vec3 {
+  const [i, j] = cellOf(d.slot, count);
+  return [i * PITCH, 0, j * PITCH];
+}
+
+/** Lots with no department yet (room for new departments or companies). */
+export function freeLots(count: number): Vec3[] {
+  const cells = lotCells(ringsFor(count));
+  return cells.slice(count).map(([i, j]) => [i * PITCH, 0, j * PITCH] as Vec3);
+}
+
+/** Half the size of the street grid, kerb of the outer street included. */
+export function cityHalf(count: number): number {
+  return (ringsFor(count) + 0.5) * PITCH + STREET / 2;
 }
 
 export function buildingHeight(d: Department): number {
-  return Math.max(d.floors.length, 1) * FLOOR_H + 1.2;
+  return LOBBY_H + Math.max(d.floors.length, 1) * FLOOR_H + 1.2;
 }
 
-/** Rotation (around Y) that turns a building's front face toward the CEO tower. */
-export function facing(d: Department, count = 7): number {
+/** Rotation (around Y) that turns a building's front onto the street toward the plaza. */
+export function facing(d: Department, count = 15): number {
   const [x, , z] = buildingPos(d, count);
-  return Math.atan2(-x, -z);
+  if (Math.abs(x) >= Math.abs(z)) return Math.atan2(-Math.sign(x), 0);
+  return Math.atan2(0, -Math.sign(z));
 }
 
 export interface WindowSpot { agentId: string; pos: Vec3; rotY: number }
@@ -82,7 +134,7 @@ export function windows(s: Snapshot, faces = 4): WindowSpot[] {
       const fx = Math.sin(rot), fz = Math.cos(rot); // face normal
       const rx = Math.cos(rot), rz = -Math.sin(rot); // along the facade
       d.floors.forEach((f, i) => {
-        const y = i * FLOOR_H + FLOOR_H * 0.55;
+        const y = LOBBY_H + i * FLOOR_H + FLOOR_H * 0.55;
         const k = f.agents.length;
         f.agents.forEach((id, j) => {
           const off = (j - (k - 1) / 2) * 1.25;
@@ -109,8 +161,9 @@ export function anchor(s: Snapshot, kind: string | undefined, id: string | undef
     const [x, , z] = buildingPos(d, s.departments.length);
     const ag = agentId ? s.agents.find((a) => a.id === agentId) : undefined;
     const fi = ag ? d.floors.findIndex((f) => f.id === ag.floor_id) : -1;
-    const y = fi >= 0 ? fi * FLOOR_H + FLOOR_H * 0.6 : buildingHeight(d) + 0.3;
-    return [x * 0.86, y, z * 0.86]; // the facade side that faces the tower
+    const y = fi >= 0 ? LOBBY_H + fi * FLOOR_H + FLOOR_H * 0.6 : buildingHeight(d) + 0.3;
+    const r = facing(d, s.departments.length); // just outside the front facade
+    return [x + Math.sin(r) * (BUILDING_W / 2 + 0.6), y, z + Math.cos(r) * (BUILDING_W / 2 + 0.6)];
   }
   return null;
 }
