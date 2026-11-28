@@ -508,7 +508,16 @@ async def twilio_inbound(tenant_id: uuid.UUID, request: Request, db: DB):
     if form.get("AccountSid") != os.environ.get("TWILIO_ACCOUNT_SID"):
         raise HTTPException(403, "another account")
     phone = norm_phone(form.get("From"))
-    if not phone or not telephony.is_stop(form.get("Body", "")):
+    if not phone:
+        return HTMLResponse("<Response/>", media_type="text/xml")
+    if not telephony.is_stop(form.get("Body", "")):
+        # ADR-068: any other text is a customer message: a support ticket (Phone Support)
+        from .routes_signal import TicketIn, open_ticket
+
+        bind_tenant(db, tenant_id)
+        open_ticket(db, tenant_id, TicketIn(channel="sms", from_address=phone,
+                                            body=(form.get("Body") or "(empty text)")[:20_000]))
+        db.commit()
         return HTMLResponse("<Response/>", media_type="text/xml")
     bind_tenant(db, tenant_id)
     _suppress(db, tenant_id, "all", phone, "stop")

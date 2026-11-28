@@ -1366,3 +1366,118 @@ class KnowledgeDoc(Base):
     updated_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
+
+
+class Ticket(Base):
+    """A customer message to a company's support (ADR-068): opened as it arrived, its mood
+    read by plain rules (never invented), routed to a business by the sender's contact."""
+
+    __tablename__ = "tickets"
+    __table_args__ = (
+        CheckConstraint("channel IN ('email','sms','discord','telegram','web','manual')",
+                        name="ck_ticket_channel"),
+        CheckConstraint("status IN ('open','answered','closed')", name="ck_ticket_status"),
+        CheckConstraint("mood IN ('calm','upset','angry')", name="ck_ticket_mood"),
+    )
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False,
+                                                 index=True)
+    business_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("businesses.id"))
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("contacts.id"))
+    channel: Mapped[str] = mapped_column(String(16), nullable=False)
+    from_address: Mapped[str] = mapped_column(String(320), nullable=False, default="")
+    subject: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="open")
+    mood: Mapped[str] = mapped_column(String(8), nullable=False, default="calm")
+    mood_reasons: Mapped[list] = mapped_column(JSON().with_variant(JSONB(), "postgresql"),
+                                               nullable=False, default=list)
+    routed_to: Mapped[str | None] = mapped_column(String(48))
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()
+
+
+class Invoice(Base):
+    """An invoice a company issued (ADR-068). Paid only when Steady marks it paid."""
+
+    __tablename__ = "invoices"
+    __table_args__ = (
+        CheckConstraint("amount_cents > 0", name="ck_invoice_amount"),
+        CheckConstraint("status IN ('draft','sent','paid','void')", name="ck_invoice_status"),
+        UniqueConstraint("tenant_id", "number", name="uq_invoice_number"),
+    )
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False,
+                                                 index=True)
+    business_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("businesses.id"))
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("contacts.id"))
+    number: Mapped[str] = mapped_column(String(32), nullable=False)
+    customer: Mapped[str] = mapped_column(String(200), nullable=False)
+    email: Mapped[str | None] = mapped_column(String(320))
+    description: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    status: Mapped[str] = mapped_column(String(8), nullable=False, default="draft")
+    issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reminders_sent: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()
+
+
+class RefundRequest(Base):
+    """A customer's refund request (ADR-068). Refunds are payments: always Steady's yes."""
+
+    __tablename__ = "refund_requests"
+    __table_args__ = (
+        CheckConstraint("amount_cents > 0", name="ck_refund_amount"),
+        CheckConstraint("status IN ('requested','approved','rejected','refunded')",
+                        name="ck_refund_status"),
+    )
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False,
+                                                 index=True)
+    business_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("businesses.id"))
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("contacts.id"))
+    customer: Mapped[str] = mapped_column(String(200), nullable=False)
+    amount_cents: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    reason: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    reference: Mapped[str] = mapped_column(String(300), nullable=False, default="")
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="requested")
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()
+
+
+INTERRUPT_KINDS = ("hot_lead", "angry_customer", "invoice_late_30", "weird_payment",
+                   "refund_over_limit", "ai_credits_low")
+
+
+class Interrupt(Base):
+    """One of the six things that reach Steady (ADR-068). Raised once per subject by the
+    Signal scan (worker); only Steady resolves it."""
+
+    __tablename__ = "interrupts"
+    __table_args__ = (
+        CheckConstraint(f"kind IN {INTERRUPT_KINDS}", name="ck_interrupt_kind"),
+        CheckConstraint("status IN ('open','resolved')", name="ck_interrupt_status"),
+        UniqueConstraint("tenant_id", "kind", "subject_ref", name="uq_interrupt_subject"),
+    )
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False,
+                                                 index=True)
+    business_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("businesses.id"))
+    kind: Mapped[str] = mapped_column(String(24), nullable=False)
+    subject_ref: Mapped[str] = mapped_column(String(200), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    facts: Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), "postgresql"),
+                                        nullable=False, default=dict)
+    status: Mapped[str] = mapped_column(String(10), nullable=False, default="open")
+    resolved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()

@@ -298,7 +298,8 @@ function greet(d) {
   const part = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
   const name = (state.me && state.me.display_name) || "Steady";
   const n = d.approvals.pending + d.launches.filter((x) => x.status === "proposed").length +
-    d.alerts.filter((a) => a.level !== "info").length + (state.asks || 0);
+    d.alerts.filter((a) => a.level !== "info").length + (state.asks || 0) +
+    (state.interrupts || 0);
   const g = $("greeting"); clear(g);
   g.append(`${part}, ${name} — `);
   const strong = document.createElement("strong");

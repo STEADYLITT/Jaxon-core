@@ -215,21 +215,22 @@ AGENTS: tuple[Role, ...] = (
       shared="factory"),
     R("support_manager", "Support Manager", "coo", "owns the support queue and response "
       "times", ("Watch open tickets", "Escalate angry customers"), hands=("email",),
-      triggers=("ticket opened",), kpis=("tickets_open",), escalates=("angry_customer",),
-      autonomy=3, shared="community", gap="support tickets arrive in phase 2 (Signal server)"),
+      kinds=("signal_scan",), triggers=("ticket opened",), kpis=("tickets_open",),
+      escalates=("angry_customer",), autonomy=3, shared="community"),
     R("chat_agent", "Chat Agent", "coo", "answers customer chat from the help center (says "
       "it's AI)", ("Answer from /offer and the help center", "Hand off what it can't answer"),
       hands=("discord", "telegram"), triggers=("message",), kpis=("tickets_open",),
       escalates=("angry_customer",), autonomy=1, shared="community",
-      gap="chat replies arrive with support tickets (phase 2)"),
+      gap="answers drafted from the help center arrive with phase 3"),
     R("phone_support", "Phone Support", "coo", "answers calls and texts (says it's AI)",
       ("Answer or take a message", "Open a ticket"), hands=("sms",),
       triggers=("inbound call/SMS",), kpis=("tickets_open",), escalates=("angry_customer",),
-      autonomy=1, shared="community", gap="inbound calls/SMS become tickets in phase 2"),
+      autonomy=1, shared="community",
+      extra={"built_in": "Twilio inbound texts open tickets"}),
     R("ticket_router", "Ticket Router", "coo", "sorts tickets to the right agent",
-      ("Tag and route", "Flag angry or urgent"), triggers=("ticket opened",),
-      kpis=("tickets_open",), escalates=("angry_customer",), autonomy=3, shared="community",
-      gap="phase 2 (Signal server)"),
+      ("Tag and route", "Flag angry or urgent"), kinds=("signal_scan",),
+      triggers=("ticket opened",), kpis=("tickets_open",), escalates=("angry_customer",),
+      autonomy=3, shared="community"),
     R("help_center", "Help Center", "coo", "keeps the help articles current in /operations",
       ("Write an article for each repeated question",), hands=("models",),
       triggers=("repeated question",), kpis=("knowledge_docs",), autonomy=3,
@@ -237,9 +238,9 @@ AGENTS: tuple[Role, ...] = (
       shared="content"),
     R("escalation", "Escalation", "coo", "brings Steady exactly the interrupts, nothing else",
       ("Raise the interrupt with the facts", "Wait for Steady's yes"),
-      triggers=tuple(INTERRUPTS.values()), kpis=("waiting_on_yes",),
+      kinds=("signal_scan",), triggers=tuple(INTERRUPTS.values()),
+      kpis=("interrupts_open", "waiting_on_yes"),
       escalates=tuple(INTERRUPTS), autonomy=3,
-      gap="the six interrupts are raised in phase 2",
       shared="rnd"),
     # --- AI CFO -----------------------------------------------------------------------------
     R("billing_manager", "Billing Manager", "cfo", "owns billing: every sale recorded once",
@@ -249,12 +250,12 @@ AGENTS: tuple[Role, ...] = (
     R("invoicer", "Invoicer", "cfo", "issues invoices for services sold",
       ("Draft the invoice", "Send it after Steady's OK"), hands=("email",),
       triggers=("job sold",), kpis=("invoices_open",), escalates=("invoice_late_30",),
-      autonomy=1, shared="finance", gap="invoices arrive in phase 2 (Signal server)"),
+      autonomy=1, shared="finance",
+      extra={"built_in": "invoices in the Signal server; Steady marks them sent"}),
     R("reminder", "Reminder", "cfo", "reminds customers of unpaid invoices (polite, with "
       "opt-out)", ("Remind at 7/14/30 days", "Escalate at 30 days"), hands=("email",),
-      triggers=("invoice overdue",), kpis=("invoices_overdue",),
-      escalates=("invoice_late_30",), autonomy=3, shared="finance",
-      gap="phase 2 (Signal server)"),
+      kinds=("invoice_remind",), triggers=("invoice overdue",), kpis=("invoices_overdue",),
+      escalates=("invoice_late_30",), autonomy=3, shared="finance"),
     R("payment_matcher", "Payment Matcher", "cfo", "matches payments to sales and flags odd "
       "ones", ("Match each payment", "Flag duplicates/odd amounts"), kinds=("whop_sync",),
       hands=("whop",), triggers=("payment",), kpis=("revenue_30d",),
@@ -262,9 +263,9 @@ AGENTS: tuple[Role, ...] = (
     R("refund_desk", "Refund Desk", "cfo", "handles refund requests (over the limit goes to "
       "Steady; refunds are payments, always approved)", ("Check the request",
                                                          "Ask Steady to approve"),
-      hands=("whop",), triggers=("refund request",), kpis=("refunds_30d",),
+      hands=("whop",), kinds=("refund_prepare",), triggers=("refund request",),
+      kpis=("refunds_30d",),
       escalates=("refund_over_limit",), autonomy=1,
-      gap="refund requests arrive with the Signal server (phase 2)",
       shared="finance"),
     R("subscriptions", "Subscriptions", "cfo", "tracks active and cancelled subscriptions",
       ("Read memberships", "Report churn"), kinds=("whop_sync",), hands=("whop",),
@@ -281,9 +282,9 @@ AGENTS: tuple[Role, ...] = (
       hands=("clip_payouts", "creator_earnings"), triggers=("import",),
       kpis=("payouts_30d",), autonomy=3, shared="finance"),
     R("expense_watcher", "Expense Watcher", "cfo", "watches model and tool spend",
-      ("Sum model + tool spend", "Warn when credits run low"), triggers=("hourly",),
+      ("Sum model + tool spend", "Warn when credits run low"), kinds=("signal_scan",),
+      triggers=("hourly",),
       kpis=("model_spend_30d", "spend_30d"), escalates=("ai_credits_low",), autonomy=3,
-      gap="the low-credits interrupt arrives in phase 2",
       shared="finance"),
     R("cash_forecaster", "Cash Forecaster", "cfo", "projects cash only from real recurring "
       "revenue (no data, no forecast)", ("Project from active subscriptions",),
@@ -490,17 +491,35 @@ def kpis(db, tenant_id, business_id, keys) -> dict[str, dict]:
                 PayoutLine.tenant_id == tenant_id, PayoutLine.business_id == business_id,
                 PayoutLine.created_at >= d30))
             out[k] = _k("Payouts recorded (30 days)", v / 100, "USD", "payout_lines")
-        elif k in ("tickets_open", "invoices_open", "invoices_overdue"):
-            out[k] = _k({"tickets_open": "Open tickets", "invoices_open": "Open invoices",
-                         "invoices_overdue": "Overdue invoices"}[k], None, "", "",
-                        "arrives with the Signal server (phase 2)")
+        elif k == "tickets_open":
+            from .models import Ticket
+
+            out[k] = _k("Open tickets", n(select(func.count()).select_from(Ticket).where(
+                Ticket.tenant_id == tenant_id, Ticket.business_id == business_id,
+                Ticket.status == "open")), "", "tickets")
+        elif k in ("invoices_open", "invoices_overdue"):
+            from .models import Invoice
+
+            q = select(func.count()).select_from(Invoice).where(
+                Invoice.tenant_id == tenant_id, Invoice.business_id == business_id,
+                Invoice.status == "sent")
+            if k == "invoices_overdue":
+                q = q.where(Invoice.due_at < now)
+            out[k] = _k("Overdue invoices" if k == "invoices_overdue" else "Open invoices",
+                        n(q), "", "invoices")
+        elif k == "interrupts_open":
+            from .models import Interrupt
+
+            out[k] = _k("Open interrupts", n(select(func.count()).select_from(Interrupt).where(
+                Interrupt.tenant_id == tenant_id, Interrupt.business_id == business_id,
+                Interrupt.status == "open")), "", "interrupts")
         else:
             out[k] = _k(k, None, "", "", "not measured yet")
     return out
 
 
 def waiting_on_yes(db, tenant_id, business_id=None) -> int:
-    """Approvals pending + venture steps waiting on Steady (per business, or all)."""
+    """Approvals pending, venture asks, proposed launches and open interrupts."""
     from .models import Approval, Launch, LaunchStep, WorkflowRun
 
     qa = select(func.count()).select_from(Approval).join(
@@ -516,7 +535,13 @@ def waiting_on_yes(db, tenant_id, business_id=None) -> int:
         qa = qa.where(WorkflowRun.business_id == business_id)
         qs = qs.where(Launch.business_id == business_id)
         qp = qp.where(Launch.business_id == business_id)
-    return int(db.scalar(qa) or 0) + int(db.scalar(qs) or 0) + int(db.scalar(qp) or 0)
+    from .models import Interrupt
+
+    qi = select(func.count()).select_from(Interrupt).where(Interrupt.tenant_id == tenant_id,
+                                                           Interrupt.status == "open")
+    if business_id is not None:
+        qi = qi.where(Interrupt.business_id == business_id)
+    return sum(int(db.scalar(q) or 0) for q in (qa, qs, qp, qi))
 
 
 # --- Agent status and autonomy -------------------------------------------------------------

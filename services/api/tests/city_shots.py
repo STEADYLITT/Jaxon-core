@@ -323,3 +323,37 @@ def test_company_shots(client, world, make_token, maker, owner_db, drain, where)
         page.locator(".co-chief[data-chief=cmo]").scroll_into_view_if_needed()
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-company-org.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_signal_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-068: the interrupts list and a company's Signal (tickets, invoices, refunds)."""
+    from test_console_ui import console
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    t = world.tenant_a
+    h = auth(make_token, world.alice)
+    client.post(f"/tenants/{t}/tickets", headers=h, json={
+        "business_id": str(world.biz_a), "channel": "email", "from_address": "sam@x.example",
+        "subject": "Access", "body": "I paid and still can't log in. This is a scam!!!"})
+    client.post(f"/tenants/{t}/tickets", headers=h, json={
+        "business_id": str(world.biz_a), "channel": "sms", "from_address": "+12175550111",
+        "body": "Is the replay course still open?"})
+    client.post(f"/tenants/{t}/invoices", headers=h, json={
+        "business_id": str(world.biz_a), "customer": "Acme", "amount_cents": 120000})
+    client.post(f"/tenants/{t}/refunds", headers=h, json={
+        "business_id": str(world.biz_a), "customer": "Sam", "amount_cents": 9900,
+        "reason": "couldn't log in"})
+    client.post(f"/tenants/{t}/signal/scan", headers=h, json={"enabled": True})
+    Worker(maker, retry_base_seconds=0).run_once()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector(".sg-int")
+        page.locator("#companies").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-interrupts.png"))
+        page.click(f".co-card[data-company='{world.biz_a}']")
+        page.wait_for_selector("#co-tickets .mood-angry")
+        page.locator(".co-sig").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-company-signal.png"))
