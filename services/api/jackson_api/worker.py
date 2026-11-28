@@ -173,6 +173,7 @@ def default_handlers() -> dict[str, Handler]:
     from .store_builder import publish_handler, store_build_handler
     from .trading import order_handler as paper_order
     from .trading import snapshot_handler as paper_snapshot
+    from .ventures import step_handler as venture_step
     from .voice import voice_handler as voice_generate
     from .webresearch import research_handler as web_research
     from .whop_sync import sync_handler as whop_sync
@@ -196,6 +197,7 @@ def default_handlers() -> dict[str, Handler]:
             "marketplace_research": marketplace_research, "apex7_import": apex7_import,
             "clip_payouts_import": payouts_import, "creator_earnings_import": payouts_import,
             "follower_snapshot": follower_snapshot, "idea_scan": idea_scan,
+            "venture_step": venture_step,
             "futures_bars": futures_bars}
 
 

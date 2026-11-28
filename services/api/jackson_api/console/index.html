@@ -156,6 +156,11 @@
       <h2 id="ld-h">Launch approval</h2>
       <p>One approval for the whole launch. Inside this scope Jackson acts on his own;
         anything outside it still comes to your approvals inbox.</p>
+      <div id="lf-steps" class="lf-steps" hidden>
+        <p class="hint">Jackson runs these steps himself after you approve, inside this scope
+          and budget. Anything only you can do comes to you as one request.</p>
+        <ol id="lf-steplist"></ol>
+      </div>
       <label for="lf-title">Name</label><input id="lf-title" required minlength="3">
       <label for="lf-business">Business</label><select id="lf-business" required></select>
       <label for="lf-budget">Total budget ($)</label>

@@ -177,3 +177,45 @@ def test_factory_shots(client, world, make_token, maker, owner_db, drain, where)
         page.wait_for_timeout(2500)
         page.screenshot(path=str(OUT / f"{where}-hire.png"))
         assert not [p for p in problems if "WebGL" not in p], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_venture_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-063: a venture's one approval (steps listed) and Jackson's one ask."""
+    from sqlalchemy import update
+    from test_console_ui import console
+
+    from jackson_api.models import Opportunity
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    owner_db.execute(update(Business).where(Business.id == world.biz_a)
+                     .values(line="community", name="Replay Trainer"))
+    owner_db.add(Opportunity(
+        tenant_id=world.tenant_a, title="Replay Trainer community", category="community",
+        dedupe_key=f"idea:community:replay-{uuid.uuid4().hex[:6]}", signals=[],
+        created_by="run", summary="A members' community for Replay Trainer users.",
+        score=62, uncertainty=0.4, sources=[{"url": "https://a.example/c", "fact": "x"}],
+        scores={"probability": 0.6, "kind": "improvement", "business_id": str(world.biz_a),
+                "plan": {"budget_usd": 25, "days": 21, "steps": [
+                    {"kind": "human", "title": "Create the Discord server",
+                     "params": {"ask": "Create a Discord server named 'Replay Traders' and "
+                                       "add Jackson's bot"}},
+                    {"kind": "research", "title": "Find where replay traders talk",
+                     "params": {"terms": ["trading replay practice"]}},
+                    {"kind": "announce", "title": "Welcome post",
+                     "params": {"platform": "discord", "text": "Welcome!"}}]}}))
+    owner_db.commit()
+    tok = make_token(world.alice)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, tok, viewport=vp) as (page, errors):
+        page.wait_for_selector(".jk-card:has-text('Improvement to your business')")
+        page.click(".jk-card button:has-text('Propose Launch')")
+        page.wait_for_selector("#launchdlg[open] #lf-steps:not([hidden])")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-venture-approve.png"))
+        page.click("#lf-go")
+        page.wait_for_selector("#launchdlg", state="hidden")
+    Worker(maker, retry_base_seconds=0).run_once()
+    with console(client, world, tok, viewport=vp) as (page, errors):
+        page.wait_for_selector(".jk-m.jk-ask")
+        page.screenshot(path=str(OUT / f"{where}-venture-ask.png"))
