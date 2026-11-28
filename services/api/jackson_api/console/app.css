@@ -270,3 +270,37 @@ dialog::backdrop { background: rgba(0, 0, 0, .65); }
   color: var(--gold); }
 .jk-plan { margin: 0; padding-left: 1.1rem; font-size: .82rem; color: var(--text); }
 .lf-steps ol { padding-left: 1.2rem; }
+
+/* Companies (ADR-067) */
+.co h2 { display: flex; justify-content: space-between; align-items: center; gap: .5rem; }
+.co-yesbox { font-size: .8rem; color: var(--gold); letter-spacing: .04em; }
+.co-yesbox b { font-size: 1.1rem; }
+.co-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .7rem; }
+.co-card { text-align: left; padding: .8rem; border-radius: 12px; background: rgba(10, 22, 38, 0.8);
+  border: 1px solid var(--line); color: inherit; font: inherit; cursor: pointer; }
+.co-card h4 { margin: 0 0 .4rem; }
+.co-stat { display: flex; justify-content: space-between; font-size: .82rem; color: var(--muted); }
+.co-stat b { color: var(--text, #eaf6ff); }
+.co-suggest { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; margin-top: .6rem; }
+dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-height: 92vh; }
+.co-x { float: right; }
+.co-top { color: var(--muted); }
+.co-chiefs { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: .7rem; }
+.co-chief { border: 1px solid var(--line); border-radius: 12px; padding: .6rem; }
+.co-chief h4 { margin: 0; color: var(--cyan); }
+.co-agent { border-top: 1px solid var(--line); padding: .3rem 0; font-size: .85rem; }
+.co-agent summary { display: flex; flex-wrap: wrap; gap: .3rem .5rem; align-items: baseline; cursor: pointer; }
+.co-aname { font-weight: 700; }
+.co-chip { font-size: .7rem; padding: 0 .4rem; border-radius: 99px; border: 1px solid var(--line); }
+.st-ready .co-chip { color: #39ff88; border-color: #39ff8866; }
+.st-needs-keys .co-chip { color: var(--gold); border-color: #f0b04066; }
+.st-not-built .co-chip, .st-off .co-chip { color: var(--muted); }
+.co-kpi { flex-basis: 100%; color: var(--muted); font-size: .78rem; }
+.co-abody { padding: .3rem 0 .3rem .6rem; }
+.co-abody ol { margin: .2rem 0 .4rem 1.1rem; padding: 0; }
+.co-fact { margin: .15rem 0; color: var(--muted); }
+.co-auto select { margin-left: .3rem; }
+.co-knowledge { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: .4rem; }
+.co-kform { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
+.co-kform textarea { flex-basis: 100%; }
+@media (max-width: 599px) { .co-chiefs { grid-template-columns: 1fr; } }

@@ -677,6 +677,7 @@ async function load() {
     render(await api("/dashboard"));
     if (!homeWired) { homeWired = true; wireHome(); }
     loadHome();
+    if (window.loadCompanies) window.loadCompanies();
     if (!coreStarted) { coreStarted = true; startCore(); }
   } catch (e) {
     $("signin").hidden = false; $("dash").hidden = true;

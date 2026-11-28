@@ -305,3 +305,21 @@ def test_growth_shots(client, world, make_token, maker, owner_db, drain, where, 
         row.scroll_into_view_if_needed()
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-reddit-connection.png"))
+def test_company_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-067: Companies list and one company's org (Brain, 4 chiefs x 12 agents)."""
+    from test_console_ui import console
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    tok = make_token(world.alice)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, tok, viewport=vp) as (page, errors):
+        sec = page.wait_for_selector(f".co-card[data-company='{world.biz_a}']")
+        page.locator("#companies").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-companies.png"))
+        sec.click()
+        page.wait_for_selector("#codlg[open] [data-agent=morning_reporter]")
+        page.click(".co-chief[data-chief=cmo] [data-agent=video_maker] summary")
+        page.locator(".co-chief[data-chief=cmo]").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-company-org.png"))

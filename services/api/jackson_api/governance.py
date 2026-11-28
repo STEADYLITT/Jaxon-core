@@ -63,9 +63,24 @@ def _approved(db: Session, task: Task, action: Action) -> bool:
 
 
 def decide(db: Session, task: Task, run: WorkflowRun, action: Action) -> Decision:
+    # ADR-067: the company agent this task runs as has an owner-set autonomy level.
+    from .company import BY_KEY, agent_for_kind, autonomy_for
+    from .launches import ROUTINE
+
+    agent_level = autonomy_for(db, run.business_id, task.kind)
+    if agent_level is not None and action.category not in ROUTINE:
+        who = (agent_for_kind(task.kind) or BY_KEY["brain"]).name
+        if agent_level == 0:
+            return Decision(Outcome.DENY, f"{who} is switched off for this company")
+        if agent_level == 1 and not _approved(db, task, action):
+            return Decision(Outcome.REQUIRE_APPROVAL,
+                            f"{who} is set to drafts only: every outward action asks you")
+    level = _autonomy(db, run)
+    if agent_level is not None:
+        level = min(level, agent_level)
     d = evaluate(
         action,
-        autonomy_level=_autonomy(db, run),
+        autonomy_level=level,
         budget_remaining_cents=budget_summary(db, run)["remaining_cents"],
         approved=_approved(db, task, action),
     )

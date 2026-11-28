@@ -7,6 +7,7 @@
 <title>Jackson OS — Command Center</title>
 <link rel="stylesheet" href="/console/app.css">
 <script src="/console/app.js" defer></script>
+<script src="/console/companies.js" defer></script>
 </head>
 <body data-mode="2d">
 <div class="grid-bg" aria-hidden="true"></div>
@@ -115,6 +116,17 @@
       </div>
     </div>
 
+    <section id="companies" class="panel co" aria-labelledby="co-h">
+      <h2 id="co-h">Companies <span class="co-yesbox">Waiting on your yes:
+        <b id="co-yes">0</b></span></h2>
+      <p class="hint">Jackson Vale is the holding company: the 15 departments are shared
+        services. Each business below is its own company: the Brain (its AI CEO), four
+        chiefs and 48 agents. You only appear through Human Handoff.</p>
+      <div id="co-list" class="co-cards"></div>
+      <div id="co-suggest" class="co-suggest"></div>
+      <p id="co-msg" role="status"></p>
+    </section>
+
     <section class="panel" aria-labelledby="biz-h">
       <h2 id="biz-h">Businesses</h2>
       <div id="biz" class="biz-cards"></div>
@@ -150,6 +162,28 @@
         <h2 id="au-h">Audit log</h2><ul id="audit" class="rows"></ul></section>
     </div>
   </div>
+
+  <dialog id="codlg" class="codlg" aria-labelledby="co-name">
+    <button id="co-close" type="button" class="btn co-x">Close</button>
+    <h2 id="co-name"></h2>
+    <p id="co-top" class="co-top"></p>
+    <p id="co-dmsg" role="status"></p>
+    <h3>The Brain</h3><div id="co-brain"></div>
+    <h3>Chiefs</h3><div id="co-chiefs" class="co-chiefs"></div>
+    <h3>Knowledge</h3><div id="co-knowledge" class="co-knowledge"></div>
+    <form id="co-kform" class="co-kform">
+      <select id="co-kfolder" aria-label="Folder">
+        <option>company</option><option>brand</option><option>offer</option>
+        <option>sales</option><option>operations</option><option>finance</option>
+        <option>compliance</option><option>reporting</option></select>
+      <input id="co-ktitle" placeholder="Page title" aria-label="Page title" required>
+      <textarea id="co-kbody" rows="2" placeholder="What every agent should know"
+        aria-label="Page text"></textarea>
+      <button class="btn" type="submit">Add page</button>
+    </form>
+    <h3>Servers</h3><ul id="co-servers" class="rows"></ul>
+    <h3>Human handoff</h3><ul id="co-handoff" class="rows"></ul>
+  </dialog>
 
   <dialog id="launchdlg" aria-labelledby="ld-h">
     <form id="launchform" method="dialog">
