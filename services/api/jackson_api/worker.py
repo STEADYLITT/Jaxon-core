@@ -161,6 +161,7 @@ def default_handlers() -> dict[str, Handler]:
     from .dashboard import report_handler
     from .factory_repos import push_handler as repo_push
     from .followers import snapshot_handler as follower_snapshot
+    from .growth import track_handler as growth_track
     from .ideas import scan_handler as idea_scan
     from .marketplace_research import research_handler as marketplace_research
     from .payouts import import_handler as payouts_import
@@ -199,6 +200,7 @@ def default_handlers() -> dict[str, Handler]:
             "clip_payouts_import": payouts_import, "creator_earnings_import": payouts_import,
             "follower_snapshot": follower_snapshot, "idea_scan": idea_scan,
             "venture_step": venture_step, "community_bot": community_bot,
+            "growth_track": growth_track,
             "futures_bars": futures_bars}
 
 

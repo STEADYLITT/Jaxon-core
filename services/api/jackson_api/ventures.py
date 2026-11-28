@@ -45,6 +45,11 @@ STEPS: dict[str, dict] = {
                       "(Steady's own offer), role_sync (Whop access)",
                       "params": ["platform", "bot", "channel", "symbols", "text", "hour_utc",
                                  "days"]},
+    "community_post": {"hands": [["reddit"]], "what": "one genuinely useful, disclosed post "
+                       "in a public community where the audience already is (subreddit); "
+                       "Jackson reads its rules first and skips it if they limit promotion; "
+                       "paced, and tracked after 1 and 7 days",
+                       "params": ["platform", "community", "brief"]},
     "human": {"hands": [], "what": "something only Steady can do (create an account, verify "
               "a phone or ID, add a payment method, log in, create a server); Jackson asks "
               "once and continues after", "params": ["ask"]},
@@ -109,6 +114,8 @@ def scope_for(steps: list[dict], budget_usd: float | None, days: int | None) -> 
                      if s["kind"] == "social_post" and s["params"].get("channel")})
     social += sorted({str(s["params"].get("platform")) for s in steps
                       if s["kind"] == "announce" and s["params"].get("platform")})
+    social += sorted({"reddit" for s in steps if s["kind"] == "community_post"}
+                     - set(social))
     social += sorted({str(s["params"].get("platform") or "discord") for s in steps
                       if s["kind"] in ("community_setup", "community_bot")} - set(social))
     ads = any(s["kind"] == "ad_draft" for s in steps)
@@ -161,6 +168,9 @@ def _execute(ctx, kind: str, p: dict) -> dict:
                 "_follow_ups": [("community_bot", f"Bot: {p.get('bot')}",
                                  {"launch_id": str(ctx.input.get("_launch_id")),
                                   "params": p}, {"next_attempt_at": nxt})]}
+    if kind == "community_post":
+        from . import growth
+        return growth.post(ctx, p)
     if kind == "ad_draft":
         r = ads.draft_handler(sub({k: p.get(k) for k in STEPS[kind]["params"]}))
         return {k: v for k, v in r.output.items() if k in ("ad_campaign_id", "platform",
@@ -206,11 +216,16 @@ def step_handler(ctx):
                                step.ask, "summary": f"waiting on Steady: {step.ask}"})
         step.status, step.task_id, step.updated_at = "running", ctx.task_id, datetime.now(UTC)
         db.commit()
+    from .growth import Skipped
+
     extra = []
     try:
         result, status = _execute(dataclasses.replace(ctx, input={
-            **(ctx.input or {}), "_launch_id": str(lid)}), kind, params), "done"
+            **(ctx.input or {}), "_launch_id": str(lid), "_step_id": str(sid)}), kind,
+            params), "done"
         extra = result.pop("_follow_ups", [])
+    except Skipped as e:  # on purpose (a community's rules, pacing): recorded, plan moves on
+        result, status = {"skipped": str(e)[:500]}, "skipped"
     except NonRetryableError as e:  # recorded; the plan moves on (approval waits propagate)
         result, status = {"error": str(e)[:500]}, "failed"
     with ctx.db_session() as db:

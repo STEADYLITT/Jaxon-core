@@ -71,6 +71,8 @@ BUILT_IN = {
                             "records real clip views and payouts (never estimated)"),
     "creator_earnings_import": ("creators", "earnings", "Earnings Recorder",
                                 "records each signed creator's real earnings"),
+    "growth_track": ("community", "onboarding", "Growth Tracker",
+                     "reads back how Jackson's community posts did, as the platform reports"),
     "community_bot": ("community", "onboarding", "Community Bot",
                       "Jackson's scheduled bots in Steady's community (watchlist, promos, "
                       "role sync)"),

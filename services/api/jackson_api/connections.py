@@ -323,6 +323,19 @@ def test_telegram(ctx: dict) -> dict:
     return {"bot": me.get("username"), "chat": chat.get("title"), "type": chat.get("type")}
 
 
+def test_reddit(ctx: dict) -> dict:
+    from .connectors import reddit as R
+
+    try:
+        me = R.Reddit(*(os.environ[v] for v in R.VARS), client=_new_client()).me()
+    except Exception as e:  # noqa: BLE001
+        raise TestFailed(str(e)) from None
+    return {"account": f"u/{me.get('name')}", "karma": (me.get("link_karma") or 0)
+            + (me.get("comment_karma") or 0),
+            "access": "posts only inside a launch that covers reddit, after reading the "
+                      "community's rules"}
+
+
 def test_netlify(ctx: dict) -> dict:
     from .connectors.hosting import NetlifyHost
 
@@ -555,6 +568,9 @@ CONNECTORS = [
     Connector("telegram", "Telegram (group access, announcements)",
               ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"], optional=["TELEGRAM_WEBHOOK_SECRET"],
               test=test_telegram),
+    Connector("reddit", "Reddit (Steady's own account: read rules, post, track)",
+              ["REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "REDDIT_USERNAME",
+               "REDDIT_PASSWORD"], test=test_reddit),
     Connector("realestate", "Real-estate data (BatchData)",
               ["BATCHDATA_API_TOKEN", "BATCHDATA_CENTS_PER_RECORD"], test=test_batchdata),
     Connector("broker", "Trading: Alpaca PAPER + market data",
