@@ -35,6 +35,7 @@ one real, harmless call (ADR-038).
 """
 
 import os
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -58,6 +59,70 @@ SECRET_VARS = ("ANTHROPIC_API_KEY", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_ADMIN_API_
 
 def _new_client() -> httpx.Client:
     return httpx.Client(timeout=20)
+
+
+# Anything that looks like a credential is masked on the Connections page, even when it
+# isn't one of the configured secrets (e.g. a key pasted into a non-secret variable).
+_TOKEN_RE = re.compile(
+    r"eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]*"   # JWTs
+    r"|\b(?:sk|pk|rk|whsec|xox[abp]|ghp|gho|github_pat|shpat|shpss|AC|SK)[_\-][A-Za-z0-9_\-]{8,}"
+    r"|\b(?=[A-Za-z0-9_\-]*\d)(?=[A-Za-z0-9_\-]*[A-Za-z])[A-Za-z0-9_\-]{28,}\b")
+
+
+_UUID_RE = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+                      r"[0-9a-fA-F]{12}")
+
+
+def mask(text: str) -> str:
+    """Show only the first 4 characters of anything that looks like a key or token.
+    UUIDs (ids, not secrets) are left as they are."""
+    ids: list[str] = []
+
+    def keep(m):
+        ids.append(m.group(0))
+        return f"\x00{len(ids) - 1}\x00"
+    out = _TOKEN_RE.sub(lambda m: m.group(0)[:4] + "…(hidden)", _UUID_RE.sub(keep, str(text)))
+    return re.sub(r"\x00(\d+)\x00", lambda m: ids[int(m.group(1))], out)
+
+
+def looks_like_secret(v: str | None) -> bool:
+    return bool(v) and mask(v) != v
+
+
+def mask_all(x):
+    """Scrub configured secrets and mask anything key-like, through dicts and lists."""
+    if isinstance(x, str):
+        return mask(scrub(x))
+    if isinstance(x, dict):
+        return {k: mask_all(v) for k, v in x.items()}
+    if isinstance(x, list):
+        return [mask_all(v) for v in x]
+    return x
+
+
+# Where each service sends its events (Steady pastes these into Whop / Resend / Twilio).
+WEBHOOKS = {
+    "whop": ("/webhooks/whop/{t}", "Whop → Developer → Webhooks: add this URL, then copy its "
+                                   "signing secret into WHOP_WEBHOOK_SECRET"),
+    "email": ("/webhooks/resend/{t}", "Resend → Webhooks: add this URL (email.bounced, "
+                                      "email.complained), then copy its signing secret into "
+                                      "RESEND_WEBHOOK_SECRET"),
+    "sms": ("/webhooks/twilio/{t}", "Twilio → Phone Numbers → your number → Messaging: "
+                                    "'A message comes in' = this URL, HTTP POST"),
+    "telegram": ("/webhooks/telegram/{t}", "set automatically by the auto-invite Setup "
+                                           "button (uses TELEGRAM_WEBHOOK_SECRET)"),
+}
+
+
+def webhook(cid: str, tenant_id) -> dict | None:
+    w = WEBHOOKS.get(cid)
+    if w is None:
+        return None
+    base = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/")
+    return {"url": f"{base}{w[0].format(t=tenant_id)}" if base.startswith("https://") else None,
+            "path": w[0].format(t=tenant_id), "where": w[1],
+            "note": None if base.startswith("https://") else "set PUBLIC_BASE_URL to the app's "
+                                                             "https address for a full URL"}
 
 
 def scrub(text: str) -> str:
@@ -143,8 +208,13 @@ def test_uploadpost(ctx: dict) -> dict:
     body = _json(r)
     if r.status_code != 200 or body.get("success") is False:
         raise TestFailed(f"Upload-Post refused the key: {_msg(body, r)}")
-    return {"plan": body.get("plan"), "account_email": body.get("email"),
-            "posting_profile": os.environ.get("UPLOADPOST_USER")}
+    user = os.environ.get("UPLOADPOST_USER", "")
+    out = {"plan": body.get("plan"), "account_email": body.get("email"),
+           "posting_profile": mask(user)}
+    if looks_like_secret(user):  # a key pasted into the profile-name variable
+        out["warning"] = ("UPLOADPOST_USER looks like a key: it should be your Upload-Post "
+                          "profile (user) name, not an API key. Replace it in Railway.")
+    return out
 
 
 def test_resend(ctx: dict) -> dict:
@@ -568,11 +638,11 @@ def run_test(c: Connector, ctx: dict) -> dict:
     started = time.monotonic()
     try:
         result = c.test(ctx)
-        return {"ok": True, "result": {k: scrub(v) if isinstance(v, str) else v
-                                       for k, v in result.items()},
+        return {"ok": True, "result": mask_all(result),
                 "ms": int((time.monotonic() - started) * 1000)}
     except httpx.HTTPError as e:
-        return {"ok": False, "error": scrub(f"couldn't reach the service: {e}"),
+        return {"ok": False, "error": mask_all(f"couldn't reach the service: {e}"),
                 "ms": int((time.monotonic() - started) * 1000)}
-    except Exception as e:  # noqa: BLE001 - every failure is shown, scrubbed
-        return {"ok": False, "error": scrub(str(e)), "ms": int((time.monotonic() - started) * 1000)}
+    except Exception as e:  # noqa: BLE001 - every failure is shown, scrubbed and masked
+        return {"ok": False, "error": mask_all(str(e)),
+                "ms": int((time.monotonic() - started) * 1000)}

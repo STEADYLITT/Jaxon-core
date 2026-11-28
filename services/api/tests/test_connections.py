@@ -182,3 +182,50 @@ def test_console_panel_tests_a_connection(client, world, make_token, net, monkey
         txt = page.text_content("#connections li[data-connector=video]")
         assert "credit balance 24.5" in txt and SECRETS["FAL_KEY"] not in page.content()
         assert errors == []
+
+
+def test_webhook_urls_carry_the_real_tenant_id(client, world, make_token, net, monkeypatch):
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://jaxon.example.com/")
+    rs = rows(client, world, auth(make_token, world.alice))
+    t = world.tenant_a
+    assert rs["whop"]["webhook"]["url"] == f"https://jaxon.example.com/webhooks/whop/{t}"
+    assert rs["email"]["webhook"]["url"] == f"https://jaxon.example.com/webhooks/resend/{t}"
+    assert rs["sms"]["webhook"]["url"] == f"https://jaxon.example.com/webhooks/twilio/{t}"
+    assert rs["telegram"]["webhook"]["url"] == f"https://jaxon.example.com/webhooks/telegram/{t}"
+    assert "WHOP_WEBHOOK_SECRET" in rs["whop"]["webhook"]["where"]
+    assert rs["shopify"]["webhook"] is None  # no inbound webhook for it
+    for path in ("whop", "resend", "twilio", "telegram"):  # the routes really exist
+        assert client.post(f"/webhooks/{path}/{t}", content=b"{}").status_code != 404
+    monkeypatch.delenv("PUBLIC_BASE_URL")
+    w = rows(client, world, auth(make_token, world.alice))["whop"]["webhook"]
+    assert w["url"] is None and w["path"] == f"/webhooks/whop/{t}"
+    assert "PUBLIC_BASE_URL" in w["note"]
+
+
+def test_a_key_pasted_into_a_plain_variable_is_masked(client, world, make_token, net,
+                                                      monkeypatch):
+    configure_all(monkeypatch)
+    leaked = "upk_" + "9f8e7d6c5b4a" * 4  # an API key pasted into UPLOADPOST_USER
+    monkeypatch.setenv("UPLOADPOST_USER", leaked)
+    alice = auth(make_token, world.alice)
+    r = client.post(f"/tenants/{world.tenant_a}/admin/connectors/social/test", headers=alice)
+    assert r.json()["ok"], r.text
+    assert leaked not in r.text and leaked[:12] not in r.text
+    res = r.json()["result"]
+    assert res["posting_profile"].endswith("…(hidden)")
+    assert "UPLOADPOST_USER looks like a key" in res["warning"]
+    listed = client.get(f"/tenants/{world.tenant_a}/admin/connectors", headers=alice)
+    assert leaked not in listed.text  # the stored last test is masked too
+    assert C.mask("steady") == "steady"  # a real profile name is shown as is
+
+
+def test_console_shows_the_webhook_url_with_a_copy_button(client, world, make_token, net,
+                                                          monkeypatch):
+    from test_console_ui import console
+
+    monkeypatch.setenv("PUBLIC_BASE_URL", "https://jaxon.example.com")
+    with console(client, world, make_token(world.alice)) as (page, errors):
+        row = page.wait_for_selector("#connections li[data-connector=whop] .cx-hook")
+        assert f"https://jaxon.example.com/webhooks/whop/{world.tenant_a}" in row.text_content()
+        assert row.query_selector("button.cx-copy") is not None
+        assert errors == []

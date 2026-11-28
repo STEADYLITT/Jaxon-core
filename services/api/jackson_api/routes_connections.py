@@ -29,7 +29,9 @@ def _last_tests(db, tenant_id) -> dict:
             .order_by(AuditEvent.created_at.desc()).limit(200)):
         cid = (e.data or {}).get("connector")
         if cid and cid not in out:
-            out[cid] = {**{k: v for k, v in (e.data or {}).items() if k != "connector"},
+            # masked on the way out too: older test results may hold a leaked key
+            out[cid] = {**C.mask_all({k: v for k, v in (e.data or {}).items()
+                                      if k != "connector"}),
                         "at": e.created_at.isoformat()}
     return out
 
@@ -40,7 +42,8 @@ def list_connectors(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> list[
     last test. Never returns a key's value."""
     _admin(writer)
     last = _last_tests(db, tenant_id)
-    return [C.status(c, last.get(c.id)) for c in C.CONNECTORS]
+    return [{**C.status(c, last.get(c.id)), "webhook": C.webhook(c.id, tenant_id)}
+            for c in C.CONNECTORS]
 
 
 @router.post("/tenants/{tenant_id}/admin/connectors/{cid}/test")
