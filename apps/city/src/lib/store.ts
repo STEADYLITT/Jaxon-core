@@ -13,6 +13,7 @@ export type Focus =
   | { kind: "factory" }
   | { kind: "venture"; id: string }
   | { kind: "board" }
+  | { kind: "company"; id: string }
   | null;
 
 /** The key a label belongs to ("b:<dept id>", "factory", "board", "v:<venture id>"). */
@@ -21,6 +22,7 @@ export function focusKey(f: Focus): string | null {
   if (f.kind === "building") return `b:${f.id}`;
   if (f.kind === "floor") return `b:${f.deptId}`;
   if (f.kind === "venture") return `v:${f.id}`;
+  if (f.kind === "company") return `c:${f.id}`;
   if (f.kind === "factory" || f.kind === "board" || f.kind === "ceo") return f.kind;
   return null;
 }

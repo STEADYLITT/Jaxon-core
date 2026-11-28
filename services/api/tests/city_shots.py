@@ -507,3 +507,28 @@ def test_jarvis_shots(client, world, make_token, maker, owner_db, drain, where):
         page.wait_for_selector("[data-jarvis=answer]:has-text('waiting')")
         page.wait_for_timeout(5000)
         page.screenshot(path=str(OUT / f"after-{where}-jarvis-waiting.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_district_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-070: Steady's companies as districts (CEO + 4 chief towers), Jackson Vale on the
+    plaza, the yes counter in the HUD. Real rows only."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    h = auth(make_token, world.alice)
+    client.post(f"/tenants/{world.tenant_a}/companies/setup", headers=h, json={"companies": [
+        {"name": n} for n in ("Steady Trades University", "Replay Trainer", "CSW Trades",
+                              "Steady Ventures", "Atom Labs", "SHRED 90")]})
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), query="?fxslow", **kw) as (page, problems):
+        page.wait_for_selector(".label.district", state="attached", timeout=30_000)
+        page.wait_for_selector("[data-stat=yes]")
+        page.wait_for_timeout(5000)
+        page.screenshot(path=str(OUT / f"{where}-districts.png"))
+        until(page, "window.__cityFlyTo !== undefined")
+        cid = client.get(f"/tenants/{world.tenant_a}/city/state",
+                         headers=h).json()["companies"][1]["id"]
+        page.evaluate(f"window.__cityFlyTo({{kind: 'company', id: '{cid}'}})")
+        page.wait_for_timeout(5000)
+        page.screenshot(path=str(OUT / f"{where}-district.png"))

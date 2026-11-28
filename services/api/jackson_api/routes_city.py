@@ -213,16 +213,48 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
         "ideas": _board(db, tenant_id),
         "factory": _factory(db, tenant_id),
         "ventures": _ventures(db, tenant_id),
+        "companies": _companies(db, tenant_id),
     }
 
 
 MAX_VENTURE_SITES = 6
+MAX_COMPANY_DISTRICTS = 12
 
 
 def _waiting(db, tenant_id) -> int:
     from .company import waiting_on_yes
 
     return waiting_on_yes(db, tenant_id)
+
+
+def _companies(db, tenant_id) -> list[dict]:
+    """Company districts (ADR-070): each business is a company with its CEO tower and four
+    chief towers. A chief tower has a floor per agent that is ready (real hands, built,
+    switched on); work flowing = that company's tasks running right now."""
+    from . import company as CO
+    from .models import Business, CompanyAgent
+
+    out = []
+    for b in db.scalars(select(Business).where(Business.tenant_id == tenant_id,
+                                               Business.status == "active")
+                        .order_by(Business.created_at).limit(MAX_COMPANY_DISTRICTS)).all():
+        ov = dict(db.execute(select(CompanyAgent.key, CompanyAgent.autonomy).where(
+            CompanyAgent.business_id == b.id)).all())
+        chiefs = {}
+        for c in CO.CHIEFS:
+            states = [CO.agent_state(a, ov, b.autonomy_level) for a in CO.AGENTS
+                      if a.chief == c]
+            chiefs[c] = {"ready": sum(s["status"] == "ready" for s in states),
+                         "total": len(states)}
+        running = int(db.scalar(select(func.count()).select_from(Task).join(
+            WorkflowRun, WorkflowRun.id == Task.run_id).where(
+            WorkflowRun.business_id == b.id, Task.status == "running")) or 0)
+        rev = CO.kpis(db, tenant_id, b.id, ("revenue_30d",))["revenue_30d"]["value"]
+        out.append({"id": str(b.id), "name": b.name, "line": b.line, "chiefs": chiefs,
+                    "brain": CO.agent_state(CO.BRAIN, ov, b.autonomy_level)["status"],
+                    "running": running, "revenue_30d": rev,
+                    "waiting_on_yes": CO.waiting_on_yes(db, tenant_id, b.id)})
+    return out
 
 
 def _ventures(db, tenant_id) -> list[dict]:

@@ -65,6 +65,13 @@ export interface Snapshot {
   ideas?: BoardIdea[]; // the plaza's Opportunities board (owner view only)
   factory?: { drafts: DraftAgent[]; active: number; cap: number }; // ADR-062
   ventures?: Venture[]; // ADR-066: Jackson's ventures, proposed or being built
+  companies?: CompanyDistrict[]; // ADR-070: each business is a company district
+}
+
+export interface CompanyDistrict {
+  id: string; name: string; line: string | null; brain: string; running: number;
+  revenue_30d: number | null; waiting_on_yes: number;
+  chiefs: Record<string, { ready: number; total: number }>;
 }
 
 export interface Venture {

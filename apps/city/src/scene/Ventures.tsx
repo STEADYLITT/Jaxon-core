@@ -92,10 +92,11 @@ function Site({ v, at }: { v: Venture; at: [number, number, number] }) {
   );
 }
 
-export function VentureSites({ count }: { count: number }) {
+export function VentureSites({ count, extra = 0 }: { count: number; extra?: number }) {
   const ventures = useCity((st) => st.snapshot?.ventures) ?? [];
   const share = useCity((st) => st.shareToken);
-  const lots = ventureLots(count);
+  const companies = useCity((st) => st.snapshot?.companies?.length ?? 0);
+  const lots = ventureLots(count, extra, companies);
   if (share) return null; // a client's read-only link never sees Steady's ventures
   return (
     <group name="venture-sites">

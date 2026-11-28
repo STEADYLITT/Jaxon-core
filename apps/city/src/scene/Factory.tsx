@@ -29,7 +29,7 @@ function DraftBot({ x, ready }: { x: number; ready: boolean }) {
   );
 }
 
-export function AgentFactory({ count }: { count: number }) {
+export function AgentFactory({ count, extra = 0 }: { count: number; extra?: number }) {
   const f = useCity((st) => st.snapshot?.factory);
   const share = useCity((st) => st.shareToken);
   const belt = useRef<THREE.Mesh>(null);
@@ -38,7 +38,7 @@ export function AgentFactory({ count }: { count: number }) {
     if (m) m.opacity = f?.drafts.length ? 0.35 + Math.sin(clock.elapsedTime * 3) * 0.2 : 0.12;
   });
   if (share) return null; // a client's read-only link never sees Steady's agent pipeline
-  const [x, , z] = factoryPos(count);
+  const [x, , z] = factoryPos(count, extra);
   const drafts = f?.drafts ?? [];
   const shown = drafts.slice(0, 8);
   return (
