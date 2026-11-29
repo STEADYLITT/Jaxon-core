@@ -676,7 +676,7 @@ def client_snapshot(db: Session, tenant_id: uuid.UUID, business_id: uuid.UUID) -
         "agents": [{"id": str(a.id), "name": a.name, "role": a.role, "key": a.key,
                     "department_id": str(a.department_id) if a.department_id else None,
                     "floor_id": str(a.floor_id) if a.floor_id else None,
-                    "status": live.get(a.id, ("idle", None))[0], "online": True,
+                    "status": live.get(a.id, ("idle", None))[0], "online": a.id in live,
                     "model": None, "last_heartbeat_at": None, "status_changed_at": None,
                     "current_task": {"id": "", "title": live[a.id][1], "status": live[a.id][0],
                                      "started_at": None, "run_id": "", "command": None}

@@ -229,7 +229,7 @@ function render(d) {
   const op = $("opps"); clear(op);
   Object.entries(d.opportunities.by_status).forEach(([s, n]) => li(op, `${s}: ${n}`));
   d.opportunities.top.forEach((o) => {
-    const el = li(op, `★ ${o.title} — score ${o.score} `);
+    const el = li(op, `★ ${o.title} — score ${o.score}${o.model_estimate ? " (model est.)" : ""} `);
     const b = document.createElement("button");
     b.textContent = "Launch"; b.className = "launch";
     b.addEventListener("click", () => openLaunch(o, d.portfolio.businesses));
@@ -574,7 +574,7 @@ function ideaCard(i) {
   c.dataset.line = i.line;
   const top = el("div", "jk-idea-top");
   top.appendChild(el("span", "jk-line", LINE_NAMES[i.line] || i.line));
-  top.appendChild(el("span", "jk-prob", `${pct(i.probability)} probability`));
+  top.appendChild(el("span", "jk-prob", `est. ${pct(i.probability)} probability (model estimate)`));
   c.appendChild(top);
   c.appendChild(el("h4", "", i.title));
   if (i.thesis) c.appendChild(el("p", "jk-thesis", i.thesis));

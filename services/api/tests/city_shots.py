@@ -795,3 +795,28 @@ def test_selftest_shots(client, world, make_token, maker, owner_db, drain, where
         page.evaluate(f"window.__cityFlyTo({{kind: 'venture', id: '{la['id']}'}})")
         page.wait_for_timeout(5000)
         page.screenshot(path=str(OUT / f"{where}-selftest-venture.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_rule_zero_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-082: model estimates labelled as estimates on the City board and Jackson's home."""
+    from test_console_ui import console
+    from test_ventures import idea
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    idea(owner_db, world)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        card = page.wait_for_selector(".jk-card")
+        card.scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-estimates-console.png"))
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate("window.__cityFlyTo({kind: 'board'})")
+        page.wait_for_selector("[data-panel=board]")
+        page.wait_for_timeout(4000)
+        page.screenshot(path=str(OUT / f"{where}-estimates-city.png"))

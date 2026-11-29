@@ -190,7 +190,7 @@ def test_jackson_home_shows_real_ideas_with_sources_and_actions(client, world, m
         assert page.text_content("#jk-directive") == ("Your focus today is GTA 6 reaction "
                                                        "clip channel. Next: simulate")
         card = page.locator(".jk-card").first
-        assert "67% probability" in card.text_content()
+        assert "est. 67% probability (model estimate)" in card.text_content()
         assert "= $90/month" in card.text_content()
         assert card.locator("a").first.get_attribute("href").startswith("https://www.youtube")
         for b in ("Simulate", "Plan", "Propose Launch"):

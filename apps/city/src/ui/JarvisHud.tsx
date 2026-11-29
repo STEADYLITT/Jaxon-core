@@ -41,7 +41,7 @@ export function JarvisHud() {
         <div className="jv-read jv-live" data-live={s.connected.map((c) => c.id).join(",")}
           aria-label="Live connections">
           <b>LIVE</b>{s.connected.length ? s.connected.map((c) => (
-            <span key={c.id}>{c.name}</span>)) : <span>nothing connected yet</span>}
+            <span key={c.id}>{c.name}</span>)) : <span className="none">nothing connected yet</span>}
         </div>
       )}
       <div className="jv-read br-read" aria-label="City time">

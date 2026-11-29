@@ -87,12 +87,13 @@ def home(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
              "launch_id": a["launch_id"], "step_id": a["step_id"]} for a in asks]
     for o in sorted(ideas, key=lambda o: o.updated_at, reverse=True)[:5]:
         i = _idea(o)
-        money = (f", ${i['monthly_profit_usd']:,.0f}/month profit potential"
+        money = (f", est. ${i['monthly_profit_usd']:,.0f}/month profit potential"
                  if i["monthly_profit_usd"] is not None else "")
         line = BY_KEY[o.category].name if o.category in BY_KEY else o.category
         feed.append({"kind": "idea", "id": i["id"],
                      "text": f"New opportunity detected: {o.title} ({line}), "
-                             f"{round(i['probability'] * 100)}% probability{money}, "
+                             f"est. {round(i['probability'] * 100)}% probability (model "
+                             f"estimate){money}, "
                              f"{len(i['evidence'])} source(s)"})
     if waiting:
         feed.append({"kind": "approvals", "text": f"{waiting} approval(s) waiting for you"})
