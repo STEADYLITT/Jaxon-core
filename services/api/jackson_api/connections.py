@@ -98,6 +98,9 @@ def mask_all(x):
 
 # Where each service sends its events (Steady pastes these into Whop / Resend / Twilio).
 WEBHOOKS = {
+    "whop_loop": ("/webhooks/whop/{t}", "Whop → Developer → Webhooks: add this URL "
+                  "(payment.succeeded, membership.activated), then copy its signing secret "
+                  "into WHOP_WEBHOOK_SECRET"),
     "whop": ("/webhooks/whop/{t}", "Whop → Developer → Webhooks: add this URL, then copy its "
                                    "signing secret into WHOP_WEBHOOK_SECRET"),
     "email": ("/webhooks/resend/{t}", "Resend → Webhooks: add this URL (email.bounced, "
@@ -562,6 +565,9 @@ CONNECTORS = [
               optional=["RESEND_WEBHOOK_SECRET"], test=test_resend),
     Connector("video", "UGC video (fal.ai)", ["FAL_KEY"],
               optional=["FAL_VIDEO_MODEL", "FAL_VIDEO_CENTS_PER_SECOND"], test=test_fal),
+    Connector("whop_loop", "Whop sales loop (webhook)", ["WHOP_WEBHOOK_SECRET"],
+              note="verified payments and new members reach the City in seconds; CFO + CRO "
+                   "draft the receipt check, thank-you and welcome for your approval"),
     Connector("whop", "Whop (checkout, members, sales)", ["WHOP_API_KEY"],
               optional=["WHOP_WEBHOOK_SECRET"], test=test_whop),
     Connector("voice", "AI voice (ElevenLabs)", ["ELEVENLABS_API_KEY"],

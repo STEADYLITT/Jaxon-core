@@ -684,3 +684,43 @@ def test_agent_desk_shots(client, world, make_token, maker, owner_db, drain, whe
         page.wait_for_selector("[data-panel=desk] [data-desk=trend_researcher]")
         page.wait_for_timeout(800)
         page.screenshot(path=str(OUT / f"{where}-agent-desk.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_whop_loop_shots(client, world, make_token, maker, owner_db, drain, where,
+                         monkeypatch):
+    """ADR-079: a verified Whop sale in the City ticker within seconds, and the CRO's
+    thank-you and welcome drafts waiting in Approvals."""
+    from test_console_ui import console
+    from test_sales_loop import pay_event
+    from test_whop import KEY, SECRET, courses_biz, signed
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("WHOP_API_KEY", KEY)
+    monkeypatch.setenv("WHOP_WEBHOOK_SECRET", SECRET)
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    seed(owner_db, world, maker)
+    biz = courses_biz(owner_db, world, name="Replay Trainer")
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector(".ticker")
+        page.wait_for_timeout(2500)
+        raw, h = signed(pay_event(biz))
+        assert client.post(f"/webhooks/whop/{world.tenant_a}", content=raw,
+                           headers=h).json()["recorded"] == "sale"
+        page.wait_for_selector(".ticker li:has-text('Revenue $49.00 (Whop)')", timeout=15_000)
+        page.wait_for_timeout(1500)
+        page.screenshot(path=str(OUT / f"{where}-whop-sale-city.png"))
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(4):
+        w.run_once()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#approvals li:has-text('thank-you email')")
+        page.locator("#ap-h").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-whop-drafts.png"))
+        connections = page.wait_for_selector("#connections li[data-connector=whop_loop]")
+        connections.scroll_into_view_if_needed()
+        connections.screenshot(path=str(OUT / f"{where}-whop-loop-connection.png"))

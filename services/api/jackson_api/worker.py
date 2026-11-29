@@ -169,6 +169,9 @@ def default_handlers() -> dict[str, Handler]:
     from .research import research_handler
     from .rhythm import weekly_handler as weekly_plan
     from .routes_launches import propose_handler as launch_propose
+    from .sales_loop import onboard_handler as sale_onboard
+    from .sales_loop import receipt_handler as receipt_check
+    from .sales_loop import thanks_handler as sale_thanks
     from .signal import refund_handler as refund_prepare
     from .signal import remind_handler as invoice_remind
     from .signal import scan_handler as signal_scan
@@ -201,7 +204,8 @@ def default_handlers() -> dict[str, Handler]:
             "signal_scan": signal_scan, "invoice_remind": invoice_remind,
             "refund_prepare": refund_prepare, "weekly_plan": weekly_plan,
             "venture_step": venture_step, "community_bot": community_bot,
-            "growth_track": growth_track}
+            "growth_track": growth_track, "receipt_check": receipt_check,
+            "sale_thanks": sale_thanks, "sale_onboard": sale_onboard}
 
 
 class ModelBudgetExhausted(NonRetryableError):

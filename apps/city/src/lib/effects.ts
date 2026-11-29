@@ -91,7 +91,9 @@ export function describe(ev: CityEvent): string {
     case "tool.called": return `Tool: ${t("tool")}${p["model"] ? ` (${t("model")})` : ""}`;
     case "agent.log": return t("line");
     case "cost.recorded": return `Cost $${Number(p["usd"] ?? 0).toFixed(4)}`;
-    case "revenue.recorded": return `Revenue $${(Number(p["amount_cents"] ?? 0) / 100).toFixed(2)}`;
+    case "revenue.recorded": return `Revenue $${(Number(p["amount_cents"] ?? 0) / 100).toFixed(2)}` +
+      (p["source"] === "whop" ? " (Whop)" : "");
+    case "member.joined": return `New member: ${t("name") || "someone"}${p["product"] ? ` → ${t("product")}` : ""}`;
     case "agent.offline": return "Agent went offline";
     case "agent.hired": return `New agent: ${t("name")}${p["floor"] ? ` → ${t("floor")}` : ""}` +
       (p["desk"] ? `, desk ${String(p["desk"])}` : "");
