@@ -7,7 +7,9 @@ import { api, post } from "../lib/api";
 import { describe } from "../lib/effects";
 import { windowState } from "../lib/layout";
 import { useCity, type Focus } from "../lib/store";
-import type { AgentDetail, BoardIdea, CourseSummary, JaxonView, LineView, TraceView } from "../lib/types";
+import type {
+  AgentDesk, AgentDetail, BoardIdea, CompanyView, CourseSummary, JaxonView, LineView, TraceView,
+} from "../lib/types";
 
 const money = (c: number) => `$${(c / 100).toFixed(2)}`;
 const STATE: Record<string, string> = {
@@ -497,6 +499,89 @@ function shortUrl(u: string): string {
   return u.replace("https://", "").replace("http://", "").slice(0, 60);
 }
 
+/** A company (ADR-078): the Brain and its four chiefs' 12 agents each. Click any agent
+ *  for its desk. A chief tower opens this panel at that chief. */
+function CompanyPanel({ id, chief }: { id: string; chief?: string }) {
+  const setFocus = useCity((st) => st.setFocus);
+  const [c, setC] = useState<CompanyView | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    api<CompanyView>(`/companies/${id}`).then(setC).catch((e) => setErr((e as Error).message));
+  }, [id]);
+  useEffect(() => { // bring the chosen chief into view
+    if (c && chief) document.querySelector(`[data-chief=${chief}]`)?.scrollIntoView({ block: "start" });
+  }, [c, chief]);
+  const open = (key: string) => setFocus({ kind: "company", id, agent: key, chief });
+  return (
+    <Shell title={c ? c.name : "Company"} label="company" onClose={() => setFocus(null)}>
+      {err && <p className="msg">{err}</p>}
+      {!c && !err && <p className="muted">Loading…</p>}
+      {c && (
+        <>
+          <p className="muted">The Brain and 4 chiefs × 12 agents. Click any agent for its desk.</p>
+          <button className="agent-row" data-agent={c.brain.key} onClick={() => open(c.brain.key)}>
+            <b>{c.brain.name}</b> <span className={`st st-${c.brain.status.replace(" ", "-")}`}>{c.brain.status}</span>
+          </button>
+          {c.chiefs.map((ch) => (
+            <section key={ch.key} data-chief={ch.key} className={chief === ch.key ? "chief on" : "chief"}>
+              <h3>{ch.title} <span className="muted">· {ch.focus}</span></h3>
+              {ch.agents.map((a) => (
+                <button key={a.key} className="agent-row" data-agent={a.key} onClick={() => open(a.key)}>
+                  <b>{a.name}</b> <span className={`st st-${a.status.replace(" ", "-")}`}>{a.status}</span>
+                </button>
+              ))}
+            </section>
+          ))}
+        </>
+      )}
+    </Shell>
+  );
+}
+
+/** One agent's desk (ADR-078): role, playbook, hands with LIVE/MOCK, triggers, KPIs from
+ *  real rows (no data: "—" with the reason), escalation rule and autonomy. */
+function DeskPanel({ id, agent, chief }: { id: string; agent: string; chief?: string }) {
+  const setFocus = useCity((st) => st.setFocus);
+  const [d, setD] = useState<AgentDesk | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    setD(null);
+    api<AgentDesk>(`/companies/${id}/agents/${agent}`).then(setD)
+      .catch((e) => setErr((e as Error).message));
+  }, [id, agent]);
+  const back = () => setFocus({ kind: "company", id, chief });
+  return (
+    <Shell title={d ? d.name : "Agent"} label="desk" onClose={() => setFocus(null)}>
+      <button className="back" onClick={back}>← {d ? d.company : "Company"}</button>
+      {err && <p className="msg">{err}</p>}
+      {d && (
+        <div className="desk" data-desk={d.key}>
+          <p className="muted">{d.chief_title} · {d.company} · <span className={`st st-${d.status.replace(" ", "-")}`}>{d.status}</span></p>
+          <dl>
+            <dt>Role</dt><dd data-f="role">{d.role}</dd>
+            <dt>Playbook</dt><dd data-f="playbook"><ol>{d.playbook.map((p) => <li key={p}>{p}</li>)}</ol></dd>
+            <dt>Hands</dt><dd data-f="hands">{d.hands.map((h) => (
+              <div key={h.id} className="hand"><span className={`badge ${h.mode.toLowerCase()}`}>{h.mode}</span> {h.name}
+                {h.missing.length ? <span className="muted"> · needs {h.missing.join(" + ")}</span> : null}</div>
+            ))}</dd>
+            <dt>Triggers</dt><dd data-f="triggers">{d.triggers.join(" · ")}</dd>
+            <dt>KPIs</dt><dd data-f="kpis">{d.kpis.map((k) => (
+              <div key={k.label} className="kpi"><span>{k.label}</span>
+                <b>{k.value === null ? "—" : `${k.unit === "USD" ? "$" : ""}${k.value.toLocaleString()}`}</b>
+                {k.value === null && k.note ? <span className="muted"> ({k.note})</span> : null}</div>
+            ))}</dd>
+            <dt>Escalation</dt><dd data-f="escalation">{d.escalation}
+              {d.escalates.length ? <div className="muted">Raises: {d.escalates.join(", ")}</div> : null}</dd>
+            <dt>Autonomy</dt><dd data-f="autonomy">Level {d.autonomy}: {d.autonomy_label}
+              {d.effective_standing < d.autonomy ? <span className="muted"> (capped at {d.effective_standing} by the business)</span> : null}</dd>
+          </dl>
+          {d.gap ? <p className="muted gap">Not built yet: {d.gap}</p> : null}
+        </div>
+      )}
+    </Shell>
+  );
+}
+
 export function Panels() {
   const focus: Focus = useCity((st) => st.focus);
   const share = useCity((st) => st.shareToken);
@@ -511,6 +596,9 @@ export function Panels() {
     case "trace": return <TracePanel runId={focus.runId} />;
     case "factory": return <FactoryPanel />;
     case "board": return <BoardPanel />;
+    case "company": return focus.agent
+      ? <DeskPanel id={focus.id} agent={focus.agent} chief={focus.chief} />
+      : <CompanyPanel id={focus.id} chief={focus.chief} />;
     default: return null;
   }
 }

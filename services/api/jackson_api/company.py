@@ -62,6 +62,70 @@ class Role:
     shared: str = ""                     # holding-company department it uses
     extra: dict = field(default_factory=dict)
 
+    @property
+    def escalation(self) -> str:
+        """Its escalation rule in plain words (ADR-078): every agent has one."""
+        return ESCALATION[self.key]
+
+
+ESCALATION = {
+    "brain": ('Raises only the six interrupts to Steady; anything needing money, '
+        'a send or a publish waits for his yes'),
+    "content_manager": 'Off-brand or risky topics go to the CMO before anything is briefed',
+    "trend_researcher": ('Uncited or doubtful trends are dropped, never passed on; big '
+        'shifts go to the CMO'),
+    "writer": ('A failed claims check goes back to the Content Manager; nothing '
+        'unchecked is published'),
+    "video_maker": ('Anything that could pass for a real person goes to the CMO; AI is '
+        'always labelled'),
+    "voiceover": "Any request for a real person's voice is refused and sent to the CMO",
+    "publisher": 'Posts only approved content; a rejected or failed post goes to the CMO',
+    "growth_manager": ("A community rule it can't meet, or a removed post, stops it and "
+        'goes to the CMO'),
+    "ad_writer": "A claim it can't support goes to the CMO; it never invents results",
+    "ad_creative": 'Creative that fails the claims or likeness check goes back to the Ad Writer',
+    "media_buyer": 'Spend outside an approved Launch or past its cap goes to Steady for a yes',
+    "budget_guard": 'A tripped cap or kill rule pauses the Launch and tells Steady at once',
+    "lead_capture": 'A lead without a lawful basis is not saved; unclear sources go to the CRO',
+    "sales_manager": 'A hot lead goes to Steady at once; pipeline risks go to the CRO weekly',
+    "speed_responder": 'A hot lead goes to Steady; no consent, no message',
+    "call_booker": 'A lead who wants a call beyond the calendar goes to the CRO',
+    "voice_agent": 'No consent, no call; an upset or confused caller is handed to a human',
+    "follow_up": 'Stops on any reply or opt-out; a reply that needs a person goes to Sales',
+    "proposal_writer": "Every proposal waits for Steady's OK before it is sent",
+    "success_manager": 'An angry customer goes to Steady; a stalled customer goes to the CRO',
+    "onboarding": "Access it can't grant (missing role or server) goes to the CRO",
+    "check_ins": 'An unhappy customer is flagged as an angry-customer interrupt',
+    "upsell_spotter": "Suggests only; every offer waits for Sales and Steady's OK",
+    "review_requester": 'Asks once; never writes or rewards reviews; complaints go to Support',
+    "win_back": 'One honest invite; opt-outs are final; any reply goes to Sales',
+    "operations_manager": 'Work stuck over a day goes to the COO; a broken Launch goes to Steady',
+    "job_starter": 'A build that fails twice stops and goes to the COO',
+    "project_tracker": ('A late step is reported to the COO; anything waiting on Steady '
+        'shows in his yes counter'),
+    "vendor_coordinator": 'Every vendor message is a draft; Steady sends or approves it',
+    "quality_check": 'Anything that fails a check is blocked and goes back to the Job Starter',
+    "sop_writer": 'A process that conflicts with the rules goes to the COO before it is saved',
+    "support_manager": 'An angry customer goes to Steady; a slow queue goes to the COO',
+    "chat_agent": "Says it is AI; what it can't answer, or anyone upset, is handed to a human",
+    "phone_support": 'Says it is AI; anyone upset or asking for a person gets a ticket for a human',
+    "ticket_router": 'Angry or urgent tickets jump the queue and raise an interrupt',
+    "help_center": 'An article that would promise results goes to the COO first',
+    "escalation": 'Brings Steady exactly the six interrupts with the facts, nothing else',
+    "billing_manager": 'A weird payment raises an interrupt; nothing is changed by hand',
+    "invoicer": "Every invoice waits for Steady's OK; 30 days late raises an interrupt",
+    "reminder": 'Polite at 7 and 14 days; at 30 days it raises the late-invoice interrupt',
+    "payment_matcher": 'A duplicate or odd amount raises a weird-payment interrupt',
+    "refund_desk": 'Every refund is a payment: Steady approves; over the limit raises an interrupt',
+    "subscriptions": 'A churn spike goes to the CFO; a failed charge goes to Billing',
+    "finance_manager": 'A loss-making business or a cost jump goes to the CFO and the Brain',
+    "bookkeeper": "A movement that doesn't match a source row is flagged, never guessed",
+    "expense_watcher": 'AI credits running low raises an interrupt',
+    "cash_forecaster": 'No real recurring revenue, no forecast; it says so instead of guessing',
+    "tax_prep": 'Never files; the export goes to Steady for his accountant',
+    "morning_reporter": "If a number can't be measured it says so; it never fills a gap",
+}
+
 
 R = Role
 BRAIN = R("brain", "The Brain", "ceo", "AI CEO: weekly goals, strategy, what matters, "
@@ -129,7 +193,8 @@ AGENTS: tuple[Role, ...] = (
       autonomy=3, shared="marketing"),
     R("budget_guard", "Budget Guard", "cmo", "stops spend at the Launch's caps and kill rules",
       ("Check every spend against caps", "Kill a Launch whose rules trip"),
-      kinds=(), hands=(), triggers=("every spend",), kpis=("spend_30d",), autonomy=3,
+      kinds=(), hands=("jackson", "meta_ads", "tiktok_ads"), triggers=("every spend",),
+      kpis=("spend_30d",), autonomy=3,
       shared="finance", extra={"built_in": "launches.check_health + covers()"}),
     R("lead_capture", "Lead Capture", "cmo", "collects leads from public listings, forms "
       "and payments into the CRM (lawful basis recorded)", ("Import leads with their source",
@@ -190,7 +255,8 @@ AGENTS: tuple[Role, ...] = (
     # --- AI COO -----------------------------------------------------------------------------
     R("operations_manager", "Operations Manager", "coo", "runs delivery to the week's goal",
       ("Turn the goal into jobs", "Unblock stuck work"), kinds=("venture_step",),
-      triggers=("weekly goal set",), kpis=("tasks_done_7d", "tasks_failed_7d"), autonomy=3,
+      hands=("jackson",), triggers=("weekly goal set",),
+      kpis=("tasks_done_7d", "tasks_failed_7d"), autonomy=3,
       shared="factory"),
     R("job_starter", "Job Starter", "coo", "starts the build for a sold job (course, site, "
       "store, app)", ("Start the build in a sandbox", "Hand to Quality Check"),
@@ -199,14 +265,16 @@ AGENTS: tuple[Role, ...] = (
       kpis=("builds_30d",), autonomy=3, shared="factory"),
     R("project_tracker", "Project Tracker", "coo", "tracks every job's steps and deadlines",
       ("Watch Launch steps and runs", "Report what's late"), kinds=("venture_step",),
-      triggers=("hourly",), kpis=("launches_active",), autonomy=3, shared="factory"),
+      hands=("jackson",), triggers=("hourly",), kpis=("launches_active",), autonomy=3,
+      shared="factory"),
     R("vendor_coordinator", "Vendor Coordinator", "coo", "deals with suppliers and "
       "contractors through Human Handoff", ("Draft the request", "Steady sends or approves"),
-      triggers=("vendor needed",), kpis=(), autonomy=1, shared="ecommerce",
+      hands=("email",), triggers=("vendor needed",), kpis=("waiting_on_yes",), autonomy=1,
+      shared="ecommerce",
       gap="vendor contacts are a Human Handoff today"),
     R("quality_check", "Quality Check", "coo", "checks every deliverable before it ships "
       "(claims, links, accessibility)", ("Run the checks", "Block anything that fails"),
-      kinds=("course_build", "site_build"), triggers=("build done",),
+      kinds=("course_build", "site_build"), hands=("jackson",), triggers=("build done",),
       kpis=("checks_failed_30d",), autonomy=3, shared="factory"),
     R("sop_writer", "SOP Writer", "coo", "writes how-we-do-it pages into /operations",
       ("Write the SOP from what was done", "Save it to the knowledge base"),
@@ -229,7 +297,8 @@ AGENTS: tuple[Role, ...] = (
       extra={"built_in": "Twilio inbound texts open tickets"}),
     R("ticket_router", "Ticket Router", "coo", "sorts tickets to the right agent",
       ("Tag and route", "Flag angry or urgent"), kinds=("signal_scan",),
-      triggers=("ticket opened",), kpis=("tickets_open",), escalates=("angry_customer",),
+      hands=("jackson",), triggers=("ticket opened",), kpis=("tickets_open",),
+      escalates=("angry_customer",),
       autonomy=3, shared="community"),
     R("help_center", "Help Center", "coo", "keeps the help articles current in /operations",
       ("Write an article for each repeated question",), hands=("models",),
@@ -238,7 +307,7 @@ AGENTS: tuple[Role, ...] = (
       shared="content"),
     R("escalation", "Escalation", "coo", "brings Steady exactly the interrupts, nothing else",
       ("Raise the interrupt with the facts", "Wait for Steady's yes"),
-      kinds=("signal_scan",), triggers=tuple(INTERRUPTS.values()),
+      kinds=("signal_scan",), hands=("jackson", "email"), triggers=tuple(INTERRUPTS.values()),
       kpis=("interrupts_open", "waiting_on_yes"),
       escalates=tuple(INTERRUPTS), autonomy=3,
       shared="rnd"),
@@ -273,7 +342,7 @@ AGENTS: tuple[Role, ...] = (
       shared="finance"),
     R("finance_manager", "Finance Manager", "cfo", "owns the P&L from real rows",
       ("Revenue minus costs, by business", "Report weekly"), kinds=("weekly_plan",),
-      triggers=("weekly",),
+      hands=("jackson", "whop"), triggers=("weekly",),
       kpis=("revenue_30d", "spend_30d"), autonomy=3,
       shared="finance"),
     R("bookkeeper", "Bookkeeper", "cfo", "records every money movement exactly once",
@@ -283,15 +352,16 @@ AGENTS: tuple[Role, ...] = (
       kpis=("payouts_30d",), autonomy=3, shared="finance"),
     R("expense_watcher", "Expense Watcher", "cfo", "watches model and tool spend",
       ("Sum model + tool spend", "Warn when credits run low"), kinds=("signal_scan",),
-      triggers=("hourly",),
+      hands=("jackson", "models"), triggers=("hourly",),
       kpis=("model_spend_30d", "spend_30d"), escalates=("ai_credits_low",), autonomy=3,
       shared="finance"),
     R("cash_forecaster", "Cash Forecaster", "cfo", "projects cash only from real recurring "
       "revenue (no data, no forecast)", ("Project from active subscriptions",),
-      triggers=("weekly",), kpis=("members_active",), autonomy=3, shared="finance",
+      hands=("whop",), triggers=("weekly",), kpis=("members_active",), autonomy=3, shared="finance",
       gap="needs subscription prices from Whop plans before it projects"),
     R("tax_prep", "Tax Prep", "cfo", "keeps a clean export for the accountant (never files)",
-      ("Export revenue and costs by month",), triggers=("monthly",), kpis=(),
+      ("Export revenue and costs by month",), hands=("jackson",), triggers=("monthly",),
+      kpis=("revenue_30d", "spend_30d"),
       autonomy=1, shared="finance",
       extra={"built_in": "month-by-month CSV export on the company page"}),
     R("morning_reporter", "Morning Reporter", "cfo", "sends the morning page",
@@ -300,6 +370,7 @@ AGENTS: tuple[Role, ...] = (
       kpis=("waiting_on_yes",), autonomy=3, shared="finance"),
 )
 BY_KEY = {a.key: a for a in (BRAIN, *AGENTS)}
+INTERNAL = {"jackson": "Jackson (internal: its own records, no outside service)"}
 assert all(sum(1 for a in AGENTS if a.chief == c) == 12 for c in CHIEFS), "12 per chief"
 
 
@@ -560,13 +631,15 @@ def agent_state(a: Role, overrides: dict, business_level: int) -> dict:
         status = "not built"
     elif level == 0:
         status = "off"
-    elif need and a.hands and all(missing(BY_ID[h]) for h in a.hands if h in BY_ID):
+    elif need and a.hands and not any(h in INTERNAL for h in a.hands) and all(
+            missing(BY_ID[h]) for h in a.hands if h in BY_ID):  # internal work needs no key
         status = "needs keys"
     else:
         status = "ready"
     return {"key": a.key, "name": a.name, "chief": a.chief, "role": a.role,
             "playbook": list(a.playbook), "kinds": list(a.kinds), "hands": list(a.hands),
             "triggers": list(a.triggers), "escalates": [INTERRUPTS[e] for e in a.escalates],
+            "escalation": a.escalation,
             "autonomy": level, "autonomy_label": AUTONOMY[level],
             "effective_standing": min(level, business_level), "status": status,
             "needs": need if status == "needs keys" else [],

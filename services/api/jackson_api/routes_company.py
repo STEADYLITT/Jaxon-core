@@ -119,6 +119,35 @@ def company(tenant_id: uuid.UUID, bid: uuid.UUID, m: TenantMember, db: DB) -> di
                         "vendors": "through the Vendor Coordinator (a Human Handoff)"}}
 
 
+@router.get("/tenants/{tenant_id}/companies/{bid}/agents/{key}")
+def agent_desk(tenant_id: uuid.UUID, bid: uuid.UUID, key: str, m: TenantMember,
+               db: DB) -> dict:
+    """ADR-078: one agent's desk. Role, playbook, hands (each connection LIVE / MOCK /
+    ERROR with the variable names it still needs), triggers, KPIs from real rows only,
+    its escalation rule and its autonomy level."""
+    from . import connections as C
+    from .routes_connections import _last_tests
+
+    b = _biz(db, tenant_id, bid)
+    a = CO.BY_KEY.get(key)
+    if a is None:
+        raise HTTPException(404, "no such agent")
+    s = CO.agent_state(a, _overrides(db, b.id), b.autonomy_level)
+    numbers = CO.kpis(db, tenant_id, b.id, list(a.kpis))
+    last = _last_tests(db, tenant_id)
+    hands = []
+    for h in a.hands:
+        if h in CO.INTERNAL:
+            hands.append({"id": h, "name": CO.INTERNAL[h], "mode": "INTERNAL", "missing": []})
+        elif h in C.BY_ID:
+            st = C.status(C.BY_ID[h], last.get(h))
+            hands.append({"id": h, "name": st["name"], "mode": st["mode"],
+                          "missing": st["missing"]})
+    chief = CO.CHIEFS.get(a.chief, ("The Brain", "the CEO"))[0]
+    return {**s, "company": b.name, "company_id": str(b.id), "chief_title": chief,
+            "hands": hands, "kpis": [numbers[k] for k in a.kpis]}
+
+
 class AutonomyIn(BaseModel):
     autonomy: int = Field(ge=0, le=3)
 

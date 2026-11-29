@@ -13,7 +13,7 @@ export type Focus =
   | { kind: "factory" }
   | { kind: "venture"; id: string }
   | { kind: "board" }
-  | { kind: "company"; id: string }
+  | { kind: "company"; id: string; chief?: string; agent?: string }
   | null;
 
 /** The key a label belongs to ("b:<dept id>", "factory", "board", "v:<venture id>"). */
