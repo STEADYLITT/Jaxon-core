@@ -568,3 +568,36 @@ def test_followers_fix_shots(client, world, make_token, maker, owner_db, drain, 
         page.wait_for_selector(".replay-open")
         page.wait_for_timeout(4000)
         page.screenshot(path=str(OUT / f"{where}-replay-clear.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_opportunities_v2_shots(client, world, make_token, maker, owner_db, drain, where,
+                                monkeypatch):
+    """ADR-075: Jackson's home with working quick buttons and the morning email preview; the
+    City's Opportunities board panel with Simulate / Plan / Propose Launch."""
+    from test_console_ui import console
+    from test_ventures import idea
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    idea(owner_db, world)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#jk-q-sim:not([disabled])")
+        page.click("#jk-q-brief")
+        page.wait_for_selector("#jk-brief:not([hidden])")
+        page.locator("#jk-h").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-jackson-home.png"))
+        page.locator(".jk-quick").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-quick-and-brief.png"))
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate("window.__cityFlyTo({kind: 'board'})")
+        page.wait_for_selector("[data-panel=board]")
+        page.wait_for_timeout(4000)
+        page.screenshot(path=str(OUT / f"{where}-board-panel.png"))

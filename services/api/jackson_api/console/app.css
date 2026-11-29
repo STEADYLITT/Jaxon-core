@@ -319,3 +319,7 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 .co-wtask { margin: .2rem 0; font-size: .85rem; }
 .co-wtask .btn { margin-left: .3rem; padding: .1rem .5rem; font-size: .75rem; }
 #mp-text { white-space: pre-wrap; font-size: .8rem; color: var(--muted); max-height: 18rem; overflow: auto; }
+/* ADR-075: the morning email preview (nothing is sent from it) */
+.jk-brief { white-space: pre-wrap; word-break: break-word; max-height: 22rem; overflow: auto;
+  margin: 0 0 .9rem; padding: .8rem 1rem; border-radius: 10px; font-size: .8rem;
+  border: 1px solid rgba(94, 231, 255, .3); background: rgba(6, 14, 30, .6); color: #cfe9ff; }

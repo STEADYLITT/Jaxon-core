@@ -646,6 +646,8 @@ function renderHome(h) {
       : "No sourced ideas yet. Run a scan."));
   }
   h.ideas.forEach((i) => ideas.appendChild(ideaCard(i)));
+  topIdea = h.ideas[0] || null;
+  ["jk-q-sim", "jk-q-plan"].forEach((id) => { $(id).disabled = !topIdea; });
   const a = $("jk-activity"); clear(a);
   if (!h.activity.length) li(a, "No activity yet.");
   h.activity.forEach((x) => li(a, `${new Date(x.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}  ${x.text}`));
@@ -658,7 +660,20 @@ async function loadHome() {
   }
 }
 
+let topIdea = null;
+
 function wireHome() {
+  $("jk-q-sim").addEventListener("click", () => topIdea && command("SIMULATE", topIdea));
+  $("jk-q-plan").addEventListener("click", () => topIdea && command("PLAN", topIdea));
+  $("jk-q-brief").addEventListener("click", async () => {
+    try { // a preview only: nothing is sent from this button
+      const b = await api("/ideas/brief/preview");
+      $("jk-brief").textContent = `To: ${b.to || "(no email on file)"}\nSubject: ${b.subject}\n` +
+        (b.mode === "MOCK" ? `(MOCK: set ${b.missing.join(" + ")} to send for real)\n` : "") +
+        `\n${b.text}`;
+      $("jk-brief").hidden = false;
+    } catch (e) { $("jk-msg").textContent = `Couldn't build the preview (${e.message}).`; }
+  });
   $("jk-scan").addEventListener("click", async () => {
     $("jk-msg").textContent = "Scanning...";
     try {

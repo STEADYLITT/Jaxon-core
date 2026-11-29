@@ -7,7 +7,7 @@ import { api, post } from "../lib/api";
 import { describe } from "../lib/effects";
 import { windowState } from "../lib/layout";
 import { useCity, type Focus } from "../lib/store";
-import type { AgentDetail, CourseSummary, JaxonView, LineView, TraceView } from "../lib/types";
+import type { AgentDetail, BoardIdea, CourseSummary, JaxonView, LineView, TraceView } from "../lib/types";
 
 const money = (c: number) => `$${(c / 100).toFixed(2)}`;
 const STATE: Record<string, string> = {
@@ -434,6 +434,69 @@ function FactoryPanel() {
   );
 }
 
+/** The Opportunities board (ADR-061, ADR-075): Jackson's top sourced ideas with one-click
+ *  Simulate and Plan (real /commands runs) and Propose Launch (a proposed venture that still
+ *  waits for Steady's one approval: nothing is spent, sent or published from here). */
+function BoardPanel() {
+  const setFocus = useCity((st) => st.setFocus);
+  const ideas = useCity((st) => st.snapshot?.ideas) ?? [];
+  const [busy, setBusy] = useState("");
+  const [msg, setMsg] = useState("");
+  async function run(i: BoardIdea, type: "SIMULATE" | "PLAN") {
+    setBusy(i.id + type); setMsg("");
+    const verb = type === "SIMULATE" ? "Simulate" : "Plan";
+    const objective = `${verb} idea: ${i.title}. ${i.thesis ?? ""} Sources: ${(i.evidence ?? []).join(", ")}`;
+    try {
+      const r = await post<{ run_id?: string; id?: string }>("/commands", {
+        type, objective: objective.slice(0, 1900), route: true,
+        idempotency_key: `${type}-${i.id}-${Date.now()}` });
+      setMsg(`${verb} started (run ${String(r.run_id ?? r.id ?? "").slice(0, 8)}).`);
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy("");
+  }
+  async function propose(i: BoardIdea) {
+    setBusy(i.id + "P"); setMsg("");
+    try {
+      await post(`/ideas/${i.id}/propose`, {});
+      setMsg(`Proposed: "${i.title.slice(0, 50)}" now waits for your OK on the board.`);
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy("");
+  }
+  return (
+    <Shell title="Opportunities" label="board" onClose={() => setFocus(null)}>
+      <p className="muted">Jackson's top sourced ideas. Simulate and Plan start real runs;
+        Propose Launch only proposes: you still approve its scope and budget.</p>
+      {ideas.length === 0 && <p className="muted">No sourced ideas yet. Run a scan from Jackson's home.</p>}
+      <ol className="drafts ideas">
+        {ideas.map((i) => (
+          <li key={i.id} data-idea={i.id}>
+            <b>{i.title}</b>
+            <div className="muted">{Math.round(i.probability * 100)}% · {i.sources} source{i.sources === 1 ? "" : "s"}
+              {i.monthly_profit_usd != null ? ` · $${Math.round(i.monthly_profit_usd).toLocaleString()}/mo` : ""}</div>
+            {i.thesis ? <p className="thesis">{i.thesis}</p> : null}
+            {(i.evidence ?? []).map((u) => (
+              <a key={u} className="evidence" href={u} target="_blank" rel="noreferrer noopener">{shortUrl(u)}</a>
+            ))}
+            <div className="controls">
+              <button disabled={!!busy} onClick={() => run(i, "SIMULATE")}>Simulate</button>
+              <button disabled={!!busy} onClick={() => run(i, "PLAN")}>Plan</button>
+              {i.research_only ? <span className="muted"> research only</span>
+                : i.has_plan
+                  ? <button className="go" disabled={!!busy} onClick={() => propose(i)}>Propose Launch</button>
+                  : <a className="go" href="/console#jk-h">Propose in console</a>}
+            </div>
+          </li>
+        ))}
+      </ol>
+      {msg && <p className="msg" role="status">{msg}</p>}
+    </Shell>
+  );
+}
+
+function shortUrl(u: string): string {
+  return u.replace("https://", "").replace("http://", "").slice(0, 60);
+}
+
 export function Panels() {
   const focus: Focus = useCity((st) => st.focus);
   const share = useCity((st) => st.shareToken);
@@ -447,6 +510,7 @@ export function Panels() {
     case "ceo": return <InboxPanel />;
     case "trace": return <TracePanel runId={focus.runId} />;
     case "factory": return <FactoryPanel />;
+    case "board": return <BoardPanel />;
     default: return null;
   }
 }

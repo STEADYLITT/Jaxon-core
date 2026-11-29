@@ -57,10 +57,14 @@
       <ul id="jk-feed" class="jk-feed" aria-live="polite"></ul>
       <p id="jk-directive" class="jk-directive"></p>
       <div id="jk-tiles" class="jk-tiles"></div>
-      <nav class="jk-quick" aria-label="Quick links">
-        <a class="btn" href="#runs-h">Tasks</a><a class="btn" href="#la-h">Calendar</a>
-        <a class="btn" href="#m-h">Analytics</a><a class="btn" href="/city">Live Data</a>
+      <nav class="jk-quick" aria-label="Quick actions">
+        <button id="jk-q-sim" class="btn" type="button">Simulate top idea</button>
+        <button id="jk-q-plan" class="btn" type="button">Plan top idea</button>
+        <button id="jk-q-brief" class="btn" type="button">Preview morning email</button>
+        <a class="btn" href="/city">Open the City</a>
+        <a class="btn" href="#runs-h">Tasks</a><a class="btn" href="#m-h">Analytics</a>
       </nav>
+      <pre id="jk-brief" class="jk-brief" hidden></pre>
       <div class="jk-grid">
         <section aria-labelledby="jk-ideas-h"><h3 id="jk-ideas-h">Opportunities</h3>
           <div id="jk-ideas" class="jk-ideas"></div></section>
