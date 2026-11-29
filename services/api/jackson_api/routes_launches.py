@@ -247,6 +247,37 @@ def step_done(tenant_id: uuid.UUID, lid: uuid.UUID, sid: uuid.UUID, writer: Tena
     return out
 
 
+@router.post("/tenants/{tenant_id}/launches/{lid}/steps/{sid}/skip")
+def step_skip(tenant_id: uuid.UUID, lid: uuid.UUID, sid: uuid.UUID, writer: TenantWriter,
+              db: DB) -> dict:
+    """ADR-081: Steady skips a step that waits on him (e.g. a key he won't connect now).
+    It is recorded as skipped by Steady and the plan moves on; nothing is done for it."""
+    from .models import LaunchStep
+
+    _owner(writer)
+    la = _get(db, tenant_id, lid)
+    st = db.get(LaunchStep, sid)
+    if st is None or st.launch_id != la.id:
+        raise HTTPException(404, "step not found")
+    if st.status != "waiting_human":
+        raise HTTPException(409, f"step is {st.status}")
+    st.status, st.result, st.done_at = "skipped", {"skipped": "by Steady", "ask": st.ask}, \
+        func.now()
+    audit(db, tenant_id, writer.user_id, "launch.step_skipped", "Launch", la.id,
+          step=st.title, kind=st.kind)
+    db.flush()
+    run_id = None
+    if la.status == "active":
+        try:
+            run_id = _run_steps(db, la, writer.user_id, f"continuing after skipping: {st.title}")
+        except CommandError as e:
+            db.rollback()
+            raise HTTPException(e.status, {"code": e.code, "message": e.message}) from None
+    out = {**_out(db, la), "run_id": run_id}
+    db.commit()
+    return out
+
+
 @router.post("/tenants/{tenant_id}/launches/{lid}/reject")
 def reject_proposal(tenant_id: uuid.UUID, lid: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
     _owner(writer)

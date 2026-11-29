@@ -761,3 +761,37 @@ def test_offer_push_shots(client, world, make_token, maker, owner_db, drain, whe
         page.wait_for_selector("[data-panel] :text('BLACKFRIDAY')", timeout=20_000)
         page.wait_for_timeout(3000)
         page.screenshot(path=str(OUT / f"{where}-offer-city-inbox.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_selftest_shots(client, world, make_token, maker, owner_db, drain, where, monkeypatch):
+    """ADR-081: the self-test's first break on Jackson's home (Done / Skip) and the venture
+    site in the City."""
+    from test_console_ui import console
+    from test_launch_selftest import KEYS, PLAN
+    from test_ventures import idea
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    for k in KEYS:
+        monkeypatch.delenv(k, raising=False)
+    seed(owner_db, world, maker)
+    h = auth(make_token, world.alice)
+    oid = idea(owner_db, world, plan=PLAN, line="courses")
+    la = client.post(f"/tenants/{world.tenant_a}/ideas/{oid}/propose", headers=h,
+                     json={}).json()
+    client.post(f"/tenants/{world.tenant_a}/launches/{la['id']}/approve", headers=h,
+                json=la["suggested_scope"])
+    Worker(maker, retry_base_seconds=0).run_once()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#jk-feed .jk-skip")
+        page.locator("#jk-h").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-selftest-ask.png"))
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate(f"window.__cityFlyTo({{kind: 'venture', id: '{la['id']}'}})")
+        page.wait_for_timeout(5000)
+        page.screenshot(path=str(OUT / f"{where}-selftest-venture.png"))
