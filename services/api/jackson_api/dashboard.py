@@ -333,7 +333,8 @@ def build(db: Session, tenant_id) -> dict:
         "opportunities": {"by_status": opp_counts, "top": [
             {"id": str(o.id), "title": o.title, "score": o.score, "status": o.status,
              "business_id": str(o.business_id) if o.business_id else None,
-             "has_economics": bool(o.economics)} for o in top]},
+             "has_economics": bool(o.economics),
+             "model_estimate": (o.dedupe_key or "").startswith("idea:")} for o in top]},
         "agents": [{"id": str(a.id), "name": a.name, "version": a.version, "status": a.status,
                     "role": a.role, "state": agent_state(a),
                     "current_task": agent_now[a.id].title if a.id in agent_now else None,

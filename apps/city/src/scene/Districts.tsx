@@ -118,7 +118,7 @@ function District({ c, at }: { c: CompanyDistrict; at: [number, number, number] 
           <b>{c.name.slice(0, 32)}</b>
           <span className="dim">
             {c.revenue_30d === null ? "no sales yet" : `$${Math.round(c.revenue_30d).toLocaleString()} / 30d`}
-            {` · ${Object.values(c.chiefs).reduce((a, x) => a + x.ready, 0)}/48 agents ready`}
+            {` · ${Object.values(c.chiefs).reduce((a, x) => a + x.ready, 0)}/${Object.values(c.chiefs).reduce((a, x) => a + x.total, 0)} agents ready`}
           </span>
           {c.waiting_on_yes > 0 ? <span className="ask">{c.waiting_on_yes} waiting on your yes</span> : null}
         </Label>

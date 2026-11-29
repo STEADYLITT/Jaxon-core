@@ -543,3 +543,5 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .desk .badge.live { color: #7dff9a; } .desk .badge.mock { color: #9fb4d0; }
 .desk .badge.error { color: #ff6b6b; } .desk .badge.internal { color: #8fd8ff; }
 .panel-side .back { background: none; border: 0; color: #8fd8ff; cursor: pointer; padding: 0; margin-bottom: 6px; }
+.jv-live span.none::before { content: none; }
+.jv-live span.none { opacity: 0.7; }

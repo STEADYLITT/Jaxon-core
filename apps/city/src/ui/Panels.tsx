@@ -415,7 +415,7 @@ function FactoryPanel() {
   const drafts = f?.drafts ?? [];
   return (
     <Shell title="Agent Factory" label="factory" onClose={() => setFocus(null)}>
-      <p className="muted">{drafts.length} proposed · {f?.active ?? 0} of {f?.cap ?? 25} active
+      <p className="muted">{drafts.length} proposed · {f?.active ?? "—"} of {f?.cap ?? "—"} active
         agents. Only you approve; agents can only propose drafts.</p>
       {drafts.length === 0 && <p className="muted">No proposals waiting.</p>}
       <ol className="drafts">
@@ -473,8 +473,8 @@ function BoardPanel() {
         {ideas.map((i) => (
           <li key={i.id} data-idea={i.id}>
             <b>{i.title}</b>
-            <div className="muted">{Math.round(i.probability * 100)}% · {i.sources} source{i.sources === 1 ? "" : "s"}
-              {i.monthly_profit_usd != null ? ` · $${Math.round(i.monthly_profit_usd).toLocaleString()}/mo` : ""}</div>
+            <div className="muted">est. {Math.round(i.probability * 100)}% (model estimate) · {i.sources} source{i.sources === 1 ? "" : "s"}
+              {i.monthly_profit_usd != null ? ` · est. $${Math.round(i.monthly_profit_usd).toLocaleString()}/mo` : ""}</div>
             {i.thesis ? <p className="thesis">{i.thesis}</p> : null}
             {(i.evidence ?? []).map((u) => (
               <a key={u} className="evidence" href={u} target="_blank" rel="noreferrer noopener">{shortUrl(u)}</a>

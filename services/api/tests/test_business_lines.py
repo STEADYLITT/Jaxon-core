@@ -101,7 +101,7 @@ def test_lines_api_shows_playbook_kpis_connectors_agents(client, world, make_tok
     creators = lines["creators"]
     assert any("explicit" in r for r in creators["playbook"]["rules"])
     fin = {k["name"]: k for k in lines["finance"]["kpis"]}
-    assert fin["Agents on staff"]["value"] >= 10
+    assert fin["Agents registered"]["value"] >= 10
 
 
 def test_command_bar_covers_every_line_with_a_reason(client, world, make_token, maker,

@@ -22,6 +22,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from .realdata import real_email, real_post
+
 MAX_PROPOSED_AGENTS = 40  # vol. 05: cap total agents; Jackson proposes, Steady approves
 
 
@@ -451,6 +453,8 @@ def kpis(db: Session, tenant_id, key: str) -> list[dict]:  # noqa: C901 - one br
         q = select(func.count()).select_from(ContentItem).where(
             ContentItem.tenant_id == tenant_id, ContentItem.status.in_(statuses),
             ContentItem.updated_at >= since)
+        if "published" in statuses:
+            q = q.where(real_post())  # Rule Zero: MOCK posts aren't posts
         if scope is not None:
             q = q.where(ContentItem.business_id.in_(scope))
         if channels:
@@ -460,7 +464,7 @@ def kpis(db: Session, tenant_id, key: str) -> list[dict]:  # noqa: C901 - one br
     def emails(scope=biz):
         q = select(func.count()).select_from(OutreachMessage).where(
             OutreachMessage.tenant_id == tenant_id, OutreachMessage.status == "sent",
-            OutreachMessage.sent_at >= month)
+            OutreachMessage.sent_at >= month, real_email())
         if scope is not None:
             q = q.where(OutreachMessage.campaign_id.in_(select(OutreachCampaign.id).where(
                 OutreachCampaign.business_id.in_(scope))))
@@ -503,7 +507,7 @@ def kpis(db: Session, tenant_id, key: str) -> list[dict]:  # noqa: C901 - one br
         ad_clicks = int(reported[1] or 0) if reported[2] else None
         brands = count(select(func.count(func.distinct(ContentItem.business_id))).where(
             ContentItem.tenant_id == tenant_id, ContentItem.status == "published",
-            ContentItem.updated_at >= month))
+            ContentItem.updated_at >= month, real_post()))
         return [_kpi("Posts published this month (all brands)", posts(scope=None), "",
                      "content_items"),
                 _kpi("Brands with posts this month", brands, "", "content_items"),
@@ -624,5 +628,5 @@ def kpis(db: Session, tenant_id, key: str) -> list[dict]:  # noqa: C901 - one br
                 _kpi("Cash forecast", None, "USD", "",
                      "needs real revenue history (Whop/Shopify connected)"),
                 _kpi("Alerts (7 days)", alerts, "", "events"),
-                _kpi("Agents on staff", agents, "", "agents")]
+                _kpi("Agents registered", agents, "", "agents")]
     return []

@@ -75,7 +75,7 @@ export function AgentFactory({ count, extra = 0 }: { count: number; extra?: numb
         </group>
       ))}
       <Label position={[0, 9.4, -2.5]} className="label holo factory" owner="factory">AGENT FACTORY
-        <small className="floors">{drafts.length} proposed · {f?.active ?? 0}/{f?.cap ?? 25} active</small>
+        <small className="floors">{drafts.length} proposed · {f?.active ?? "—"}/{f?.cap ?? "—"} active</small>
       </Label>
     </group>
   );

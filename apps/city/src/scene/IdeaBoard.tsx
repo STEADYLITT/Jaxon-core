@@ -48,8 +48,8 @@ export function IdeaBoard() {
           ? <span className="none">No sourced ideas yet</span>
           : ideas.map((i) => (
             <span key={i.id} className="row">
-              <em>{Math.round(i.probability * 100)}%</em> {i.title.slice(0, 34)}
-              {i.monthly_profit_usd != null ? <i> ${Math.round(i.monthly_profit_usd).toLocaleString()}/mo</i> : null}
+              <em>est. {Math.round(i.probability * 100)}%</em> {i.title.slice(0, 34)}
+              {i.monthly_profit_usd != null ? <i> est. ${Math.round(i.monthly_profit_usd).toLocaleString()}/mo</i> : null}
             </span>
           ))}
         {ventures.length > 0 && <b className="sub">VENTURES</b>}

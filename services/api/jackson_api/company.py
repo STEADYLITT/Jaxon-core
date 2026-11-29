@@ -384,6 +384,12 @@ def _k(label, value, unit="", source="", note=""):
     return {"label": label, "value": value, "unit": unit, "source": source, "note": note}
 
 
+def _real_email():
+    from .realdata import real_email
+
+    return real_email()
+
+
 def kpis(db, tenant_id, business_id, keys) -> dict[str, dict]:
     from .connections import BY_ID, missing
     from .models import (
@@ -417,9 +423,12 @@ def kpis(db, tenant_id, business_id, keys) -> dict[str, dict]:
             *([Task.kind.in_(kinds)] if kinds else [])))
 
     def content(statuses, since=d7):
-        return n(select(func.count()).select_from(ContentItem).where(
+        from .realdata import real_post
+
+        q = select(func.count()).select_from(ContentItem).where(
             ContentItem.tenant_id == tenant_id, ContentItem.business_id == business_id,
-            ContentItem.status.in_(statuses), ContentItem.updated_at >= since))
+            ContentItem.status.in_(statuses), ContentItem.updated_at >= since)
+        return n(q.where(real_post()) if statuses == ("published",) else q)
 
     def contacts(**w):
         q = select(func.count()).select_from(Contact).where(
@@ -530,7 +539,7 @@ def kpis(db, tenant_id, business_id, keys) -> dict[str, dict]:
             out[k] = _k("Emails sent (30 days)", n(
                 select(func.count()).select_from(OutreachMessage).where(
                     OutreachMessage.tenant_id == tenant_id, OutreachMessage.status == "sent",
-                    OutreachMessage.sent_at >= d30,
+                    OutreachMessage.sent_at >= d30, _real_email(),
                     OutreachMessage.campaign_id.in_(select(OutreachCampaign.id).where(
                         OutreachCampaign.business_id == business_id)))), "",
                 "outreach_messages")

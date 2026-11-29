@@ -104,8 +104,9 @@ def test_scan_saves_sourced_ideas_and_home_shows_them(client, world, alice, make
     assert o.score == 67.0 and o.sources[0]["url"] == VID
     h = client.get(f"/tenants/{world.tenant_a}/jackson/home", headers=alice).json()
     assert h["feed"][0]["text"].startswith("New opportunity detected: GTA 6 reaction clip "
-                                           "channel (Content & Clip Farming), 67% probability, "
-                                           "$90/month profit potential")
+                                           "channel (Content & Clip Farming), est. 67% "
+                                           "probability (model estimate), "
+                                           "est. $90/month profit potential")
     assert h["directive"] == "Your focus today is GTA 6 reaction clip channel. Next: simulate"
     tiles = {t["key"]: t for t in h["tiles"]}
     assert tiles["ideas"]["value"] == 1 and tiles["revenue"]["value"] is None
