@@ -93,7 +93,8 @@ export function describe(ev: CityEvent): string {
     case "cost.recorded": return `Cost $${Number(p["usd"] ?? 0).toFixed(4)}`;
     case "revenue.recorded": return `Revenue $${(Number(p["amount_cents"] ?? 0) / 100).toFixed(2)}`;
     case "agent.offline": return "Agent went offline";
-    case "agent.hired": return `New agent: ${t("name")}${p["floor"] ? ` → ${t("floor")}` : ""}`;
+    case "agent.hired": return `New agent: ${t("name")}${p["floor"] ? ` → ${t("floor")}` : ""}` +
+      (p["desk"] ? `, desk ${String(p["desk"])}` : "");
     case "alert.raised": return `⚠ ${t("message")}`;
     case "agent.paused": return p["reason"] ? `Paused by the ${t("reason")}` : "Agent paused";
     case "agent.resumed": return "Agent resumed";

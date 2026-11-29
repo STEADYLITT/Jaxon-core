@@ -190,7 +190,9 @@ def _hired(db, spec: AgentSpec) -> None:
               to=("department", str(a.department_id)), agent_id=a.id,
               payload={"name": spec.name, "role": spec.role, "version": spec.version,
                        "floor": floor.name if floor else None,
-                       "level": floor.level if floor else None})
+                       "floor_id": str(floor.id) if floor else None,
+                       "level": floor.level if floor else None,
+                       "desk": city.desk_of(db, a)})
 
 
 @router.post("/tenants/{tenant_id}/agents/{spec_id}/retire", response_model=SpecOut)

@@ -201,9 +201,11 @@ def ensure_agent(db: Session, tenant_id, kind: str, spec_name: str | None = None
     depts = ensure_departments(db, tenant_id)
     dept = depts.get(dkey)  # None for Jaxon's own agents (they live in the orb)
     floor = _floor(db, tenant_id, dept, fkey)
-    if dept is not None and floor is None:  # AgentSpec agents get the line's first floor
-        floor = db.scalar(select(Floor.id).where(Floor.department_id == dept.id)
-                          .order_by(Floor.level).limit(1))
+    if dept is not None and floor is None:  # an AgentSpec agent (ADR-076)
+        if a is not None and a.department_id == dept.id and a.floor_id is not None:
+            floor = a.floor_id  # it keeps the floor and desk it already has
+        else:  # a new hire takes the department floor with the most free desks
+            floor = least_busy_floor(db, dept.id)
     dept_id = dept.id if dept else None
     if a is not None:
         if (a.department_id, a.floor_id) != (dept_id, floor):
@@ -215,6 +217,25 @@ def ensure_agent(db: Session, tenant_id, kind: str, spec_name: str | None = None
                         "floor_id": floor, "status": "idle"}, ["tenant_id", "key"])
     db.flush()
     return db.scalar(select(Agent).where(Agent.tenant_id == tenant_id, Agent.key == key))
+
+
+def least_busy_floor(db: Session, dept_id) -> uuid.UUID | None:
+    """The department floor with the fewest agents (the lowest one on a tie)."""
+    from sqlalchemy import func
+
+    n = (select(func.count()).select_from(Agent).where(Agent.floor_id == Floor.id)
+         .correlate(Floor).scalar_subquery())
+    return db.scalar(select(Floor.id).where(Floor.department_id == dept_id)
+                     .order_by(n, Floor.level).limit(1))
+
+
+def desk_of(db: Session, agent: Agent) -> int | None:
+    """Its desk number on its floor, counted the way the City lays desks out (by name)."""
+    if agent.floor_id is None:
+        return None
+    names = db.scalars(select(Agent.name).where(Agent.floor_id == agent.floor_id)
+                       .order_by(Agent.name)).all()
+    return names.index(agent.name) + 1 if agent.name in names else None
 
 
 def _spec_line(db: Session, spec: AgentSpec) -> str | None:
