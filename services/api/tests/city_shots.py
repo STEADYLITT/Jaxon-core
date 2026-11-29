@@ -601,3 +601,28 @@ def test_opportunities_v2_shots(client, world, make_token, maker, owner_db, drai
         page.wait_for_selector("[data-panel=board]")
         page.wait_for_timeout(4000)
         page.screenshot(path=str(OUT / f"{where}-board-panel.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_factory_hire_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-076: a proposal waits in the Agent Factory; once Steady approves it the agent flies
+    to its department tower and takes a floor and desk (shown in the ticker)."""
+    from test_agents import create, evaluate
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    alice = auth(make_token, world.alice)
+    s = create(client, world, alice, name="clip-hunter", role="clips: find clippable moments")
+    evaluate(client, world, alice, maker, s["id"])
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate("window.__cityFlyTo({kind: 'factory'})")
+        page.wait_for_selector("[data-panel=factory] [data-draft=clip-hunter]")
+        page.wait_for_timeout(4000)
+        page.screenshot(path=str(OUT / f"{where}-factory-proposal.png"))
+        page.click("[data-draft=clip-hunter] button:has-text('Approve')")
+        page.wait_for_selector(".ticker li:has-text('New agent: clip-hunter')", timeout=30_000)
+        page.wait_for_timeout(1500)
+        page.screenshot(path=str(OUT / f"{where}-factory-hired.png"))

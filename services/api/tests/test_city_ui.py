@@ -558,6 +558,7 @@ def test_agent_factory_approve_flies_the_new_agent_to_its_floor(client, world, m
         page.wait_for_selector("[data-panel=factory] .msg:has-text('approved')")
         until(page, f"window.__city.flown > {before}", 30_000)  # the hire is in the air
         page.wait_for_selector(".ticker li:has-text('New agent: clip-hunter')", timeout=20_000)
+        assert ", desk " in page.text_content(".ticker li:has-text('New agent: clip-hunter')")
         assert problems == [], problems
 
 
