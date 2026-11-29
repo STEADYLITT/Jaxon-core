@@ -498,8 +498,11 @@ def test_analytics(ctx: dict) -> dict:
     if not readings:
         raise TestFailed("no follower counts read: " + "; ".join(
             f"{p}: {e}" for p, e in errors.items()))
-    return {"accounts": [{k: r[k] for k in ("platform", "handle", "followers")}
-                         for r in readings], "not_read": errors}
+    return {"accounts": [f"{A.LABEL[r['platform']]} {r['handle'] or r['account_id']}: "
+                         f"{r['followers']:,} followers" for r in readings],
+            "not_read": [f"{A.LABEL[p]}: {e}" for p, e in errors.items()]
+            + [f"{A.LABEL[p]}: not connected (set {' + '.join(A.NEEDS[p])} and add {p} "
+               "to PLATFORM_ANALYTICS)" for p in A.PLATFORMS if p not in A.enabled()]}
 
 
 def test_creator_earnings(ctx: dict) -> dict:

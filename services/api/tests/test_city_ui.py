@@ -136,6 +136,16 @@ def test_phone_gets_low_mode_and_a_list_with_the_same_data(client, world, make_t
     with city(client, world, make_token(world.alice), device="iPhone 15") as (page, problems):
         until(page, "window.__city && window.__city.mode")
         assert state(page)["mode"] == "low"
+        # Steady's bug: on the phone "Replay 24h" sat on top of the stats strip. No control
+        # may overlap the top HUD (the stats or the waiting-on-your-yes ring).
+        page.wait_for_selector(".replay-open")
+        hit = page.evaluate("""() => {
+          const r = document.querySelector('.replay-open').getBoundingClientRect();
+          return [...document.querySelectorAll('.hud .stat, .jv-yes')].filter((e) => {
+            const b = e.getBoundingClientRect();
+            return b.width && r.left < b.right && r.right > b.left && r.top < b.bottom
+              && r.bottom > b.top; }).map((e) => e.className); }""")
+        assert hit == [], hit
         page.click("#list-toggle")
         page.wait_for_selector(".list")
         txt = page.text_content(".list")

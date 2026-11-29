@@ -23,6 +23,7 @@ YT = "https://www.googleapis.com/youtube/v3/channels"
 IG = "https://graph.facebook.com/v21.0"
 TT = "https://open.tiktokapis.com/v2/user/info/"
 PLATFORMS = ("youtube", "instagram", "tiktok")
+LABEL = {"youtube": "YouTube", "instagram": "Instagram", "tiktok": "TikTok"}
 NEEDS = {"youtube": ("YOUTUBE_API_KEY", "YOUTUBE_CHANNEL_IDS"),
          "instagram": ("META_ACCESS_TOKEN", "INSTAGRAM_USER_IDS"),
          "tiktok": ("TIKTOK_DISPLAY_TOKEN",)}
