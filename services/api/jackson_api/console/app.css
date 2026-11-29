@@ -323,3 +323,8 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 .jk-brief { white-space: pre-wrap; word-break: break-word; max-height: 22rem; overflow: auto;
   margin: 0 0 .9rem; padding: .8rem 1rem; border-radius: 10px; font-size: .8rem;
   border: 1px solid rgba(94, 231, 255, .3); background: rgba(6, 14, 30, .6); color: #cfe9ff; }
+/* ADR-080: offer push form */
+.jk-offer { display: flex; flex-wrap: wrap; gap: .5rem .9rem; align-items: center; margin: 0 0 .9rem; }
+.jk-offer input { min-height: 34px; border-radius: 8px; border: 1px solid rgba(94, 231, 255, .3);
+  background: rgba(6, 14, 30, .6); color: inherit; padding: 2px 8px; }
+.jk-offer .hint { flex-basis: 100%; font-size: .78rem; opacity: .75; }

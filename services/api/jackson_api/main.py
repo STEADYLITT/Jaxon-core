@@ -33,6 +33,7 @@ from .routes_launches import router as launches_router
 from .routes_lines import router as lines_router
 from .routes_marketplaces import router as marketplaces_router
 from .routes_memory import router as memory_router
+from .routes_offers import router as offers_router
 from .routes_opportunities import router as opportunities_router
 from .routes_payouts import router as payouts_router
 from .routes_policy import router as policy_router
@@ -77,6 +78,7 @@ app.include_router(payouts_router)
 app.include_router(analytics_router)
 app.include_router(jackson_router)
 app.include_router(jarvis_router)
+app.include_router(offers_router)
 app.include_router(company_router)
 app.include_router(signal_router)
 app.include_router(ads_router)

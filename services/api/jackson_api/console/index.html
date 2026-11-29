@@ -65,6 +65,12 @@
         <a class="btn" href="#runs-h">Tasks</a><a class="btn" href="#m-h">Analytics</a>
       </nav>
       <pre id="jk-brief" class="jk-brief" hidden></pre>
+      <form id="of-form" class="jk-offer" aria-label="Offer push">
+        <label>Codes <input id="of-codes" value="BLACKFRIDAY, REPLAY1" maxlength="120"></label>
+        <label>Ends (UTC) <input id="of-ends" type="datetime-local" value="2026-12-01T23:59"></label>
+        <button class="btn" type="submit">Draft offer push</button>
+        <span class="hint">Jackson drafts from real Whop data; drafts wait in Approvals, nothing is sent.</span>
+      </form>
       <div class="jk-grid">
         <section aria-labelledby="jk-ideas-h"><h3 id="jk-ideas-h">Opportunities</h3>
           <div id="jk-ideas" class="jk-ideas"></div></section>

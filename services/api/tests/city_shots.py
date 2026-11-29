@@ -724,3 +724,40 @@ def test_whop_loop_shots(client, world, make_token, maker, owner_db, drain, wher
         connections = page.wait_for_selector("#connections li[data-connector=whop_loop]")
         connections.scroll_into_view_if_needed()
         connections.screenshot(path=str(OUT / f"{where}-whop-loop-connection.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_offer_push_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-080: the offer push form on Jackson's home, its drafts in Approvals, and the
+    City's yes counter / CEO inbox."""
+    from test_console_ui import console
+    from test_offer_push import whop_rows
+    from test_whop import courses_biz
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    biz = courses_biz(owner_db, world, name="Replay Trainer")
+    whop_rows(owner_db, world, biz)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.locator("#of-form").scroll_into_view_if_needed()
+        page.click("#of-form button[type=submit]")
+        page.wait_for_selector("#jk-msg:has-text('Offer push started')")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-offer-form.png"))
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(4):
+        w.run_once()
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#approvals li:has-text('BLACKFRIDAY')")
+        page.locator("#ap-h").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-offer-drafts.png"))
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate("window.__cityFlyTo({kind: 'ceo'})")
+        page.wait_for_selector("[data-panel] :text('BLACKFRIDAY')", timeout=20_000)
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-offer-city-inbox.png"))
