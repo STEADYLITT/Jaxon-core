@@ -37,6 +37,13 @@ export function JarvisHud() {
           <b className="v">{yes}</b><span className="k">waiting on your yes</span>
         </button>
       )}
+      {!share && s.connected && (
+        <div className="jv-read jv-live" data-live={s.connected.map((c) => c.id).join(",")}
+          aria-label="Live connections">
+          <b>LIVE</b>{s.connected.length ? s.connected.map((c) => (
+            <span key={c.id}>{c.name}</span>)) : <span>nothing connected yet</span>}
+        </div>
+      )}
       <div className="jv-read br-read" aria-label="City time">
         {clock.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
         <span>{s.hud.tasks_in_flight} in flight</span>
