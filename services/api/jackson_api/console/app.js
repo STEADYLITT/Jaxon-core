@@ -560,12 +560,13 @@ async function proposeVenture(i) {
   } catch (e) { $("jk-msg").textContent = `Couldn't prepare it (${e.message}).`; }
 }
 
-async function stepDone(a) {
+async function stepDone(a, how = "done") {
   try {
-    await api(`/launches/${a.launch_id}/steps/${a.step_id}/done`, { method: "POST" });
-    $("jk-msg").textContent = "Thanks: Jackson continues by himself.";
+    await api(`/launches/${a.launch_id}/steps/${a.step_id}/${how}`, { method: "POST" });
+    $("jk-msg").textContent = how === "skip" ? "Skipped: Jackson moves on to the next step."
+      : "Thanks: Jackson continues by himself.";
     loadHome();
-  } catch (e) { $("jk-msg").textContent = `Couldn't mark it done (${e.message}).`; }
+  } catch (e) { $("jk-msg").textContent = `Couldn't do that (${e.message}).`; }
 }
 
 function ideaCard(i) {
@@ -626,7 +627,10 @@ function renderHome(h) {
     if (m.kind === "ask") {
       const b = el("button", "btn jk-done", "Done");
       b.addEventListener("click", () => stepDone(m));
-      row.appendChild(b);
+      const sk = el("button", "btn jk-skip", "Skip");
+      sk.title = "Skip this step; Jackson moves on (nothing is done for it)";
+      sk.addEventListener("click", () => stepDone(m, "skip"));
+      row.append(b, sk);
     }
   });
   $("jk-directive").textContent = h.directive;
