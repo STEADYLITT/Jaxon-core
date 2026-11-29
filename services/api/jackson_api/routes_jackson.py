@@ -31,7 +31,10 @@ def _say(e) -> str:
         "task.failed": f"Failed: {t('title')}",
         "approval.requested": f"Needs approval: {t('question') or t('title')}",
         "approval.decided": f"Steady {t('decision')} an approval",
-        "revenue.recorded": f"Revenue ${int(p.get('amount_cents') or 0) / 100:,.2f}",
+        "revenue.recorded": f"Revenue ${int(p.get('amount_cents') or 0) / 100:,.2f}"
+        + (" (Whop)" if p.get("source") == "whop" else ""),
+        "task.created": f"Queued: {t('title')}",
+        "member.joined": f"New member: {t('name') or 'someone'} joined {t('product')}".strip(),
         "alert.raised": f"Alert: {t('message')}",
     }.get(e.type, e.type)
 

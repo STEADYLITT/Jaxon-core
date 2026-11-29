@@ -132,12 +132,37 @@ async def whop_webhook(tenant_id: uuid.UUID, request: Request, db: DB):
     except (ValueError, AttributeError, AssertionError):
         raise HTTPException(400, "not a Whop event") from None
     bind_tenant(db, tenant_id)
+    from . import sales_loop
+    from .city import emit
+    from .whop_sync import business_for
+
     if kind == "payment.succeeded":
         r = record_payment(db, tenant_id, data)
+        if r["sale"]:  # ADR-079: the City and console light up; CFO + CRO start
+            biz = business_for(db, tenant_id, data)
+            emit(db, tenant_id, "revenue.recorded", from_=("ceo", "steady"), payload={
+                "amount_cents": W.money_cents(data.get("total")), "source": "whop",
+                "reference": f"whop:{data.get('id')}"[:300],
+                "business_id": str(biz) if biz else None})
+            sales_loop.start(db, tenant_id, "payment", data, biz)
         db.commit()
         return {"ok": True, "recorded": "sale" if r["sale"] else "already recorded"}
     if kind in ("membership.activated", "membership.updated", "membership.deactivated"):
+        from sqlalchemy import select as _sel
+
+        from .models import WhopMember
+
+        mid = str(data.get("id") or "")
+        was = db.scalar(_sel(WhopMember.status).where(WhopMember.tenant_id == tenant_id,
+                                                       WhopMember.membership_id == mid))
         upsert_member(db, tenant_id, data)
+        if kind == "membership.activated" and was != "active":
+            biz = business_for(db, tenant_id, data)
+            name, _ = sales_loop._who(data)
+            emit(db, tenant_id, "member.joined", from_=("ceo", "steady"), payload={
+                "name": name, "product": sales_loop._product(data), "source": "whop",
+                "business_id": str(biz) if biz else None})
+            sales_loop.start(db, tenant_id, "membership", data, biz)
         db.commit()
         return {"ok": True, "recorded": "membership"}
     if kind == "refund.created":
