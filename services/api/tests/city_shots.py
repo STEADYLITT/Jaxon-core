@@ -663,3 +663,24 @@ def test_live_status_shots(client, world, make_token, maker, owner_db, drain, wh
         page.wait_for_selector(".jv-live")
         page.wait_for_timeout(4000)
         page.screenshot(path=str(OUT / f"{where}-city-live.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_agent_desk_shots(client, world, make_token, maker, owner_db, drain, where,
+                          monkeypatch):
+    """ADR-078: a company's 48 agents (+ the Brain) and one agent's desk."""
+    monkeypatch.setenv("YOUTUBE_API_KEY", "yt-" + "k" * 30)
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate(f"window.__cityFlyTo({{kind: 'company', id: '{world.biz_a}', chief: 'cmo'}})")
+        page.wait_for_selector("[data-panel=company] [data-chief=cmo]")
+        page.wait_for_timeout(4000)
+        page.screenshot(path=str(OUT / f"{where}-company-agents.png"))
+        page.click("[data-panel=company] [data-agent=trend_researcher]")
+        page.wait_for_selector("[data-panel=desk] [data-desk=trend_researcher]")
+        page.wait_for_timeout(800)
+        page.screenshot(path=str(OUT / f"{where}-agent-desk.png"))

@@ -88,7 +88,8 @@ function District({ c, at }: { c: CompanyDistrict; at: [number, number, number] 
           const n = c.chiefs[k]?.ready ?? 0;
           const col = new THREE.Color(accent);
           return (
-            <group key={k} position={[dx, 0.36, dz]} name={`chief-${c.id}-${k}`}>
+            <group key={k} position={[dx, 0.36, dz]} name={`chief-${c.id}-${k}`}
+              onClick={(e) => { e.stopPropagation(); useCity.getState().setFocus({ kind: "company", id: c.id, chief: k }); }}>
               <mesh position-y={0.15}>
                 <boxGeometry args={[2.6, 0.3, 2.6]} />
                 <meshStandardMaterial color="#2c2a44" />

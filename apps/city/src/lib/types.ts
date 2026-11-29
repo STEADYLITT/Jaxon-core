@@ -75,6 +75,22 @@ export interface CompanyDistrict {
   chiefs: Record<string, { ready: number; total: number }>;
 }
 
+/** One company agent's desk (ADR-078): every field filled, KPIs from real rows only. */
+export interface AgentDesk {
+  key: string; name: string; chief: string; chief_title: string; role: string;
+  company: string; company_id: string; playbook: string[]; triggers: string[];
+  escalation: string; escalates: string[]; autonomy: number; autonomy_label: string;
+  effective_standing: number; status: string; gap: string; shared_service: string;
+  hands: { id: string; name: string; mode: string; missing: string[] }[];
+  kpis: { label: string; value: number | null; unit: string; source: string; note: string }[];
+}
+
+export interface CompanyView {
+  name: string; brain: { key: string; name: string; status: string; role: string };
+  chiefs: { key: string; title: string; focus: string;
+            agents: { key: string; name: string; status: string; role: string }[] }[];
+}
+
 export interface Venture {
   id: string; title: string; status: "proposed" | "active" | "paused"; line: string | null;
   steps: number; done: number; failed: number; skipped: number; waiting: number;

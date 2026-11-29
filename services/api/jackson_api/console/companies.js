@@ -181,7 +181,7 @@ function agentRow(c, a) {
   const facts = [
     ["Hands", a.hands.length ? a.hands.join(", ") : "none needed"],
     ["Triggers", a.triggers.join("; ")],
-    ["Escalates", a.escalates.length ? a.escalates.join("; ") : "nothing (runs without you)"],
+    ["Escalation", a.escalation + (a.escalates.length ? ` (raises: ${a.escalates.join("; ")})` : "")],
     ["Shared service", a.shared_service],
   ];
   if (a.needs.length) facts.push(["Needs", a.needs.join(", ")]);
