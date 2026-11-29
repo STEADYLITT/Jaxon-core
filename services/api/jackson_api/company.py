@@ -251,7 +251,8 @@ AGENTS: tuple[Role, ...] = (
       kinds=("outreach_send",), hands=("email",), triggers=("happy check-in",),
       kpis=("emails_sent_30d",), autonomy=1, shared="community"),
     R("win_back", "Win-Back", "cro", "invites cancelled customers back (with opt-out)",
-      ("Find cancellations", "Send one honest invite"), kinds=("outreach_send",),
+      ("Find cancellations", "Draft one honest invite (offer pushes too)"),
+      kinds=("outreach_send", "offer_draft"),
       hands=("email", "whop"), triggers=("cancellation",), kpis=("members_lost_30d",),
       autonomy=1, shared="sales"),
     # --- AI COO -----------------------------------------------------------------------------

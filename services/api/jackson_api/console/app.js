@@ -665,6 +665,18 @@ let topIdea = null;
 function wireHome() {
   $("jk-q-sim").addEventListener("click", () => topIdea && command("SIMULATE", topIdea));
   $("jk-q-plan").addEventListener("click", () => topIdea && command("PLAN", topIdea));
+  $("of-form").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const codes = $("of-codes").value.split(",").map((c) => c.trim()).filter(Boolean);
+    try {
+      const r = await api("/offers/push", { method: "POST", body: JSON.stringify({
+        codes, ends_at: `${$("of-ends").value}:00Z` }) });
+      const f = r.facts;
+      $("jk-msg").textContent = `Offer push started: ${r.drafts.length} drafts will wait in ` +
+        `Approvals. Real Whop data: ${f.sales_90d} sales in 90 days, ${f.members_active} active ` +
+        `and ${f.members_lapsed} lapsed members. Code uses: ${f.code_uses_note}.`;
+    } catch (e) { $("jk-msg").textContent = `Couldn't start the offer push (${e.message}).`; }
+  });
   $("jk-q-brief").addEventListener("click", async () => {
     try { // a preview only: nothing is sent from this button
       const b = await api("/ideas/brief/preview");
