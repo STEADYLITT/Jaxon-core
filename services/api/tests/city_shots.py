@@ -532,3 +532,39 @@ def test_district_shots(client, world, make_token, maker, owner_db, drain, where
         page.evaluate(f"window.__cityFlyTo({{kind: 'company', id: '{cid}'}})")
         page.wait_for_timeout(5000)
         page.screenshot(path=str(OUT / f"{where}-district.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_followers_fix_shots(client, world, make_token, maker, owner_db, drain, where,
+                             monkeypatch):
+    """Night fix: the Follower analytics Test shows the real account and count (YouTube),
+    Instagram not connected with its key names; Replay 24h clear of the phone HUD."""
+    import httpx
+    from test_console_ui import console
+    from test_followers import META, YT_KEY, Platforms
+
+    from jackson_api.connectors import analytics as A
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    for k, v in {"PLATFORM_ANALYTICS": "youtube", "YOUTUBE_API_KEY": YT_KEY,
+                 "YOUTUBE_CHANNEL_IDS": "UC1", "META_ACCESS_TOKEN": META}.items():
+        monkeypatch.setenv(k, v)
+    fake = Platforms()
+    monkeypatch.setattr(A, "_new_client",
+                        lambda: httpx.Client(transport=httpx.MockTransport(fake)))
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        row = page.wait_for_selector("#connections li[data-connector=analytics]")
+        row.scroll_into_view_if_needed()
+        row.query_selector("button.cx-test").click()
+        page.wait_for_selector("#connections li[data-connector=analytics] "
+                               ".cx-info:has-text('last test OK')")
+        page.wait_for_timeout(300)
+        row.screenshot(path=str(OUT / f"{where}-followers-test.png"))
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector(".replay-open")
+        page.wait_for_timeout(4000)
+        page.screenshot(path=str(OUT / f"{where}-replay-clear.png"))

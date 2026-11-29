@@ -502,3 +502,9 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 /* ADR-070 + ADR-073: a district's sign looks like every other calm sign */
 .label.district { background: rgba(6, 14, 30, 0.42); border: 1px solid rgba(94, 231, 255, 0.28);
   border-radius: 4px; font-weight: 500; letter-spacing: 0.06em; backdrop-filter: blur(3px); }
+
+/* Phone: "Replay 24h" sits below the top HUD, never on the stats strip or the yes ring. */
+@media (max-width: 599px) {
+  .replay-open { top: max(96px, calc(env(safe-area-inset-top) + 88px)); right: 12px;
+    min-height: 30px; padding: 2px 12px; font-size: 0.8rem; }
+}

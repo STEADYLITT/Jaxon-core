@@ -128,3 +128,26 @@ def test_not_configured_is_refused_with_the_variable_names(client, world, alice,
     r = client.post(f"/tenants/{world.tenant_a}/analytics/followers/snapshot", headers=alice,
                     json={"idempotency_key": uuid.uuid4().hex})
     assert r.status_code == 409 and "PLATFORM_ANALYTICS" in r.text
+
+
+def test_connections_test_shows_names_and_counts_not_objects(client, world, alice, make_token,
+                                                             platforms, monkeypatch):
+    """Steady's bug: the Test printed "accounts [object Object]". YouTube live, Instagram not
+    connected: the real channel name and count, and the exact keys Instagram still needs."""
+    from test_console_ui import console
+
+    monkeypatch.setenv("PLATFORM_ANALYTICS", "youtube")
+    t = client.post(f"/tenants/{world.tenant_a}/admin/connectors/analytics/test",
+                    headers=alice).json()
+    assert t["ok"] and t["result"]["accounts"] == ["YouTube @steady: 1,200 followers"]
+    assert ("Instagram: not connected (set META_ACCESS_TOKEN + INSTAGRAM_USER_IDS and add "
+            "instagram to PLATFORM_ANALYTICS)") in t["result"]["not_read"]
+    with console(client, world, make_token(world.alice)) as (page, errors):
+        row = page.wait_for_selector("#connections li[data-connector=analytics]")
+        row.query_selector("button.cx-test").click()
+        page.wait_for_selector("#connections li[data-connector=analytics] "
+                               ".cx-info:has-text('last test OK')")
+        text = row.text_content()
+        assert "[object Object]" not in text and "YouTube @steady: 1,200 followers" in text
+        assert "Instagram: not connected (set META_ACCESS_TOKEN" in text
+        assert errors == []

@@ -69,7 +69,19 @@ function describeResult(r) {
   if (!r.ok) return `last test failed: ${r.error}`;
   const s = r.summary || r.result || {};
   return "last test OK: " + Object.entries(s).filter(([, v]) => v !== null && v !== "")
-    .map(([k, v]) => `${k.replace(/_/g, " ")} ${Array.isArray(v) ? v.join(", ") : v}`).join(" · ");
+    .filter(([, v]) => !(Array.isArray(v) && !v.length))
+    .map(([k, v]) => `${k.replace(/_/g, " ")} ${plain(v)}`).join(" · ");
+}
+
+// Any test value as plain words: lists joined, objects as "name value" (never "[object Object]").
+function plain(v) {
+  if (v === null || v === undefined) return "";
+  if (Array.isArray(v)) return v.map(plain).filter(Boolean).join(", ");
+  if (typeof v === "object") {
+    return Object.entries(v).filter(([, x]) => x !== null && x !== "")
+      .map(([k, x]) => `${k.replace(/_/g, " ")} ${plain(x)}`).join(" ");
+  }
+  return typeof v === "number" ? v.toLocaleString("en-US") : String(v);
 }
 
 // The exact URL each service posts its events to, with this tenant's id, ready to copy.
