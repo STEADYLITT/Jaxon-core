@@ -51,6 +51,7 @@ export interface Snapshot {
   jaxon: { events_per_minute: number; agents: string[] };
   departments: Department[];
   agents: Agent[];
+  connected?: { id: string; name: string }[]; // LIVE outside services (owner view, ADR-077)
   hud: {
     agents_online: number; agents_total: number; tasks_in_flight: number;
     done_today: number; failed_today: number; spend_today_usd: number;

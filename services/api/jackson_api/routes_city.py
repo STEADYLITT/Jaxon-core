@@ -193,6 +193,7 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
                                     for f in floors if f.department_id == d.id]}
                         for d in depts],
         "agents": agent_rows,
+        "connected": _connected(db, tenant_id),  # ADR-077: LIVE outside services
         "hud": {
             "waiting_on_yes": _waiting(db, tenant_id),  # ADR-073: always on screen
             "agents_online": sum(1 for a in agent_rows if a["online"]),
@@ -219,6 +220,13 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
 
 MAX_VENTURE_SITES = 6
 MAX_COMPANY_DISTRICTS = 12
+
+
+def _connected(db, tenant_id) -> list[dict]:
+    from . import connections as C
+    from .routes_connections import _last_tests
+
+    return [{"id": x["id"], "name": x["name"]} for x in C.live(_last_tests(db, tenant_id))]
 
 
 def _waiting(db, tenant_id) -> int:

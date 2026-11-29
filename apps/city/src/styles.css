@@ -513,3 +513,11 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .drafts.ideas .thesis { margin: 4px 0; font-size: 0.8rem; color: #cfe9ff; }
 .drafts.ideas .evidence { display: block; font-size: 0.72rem; color: #8fd8ff; word-break: break-all; }
 .drafts.ideas .go { border-color: rgba(255, 176, 32, 0.6); color: #ffd98a; }
+
+/* ADR-077: what is LIVE, on the left under the stats, small and calm */
+.jv-live { position: absolute; left: 22px; top: max(78px, calc(env(safe-area-inset-top) + 70px));
+  right: auto; bottom: auto; text-align: left; display: flex; flex-direction: column; gap: 2px;
+  font-size: 0.6rem; letter-spacing: 0.08em; color: rgba(191, 239, 255, 0.7); }
+.jv-live b { color: #7dff9a; letter-spacing: 0.2em; font-weight: 600; }
+.jv-live span::before { content: "● "; color: #7dff9a; }
+@media (max-width: 599px) { .jv-live { left: 12px; top: max(98px, calc(env(safe-area-inset-top) + 90px)); font-size: 0.52rem; } }

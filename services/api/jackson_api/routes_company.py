@@ -289,10 +289,14 @@ def weekly(tenant_id: uuid.UUID, body: WeeklyIn, m: TenantMember, db: DB) -> dic
 
 @router.get("/tenants/{tenant_id}/companies-morning")
 def morning(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
-    from .rhythm import morning_pages, pages_text
+    from . import connections as C
+    from .rhythm import connected_text, morning_pages, pages_text
+    from .routes_connections import _last_tests
 
     pages = morning_pages(db, tenant_id)
-    return {"pages": pages, "text": "\n".join(pages_text(pages)),
+    connected = [{"id": x["id"], "name": x["name"]} for x in C.live(_last_tests(db, tenant_id))]
+    return {"pages": pages, "connected": connected,
+            "text": "\n".join(connected_text(connected) + pages_text(pages)),
             "weekly_on": _weekly_run(db, tenant_id) is not None}
 
 

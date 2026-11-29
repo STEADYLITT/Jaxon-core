@@ -541,6 +541,9 @@ class Connector:
     optional: list[str] = field(default_factory=list)
     test: Callable[[dict], dict] | None = None
     note: str = ""
+    # ADR-077: a connector whose readiness is more than "these variables are set" returns
+    # (variables still missing, a note on what is live right now)
+    check: Callable[[], tuple[list[str], str]] | None = None
 
 
 CONNECTORS = [
@@ -551,7 +554,8 @@ CONNECTORS = [
               note="bulk work only; falls back to Claude when unset or unreachable"),
     Connector("shopify", "Shopify store (drafts)", ["SHOPIFY_STORE_DOMAIN"],
               any_of=[["SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET"],
-                      ["SHOPIFY_ADMIN_API_TOKEN"]], test=test_shopify),
+                      ["SHOPIFY_ADMIN_API_TOKEN"]], test=test_shopify,
+              note="drafts only: nothing is published without your approval"),
     Connector("social", "Social posting (Upload-Post)", ["UPLOADPOST_API_KEY", "UPLOADPOST_USER"],
               test=test_uploadpost),
     Connector("email", "Email (Resend)", ["RESEND_API_KEY", "RESEND_FROM"],
@@ -603,7 +607,7 @@ CONNECTORS = [
               note="an https feed, or import: upload a CSV at POST /payouts/creators/import"),
     Connector("analytics", "Follower analytics", ["PLATFORM_ANALYTICS"],
               optional=["YOUTUBE_CHANNEL_IDS", "INSTAGRAM_USER_IDS", "TIKTOK_DISPLAY_TOKEN"],
-              test=test_analytics,
+              test=test_analytics, check=lambda: _analytics_check(),
               note="youtube uses YOUTUBE_API_KEY, instagram uses META_ACCESS_TOKEN"),
     Connector("sms", "SMS and calls (Twilio)",
               ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER"],
@@ -620,6 +624,36 @@ def missing(c: Connector) -> list[str]:
     out = [v for v in c.needs if not os.environ.get(v)]
     if c.any_of and not any(all(os.environ.get(v) for v in group) for group in c.any_of):
         out += [v for v in c.any_of[0] if not os.environ.get(v)]  # suggest the first way
+    if not out and c.check is not None:
+        out += [v for v in c.check()[0] if v not in out]
+    return out
+
+
+def _analytics_check() -> tuple[list[str], str]:
+    """Follower analytics is LIVE once at least one platform it reads has every variable it
+    needs; the note says which platforms are read and which are not connected (by name)."""
+    from .connectors import analytics as A
+
+    gaps = A.missing()
+    ready = [p for p in A.enabled() if not gaps[p]]
+    off = [p for p in A.PLATFORMS if p not in ready]
+    note = ("reads " + ", ".join(A.LABEL[p] for p in ready) if ready else "")
+    if off:
+        note += ("; " if note else "") + "not connected: " + "; ".join(
+            f"{A.LABEL[p]} ({' + '.join(gaps.get(p) or A.NEEDS[p])})" for p in off)
+    if ready:
+        return [], note
+    first = next(iter(A.enabled()), "youtube")
+    return list(gaps.get(first) or A.NEEDS[first]), note
+
+
+def live(last_tests: dict) -> list[dict]:
+    """The connectors that are LIVE right now (configured, last test not failed)."""
+    out = []
+    for c in CONNECTORS:
+        st = status(c, last_tests.get(c.id))
+        if st["mode"] == "LIVE":
+            out.append({"id": c.id, "name": c.name, "note": st["note"]})
     return out
 
 
@@ -634,10 +668,13 @@ def status(c: Connector, last: dict | None) -> dict:
         mode = "ERROR"
     else:
         mode = "LIVE"
+    note = c.note
+    if built and c.check is not None and not [v for v in c.needs if not os.environ.get(v)]:
+        note = c.check()[1] or c.note
     return {"id": c.id, "name": c.name, "mode": mode, "built": built,
             "missing": miss, "optional_unset": [v for v in c.optional if not os.environ.get(v)],
             "variables": sorted(set(c.needs + [v for g in c.any_of for v in g] + c.optional)),
-            "testable": c.test is not None, "note": c.note, "last_test": last}
+            "testable": c.test is not None, "note": note, "last_test": last}
 
 
 def run_test(c: Connector, ctx: dict) -> dict:

@@ -42,11 +42,11 @@ def ensure_playbook(db: Session, tenant_id, ln: Line) -> LinePlaybook:
     return pb
 
 
-def connectors_for(ln: Line) -> list[dict]:
+def connectors_for(ln: Line, last: dict | None = None) -> list[dict]:
     out = []
     for cid in ln.connectors:
         c = C.BY_ID[cid]
-        st = C.status(c, None)
+        st = C.status(c, (last or {}).get(cid))
         out.append({"id": cid, "name": c.name, "mode": st["mode"], "missing": st["missing"],
                     "built": st["built"]})
     for var, why in ln.needs_not_built:
@@ -86,7 +86,9 @@ def line_view(db: Session, tenant_id, ln: Line) -> dict:
     launches = db.scalars(select(Launch).where(Launch.tenant_id == tenant_id,
                                                Launch.business_id.in_(biz_ids or
                                                                       [uuid.uuid4()])))
-    conn = connectors_for(ln)
+    from .routes_connections import _last_tests
+
+    conn = connectors_for(ln, _last_tests(db, tenant_id))
     return {
         "key": ln.key, "name": ln.name, "color": ln.color, "summary": ln.summary,
         "department_id": str(dept.id) if dept else None,

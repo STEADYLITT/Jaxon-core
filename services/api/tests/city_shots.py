@@ -626,3 +626,40 @@ def test_factory_hire_shots(client, world, make_token, maker, owner_db, drain, w
         page.wait_for_selector(".ticker li:has-text('New agent: clip-hunter')", timeout=30_000)
         page.wait_for_timeout(1500)
         page.screenshot(path=str(OUT / f"{where}-factory-hired.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_live_status_shots(client, world, make_token, maker, owner_db, drain, where,
+                           monkeypatch):
+    """ADR-077: Shopify (drafts), YouTube and Follower analytics LIVE on Connections, in the
+    City HUD and on the morning page."""
+    from test_console_ui import console
+    from test_live_status import LIVE_ENV
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    for k in ("META_ACCESS_TOKEN", "INSTAGRAM_USER_IDS", "TIKTOK_DISPLAY_TOKEN"):
+        monkeypatch.delenv(k, raising=False)
+    for k, v in LIVE_ENV.items():
+        monkeypatch.setenv(k, v)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        row = page.wait_for_selector("#connections li[data-connector=shopify]")
+        row.scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-connections-live.png"))
+        for cid in ("youtube", "analytics"):
+            r = page.wait_for_selector(f"#connections li[data-connector={cid}]")
+            r.scroll_into_view_if_needed()
+            r.screenshot(path=str(OUT / f"{where}-{cid}-live.png"))
+        page.click("#mp-box summary")
+        page.wait_for_selector("#mp-text:has-text('CONNECTED (LIVE)')")
+        page.locator("#mp-box").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-morning-live.png"))
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector(".jv-live")
+        page.wait_for_timeout(4000)
+        page.screenshot(path=str(OUT / f"{where}-city-live.png"))

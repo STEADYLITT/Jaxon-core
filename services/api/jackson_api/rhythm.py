@@ -204,6 +204,15 @@ def morning_pages(db, tenant_id) -> list[dict]:
     return out
 
 
+def connected_text(connected: list[dict] | None) -> list[str]:
+    """ADR-077: the outside services that are LIVE this morning."""
+    if connected is None:
+        return []
+    if not connected:
+        return ["CONNECTED (LIVE): nothing yet. Connections lists the keys to add.", ""]
+    return ["CONNECTED (LIVE): " + " · ".join(c["name"] for c in connected), ""]
+
+
 def pages_text(pages: list[dict]) -> list[str]:
     lines = ["YOUR COMPANIES THIS MORNING (last 24 hours)"]
     if not pages:
