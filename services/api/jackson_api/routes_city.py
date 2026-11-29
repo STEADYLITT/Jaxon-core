@@ -323,7 +323,11 @@ def _board(db, tenant_id) -> list[dict]:
     return [{"id": str(o.id), "title": o.title, "line": o.category,
              "probability": (o.scores or {}).get("probability", round(o.score / 100, 2)),
              "monthly_profit_usd": (o.economics or {}).get("monthly_profit_usd"),
-             "sources": len(o.sources or [])} for o in rows]
+             "sources": len(o.sources or []), "thesis": (o.summary or "")[:280],
+             "evidence": [str(e.get("url")) for e in (o.sources or [])
+                          if isinstance(e, dict) and e.get("url")][:3],
+             "has_plan": bool(((o.scores or {}).get("plan") or {}).get("steps")),
+             "research_only": o.category == "realestate"} for o in rows]
 
 
 @router.get("/tenants/{tenant_id}/city/state")

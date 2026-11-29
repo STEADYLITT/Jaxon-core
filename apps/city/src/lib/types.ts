@@ -88,6 +88,7 @@ export interface DraftAgent {
 export interface BoardIdea {
   id: string; title: string; line: string | null; probability: number;
   monthly_profit_usd: number | null; sources: number;
+  thesis?: string; evidence?: string[]; has_plan?: boolean; research_only?: boolean;
 }
 
 export interface AgentDetail extends Agent {

@@ -2,6 +2,7 @@
 Jackson's messages, today's directive, KPI tiles, sourced ideas and the activity feed.
 Where a source is MOCK the view says so and names the key."""
 
+import os
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -205,6 +206,33 @@ def daily(tenant_id: uuid.UUID, body: DailyIn, writer: TenantWriter, db: DB) -> 
                  {"daily": True, "email": email, "hour_utc": body.hour_utc,
                   "web_search": body.web_search})
     return {"on": True, "run_id": str(run.id), "email": email}
+
+
+@router.get("/tenants/{tenant_id}/ideas/brief/preview")
+def brief_preview(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-075: exactly the text the morning email would carry right now (top 3 sourced
+    ideas, what Jackson needs, each company's page). A preview: nothing is sent."""
+    from .connectors import email
+    from .ideas import brief_text, department_activity, missing_keys
+    from .models import Opportunity, User
+    from .rhythm import morning_pages
+    from .ventures import waiting_on_steady
+
+    now = datetime.now(UTC)
+    ideas = [_idea(o) for o in db.scalars(select(Opportunity).where(
+        Opportunity.tenant_id == tenant_id, Opportunity.dedupe_key.like("idea:%"),
+        Opportunity.status != "rejected", Opportunity.updated_at >= now - timedelta(days=30))
+        .order_by(Opportunity.score.desc()).limit(10)).all()]
+    text = brief_text(ideas, department_activity(db, tenant_id), missing_keys(),
+                      waiting_on_steady(db, tenant_id), morning_pages(db, tenant_id))
+    live = email.configured()
+    return {"to": db.scalar(select(User.email).where(User.id == member.user_id)),
+            "subject": f"Jackson's morning brief · {now.date().isoformat()}",
+            "mode": "LIVE" if live else "MOCK",
+            "missing": [] if live else [v for v in ("RESEND_API_KEY", "RESEND_FROM")
+                                        if not os.environ.get(v)],
+            "top": [i["title"] for i in sorted(ideas, key=lambda i: -i["probability"])[:3]],
+            "text": text, "sent": False}
 
 
 class ProposeIn(BaseModel):

@@ -508,3 +508,8 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
   .replay-open { top: max(96px, calc(env(safe-area-inset-top) + 88px)); right: 12px;
     min-height: 30px; padding: 2px 12px; font-size: 0.8rem; }
 }
+
+/* ADR-075: the Opportunities board panel */
+.drafts.ideas .thesis { margin: 4px 0; font-size: 0.8rem; color: #cfe9ff; }
+.drafts.ideas .evidence { display: block; font-size: 0.72rem; color: #8fd8ff; word-break: break-all; }
+.drafts.ideas .go { border-color: rgba(255, 176, 32, 0.6); color: #ffd98a; }
