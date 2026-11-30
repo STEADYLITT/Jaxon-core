@@ -1020,6 +1020,15 @@ class Worker:
 
     def serve(self, idle_sleep: float = 1.0) -> None:
         log.info("worker %s started", self.worker_id)
+        try:  # ADR-086: deploy awareness (a start after a start = an unexpected restart)
+            from .system_health import record_worker
+
+            with self.maker() as db:
+                found = record_worker(db, "worker.started", str(self.worker_id))
+            if found["unexpected"]:
+                log.warning("the previous worker run ended unexpectedly (no clean stop)")
+        except Exception:  # noqa: BLE001 - never block start-up on bookkeeping
+            log.exception("couldn't record the worker start")
         from .models_ai.anthropic_provider import config_report
         log.info("claude connection settings (no secrets): %s", config_report())
         threading.Thread(target=self._heartbeat_loop, name="city-heartbeat",
@@ -1043,14 +1052,25 @@ class Worker:
                 worked = False
             if not worked:
                 self._stop.wait(idle_sleep)
+        try:
+            from .system_health import record_worker
+
+            with self.maker() as db:
+                record_worker(db, "worker.stopped", str(self.worker_id))
+        except Exception:  # noqa: BLE001
+            log.exception("couldn't record the worker stop")
         log.info("worker %s stopped", self.worker_id)
 
 
 def main() -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
     url = os.environ.get("WORKER_DATABASE_URL")
-    if not url:
-        raise SystemExit("WORKER_DATABASE_URL is not set (connect as role jackson_worker)")
+    while not url:  # ADR-086: say exactly what's missing instead of crash-looping
+        log.error("worker can't start: WORKER_DATABASE_URL is not set (connect as role "
+                  "jackson_worker). Set it in Railway, Jaxon-core, Variables; checking again "
+                  "in 5 minutes.")
+        time.sleep(300)
+        url = os.environ.get("WORKER_DATABASE_URL")
     worker = Worker(make_sessionmaker(url),
                     tenant_concurrency=int(os.environ.get("WORKER_TENANT_CONCURRENCY", "4")),
                     isolate=os.environ.get("WORKER_ISOLATE", "1") != "0")

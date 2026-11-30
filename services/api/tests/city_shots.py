@@ -927,3 +927,34 @@ def test_watchdog_shots(client, world, make_token, maker, owner_db, drain, where
         page.evaluate("window.__cityFlyTo({kind: 'ceo'})")
         page.wait_for_timeout(4000)
         page.screenshot(path=str(OUT / f"{where}-watchdog-city.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_system_health_shots(client, world, make_token, maker, owner_db, drain, where,
+                             monkeypatch):
+    """ADR-086: the System line (deploy, worker, unexpected restart) in the console and City."""
+    from test_console_ui import console
+
+    from jackson_api import system_health as H
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("RAILWAY_DEPLOYMENT_ID", "dep-1")
+    monkeypatch.setenv("RAILWAY_GIT_COMMIT_SHA", "abc1234def5678")
+    seed(owner_db, world, maker)
+    with maker() as db:
+        H.record_worker(db, "worker.started", "w1")
+    with maker() as db:
+        H.record_worker(db, "worker.started", "w2")  # no clean stop between: unexpected
+    Worker(maker).city_heartbeat()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#sysstatus:has-text('restarted unexpectedly')")
+        page.locator("#sysstatus").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-system-console.png"))
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("[data-sys]")
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-system-city.png"))

@@ -336,3 +336,6 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 .badge.drafts-only { color: #8fd8ff; border-color: #8fd8ff; }
 .badge.blocked { color: #ffb020; border-color: #ffb020; }
 .badge.you { color: #cfa8ff; border-color: #cfa8ff; }
+/* ADR-086: system line */
+.sys-status { font-size: .74rem; opacity: .75; margin: .2rem 0 0; text-align: center; }
+.sys-status.warn { color: #ffb020; opacity: 1; }
