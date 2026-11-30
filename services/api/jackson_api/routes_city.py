@@ -194,6 +194,7 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
                         for d in depts],
         "agents": agent_rows,
         "connected": _connected(db, tenant_id),  # ADR-077: LIVE outside services
+        "system": _system(db, tenant_id),  # ADR-086: deploy + worker health
         "hud": {
             "waiting_on_yes": _waiting(db, tenant_id),  # ADR-073: always on screen
             "agents_online": sum(1 for a in agent_rows if a["online"]),
@@ -220,6 +221,18 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
 
 MAX_VENTURE_SITES = 6
 MAX_COMPANY_DISTRICTS = 12
+
+
+def _system(db, tenant_id) -> dict:
+    from .system_health import status
+
+    s = status(db, tenant_id)
+    w = s["worker"]
+    return {"commit": s["api"]["commit"] or s["api"]["deployment"], "alive": w["alive"],
+            "worker_started_at": w["started_at"],
+            "unexpected": w["last_start"] == "unexpectedly",
+            "unexpected_7d": w["unexpected_restarts_7d"],
+            "not_ready": len(s["startup_problems"])}
 
 
 def _connected(db, tenant_id) -> list[dict]:

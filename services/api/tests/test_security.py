@@ -18,6 +18,7 @@ PUBLIC = {
     "/": "redirects to /console (keeps the Clerk handshake query)",
     "/health": "liveness probe, no data",
     "/ready": "readiness probe (database reachable), no data",
+    "/startup": "start-up config check: failed check names and variable names, no values",
     "/contracts": "public enum values for clients",
     "/console": "static page, no data; it calls the authenticated API",
     "/console/{name}": "static assets",
@@ -139,10 +140,27 @@ def _start(env: dict) -> subprocess.CompletedProcess:
                           capture_output=True, text=True, timeout=60)
 
 
-def test_production_refuses_to_start_with_unsafe_config():
-    p = _start({"APP_ENV": "production"})
-    assert p.returncode != 0 and "refusing to start in production" in p.stderr
-    assert "unsubscribe_secret" in p.stderr
+def test_production_with_unsafe_config_starts_closed_and_names_the_variable():
+    """ADR-086: it no longer crashes. It starts, serves no data (503 everywhere but
+    health), and says exactly which check failed and which variable fixes it."""
+    code = ("from fastapi.testclient import TestClient; from jackson_api.main import app; "
+            "import json; c = TestClient(app); "
+            "print(json.dumps([c.get('/health').json()['status'], "
+            "c.get('/tenants/x/dashboard').status_code, c.get('/startup').json(), "
+            "c.get('/console').status_code]))")
+    clean = {k: v for k, v in os.environ.items() if not k.startswith(
+        ("APP_ENV", "DATABASE_URL", "AUTH_", "UNSUBSCRIBE", "PUBLIC_BASE", "ARTIFACT", "S3_",
+         "WORKER_DATABASE", "CODE_SANDBOX"))}
+    p = subprocess.run([sys.executable, "-c", code], env={**clean, "APP_ENV": "production"},
+                       capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, p.stderr
+    import json
+
+    status, dash, startup, console = json.loads(p.stdout.strip().splitlines()[-1])
+    assert status == "not_ready" and dash == 503 and console == 503
+    assert startup["ready"] is False
+    names = {v for prob in startup["problems"] for v in prob["variables"]}
+    assert "UNSUBSCRIBE_SECRET" in names and "DATABASE_URL" in names
 
 
 def test_production_starts_with_safe_config_and_hides_docs():

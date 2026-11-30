@@ -558,3 +558,9 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .rd-fix { margin: 4px 0 0 6px; font-size: 0.78rem; }
 .rd-fix code { color: #ffd98a; font-size: 0.74rem; word-break: break-all; }
 .rd-fix ol { margin: 2px 0 0; padding-left: 18px; color: #cfe9ff; }
+
+/* ADR-086: deploy + worker line */
+.jv-sys { display: block; font-size: 0.56rem; letter-spacing: 0.08em; opacity: 0.75; }
+.jv-sys.warn { color: #ffb020; opacity: 1; }
+.jv-live .jv-sys::before { content: none; }
+.jv-live .jv-sys { margin-top: 4px; }

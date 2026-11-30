@@ -46,10 +46,14 @@ from .routes_sites import router as sites_router
 from .routes_tools import router as tools_router
 from .routes_voice import router as voice_router
 from .routes_whop import router as whop_router
-from .security import SecurityMiddleware, assert_production_ready, is_production
+from .security import SecurityMiddleware, is_production
 from .settings import load_settings
 
-assert_production_ready()  # fail closed: an unsafe production config never starts
+# ADR-086: crash-safe start-up. An unsafe production config still serves no tenant data
+# (fail closed), but the app starts and every route says exactly which variable to fix.
+from .system_health import startup_problems  # noqa: E402
+
+STARTUP_PROBLEMS = startup_problems()
 app = FastAPI(title="Jackson OS API", version=__version__,
               **({"docs_url": None, "redoc_url": None, "openapi_url": None}
                  if is_production() else {}))
@@ -98,11 +102,39 @@ def root(request: Request) -> RedirectResponse:
     return RedirectResponse("/console" + (f"?{q}" if q else ""), status_code=307)
 
 
+@app.middleware("http")
+async def not_ready_guard(request: Request, call_next):
+    """ADR-086: while a production check fails, only health answers; everything else gets
+    a clear 503 naming the check and the variable names (never values)."""
+    if STARTUP_PROBLEMS and request.url.path not in ("/health", "/ready", "/startup"):
+        from fastapi.responses import HTMLResponse, JSONResponse
+
+        if request.url.path.startswith("/console") or request.url.path in ("/", "/city"):
+            items = "".join(f"<li><b>{p['check']}</b>: {p['detail']} (set: "
+                            f"{', '.join(p['variables'])})</li>" for p in STARTUP_PROBLEMS)
+            return HTMLResponse(f"<!doctype html><meta charset=utf-8><title>Jackson isn't "
+                                f"ready</title><h1>Jackson isn't ready yet</h1><p>Fix these "
+                                f"in Railway, Jaxon-core, Variables, then redeploy:</p>"
+                                f"<ul>{items}</ul>", status_code=503)
+        return JSONResponse({"error": "Jackson isn't ready: fix these variables and redeploy",
+                             "problems": STARTUP_PROBLEMS}, status_code=503)
+    return await call_next(request)
+
+
+@app.get("/startup")
+def startup() -> dict:
+    """ADR-086: is the start-up config complete? Names only."""
+    return {"ready": not STARTUP_PROBLEMS, "problems": STARTUP_PROBLEMS}
+
+
 @app.get("/health")
 def health() -> dict:
     # Honest health: we report only what this process can verify about itself.
+    from .system_health import STARTED_AT, deploy_info
+
     return {
-        "status": "ok",
+        "status": "not_ready" if STARTUP_PROBLEMS else "ok",
+        "started_at": STARTED_AT.isoformat(), **deploy_info(),
         "service": "jackson-api",
         "version": __version__,
         "phase": "21-launch-approvals",

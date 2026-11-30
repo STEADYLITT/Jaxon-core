@@ -42,6 +42,13 @@ export function JarvisHud() {
           aria-label="Live connections">
           <b>LIVE</b>{s.connected.length ? s.connected.map((c) => (
             <span key={c.id}>{c.name}</span>)) : <span className="none">nothing connected yet</span>}
+          {!share && s.system && (
+          <span className={`jv-sys${!s.system.alive || s.system.unexpected ? " warn" : ""}`} data-sys="1">
+            {s.system.commit ? `deploy ${s.system.commit.slice(0, 7)} · ` : ""}
+            {s.system.alive ? "worker alive" : "worker offline"}
+            {s.system.unexpected ? " · restarted unexpectedly" : ""}
+          </span>
+          )}
           <button type="button" className="jv-ready" id="readiness-open"
             onClick={() => useCity.getState().setFocus({ kind: "readiness" })}>Launch readiness →</button>
         </div>

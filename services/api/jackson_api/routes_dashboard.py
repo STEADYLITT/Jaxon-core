@@ -21,6 +21,14 @@ router = APIRouter()
 CONSOLE = Path(__file__).parent / "console"
 
 
+@router.get("/tenants/{tenant_id}/system")
+def system(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
+    """ADR-086: last deploy, worker alive, unexpected restarts (real records only)."""
+    from .system_health import status
+
+    return status(db, tenant_id)
+
+
 @router.get("/tenants/{tenant_id}/dashboard")
 def get_dashboard(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     return dashboard.build(db, tenant_id)

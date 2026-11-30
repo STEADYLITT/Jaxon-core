@@ -331,6 +331,7 @@ function render(d) {
   renderContent(d);
   renderConnections();
   renderReadiness();
+  systemStatus();
 
   const co = $("connectors"); clear(co);
   d.connectors.forEach((c) => li(co, `${c.name}: ${c.mode.toUpperCase()}` +
@@ -358,6 +359,28 @@ function greet(d) {
     : `${n} thing${n === 1 ? "" : "s"} need${n === 1 ? "s" : ""} you today`;
   g.appendChild(strong);
   g.append(".");
+}
+
+// ADR-086: last deploy, worker alive, unexpected restarts (real records only).
+const ago = (iso) => {
+  if (!iso) return "never";
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  return m < 60 ? `${m} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
+};
+
+async function systemStatus() {
+  const el2 = $("sysstatus");
+  try {
+    const s = await api("/system");
+    const w = s.worker;
+    const parts = [`Deploy ${s.api.commit || s.api.deployment || "(no deploy id)"} · API up ${ago(s.api.started_at)}`,
+      w.alive ? `worker alive (started ${ago(w.started_at)})` : `worker OFFLINE (last beat ${ago(w.last_heartbeat_at)})`];
+    if (w.last_start === "unexpectedly") parts.push("worker restarted unexpectedly");
+    else if (w.restart_without_deploy) parts.push("worker restarted without a deploy");
+    if (w.unexpected_restarts_7d) parts.push(`${w.unexpected_restarts_7d} unexpected restart(s) in 7 days`);
+    el2.textContent = parts.join(" · ");
+    el2.className = "sys-status" + ((!w.alive || w.last_start === "unexpectedly") ? " warn" : "");
+  } catch (e) { el2.textContent = `System status unavailable (${e.message}).`; }
 }
 
 function coreStatus(d) {
