@@ -323,9 +323,12 @@ def morning(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
     from .routes_connections import _last_tests
 
     pages = morning_pages(db, tenant_id)
+    from .watchdog import errors as connector_errors
+
     connected = [{"id": x["id"], "name": x["name"]} for x in C.live(_last_tests(db, tenant_id))]
-    return {"pages": pages, "connected": connected,
-            "text": "\n".join(connected_text(connected) + pages_text(pages)),
+    errs = connector_errors(db, tenant_id)
+    return {"pages": pages, "connected": connected, "connection_errors": errs,
+            "text": "\n".join(connected_text(connected, errs) + pages_text(pages)),
             "weekly_on": _weekly_run(db, tenant_id) is not None}
 
 

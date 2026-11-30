@@ -889,3 +889,41 @@ def test_readiness_shots(client, world, make_token, maker, owner_db, drain, wher
         page.wait_for_selector("[data-panel=readiness] [data-step=research]")
         page.wait_for_timeout(2500)
         page.screenshot(path=str(OUT / f"{where}-readiness-city.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_watchdog_shots(client, world, make_token, maker, owner_db, drain, where,
+                        monkeypatch):
+    """ADR-085: a LIVE connection fails its check: console alert, morning page, City inbox."""
+    from test_console_ui import console
+
+    from jackson_api import connections as C
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("YOUTUBE_API_KEY", "yt-" + "k" * 30)
+    monkeypatch.setattr(C.BY_ID["youtube"], "test", lambda ctx: {"ok": True})
+    seed(owner_db, world, maker)
+    Worker(maker).watchdog("deploy")
+
+    def broken(ctx):
+        raise C.TestFailed("YouTube refused the key (quota or revoked)")
+    monkeypatch.setattr(C.BY_ID["youtube"], "test", broken)
+    Worker(maker).watchdog("deploy")
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#alerts li:has-text('YOUTUBE_API_KEY')")
+        page.locator("#alerts").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-watchdog-alert.png"))
+        page.click("#mp-box summary")
+        page.wait_for_selector("#mp-text:has-text('CONNECTION ERRORS')")
+        page.locator("#mp-box").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-watchdog-morning.png"))
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate("window.__cityFlyTo({kind: 'ceo'})")
+        page.wait_for_timeout(4000)
+        page.screenshot(path=str(OUT / f"{where}-watchdog-city.png"))
