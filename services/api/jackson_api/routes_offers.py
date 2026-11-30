@@ -28,6 +28,38 @@ class PushIn(BaseModel):
         return out
 
 
+def _codes(raw: str) -> list[str]:
+    out = [c.strip().upper() for c in (raw or "").split(",") if c.strip()]
+    if any(not re.fullmatch(r"[A-Z0-9_-]{2,40}", c) for c in out) or len(out) > 5:
+        raise HTTPException(422, "codes are letters, digits, - or _ (up to 5)")
+    return out
+
+
+@router.get("/tenants/{tenant_id}/money")
+def money_page(tenant_id: uuid.UUID, m: TenantMember, db: DB, codes: str = "",
+               ends_at: datetime | None = None, business_id: uuid.UUID | None = None) -> dict:
+    """ADR-088: the daily Money page from real Whop rows."""
+    from . import money as M
+
+    bid = business_id or M.default_business(db, tenant_id)
+    ends = (ends_at if ends_at is None or ends_at.tzinfo else ends_at.replace(tzinfo=UTC))
+    return M.page(db, tenant_id, bid, _codes(codes), ends)
+
+
+@router.post("/tenants/{tenant_id}/money/posts", status_code=202)
+def money_posts(tenant_id: uuid.UUID, body: PushIn, w: TenantWriter, db: DB) -> dict:
+    """ADR-088: drafts for the next three days of posts, waiting in Approvals."""
+    from . import money as M
+
+    if w.role != "owner":
+        raise HTTPException(403, "only the owner starts post drafts")
+    ends = body.ends_at if body.ends_at.tzinfo else body.ends_at.replace(tzinfo=UTC)
+    bid = body.business_id or M.default_business(db, tenant_id)
+    ids = M.start_posts(db, tenant_id, w.user_id, bid, body.codes, ends)
+    db.commit()
+    return {"runs": [str(i) for i in ids], "days": 3, "posted": False}
+
+
 @router.get("/tenants/{tenant_id}/offers/facts")
 def offer_facts(tenant_id: uuid.UUID, m: TenantMember, db: DB,
                 business_id: uuid.UUID | None = None) -> dict:

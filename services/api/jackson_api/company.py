@@ -167,7 +167,7 @@ AGENTS: tuple[Role, ...] = (
       kpis=("voiceovers_7d",), autonomy=3, shared="content"),
     R("publisher", "Publisher", "cmo", "posts approved content to the brand's own accounts",
       ("Post at the planned time", "Record the post id and link"),
-      kinds=("content_publish", "community_announce"), hands=("social",),
+      kinds=("content_publish", "community_announce", "day_post"), hands=("social",),
       triggers=("content approved", "schedule"), kpis=("content_published_7d",),
       autonomy=3, shared="content"),
     R("growth_manager", "Growth Manager", "cmo", "grows the audience: rules-first community "

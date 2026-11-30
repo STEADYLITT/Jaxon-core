@@ -339,3 +339,10 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 /* ADR-086: system line */
 .sys-status { font-size: .74rem; opacity: .75; margin: .2rem 0 0; text-align: center; }
 .sys-status.warn { color: #ffb020; opacity: 1; }
+/* ADR-088: Money page */
+.jk-money { margin: 0 0 .9rem; padding: .7rem .9rem; border-radius: 10px;
+  border: 1px solid rgba(255, 210, 74, .3); background: rgba(30, 24, 6, .25); }
+.jk-money h3 { margin: 0 0 .3rem; font-size: .9rem; color: #ffd98a; }
+.mn-week { display: flex; flex-wrap: wrap; gap: .3rem .8rem; list-style: none; padding: 0;
+  margin: .4rem 0; font-size: .78rem; opacity: .85; }
+.mn-next { margin: .3rem 0 .6rem 1rem; padding: 0; font-size: .85rem; }
