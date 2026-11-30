@@ -419,11 +419,14 @@ def department_activity(db, tenant_id, hours: int = 24) -> list[dict]:
 def brief_text(ideas: list[dict], activity: list[dict], mock: list[str],
                asks: list[dict] | None = None, pages: list[dict] | None = None,
                connected: list[dict] | None = None,
-               errors: list[dict] | None = None) -> str:
+               errors: list[dict] | None = None, ai: dict | None = None) -> str:
     lines = ["Good morning Steady,", ""]
+    from .cost_guard import text as ai_text
     from .rhythm import connected_text
 
     lines += connected_text(connected, errors)
+    if ai is not None:
+        lines += ai_text(ai)
     if pages is not None:
         from .rhythm import pages_text
 
@@ -478,7 +481,10 @@ def send_brief(ctx, to: str, ideas: list[dict]) -> dict:
         from .watchdog import errors as connector_errors
 
         errs = connector_errors(db, ctx.tenant_id)
-    text = brief_text(ideas, activity, missing_keys(), asks, pages, connected, errs)
+        from .cost_guard import spend
+
+        ai = spend(db, ctx.tenant_id)
+    text = brief_text(ideas, activity, missing_keys(), asks, pages, connected, errs, ai)
     r = email.email_backend()
     if r is None:
         return {"sent": False, "mock": True, "reason": "email is MOCK: set RESEND_API_KEY and "

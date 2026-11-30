@@ -195,6 +195,7 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
         "agents": agent_rows,
         "connected": _connected(db, tenant_id),  # ADR-077: LIVE outside services
         "system": _system(db, tenant_id),  # ADR-086: deploy + worker health
+        "ai_spend": _ai_spend(db, tenant_id),  # ADR-087: real ModelUsage vs the budget
         "hud": {
             "waiting_on_yes": _waiting(db, tenant_id),  # ADR-073: always on screen
             "agents_online": sum(1 for a in agent_rows if a["online"]),
@@ -221,6 +222,12 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
 
 MAX_VENTURE_SITES = 6
 MAX_COMPANY_DISTRICTS = 12
+
+
+def _ai_spend(db, tenant_id) -> dict:
+    from .cost_guard import spend
+
+    return spend(db, tenant_id)
 
 
 def _system(db, tenant_id) -> dict:

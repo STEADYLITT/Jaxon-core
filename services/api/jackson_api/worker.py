@@ -290,6 +290,8 @@ class Worker:
         return n
 
     def claim(self) -> uuid.UUID | None:
+        from .cost_guard import NON_ESSENTIAL, guard_on
+
         with self.maker() as db:
             candidates = db.scalars(
                 select(Task)
@@ -309,11 +311,17 @@ class Worker:
                 .with_for_update(of=Task, skip_locked=True)
                 .limit(20)
             ).all()
+            held: dict = {}
             for task in candidates:
                 if not self._tenant_has_capacity(db, task.tenant_id):
                     continue
                 if city.agent_for_task(db, task).status in ("paused", "killed"):
                     continue  # the owner paused or killed this agent: no new work
+                if task.kind in NON_ESSENTIAL:  # ADR-087: held at 80% of the AI budget
+                    if task.tenant_id not in held:
+                        held[task.tenant_id] = guard_on(db, task.tenant_id)
+                    if held[task.tenant_id]:
+                        continue
                 if task.agent_spec_id is not None and not self._spec_has_capacity(db, task):
                     continue
                 run = db.scalar(select(WorkflowRun).where(WorkflowRun.id == task.run_id)
@@ -990,6 +998,17 @@ class Worker:
             db.commit()
         return n
 
+    def cost_guard(self) -> dict:
+        """ADR-087: pause non-essential agents at 80% of the monthly AI budget."""
+        from .cost_guard import sweep
+
+        with self.maker() as db:
+            out = sweep(db)
+        for t, r in out.items():
+            log.warning("cost guard %s: %.0f%% of the AI budget; non-essential work held",
+                        t, (r["pct"] or 0) * 100)
+        return out
+
     def watchdog(self, reason: str) -> dict | None:
         """ADR-085: re-test every LIVE/ERROR connection; record results as last tests."""
         from . import watchdog as WD
@@ -1045,6 +1064,10 @@ class Worker:
                     self.sweep_launches()
                 except Exception:  # noqa: BLE001 - never let the sweep stop the worker
                     log.exception("launch sweep error")
+                try:
+                    self.cost_guard()
+                except Exception:  # noqa: BLE001
+                    log.exception("cost guard error")
             try:
                 worked = self.run_once()
             except Exception:  # noqa: BLE001 - keep serving; the DB holds the truth

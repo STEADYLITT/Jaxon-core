@@ -52,6 +52,8 @@ export interface Snapshot {
   departments: Department[];
   agents: Agent[];
   connected?: { id: string; name: string }[]; // LIVE outside services (owner view, ADR-077)
+  ai_spend?: { today_usd: number; month_usd: number; budget_usd: number | null;
+                pct: number | null; guard_on: boolean }; // ADR-087
   system?: { commit: string | null; alive: boolean; worker_started_at: string | null;
              unexpected: boolean; unexpected_7d: number; not_ready: number }; // ADR-086
   hud: {

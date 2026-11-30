@@ -228,12 +228,14 @@ def brief_preview(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
         Opportunity.status != "rejected", Opportunity.updated_at >= now - timedelta(days=30))
         .order_by(Opportunity.score.desc()).limit(10)).all()]
     from . import connections as C
+    from .cost_guard import spend
     from .routes_connections import _last_tests
     from .watchdog import errors as connector_errors
 
     text = brief_text(ideas, department_activity(db, tenant_id), missing_keys(),
                       waiting_on_steady(db, tenant_id), morning_pages(db, tenant_id),
-                      C.live(_last_tests(db, tenant_id)), connector_errors(db, tenant_id))
+                      C.live(_last_tests(db, tenant_id)), connector_errors(db, tenant_id),
+                      spend(db, tenant_id))
     live = email.configured()
     return {"to": db.scalar(select(User.email).where(User.id == member.user_id)),
             "subject": f"Jackson's morning brief · {now.date().isoformat()}",
