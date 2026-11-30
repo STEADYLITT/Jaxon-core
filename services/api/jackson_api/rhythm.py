@@ -204,10 +204,15 @@ def morning_pages(db, tenant_id) -> list[dict]:
     return out
 
 
-def connected_text(connected: list[dict] | None) -> list[str]:
-    """ADR-077: the outside services that are LIVE this morning."""
+def connected_text(connected: list[dict] | None, errors: list[dict] | None = None) -> list[str]:
+    """ADR-077: the outside services that are LIVE this morning; ADR-085: and any that
+    failed their check, with the variables to fix."""
     if connected is None:
         return []
+    bad = [f"!! {e['name']} is ERROR: check {' + '.join(e['variables'])} in Railway"
+           for e in (errors or [])]
+    if bad:
+        return [*connected_text(connected), "CONNECTION ERRORS", *bad, ""]
     if not connected:
         return ["CONNECTED (LIVE): nothing yet. Connections lists the keys to add.", ""]
     return ["CONNECTED (LIVE): " + " · ".join(c["name"] for c in connected), ""]

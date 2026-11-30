@@ -228,6 +228,12 @@ def alerts(db: Session, tenant_id) -> list[dict]:
         out.append({"level": "warning", "kind": "unconfirmed_sends",
                     "message": f"{unconfirmed} outreach message(s) handed to the sender but "
                                "not confirmed; check before re-sending"})
+    from .watchdog import errors as connector_errors
+
+    for e in connector_errors(db, tenant_id):
+        out.append({"level": "critical", "kind": "connector_error",
+                    "message": f"{e['name']} is ERROR (last check by {e['by']}): check "
+                               f"{' + '.join(e['variables'])} in Railway"})
     if os.environ.get("ANTHROPIC_API_KEY"):
         last = db.scalar(select(func.max(ModelUsage.created_at)).where(
             ModelUsage.tenant_id == tenant_id, ModelUsage.mode == "live"))

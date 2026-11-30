@@ -990,6 +990,25 @@ class Worker:
             db.commit()
         return n
 
+    def watchdog(self, reason: str) -> dict | None:
+        """ADR-085: re-test every LIVE/ERROR connection; record results as last tests."""
+        from . import watchdog as WD
+
+        with self.maker() as db:
+            if reason != "deploy" and not WD.due(db):
+                return None
+            return WD.run(db, reason)
+
+    def _watchdog_loop(self) -> None:
+        first = True
+        while not self._stop.is_set():
+            try:
+                self.watchdog("deploy" if first else "daily")
+            except Exception:  # noqa: BLE001 - a failed check never stops the worker
+                log.exception("connector watchdog error")
+            first = False
+            self._stop.wait(float(os.environ.get("WATCHDOG_CHECK_SECONDS", "3600")))
+
     def _heartbeat_loop(self) -> None:
         while not self._stop.is_set():
             try:
@@ -1005,6 +1024,9 @@ class Worker:
         log.info("claude connection settings (no secrets): %s", config_report())
         threading.Thread(target=self._heartbeat_loop, name="city-heartbeat",
                          daemon=True).start()
+        if os.environ.get("WATCHDOG", "1") != "0":
+            threading.Thread(target=self._watchdog_loop, name="connector-watchdog",
+                             daemon=True).start()
         every = float(os.environ.get("LAUNCH_SWEEP_SECONDS", "60"))
         last_sweep = 0.0
         while not self._stop.is_set():
