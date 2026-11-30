@@ -190,6 +190,35 @@ def _scope_record(la: Launch) -> dict:
             "ends_at": la.ends_at.isoformat() if la.ends_at else None, "version": la.version}
 
 
+
+def _prepare_sites(db, tenant_id, la, user_id) -> None:
+    """ADR-083: a plan's site_build steps get their draft site record now, under Steady's
+    approval (agents can't create sites). Nothing is hosted or launched."""
+    from .models import Business, LaunchStep, SiteProject
+    from .routes_sites import Requirements
+
+    biz = db.get(Business, la.business_id) if la.business_id else None
+    for st in db.scalars(select(LaunchStep).where(LaunchStep.launch_id == la.id,
+                                                  LaunchStep.kind == "site_build")).all():
+        p = dict(st.params or {})
+        if db.scalar(select(SiteProject.id).where(
+                SiteProject.tenant_id == tenant_id,
+                SiteProject.requirements["launch_step_id"].as_string() == str(st.id))):
+            continue
+        name = str(p.get("business_name") or (biz.name if biz else "") or la.title)[:120]
+        req = Requirements.model_validate({
+            "business_name": name if len(name) >= 2 else "My business",
+            "tagline": (str(p.get("tagline") or name) + "   ")[:200].strip() or name,
+            "intro": str(p.get("intro") or "")[:5000], "about": str(p.get("about") or "")[:10000],
+            "contact_email": p.get("contact_email") or None}).model_dump()
+        req["launch_step_id"] = str(st.id)  # how the step finds its draft site
+        site = SiteProject(tenant_id=tenant_id, business_id=la.business_id,
+                           name=f"{name} site"[:200], requirements=req, status="draft")
+        db.add(site)
+        db.flush()
+        audit(db, tenant_id, user_id, "site.created", "SiteProject", site.id,
+              via="launch approval")
+
 @router.post("/tenants/{tenant_id}/launches/{lid}/approve")
 def approve_proposal(tenant_id: uuid.UUID, lid: uuid.UUID, body: Scope, writer: TenantWriter,
                      db: DB) -> dict:
@@ -202,6 +231,7 @@ def approve_proposal(tenant_id: uuid.UUID, lid: uuid.UUID, body: Scope, writer: 
     _apply_scope(la, body, start=True)
     audit(db, tenant_id, writer.user_id, "launch.approved", "Launch", la.id,
           scope=_scope_record(la))
+    _prepare_sites(db, tenant_id, la, writer.user_id)
     db.flush()
     db.refresh(la)
     try:  # a venture: Jackson starts on its steps right away, no further asks in scope

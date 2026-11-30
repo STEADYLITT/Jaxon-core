@@ -820,3 +820,48 @@ def test_rule_zero_shots(client, world, make_token, maker, owner_db, drain, wher
         page.wait_for_selector("[data-panel=board]")
         page.wait_for_timeout(4000)
         page.screenshot(path=str(OUT / f"{where}-estimates-city.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_launch_builds_shots(client, world, make_token, maker, owner_db, drain, where,
+                             monkeypatch):
+    """ADR-083: a Launch that reached built + drafted in the sandbox: the venture site in the
+    City and the plan's drafts on Jackson's home."""
+    from test_launch_selftest import KEYS, PLAN
+    from test_ventures import idea
+
+    from jackson_api.models import LaunchStep, Opportunity
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    for k in KEYS:
+        monkeypatch.delenv(k, raising=False)
+    seed(owner_db, world, maker)
+    h = auth(make_token, world.alice)
+    oid = idea(owner_db, world, plan=PLAN, line="courses")
+    owner_db.execute(Opportunity.__table__.update().where(Opportunity.id == oid).values(
+        economics={"inputs": {"price": 49.0}, "contribution_margin_pct": 80.0}))
+    owner_db.commit()
+    client.post(f"/tenants/{world.tenant_a}/tool-grants", headers=h,
+                json={"tool_name": "shopify.drafts", "business_id": str(world.biz_a)})
+    la = client.post(f"/tenants/{world.tenant_a}/ideas/{oid}/propose", headers=h,
+                     json={}).json()
+    client.post(f"/tenants/{world.tenant_a}/launches/{la['id']}/approve", headers=h,
+                json=la["suggested_scope"])
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(12):
+        for _ in range(10):
+            w.run_once()
+        owner_db.expire_all()
+        b = owner_db.query(LaunchStep).filter(LaunchStep.launch_id == la["id"],
+                                              LaunchStep.status == "waiting_human").first()
+        if b is None:
+            break
+        client.post(f"/tenants/{world.tenant_a}/launches/{la['id']}/steps/{b.id}/skip",
+                    headers=h)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate(f"window.__cityFlyTo({{kind: 'venture', id: '{la['id']}'}})")
+        page.wait_for_timeout(5000)
+        page.screenshot(path=str(OUT / f"{where}-launch-built.png"))
