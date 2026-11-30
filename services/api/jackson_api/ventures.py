@@ -49,11 +49,27 @@ STEPS: dict[str, dict] = {
                        "Jackson reads its rules first and skips it if they limit promotion; "
                        "paced, and tracked after 1 and 7 days",
                        "params": ["platform", "community", "brief"]},
+    # ADR-083: build steps. Each builds a DRAFT in the sandbox; nothing is published or
+    # launched without an approved Launch (Shopify stays drafts; sites aren't launched).
+    "store_build": {"hands": [], "what": "create the idea's product as a Shopify DRAFT (needs "
+                    "the shopify.drafts tool granted; never published from a plan)",
+                    "params": []},
+    "site_build": {"hands": [], "what": "build and test the business website in the sandbox "
+                   "(not launched or hosted)", "params": ["business_name", "tagline", "intro",
+                                                         "about", "contact_email"]},
+    "course_build": {"hands": [], "what": "build a course draft: outline, lessons, student "
+                     "platform and sales page (not published)", "params": ["brief"]},
     "human": {"hands": [], "what": "something only Steady can do (create an account, verify "
               "a phone or ID, add a payment method, log in, create a server); Jackson asks "
               "once and continues after", "params": ["ask"]},
 }
 STEP_STATUSES = ("pending", "running", "done", "failed", "waiting_human", "skipped")
+# ADR-083: writing steps that still draft when their publishing account isn't connected
+DRAFT_FALLBACK = {"social_post", "ad_draft"}
+
+
+class NeedsSteady(Exception):
+    """A step that can't continue until Steady does one thing (the message says what)."""
 MAX_STEPS = 25
 
 
@@ -126,10 +142,107 @@ def scope_for(steps: list[dict], budget_usd: float | None, days: int | None) -> 
 
 # --- The runner ----------------------------------------------------------------------------
 
+def _ad_copy_draft(ctx, p: dict) -> dict:
+    """The ad's copy as a draft for Steady when the ad account isn't connected. Nothing is
+    created on any ad platform and nothing spends."""
+    copy = str(p.get("copy") or "").strip()
+    if not copy:
+        raise NonRetryableError("the ad step has no copy to keep as a draft")
+    row = {"channel": "tiktok" if p.get("platform") == "tiktok" else "facebook", "kind": "ad",
+           "title": str(p.get("name") or "Ad draft")[:300], "body": copy[:5000],
+           "hashtags": [], "sponsored": True, "assets": []}
+    cid = _keep_draft(ctx, row)
+    return {"content_id": cid, "drafted": True, "published": False,
+            "daily_budget_cents": int(p.get("daily_budget_cents") or 0),
+            "waiting_for": (ctx.input or {}).get("_missing")}
+
+
+def _keep_draft(ctx, row: dict) -> str:
+    """Store one reviewed draft (status "draft": never posted from here)."""
+    from sqlalchemy import select
+
+    from .content import review
+    from .models import ContentItem, WorkflowRun
+
+    rv = review(row, None)
+    with ctx.db_session() as db:
+        launch_id = db.scalar(select(WorkflowRun.launch_id).where(WorkflowRun.id == ctx.run_id))
+        c = ContentItem(tenant_id=ctx.tenant_id, business_id=ctx.business_id, run_id=ctx.run_id,
+                        launch_id=launch_id, status="draft", review=rv, **row)
+        db.add(c)
+        db.flush()
+        cid = str(c.id)
+        db.commit()
+    return cid
+
+
+def _build(ctx, kind: str, p: dict) -> dict:
+    """ADR-083: start a sandbox build as its own task in this run. Drafts only."""
+    from sqlalchemy import select
+
+    from .models import Business, Launch, ToolGrant
+
+    lid = uuid.UUID(str((ctx.input or {})["_launch_id"]))
+    with ctx.db_session() as db:
+        la = db.get(Launch, lid)
+        biz = db.get(Business, la.business_id) if la and la.business_id else None
+        if kind == "store_build":
+            if la is None or la.opportunity_id is None:
+                raise NonRetryableError("a store build needs the Launch's idea")
+            granted = db.scalar(select(ToolGrant.id).where(
+                ToolGrant.tenant_id == ctx.tenant_id, ToolGrant.tool_name == "shopify.drafts",
+                ToolGrant.status == "active",
+                (ToolGrant.business_id == la.business_id) | ToolGrant.business_id.is_(None)))
+            db.rollback()
+            if granted is None:
+                raise NeedsSteady("Grant the shopify.drafts tool to "
+                                  f"{biz.name if biz else 'this business'} so Jackson can "
+                                  "build the store as a Shopify draft (it is never published)")
+            return {"build": kind, "queued": True, "_follow_ups": [
+                ("store_build", "Build the store draft",
+                 {"opportunity_id": str(la.opportunity_id)}, {"tool_scope": ["shopify.drafts"]})]}
+        if kind == "site_build":
+            from .models import SiteProject
+
+            sid = db.scalar(select(SiteProject.id).where(
+                SiteProject.tenant_id == ctx.tenant_id,
+                SiteProject.requirements["launch_step_id"].as_string()
+                == str((ctx.input or {}).get("_step_id"))))
+            db.rollback()
+            if not sid:
+                raise NeedsSteady("Approve the Launch again so its website draft is created "
+                                  "(agents can't create sites)")
+            return {"build": kind, "queued": True, "site_id": str(sid), "_follow_ups": [
+                ("site_build", "Build the website (sandbox)", {"site_id": str(sid)})]}
+        db.rollback()
+    return {"build": kind, "queued": True, "_follow_ups": [
+        ("course_build", "Build the course draft",
+         {"brief": str(p.get("brief") or (la.title if la else ""))[:2000]})]}
+
+
 def _execute(ctx, kind: str, p: dict) -> dict:
     from . import ads, community, content, webresearch
 
     sub = lambda inp: dataclasses.replace(ctx, input=inp)  # noqa: E731
+    draft_only = bool((ctx.input or {}).get("_draft_only"))
+    if kind == "social_post" and draft_only:  # ADR-083: write it, keep it as a draft
+        g = content.generate_handler(sub({"channel": p.get("channel") or "instagram",
+                                          "brief": str(p.get("brief") or ""), "count": 1}))
+        made = (g.output.get("created") or [None])[0]
+        if not made:  # MOCK model: a labelled placeholder holding the brief, never posted
+            cid = _keep_draft(ctx, {
+                "channel": p.get("channel") or "instagram", "kind": "post",
+                "title": "[MOCK] post draft", "hashtags": [], "sponsored": False,
+                "assets": [], "body": "[MOCK draft: connect ANTHROPIC_API_KEY so Jackson "
+                f"writes it] Brief: {str(p.get('brief') or '')[:1500]}"})
+            made = {"id": cid, "passed": False}
+        return {"content_id": made["id"], "drafted": True, "published": False,
+                "mode": g.output.get("mode"), "review_passed": made["passed"],
+                "waiting_for": (ctx.input or {}).get("_missing")}
+    if kind == "ad_draft" and draft_only:  # ADR-083: the ad copy, kept as a draft
+        return _ad_copy_draft(ctx, p)
+    if kind in ("store_build", "site_build", "course_build"):
+        return _build(ctx, kind, p)
     if kind == "research":
         terms = [str(t) for t in (p.get("terms") or [])][:10]
         r = webresearch.research_handler(sub({"kind": "search", "terms": terms, "items": 20}))
@@ -201,6 +314,12 @@ def step_handler(ctx):
                                           f"{done.count('failed')} failed"})
         sid, kind, params, title = step.id, step.kind, dict(step.params or {}), step.title
         miss = hands_missing(kind, params)
+        draft_only = bool(miss) and kind in DRAFT_FALLBACK  # ADR-083: draft, don't post
+        if draft_only:
+            params = {**params}
+            ctx = dataclasses.replace(ctx, input={**(ctx.input or {}), "_draft_only": True,
+                                                  "_missing": sorted(set(miss))})
+            miss = []
         if kind == "human" or miss:
             step.status = "waiting_human"
             step.ask = (str(params.get("ask")) if kind == "human" else
@@ -222,6 +341,14 @@ def step_handler(ctx):
         extra = result.pop("_follow_ups", [])
     except Skipped as e:  # on purpose (a community's rules, pacing): recorded, plan moves on
         result, status = {"skipped": str(e)[:500]}, "skipped"
+    except NeedsSteady as e:  # ADR-083: one thing only Steady can do; the plan waits
+        with ctx.db_session() as db:
+            step = db.get(LaunchStep, sid)
+            step.status, step.ask, step.updated_at = "waiting_human", str(e)[:1000], \
+                datetime.now(UTC)
+            db.commit()
+        return TaskResult({"launch_id": str(lid), "step": title, "waiting_on_steady": str(e),
+                           "summary": f"waiting on Steady: {e}"})
     except NonRetryableError as e:  # recorded; the plan moves on (approval waits propagate)
         result, status = {"error": str(e)[:500]}, "failed"
     with ctx.db_session() as db:

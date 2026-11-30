@@ -1,34 +1,31 @@
 # End-to-end Launch self-test (sandbox)
 
-_Run 29 Nov 2026 by `services/api/tests/test_launch_selftest.py`. It runs in CI on every PR, so this report stays true._
+_Re-run 30 Nov 2026 after Steady's two answers (ADR-083), by `services/api/tests/test_launch_selftest.py`. It runs in CI on every PR, so this report stays true._
 
-**The run:** one realistic Launch for "Replay Trainer" (Courses line), with no outside keys set, the same as production today for these hands. Its 4-step plan:
+**The run:** one realistic Launch for "Replay Trainer" (Courses line), with no outside keys set except Steady granting **shopify.drafts** to the business. Its 7-step plan:
 1. research
-2. write a social post
-3. draft a paused Meta ad
+2. social post
+3. paused Meta ad
 4. Discord announcement
+5. store build
+6. website build
+7. course build
 
 | Stage | Result |
 |---|---|
-| 1. Idea | **Works.** A sourced idea with a step plan sits on the Opportunities board. |
-| 2. Proposed | **Works.** "Propose Launch" creates a proposed Launch with 4 steps and a suggested scope ($10 budget, X + Discord, ads on). |
-| 3. Approved | **Works.** One approval with the scope; Jackson starts the plan by himself. |
-| 4. Built | **Breaks: nothing to build.** Launch plans have no build step. Store, site and course builds exist as their own commands, but a venture plan can't include one. |
-| 5. Drafted | **Breaks: nothing is drafted without live keys.** Each step stops before drafting and asks for its connection. |
+| 1. Idea | **Works.** A sourced idea with a 7-step plan and unit economics. |
+| 2. Proposed | **Works.** "Propose Launch" creates a proposed Launch with 7 steps and a suggested scope. |
+| 3. Approved | **Works.** One approval with the scope. Approving also creates the website's draft record (agents can't create sites themselves). |
+| 4. Built | **Works.** Store, website and course builds each run as their own task and succeed. The store is a Shopify **DRAFT**; the website is built and tested in the sandbox, not launched or hosted; the course is a draft. |
+| 5. Drafted | **Works.** The social post and the ad copy are written and kept as **drafts** even though their accounts aren't connected. Nothing is posted and no ad is created. Each draft records the variables it is waiting for. With no `ANTHROPIC_API_KEY`, the post is a labelled `[MOCK draft …]` placeholder holding the brief. |
 
-## Where it breaks, in order
+## What still waits on Steady (the step pauses with the exact ask; he can do it, or Skip)
+1. **Research:** `APIFY_TOKEN`.
+2. **Discord announcement:** `DISCORD_BOT_TOKEN` + `DISCORD_GUILD_ID` + `DISCORD_MEMBER_ROLE_ID`.
+3. **Store build:** the `shopify.drafts` tool granted to the business. Without it the step asks for exactly that.
 
-1. **Research waits for `APIFY_TOKEN`.** The step asks "Connect APIFY_TOKEN…". The plan stops there.
-2. **Pressing Done on a step blocked by a missing key looped forever.** It retried the same step and asked again.
-   - **Fixed in this PR:** a step that waits on Steady can now be **skipped**: `POST /launches/{id}/steps/{step}/skip`, or the new **Skip** button next to Done on Jackson's home. The step is recorded as "skipped by Steady" and the plan moves on.
-3. **Social post waits for `ANTHROPIC_API_KEY`, `UPLOADPOST_API_KEY` and `UPLOADPOST_USER`,** even though writing the draft only needs the model.
-4. **Paused ad draft waits for `META_ACCESS_TOKEN` and `META_AD_ACCOUNT_ID`.**
-5. **Discord announcement waits for `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID` and `DISCORD_MEMBER_ROLE_ID`.**
+**End state:** 5 steps done, 2 skipped by Steady, 3 builds succeeded. Nothing posted, published, spent or sent. Every Shopify product is a DRAFT; every content item is a draft.
 
-**End state:** all 4 steps are cleanly "skipped by Steady". Nothing fails silently, nothing is left running, and nothing is posted, spent or sent.
-
-## What would make it reach "built" and "drafted" (proposed next work, not done)
-
-- **A draft-only path for writing steps.** Write the post or ad copy with Claude and store it as a draft for Steady even when the publishing account isn't connected. Only publishing waits for the key. This needs `ANTHROPIC_API_KEY` to be live, or the drafts would be MOCK text and must be labelled so.
-- **A build step in venture plans.** Allow `store_build` (Shopify drafts, LIVE now), `site_build` and `course_build` as plan steps, so a Launch can reach "built" in the sandbox.
-- **Keys that unblock each step today (Steady's call):** `APIFY_TOKEN`; `ANTHROPIC_API_KEY`; `UPLOADPOST_API_KEY` + `UPLOADPOST_USER`; `META_ACCESS_TOKEN` + `META_AD_ACCOUNT_ID`; `DISCORD_BOT_TOKEN` + `DISCORD_GUILD_ID` + `DISCORD_MEMBER_ROLE_ID`.
+## Earlier run (29 Nov), for the record
+- With no keys, every step stopped before drafting, and plans had no build step.
+- Pressing Done on a step blocked by a key looped forever. That was fixed then with **Skip** (ADR-081).

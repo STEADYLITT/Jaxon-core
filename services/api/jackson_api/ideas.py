@@ -225,8 +225,13 @@ def catalog_text() -> str:
 
     out = []
     for k, v in STEPS.items():
+        from .ventures import DRAFT_FALLBACK
+
         miss = hands_missing(k)
-        hand = "ready" if not miss else f"not connected yet ({', '.join(sorted(set(miss)))})"
+        hand = ("ready" if not miss else
+                f"drafts only until {', '.join(sorted(set(miss)))} is connected"
+                if k in DRAFT_FALLBACK else
+                f"not connected yet ({', '.join(sorted(set(miss)))})")
         out.append(f"  - {k}({', '.join(v['params'])}): {v['what']} [{hand}]")
     return "\n".join(out)
 
