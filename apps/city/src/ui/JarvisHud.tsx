@@ -42,6 +42,8 @@ export function JarvisHud() {
           aria-label="Live connections">
           <b>LIVE</b>{s.connected.length ? s.connected.map((c) => (
             <span key={c.id}>{c.name}</span>)) : <span className="none">nothing connected yet</span>}
+          <button type="button" className="jv-ready" id="readiness-open"
+            onClick={() => useCity.getState().setFocus({ kind: "readiness" })}>Launch readiness →</button>
         </div>
       )}
       <div className="jv-read br-read" aria-label="City time">

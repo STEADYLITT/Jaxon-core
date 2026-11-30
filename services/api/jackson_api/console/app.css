@@ -328,3 +328,11 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 .jk-offer input { min-height: 34px; border-radius: 8px; border: 1px solid rgba(94, 231, 255, .3);
   background: rgba(6, 14, 30, .6); color: inherit; padding: 2px 8px; }
 .jk-offer .hint { flex-basis: 100%; font-size: .78rem; opacity: .75; }
+/* ADR-084: Launch readiness */
+.rd .rd-fix { margin: .35rem 0 .2rem 1.2rem; }
+.rd .rd-fix code { font-size: .78rem; color: #ffd98a; }
+.rd .rd-fix ol { margin: .25rem 0 0 1.1rem; padding: 0; font-size: .82rem; }
+.badge.ready { color: #7dff9a; border-color: #7dff9a; }
+.badge.drafts-only { color: #8fd8ff; border-color: #8fd8ff; }
+.badge.blocked { color: #ffb020; border-color: #ffb020; }
+.badge.you { color: #cfa8ff; border-color: #cfa8ff; }

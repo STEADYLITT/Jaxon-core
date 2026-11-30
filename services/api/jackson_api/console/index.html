@@ -174,6 +174,14 @@
         <h2 id="art-h">Artifacts</h2><ul id="artifacts" class="rows"></ul></section>
       <section class="panel" aria-labelledby="ct-h">
         <h2 id="ct-h">Content</h2><ul id="content" class="rows"></ul></section>
+      <section class="panel" aria-labelledby="rd-h">
+        <h2 id="rd-h">Launch readiness</h2>
+        <p class="hint">Exactly which variable unblocks each Launch step and connection. You add
+          them in Railway yourself; Jackson never sets a variable.</p>
+        <p id="rd-sum"></p>
+        <ul id="rd-steps" class="rows rd"></ul>
+        <details><summary>Every connection</summary><ul id="rd-conns" class="rows rd"></ul></details>
+      </section>
       <section class="panel wide" aria-labelledby="cx-h">
         <h2 id="cx-h">Connections</h2>
         <p class="hint">LIVE = real account connected. MOCK = stand-in until its variables are set

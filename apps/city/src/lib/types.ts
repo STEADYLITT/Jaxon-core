@@ -91,6 +91,16 @@ export interface CompanyView {
             agents: { key: string; name: string; status: string; role: string }[] }[];
 }
 
+/** ADR-084: what unblocks each Launch step and connection. */
+export interface Fix { connector: string; variables: string[]; instructions: string[] }
+export interface Readiness {
+  summary: { live: number; mock: number; error: number; steps_ready: number;
+             steps_drafts_only: number; steps_blocked: number };
+  steps: { kind: string; what: string; state: string; why: string; missing: string[]; fix: Fix[] }[];
+  connectors: { id: string; name: string; mode: string; missing: string[]; note: string;
+                instructions: string[] }[];
+}
+
 export interface Venture {
   id: string; title: string; status: "proposed" | "active" | "paused"; line: string | null;
   steps: number; done: number; failed: number; skipped: number; waiting: number;

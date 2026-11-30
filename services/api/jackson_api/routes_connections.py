@@ -6,7 +6,7 @@ from fastapi import APIRouter, HTTPException
 from sqlalchemy import select
 
 from . import connections as C
-from .deps import DB, TenantWriter
+from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
 from .models import AuditEvent, User
 
@@ -34,6 +34,16 @@ def _last_tests(db, tenant_id) -> dict:
                                       if k != "connector"}),
                         "at": e.created_at.isoformat()}
     return out
+
+
+@router.get("/tenants/{tenant_id}/readiness")
+def readiness(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
+    """ADR-084: what unblocks each Launch step and connection (names only, never values)."""
+    from . import readiness as R
+
+    conns = R.connectors(_last_tests(db, tenant_id))
+    stps = R.steps(db, tenant_id)
+    return {"summary": R.summary(conns, stps), "steps": stps, "connectors": conns}
 
 
 @router.get("/tenants/{tenant_id}/admin/connectors")
