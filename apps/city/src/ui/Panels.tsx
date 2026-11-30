@@ -8,7 +8,8 @@ import { describe } from "../lib/effects";
 import { windowState } from "../lib/layout";
 import { useCity, type Focus } from "../lib/store";
 import type {
-  AgentDesk, AgentDetail, BoardIdea, CompanyView, CourseSummary, JaxonView, LineView, TraceView,
+  AgentDesk, AgentDetail, BoardIdea, CompanyView, CourseSummary, Fix, JaxonView, LineView,
+  Readiness, TraceView,
 } from "../lib/types";
 
 const money = (c: number) => `$${(c / 100).toFixed(2)}`;
@@ -582,6 +583,58 @@ function DeskPanel({ id, agent, chief }: { id: string; agent: string; chief?: st
   );
 }
 
+function FixList({ fixes }: { fixes: Fix[] }) {
+  return (
+    <>
+      {fixes.map((f) => (
+        <div key={f.connector} className="rd-fix">
+          {f.variables.length ? <code>{f.variables.join(" + ")}</code> : null}
+          <ol>{f.instructions.map((x) => <li key={x}>{x}</li>)}</ol>
+        </div>
+      ))}
+    </>
+  );
+}
+
+/** Launch readiness (ADR-084): every step and connection, LIVE or MOCK, the variable that
+ *  unblocks it and three plain steps. Read-only: Steady adds variables in Railway. */
+function ReadinessPanel() {
+  const setFocus = useCity((st) => st.setFocus);
+  const [r, setR] = useState<Readiness | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { api<Readiness>("/readiness").then(setR).catch((e) => setErr((e as Error).message)); }, []);
+  return (
+    <Shell title="Launch readiness" label="readiness" onClose={() => setFocus(null)}>
+      {err && <p className="msg">{err}</p>}
+      {r && (
+        <>
+          <p className="muted">Steps: {r.summary.steps_ready} ready · {r.summary.steps_drafts_only} drafts
+            only · {r.summary.steps_blocked} blocked. Connections: {r.summary.live} LIVE · {r.summary.mock} MOCK
+            · {r.summary.error} ERROR.</p>
+          <ol className="drafts rd">
+            {r.steps.map((s) => (
+              <li key={s.kind} data-step={s.kind}>
+                <span className={`badge ${s.state.toLowerCase().replace(/\s+/g, "-")}`}>{s.state}</span>{" "}
+                <b>{s.kind.replace(/_/g, " ")}</b> <span className="muted">{s.why}</span>
+                <FixList fixes={s.fix} />
+              </li>
+            ))}
+          </ol>
+          <h3>Connections</h3>
+          <ol className="drafts rd">
+            {r.connectors.map((c) => (
+              <li key={c.id} data-conn={c.id}>
+                <span className={`badge ${c.mode.toLowerCase()}`}>{c.mode}</span> <b>{c.name}</b>
+                {c.instructions.length ? <FixList fixes={[{ connector: c.id, variables: c.missing, instructions: c.instructions }]} /> : null}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </Shell>
+  );
+}
+
 export function Panels() {
   const focus: Focus = useCity((st) => st.focus);
   const share = useCity((st) => st.shareToken);
@@ -596,6 +649,7 @@ export function Panels() {
     case "trace": return <TracePanel runId={focus.runId} />;
     case "factory": return <FactoryPanel />;
     case "board": return <BoardPanel />;
+    case "readiness": return <ReadinessPanel />;
     case "company": return focus.agent
       ? <DeskPanel id={focus.id} agent={focus.agent} chief={focus.chief} />
       : <CompanyPanel id={focus.id} chief={focus.chief} />;

@@ -114,6 +114,44 @@ function webhookRow(w) {
   return box;
 }
 
+// ADR-084: Launch readiness. Each step / connection: LIVE or MOCK, the variable that
+// unblocks it, and three plain steps.
+function rdRow(ul, title, state, why, fixes) {
+  const row = li(ul, "");
+  row.dataset.state = state;
+  const b = document.createElement("span");
+  b.className = `badge ${state.toLowerCase().replace(/\s+/g, "-")}`;
+  b.textContent = state;
+  const n = document.createElement("strong");
+  n.textContent = ` ${title} `;
+  row.append(b, n);
+  if (why) row.appendChild(el("span", "hint", why));
+  fixes.forEach((f) => {
+    const box = el("div", "rd-fix");
+    if (f.variables.length) box.appendChild(el("code", "", f.variables.join(" + ")));
+    const ol = el("ol", "");
+    f.instructions.forEach((x) => ol.appendChild(el("li", "", x)));
+    box.appendChild(ol);
+    row.appendChild(box);
+  });
+}
+
+async function renderReadiness() {
+  let r;
+  try { r = await api("/readiness"); } catch (e) {
+    $("rd-sum").textContent = `Couldn't load readiness (${e.message}).`; return;
+  }
+  const s = r.summary;
+  $("rd-sum").textContent = `Launch steps: ${s.steps_ready} ready · ${s.steps_drafts_only} ` +
+    `drafts only · ${s.steps_blocked} blocked. Connections: ${s.live} LIVE · ${s.mock} MOCK · ` +
+    `${s.error} ERROR.`;
+  const st = $("rd-steps"); clear(st);
+  r.steps.forEach((x) => rdRow(st, x.kind.replace(/_/g, " "), x.state, x.why, x.fix));
+  const cs = $("rd-conns"); clear(cs);
+  r.connectors.forEach((c) => rdRow(cs, c.name, c.mode, c.missing.length ? "" : c.note,
+    c.instructions.length ? [{ variables: c.missing, instructions: c.instructions }] : []));
+}
+
 async function renderConnections() {
   const ul = $("connections");
   let rows;
@@ -292,6 +330,7 @@ function render(d) {
 
   renderContent(d);
   renderConnections();
+  renderReadiness();
 
   const co = $("connectors"); clear(co);
   d.connectors.forEach((c) => li(co, `${c.name}: ${c.mode.toUpperCase()}` +

@@ -865,3 +865,27 @@ def test_launch_builds_shots(client, world, make_token, maker, owner_db, drain, 
         page.evaluate(f"window.__cityFlyTo({{kind: 'venture', id: '{la['id']}'}})")
         page.wait_for_timeout(5000)
         page.screenshot(path=str(OUT / f"{where}-launch-built.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_readiness_shots(client, world, make_token, maker, owner_db, drain, where,
+                         monkeypatch):
+    """ADR-084: Launch readiness in the console and the City."""
+    from test_console_ui import console
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("YOUTUBE_API_KEY", "yt-" + "k" * 30)
+    seed(owner_db, world, maker)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#rd-steps li")
+        page.locator("#rd-h").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-readiness-console.png"))
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.click("#readiness-open")
+        page.wait_for_selector("[data-panel=readiness] [data-step=research]")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-readiness-city.png"))
