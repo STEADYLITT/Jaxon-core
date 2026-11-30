@@ -564,3 +564,9 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .jv-sys.warn { color: #ffb020; opacity: 1; }
 .jv-live .jv-sys::before { content: none; }
 .jv-live .jv-sys { margin-top: 4px; }
+
+/* ADR-087: AI spend tile (phone: shown under the LIVE list instead) */
+.hud .stat.ai.hot .v, .hud .stat.ai.hot .k { color: #ffb020; }
+.jv-ai { display: none; }
+@media (max-width: 599px) { .jv-live .jv-ai { display: block; } .jv-ai.hot { color: #ffb020; } }
+.jv-live .jv-ai::before { content: none; }

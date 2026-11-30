@@ -49,6 +49,13 @@ export function JarvisHud() {
             {s.system.unexpected ? " · restarted unexpectedly" : ""}
           </span>
           )}
+          {!share && s.ai_spend && (
+            <span className={`jv-ai${s.ai_spend.guard_on ? " hot" : ""}`} data-ai="1">
+              AI ${s.ai_spend.today_usd.toFixed(2)} today · ${s.ai_spend.month_usd.toFixed(2)}
+              {s.ai_spend.budget_usd ? ` of $${s.ai_spend.budget_usd.toFixed(0)}` : ""} this month
+              {s.ai_spend.guard_on ? " · non-essential paused" : ""}
+            </span>
+          )}
           <button type="button" className="jv-ready" id="readiness-open"
             onClick={() => useCity.getState().setFocus({ kind: "readiness" })}>Launch readiness →</button>
         </div>

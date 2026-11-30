@@ -14,10 +14,13 @@ export function Hud() {
     ["spend", "Spend today", usd(h.spend_today_usd)],
   ];
   if (h.revenue_today_usd !== null) items.push(["revenue", "Revenue today", usd(h.revenue_today_usd)]);
+  const ai = s.ai_spend; // ADR-087: real model spend vs MODEL_MONTHLY_BUDGET_USD
+  if (ai) items.push(["ai", ai.guard_on ? "AI budget 80%: paused" : "AI today · month",
+    `${usd(ai.today_usd)} · ${usd(ai.month_usd)}${ai.budget_usd ? `/${usd(ai.budget_usd)}` : ""}`]);
   return (
     <header className="hud" aria-label="City status">
       {items.map(([k, label, v]) => (
-        <div key={k} className={`stat ${k}`} data-stat={k}>
+        <div key={k} className={`stat ${k}${k === "ai" && ai?.guard_on ? " hot" : ""}`} data-stat={k}>
           <span className="v">{v}</span><span className="k">{label}</span>
         </div>
       ))}

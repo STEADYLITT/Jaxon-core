@@ -958,3 +958,30 @@ def test_system_health_shots(client, world, make_token, maker, owner_db, drain, 
         page.wait_for_selector("[data-sys]")
         page.wait_for_timeout(3000)
         page.screenshot(path=str(OUT / f"{where}-system-city.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_cost_guard_shots(client, world, make_token, maker, owner_db, drain, where,
+                          monkeypatch):
+    """ADR-087: AI spend today / month vs the budget; 80% reached: non-essential held."""
+    from test_console_ui import console
+    from test_cost_guard import usage
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("MODEL_MONTHLY_BUDGET_USD", "10")
+    seed(owner_db, world, maker)
+    usage(client, make_token, owner_db, world, 8.5)
+    Worker(maker).cost_guard()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("[data-ai]" if where == "phone" else "[data-stat=ai]")
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-cost-city.png"))
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.click("#mp-box summary")
+        page.wait_for_selector("#mp-text:has-text('AI SPEND')")
+        page.locator("#mp-box").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-cost-morning.png"))
