@@ -374,7 +374,8 @@ async function systemStatus() {
     const s = await api("/system");
     const w = s.worker;
     const parts = [`Deploy ${s.api.commit || s.api.deployment || "(no deploy id)"} · API up ${ago(s.api.started_at)}`,
-      w.alive ? `worker alive (started ${ago(w.started_at)})` : `worker OFFLINE (last beat ${ago(w.last_heartbeat_at)})`];
+      w.alive ? `worker alive${w.started_at ? ` (started ${ago(w.started_at)})` : ""}`
+        : `worker OFFLINE (last beat ${ago(w.last_heartbeat_at)})`];
     if (w.last_start === "unexpectedly") parts.push("worker restarted unexpectedly");
     else if (w.restart_without_deploy) parts.push("worker restarted without a deploy");
     if (w.unexpected_restarts_7d) parts.push(`${w.unexpected_restarts_7d} unexpected restart(s) in 7 days`);
@@ -679,6 +680,25 @@ function ideaCard(i) {
   return c;
 }
 
+// ADR-088: the daily Money page (real Whop rows only).
+async function loadMoney() {
+  const codes = encodeURIComponent($("of-codes").value);
+  const ends = encodeURIComponent(`${$("of-ends").value}:00Z`);
+  try {
+    const m = await api(`/money?codes=${codes}&ends_at=${ends}`);
+    const usd = (c) => `$${(c / 100).toFixed(2)}`;
+    $("mn-sum").textContent = `${m.business || "All businesses"} · today ${m.today.sales} sales ` +
+      `(${usd(m.today.revenue_cents)}) · 7 days ${m.sales_7d} sales (${usd(m.revenue_7d_cents)}) · ` +
+      `members ${m.members.active} active, ${m.members.lapsed} lapsed, ${m.members.new_7d} new ` +
+      `this week · codes ${m.codes.names.join(" + ") || "none"}: ${m.codes.state} · uses: ` +
+      `${m.codes.uses_note}`;
+    const wk = $("mn-week"); clear(wk);
+    m.week.forEach((d) => li(wk, `${d.date.slice(5)} · ${d.sales} · ${usd(d.revenue_cents)}`));
+    const nx = $("mn-next"); clear(nx);
+    m.next.forEach((x) => li(nx, x));
+  } catch (e) { $("mn-sum").textContent = `Couldn't load the Money page (${e.message}).`; }
+}
+
 function renderHome(h) {
   state.asks = (h.asks || []).length;
   if (lastDash) greet(lastDash);
@@ -718,6 +738,7 @@ function renderHome(h) {
   if (!h.activity.length) li(a, "No activity yet.");
   h.activity.forEach((x) => li(a, `${new Date(x.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}  ${x.text}`));
   $("jk-daily").checked = !!h.daily.on;
+  loadMoney();
 }
 
 async function loadHome() {
@@ -731,6 +752,14 @@ let topIdea = null;
 function wireHome() {
   $("jk-q-sim").addEventListener("click", () => topIdea && command("SIMULATE", topIdea));
   $("jk-q-plan").addEventListener("click", () => topIdea && command("PLAN", topIdea));
+  $("mn-posts").addEventListener("click", async () => {
+    const codes = $("of-codes").value.split(",").map((c) => c.trim()).filter(Boolean);
+    try {
+      await api("/money/posts", { method: "POST", body: JSON.stringify({
+        codes, ends_at: `${$("of-ends").value}:00Z` }) });
+      $("jk-msg").textContent = "3 dated post drafts will wait in Approvals; nothing is posted.";
+    } catch (e) { $("jk-msg").textContent = `Couldn't start the post drafts (${e.message}).`; }
+  });
   $("of-form").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const codes = $("of-codes").value.split(",").map((c) => c.trim()).filter(Boolean);

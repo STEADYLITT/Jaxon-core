@@ -985,3 +985,35 @@ def test_cost_guard_shots(client, world, make_token, maker, owner_db, drain, whe
         page.locator("#mp-box").scroll_into_view_if_needed()
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-cost-morning.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_money_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-088: the Money page on Jackson's home and the 3 dated post drafts."""
+    from test_console_ui import console
+    from test_offer_push import whop_rows
+    from test_whop import courses_biz
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    whop_rows(owner_db, world, stu)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#mn-sum:has-text('Steady Trades University')")
+        page.click("#mn-posts")
+        page.wait_for_selector("#jk-msg:has-text('3 dated post drafts')")
+        page.locator("#money").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-money-page.png"))
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(4):
+        w.run_once()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate("window.__cityFlyTo({kind: 'ceo'})")
+        page.wait_for_selector("[data-panel] :text('countdown')", timeout=20_000)
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-money-posts.png"))

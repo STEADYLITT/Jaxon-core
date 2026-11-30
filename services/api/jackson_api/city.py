@@ -38,6 +38,8 @@ BUILT_IN = {
                        "publishes approved courses (student platform + sales page)"),
     "voice_generate": ("courses", "lessons", "Voice Narrator",
                        "narrates lessons and ad scripts with AI voice (cost approved first)"),
+    "day_post": ("marketing", "email", "Publisher",
+                 "drafts the weekend's dated posts from real Whop numbers (Steady approves)"),
     "offer_draft": ("marketing", "email", "Win-Back",
                     "drafts limited-time offer pushes from real Whop data (Steady approves)"),
     "receipt_check": ("finance", "ledger", "Payment Matcher",
