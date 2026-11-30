@@ -570,3 +570,13 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .jv-ai { display: none; }
 @media (max-width: 599px) { .jv-live .jv-ai { display: block; } .jv-ai.hot { color: #ffb020; } }
 .jv-live .jv-ai::before { content: none; }
+
+/* ADR-089: a company's daily page */
+.panel-side .today { margin: 0 0 12px; padding: 10px 12px; border-radius: 10px;
+  border: 1px solid rgba(255, 210, 74, 0.35); background: rgba(30, 24, 6, 0.25); }
+.panel-side .today h3 { margin: 0 0 6px; font-size: 0.82rem; color: #ffd98a; letter-spacing: 0.06em; }
+.panel-side .today dl { margin: 0; display: grid; gap: 2px; }
+.panel-side .today dt { margin-top: 6px; font-size: 0.64rem; letter-spacing: 0.14em; text-transform: uppercase; color: #8fd8ff; }
+.panel-side .today dd { margin: 0; font-size: 0.82rem; }
+.panel-side .today .badge.mock { margin-left: 6px; font-size: 0.6rem; padding: 1px 6px; border-radius: 999px; border: 1px solid #9fb4d0; color: #9fb4d0; }
+.panel-side .today ul { margin: 2px 0 0; padding-left: 16px; font-size: 0.76rem; }

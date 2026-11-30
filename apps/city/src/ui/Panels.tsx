@@ -8,7 +8,8 @@ import { describe } from "../lib/effects";
 import { windowState } from "../lib/layout";
 import { useCity, type Focus } from "../lib/store";
 import type {
-  AgentDesk, AgentDetail, BoardIdea, CompanyView, CourseSummary, Fix, JaxonView, LineView,
+  AgentDesk, AgentDetail, BoardIdea, CompanyToday, CompanyView, CourseSummary, Fix, JaxonView,
+  LineView,
   Readiness, TraceView,
 } from "../lib/types";
 
@@ -500,6 +501,35 @@ function shortUrl(u: string): string {
   return u.replace("https://", "").replace("http://", "").slice(0, 60);
 }
 
+/** ADR-089: the company's one-screen daily page: came in, went out, numbers, waiting on
+ *  yes. Real rows only; MOCK stand-ins are shown apart, never counted. */
+function TodayBrief({ id }: { id: string }) {
+  const [t, setT] = useState<CompanyToday | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    api<CompanyToday>(`/companies/${id}/today`).then(setT).catch((e) => setErr((e as Error).message));
+  }, [id]);
+  if (err) return <p className="msg">{err}</p>;
+  if (!t) return <p className="muted">Loading today…</p>;
+  const ci = t.came_in, wo = t.went_out, nb = t.numbers;
+  const num = (k: { value: number | null; note: string }, usd = false) =>
+    k.value === null ? `— (${k.note || "no data"})` : usd ? `$${k.value.toLocaleString()}` : k.value.toLocaleString();
+  return (
+    <div className="today" data-today={t.date}>
+      <h3>Today · {t.date}</h3>
+      <dl>
+        <dt>Came in</dt><dd data-f="in">${ci.sales_usd.toFixed(2)} sales · {ci.new_leads} new leads · {ci.tickets} tickets</dd>
+        <dt>Went out</dt><dd data-f="out">{wo.posts} posts · {wo.emails} emails · {wo.tasks_done} tasks done
+          {wo.posts_mock || wo.emails_mock ? <span className="badge mock">MOCK not counted: {wo.posts_mock} posts, {wo.emails_mock} emails</span> : null}
+          {wo.drafts_waiting ? <div className="muted">{wo.drafts_waiting} drafts waiting for review</div> : null}</dd>
+        <dt>Numbers</dt><dd data-f="nums">Revenue 30d {num(nb.revenue_30d, true)} · members {num(nb.members_active)}</dd>
+        <dt>Waiting on your yes</dt><dd data-f="yes">{t.waiting_on_yes}
+          {t.interrupts.length ? <ul>{t.interrupts.slice(0, 4).map((x) => <li key={x}>{x}</li>)}</ul> : null}</dd>
+      </dl>
+    </div>
+  );
+}
+
 /** A company (ADR-078): the Brain and its four chiefs' 12 agents each. Click any agent
  *  for its desk. A chief tower opens this panel at that chief. */
 function CompanyPanel({ id, chief }: { id: string; chief?: string }) {
@@ -519,6 +549,7 @@ function CompanyPanel({ id, chief }: { id: string; chief?: string }) {
       {!c && !err && <p className="muted">Loading…</p>}
       {c && (
         <>
+          <TodayBrief id={id} />
           <p className="muted">The Brain and 4 chiefs × 12 agents. Click any agent for its desk.</p>
           <button className="agent-row" data-agent={c.brain.key} onClick={() => open(c.brain.key)}>
             <b>{c.brain.name}</b> <span className={`st st-${c.brain.status.replace(" ", "-")}`}>{c.brain.status}</span>

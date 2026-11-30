@@ -89,6 +89,17 @@ export interface AgentDesk {
   kpis: { label: string; value: number | null; unit: string; source: string; note: string }[];
 }
 
+/** ADR-089: a company's daily page (last 24 hours, real rows; MOCK shown apart). */
+export interface CompanyToday {
+  name: string; date: string;
+  came_in: { sales_usd: number; new_leads: number; tickets: number };
+  went_out: { posts: number; posts_mock: number; emails: number; emails_mock: number;
+              drafts_waiting: number; tasks_done: number };
+  numbers: { revenue_30d: { value: number | null; note: string };
+             members_active: { value: number | null; note: string } };
+  waiting_on_yes: number; interrupts: string[];
+}
+
 export interface CompanyView {
   name: string; brain: { key: string; name: string; status: string; role: string };
   chiefs: { key: string; title: string; focus: string;

@@ -336,6 +336,18 @@ def morning(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
             "weekly_on": _weekly_run(db, tenant_id) is not None}
 
 
+@router.get("/tenants/{tenant_id}/companies/{bid}/today")
+def today(tenant_id: uuid.UUID, bid: uuid.UUID, m: TenantMember, db: DB) -> dict:
+    """ADR-089: one company's one-screen daily page (last 24 hours, real rows only)."""
+    from .rhythm import morning_pages
+
+    _biz(db, tenant_id, bid)
+    p = morning_pages(db, tenant_id, bid)
+    if not p:
+        raise HTTPException(404, "company not found")
+    return p[0]
+
+
 @router.get("/tenants/{tenant_id}/companies/{bid}/week")
 def week(tenant_id: uuid.UUID, bid: uuid.UUID, m: TenantMember, db: DB) -> dict:
     from .models import WeeklyPlan

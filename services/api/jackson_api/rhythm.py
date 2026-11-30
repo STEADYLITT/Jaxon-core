@@ -151,7 +151,7 @@ def weekly_handler(ctx):
 
 # --- Morning page ---------------------------------------------------------------------------
 
-def morning_pages(db, tenant_id) -> list[dict]:
+def morning_pages(db, tenant_id, business_id=None) -> list[dict]:
     from .company import kpis, waiting_on_yes
     from .models import (
         Business,
@@ -168,9 +168,12 @@ def morning_pages(db, tenant_id) -> list[dict]:
 
     since = datetime.now(UTC) - timedelta(days=1)
     out = []
-    for b in db.scalars(select(Business).where(Business.tenant_id == tenant_id,
-                                               Business.status == "active")
-                        .order_by(Business.created_at)).all():
+    from .realdata import real_email, real_post
+
+    bq = select(Business).where(Business.tenant_id == tenant_id, Business.status == "active")
+    if business_id is not None:
+        bq = bq.where(Business.id == business_id)
+    for b in db.scalars(bq.order_by(Business.created_at)).all():
         def n(q):
             return int(db.scalar(q) or 0)
         runs = select(WorkflowRun.id).where(WorkflowRun.business_id == b.id)
@@ -182,13 +185,21 @@ def morning_pages(db, tenant_id) -> list[dict]:
                        Contact.business_id == b.id, Contact.created_at >= since)),
                    "tickets": n(select(func.count()).select_from(Ticket).where(
                        Ticket.business_id == b.id, Ticket.created_at >= since))}
-        went_out = {"posts": n(select(func.count()).select_from(ContentItem).where(
-                        ContentItem.business_id == b.id, ContentItem.status == "published",
-                        ContentItem.updated_at >= since)),
-                    "emails": n(select(func.count()).select_from(OutreachMessage).where(
-                        OutreachMessage.status == "sent", OutreachMessage.sent_at >= since,
-                        OutreachMessage.campaign_id.in_(select(OutreachCampaign.id).where(
-                            OutreachCampaign.business_id == b.id)))),
+        posted = select(func.count()).select_from(ContentItem).where(
+            ContentItem.business_id == b.id, ContentItem.status == "published",
+            ContentItem.updated_at >= since)
+        sent = select(func.count()).select_from(OutreachMessage).where(
+            OutreachMessage.status == "sent", OutreachMessage.sent_at >= since,
+            OutreachMessage.campaign_id.in_(select(OutreachCampaign.id).where(
+                OutreachCampaign.business_id == b.id)))
+        # ADR-089 (Rule Zero): MOCK stand-ins are shown apart, never counted as real
+        went_out = {"posts": n(posted.where(real_post())),
+                    "posts_mock": n(posted.where(~real_post())),
+                    "emails": n(sent.where(real_email())),
+                    "emails_mock": n(sent.where(~real_email())),
+                    "drafts_waiting": n(select(func.count()).select_from(ContentItem).where(
+                        ContentItem.business_id == b.id,
+                        ContentItem.status.in_(("draft", "in_review")))),
                     "tasks_done": n(select(func.count()).select_from(Task).where(
                         Task.run_id.in_(runs), Task.status == "succeeded",
                         Task.finished_at >= since))}
@@ -196,7 +207,8 @@ def morning_pages(db, tenant_id) -> list[dict]:
         waiting = [i.summary for i in db.scalars(select(Interrupt).where(
             Interrupt.business_id == b.id, Interrupt.status == "open")
             .order_by(Interrupt.created_at)).all()]
-        out.append({"id": str(b.id), "name": b.name, "came_in": came_in, "went_out": went_out,
+        out.append({"id": str(b.id), "name": b.name, "date": datetime.now(UTC).date()
+                    .isoformat(), "came_in": came_in, "went_out": went_out,
                     "numbers": {"revenue_30d": k["revenue_30d"],
                                 "members_active": k["members_active"]},
                     "waiting_on_yes": waiting_on_yes(db, tenant_id, b.id),
@@ -229,7 +241,9 @@ def pages_text(pages: list[dict]) -> list[str]:
                   f"  Came in: ${ci['sales_usd']:,.2f} sales · {ci['new_leads']} new leads · "
                   f"{ci['tickets']} tickets",
                   f"  Went out: {wo['posts']} posts · {wo['emails']} emails · "
-                  f"{wo['tasks_done']} tasks done",
+                  f"{wo['tasks_done']} tasks done"
+                  + (f" (MOCK, not counted: {wo['posts_mock']} posts, {wo['emails_mock']} "
+                     "emails)" if wo.get("posts_mock") or wo.get("emails_mock") else ""),
                   "  Numbers: revenue 30d " + (f"${rev['value']:,.2f}" if rev["value"] is not None
                                               else f"— ({rev['note']})"),
                   f"  Waiting on your yes: {p['waiting_on_yes']}"]

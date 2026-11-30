@@ -1017,3 +1017,23 @@ def test_money_shots(client, world, make_token, maker, owner_db, drain, where):
         page.wait_for_selector("[data-panel] :text('countdown')", timeout=20_000)
         page.wait_for_timeout(3000)
         page.screenshot(path=str(OUT / f"{where}-money-posts.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_company_today_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-089: a company's one-screen daily page in the City."""
+    from test_offer_push import whop_rows
+    from test_whop import courses_biz
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    whop_rows(owner_db, world, stu)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate(f"window.__cityFlyTo({{kind: 'company', id: '{stu}'}})")
+        page.wait_for_selector("[data-panel=company] .today")
+        page.wait_for_timeout(4000)
+        page.screenshot(path=str(OUT / f"{where}-company-today.png"))
