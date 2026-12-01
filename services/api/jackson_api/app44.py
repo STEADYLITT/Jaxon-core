@@ -205,3 +205,125 @@ def idea_detail(db, tenant_id, opp_id) -> dict | None:
                        "state": ready.get(s["kind"], {}).get("state", "READY")} for s in steps],
             "launch": {"id": str(la.id), "status": la.status} if la else None,
             "executable": bool(steps) and o.category != "realestate"}
+
+
+# --- The pipeline after EXECUTE (ADR-106) ---------------------------------------------
+
+STATE = {"pending": "queued", "running": "working", "waiting_human": "waiting on you",
+         "failed": "failed", "done": "done", "skipped": "skipped"}
+
+
+def _step_history(db, tenant_id) -> dict[str, list[float]]:
+    """How long each kind of step really took: from the step (or launch approval) before
+    it to its done time, in finished launches' history. No history = no ETA."""
+    from .models import Launch, LaunchStep
+
+    out: dict[str, list[float]] = {}
+    rows = db.execute(select(LaunchStep.launch_id, LaunchStep.seq, LaunchStep.kind,
+                             LaunchStep.done_at, LaunchStep.status, Launch.approved_at)
+                      .join(Launch, Launch.id == LaunchStep.launch_id)
+                      .where(LaunchStep.tenant_id == tenant_id,
+                             Launch.approved_at.is_not(None))
+                      .order_by(LaunchStep.launch_id, LaunchStep.seq).limit(5000)).all()
+    prev: dict = {}
+    for lid, _seq, kind, done, status, approved in rows:
+        start = prev.get(lid, approved)
+        if status == "done" and done is not None and start is not None and done >= start:
+            out.setdefault(kind, []).append((done - start).total_seconds())
+        if done is not None:
+            prev[lid] = done
+    return out
+
+
+def _eta(hist: dict, kind: str, state: str) -> dict:
+    xs = hist.get(kind) or []
+    if state in ("done", "skipped", "failed", "waiting on you"):
+        return {"text": None}
+    if not xs:
+        return {"text": "estimating", "seconds": None}
+    xs = sorted(xs)
+    med = xs[len(xs) // 2]
+    return {"text": f"~{_dur(med)} (median of {len(xs)} past run(s))", "seconds": round(med)}
+
+
+def _dur(s: float) -> str:
+    s = int(s)
+    return f"{s}s" if s < 90 else f"{round(s / 60)} min" if s < 5400 else f"{round(s / 3600, 1)} h"
+
+
+def pipeline(db, tenant_id, lid) -> dict | None:
+    from .models import Agent, Event, Launch, LaunchStep, SiteProject, Task
+
+    la = db.get(Launch, lid)
+    if la is None or la.tenant_id != tenant_id:
+        return None
+    steps = list(db.scalars(select(LaunchStep).where(LaunchStep.launch_id == lid)
+                            .order_by(LaunchStep.seq)))
+    hist = _step_history(db, tenant_id)
+    runner = db.scalar(select(Task).where(
+        Task.tenant_id == tenant_id, Task.kind == "venture_step",
+        Task.input["launch_id"].as_string() == str(lid))
+        .order_by(Task.created_at.desc()).limit(1)) if steps else None
+    who = None
+    if runner is not None:
+        aid = db.scalar(select(Event.agent_id).where(Event.task_id == runner.id,
+                                                     Event.agent_id.is_not(None)).limit(1))
+        who = db.scalar(select(Agent.name).where(Agent.id == aid)) if aid else None
+    prev_done = la.approved_at
+    depts: dict[str, dict] = {}
+    rows = []
+    for s in steps:
+        state = STATE.get(s.status, s.status)
+        err = None
+        if s.status == "failed":
+            r = s.result or {}
+            err = str(r.get("error") or r.get("reason") or s.ask or "the step failed")[:300]
+        started = prev_done if s.status in ("running", "done", "failed", "waiting_human") \
+            else None
+        row = {"id": str(s.id), "seq": s.seq, "kind": s.kind, "title": s.title,
+               "department": DEPARTMENT.get(s.kind, "Ops"), "state": state,
+               "ask": s.ask if s.status == "waiting_human" else None, "error": err,
+               "who": who or DEPARTMENT.get(s.kind, "Ops"),
+               "started_at": started.isoformat() if started else None,
+               "done_at": s.done_at.isoformat() if s.done_at else None,
+               "eta": _eta(hist, s.kind, state), "retry": s.status == "failed"}
+        if s.done_at:
+            prev_done = s.done_at
+        rows.append(row)
+        d = depts.setdefault(row["department"], {"name": row["department"], "steps": [],
+                                                 "done": 0, "total": 0})
+        d["steps"].append(row)
+        d["total"] += 1
+        d["done"] += state in ("done", "skipped")
+    for d in depts.values():
+        d["progress"] = round(100 * d["done"] / d["total"]) if d["total"] else 0
+        states = {x["state"] for x in d["steps"]}
+        d["state"] = ("failed" if "failed" in states else "waiting on you"
+                      if "waiting on you" in states else "working" if "working" in states
+                      else "done" if states <= {"done", "skipped"} else "queued")
+    total = len(rows)
+    done = sum(1 for r in rows if r["state"] in ("done", "skipped"))
+    live = None
+    if la.status == "completed" or (total and done == total):
+        url = db.scalar(select(SiteProject.live_url).where(
+            SiteProject.tenant_id == tenant_id, SiteProject.live_url.is_not(None),
+            SiteProject.requirements["launch_step_id"].as_string().in_(
+                [str(s.id) for s in steps])).limit(1))
+        for r in steps:
+            u = (r.result or {}).get("url") or (r.result or {}).get("admin_url")
+            if not url and u:
+                url = u
+        cents = int(db.scalar(select(func.coalesce(func.sum(RevenueEntry.amount_cents), 0))
+                              .where(RevenueEntry.tenant_id == tenant_id,
+                                     RevenueEntry.business_id == la.business_id,
+                                     RevenueEntry.kind == "actual",
+                                     RevenueEntry.created_at >= la.approved_at)) or 0) \
+            if la.approved_at else 0
+        live = {"url": url, "sales_cents": cents if cents else None,
+                "sales_note": None if cents else "no sales recorded since it went live yet"}
+    return {"id": str(la.id), "title": la.title, "status": la.status,
+            "approved_at": la.approved_at.isoformat() if la.approved_at else None,
+            "budget_cents": la.total_budget_cents, "progress": round(100 * done / total)
+            if total else 0, "done": done, "total": total,
+            "departments": list(depts.values()), "steps": rows, "live": live,
+            "waiting_on_you": [r for r in rows if r["state"] == "waiting on you"]}

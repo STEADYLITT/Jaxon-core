@@ -134,6 +134,42 @@ def app_execute(tenant_id: uuid.UUID, opp_id: uuid.UUID, body: ExecuteIn,
     return approve_proposal(tenant_id, lid, Scope(**sc), writer, db)
 
 
+@router.get("/tenants/{tenant_id}/app/launches/{lid}/pipeline")
+def app_pipeline(tenant_id: uuid.UUID, lid: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-106: an executing idea, department by department, from real step rows."""
+    from .app44 import pipeline
+
+    p = pipeline(db, tenant_id, lid)
+    if p is None:
+        raise HTTPException(404, "launch not found")
+    return p
+
+
+@router.post("/tenants/{tenant_id}/app/launches/{lid}/steps/{sid}/retry")
+def app_retry_step(tenant_id: uuid.UUID, lid: uuid.UUID, sid: uuid.UUID,
+                   writer: TenantWriter, db: DB) -> dict:
+    """ADR-106: retry one failed step: it goes back in the queue and Jackson continues the
+    plan inside the same approved Launch scope (no new approval is created or skipped)."""
+    from .models import Launch, LaunchStep
+    from .routes_launches import _run_steps
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner retries a step")
+    la = db.get(Launch, lid)
+    st = db.get(LaunchStep, sid)
+    if la is None or la.tenant_id != tenant_id or st is None or st.launch_id != lid:
+        raise HTTPException(404, "step not found")
+    if st.status != "failed":
+        raise HTTPException(409, f"step is {st.status}, not failed")
+    if la.status != "active":
+        raise HTTPException(409, f"launch is {la.status}")
+    st.status, st.ask, st.result = "pending", None, None
+    db.flush()
+    run_id = _run_steps(db, la, writer.user_id, "retry")
+    db.commit()
+    return {"retried": str(sid), "run_id": run_id}
+
+
 @router.get("/tenants/{tenant_id}/jackson/home")
 def home(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     from .ideas import missing_keys

@@ -207,6 +207,82 @@
     } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load the idea (${e.message}).`)); }
   }
 
+  // --- The pipeline after EXECUTE (ADR-106) --------------------------------------------
+  const STATE_CLS = { queued: "q", working: "w", "waiting on you": "y", failed: "f", done: "d",
+    skipped: "d" };
+  let pipeTimer = null;
+
+  async function pipelineView(lid) {
+    const box = $("tab-ops");
+    try {
+      const p = await api(`/app/launches/${lid}/pipeline`);
+      clear(box);
+      const back = el("button", "btn44 ghost", "← Ops");
+      back.addEventListener("click", () => { location.hash = "ops"; });
+      box.appendChild(back);
+      const head = card("pipe-head");
+      head.appendChild(el("h2", "idea-title", p.title.replace(/^Venture: /, "")));
+      head.appendChild(el("p", "meta", `${p.status} · ${p.done} of ${p.total} steps done · cap ` +
+        `${money(p.budget_cents)}${p.approved_at ? ` · started ${ago(p.approved_at)}` : ""}`));
+      const bar = el("div", "bar44"); const fill = el("span", "", "");
+      fill.style.width = `${p.progress}%`; bar.appendChild(fill); head.appendChild(bar);
+      if (p.live) {
+        const lv = el("div", "live44");
+        lv.appendChild(el("b", "", "LIVE"));
+        if (p.live.url) { const a = el("a", "", p.live.url); a.href = p.live.url; a.target = "_blank"; a.rel = "noopener noreferrer"; lv.appendChild(a); }
+        lv.appendChild(el("span", "", p.live.sales_cents != null ? ` · sales ${money(p.live.sales_cents)}` : ` · ${p.live.sales_note}`));
+        head.appendChild(lv);
+      }
+      box.appendChild(head);
+      p.waiting_on_you.forEach((s) => {
+        const y = card("you44", "Waiting on you");
+        y.appendChild(el("p", "big44", s.title));
+        y.appendChild(el("p", "", s.ask || "Open the Launch to do this step."));
+        box.appendChild(y);
+      });
+      p.departments.forEach((d) => {
+        const c = card(`dept44 st-${STATE_CLS[d.state] || "q"}`, d.name);
+        c.dataset.dept = d.name;
+        const b2 = el("div", "bar44 small"); const f2 = el("span", "", "");
+        f2.style.width = `${d.progress}%`; b2.appendChild(f2); c.appendChild(b2);
+        c.appendChild(el("p", "meta", `${d.state} · ${d.done}/${d.total} done`));
+        d.steps.forEach((s) => {
+          const r = el("div", `pstep st-${STATE_CLS[s.state] || "q"}`);
+          r.dataset.step = s.id;
+          r.appendChild(el("span", "dot", ""));
+          const body = el("div", "");
+          body.appendChild(el("b", "", s.title));
+          body.appendChild(el("div", "meta", `${s.state} · ${s.who}` +
+            (s.started_at ? ` · started ${ago(s.started_at)}` : "") +
+            (s.eta.text ? ` · ETA ${s.eta.text}` : "")));
+          if (s.ask) body.appendChild(el("div", "ask44", `WAITING ON YOU: ${s.ask}`));
+          if (s.error) body.appendChild(el("div", "err44", s.error));
+          r.appendChild(body);
+          if (s.retry) {
+            const rb = el("button", "btn44 ghost", "Retry");
+            rb.addEventListener("click", async () => {
+              rb.disabled = true;
+              try { await api(`/app/launches/${lid}/steps/${s.id}/retry`, { method: "POST" }); pipelineView(lid); }
+              catch (e) { rb.disabled = false; rb.textContent = `Couldn't (${e.message})`; }
+            });
+            r.appendChild(rb);
+          }
+          c.appendChild(r);
+        });
+        box.appendChild(c);
+      });
+    } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load the pipeline (${e.message}).`)); }
+    clearTimeout(pipeTimer);
+    pipeTimer = setTimeout(() => { if (location.hash === `#ops/launch/${lid}` && !document.hidden) pipelineView(lid); }, 8000);
+  }
+
+  loaders.ops = async function () {
+    const parts = location.hash.replace("#", "").split("/");
+    if (parts[1] === "launch" && parts[2]) return pipelineView(parts[2]);
+    if (loaders.opsList) return loaders.opsList();
+    const box = $("tab-ops"); clear(box); box.appendChild(card("", "Ops"));
+  };
+
   window.app44 = { show, loaders, card, tabFromHash };
   document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => {

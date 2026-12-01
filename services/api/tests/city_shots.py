@@ -1507,3 +1507,45 @@ def test_app_ideas_shots(client, world, make_token, maker, owner_db, drain, wher
         page.wait_for_selector("#idea-execute")
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-idea-detail.png"), full_page=True)
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_app_pipeline_shots(client, world, make_token, maker, owner_db, drain, where,
+                            monkeypatch):
+    """ADR-106: the pipeline after EXECUTE: departments, progress, waiting on you, Retry."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select
+    from test_app_ideas import idea
+    from test_console_ui import console
+    from test_whop import courses_biz
+
+    from jackson_api.db import bind_tenant
+    from jackson_api.models import LaunchStep
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.delenv("APIFY_TOKEN", raising=False)
+    seed(owner_db, world, maker)
+    courses_biz(owner_db, world, name="Steady Trades University")
+    oid = idea(owner_db, world)
+    h = auth(make_token, world.alice)
+    lid = client.post(f"/tenants/{world.tenant_a}/app/ideas/{oid}/execute", headers=h,
+                      json={}).json()["id"]
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(4):
+        w.run_once()
+    bind_tenant(owner_db, world.tenant_a)
+    steps = {x.kind: x for x in owner_db.scalars(select(LaunchStep).where(
+        LaunchStep.tenant_id == world.tenant_a))}
+    steps["course_build"].status, steps["course_build"].done_at = "done", datetime.now(UTC)
+    steps["research"].status = "failed"
+    steps["research"].result = {"error": "web search needs APIFY_TOKEN (not set)"}
+    steps["human"].status = "waiting_human"
+    steps["human"].ask = "Record a 2 minute intro video and upload it to the course"
+    owner_db.commit()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.evaluate(f"location.hash = 'ops/launch/{lid}'")
+        page.wait_for_selector("#tab-ops .dept44")
+        page.wait_for_timeout(400)
+        page.screenshot(path=str(OUT / f"{where}-pipeline.png"), full_page=where == "phone")

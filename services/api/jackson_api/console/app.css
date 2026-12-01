@@ -493,3 +493,24 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .badge44.blocked { border-color: #ff9a9a; color: #ff9a9a; }
 .badge44.drafts-only, .badge44.you { border-color: #ffd24a; color: #ffd24a; }
 .act-bar { display: grid; gap: .5rem; margin: .5rem 0 1rem; }
+/* ADR-106: the pipeline */
+.bar44 { height: 10px; background: #18253a; border-radius: 999px; overflow: hidden; margin: .5rem 0; }
+.bar44.small { height: 6px; }
+.bar44 span { display: block; height: 100%; background: linear-gradient(90deg, #38e8ff, #7dffb0); }
+.live44 { margin-top: .5rem; padding: .6rem .8rem; border-radius: 12px; background: rgba(125, 255, 176, .1);
+  border: 1px solid rgba(125, 255, 176, .5); color: #cfe3f5; overflow-wrap: anywhere; }
+.live44 b { color: #7dffb0; margin-right: .5rem; }
+.live44 a { color: #38e8ff; }
+.you44 { border-color: rgba(255, 210, 74, .6); background: rgba(255, 210, 74, .06); }
+.pstep { display: grid; grid-template-columns: 12px 1fr auto; gap: .6rem; padding: .55rem 0;
+  border-top: 1px solid rgba(143, 216, 255, .07); align-items: start; }
+.pstep .dot { width: 9px; height: 9px; border-radius: 50%; margin-top: .35rem; background: #5a6b80; }
+.pstep.st-w .dot { background: #40e0a0; box-shadow: 0 0 8px #40e0a0; }
+.pstep.st-y .dot { background: #ffd24a; }
+.pstep.st-f .dot { background: #ff6b6b; }
+.pstep.st-d .dot { background: #38e8ff; }
+.pstep b { color: #f2f8ff; font-size: .92rem; }
+.ask44 { margin-top: .3rem; color: #ffd24a; font-size: .85rem; font-weight: 600; }
+.err44 { margin-top: .3rem; color: #ff9a9a; font-size: .85rem; }
+.dept44.st-f { border-color: rgba(255, 107, 107, .5); }
+.dept44.st-y { border-color: rgba(255, 210, 74, .5); }
