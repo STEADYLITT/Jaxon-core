@@ -167,6 +167,14 @@ def _static(name: str, media: str) -> Response:
         "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
 
 
+@router.get("/tenants/{tenant_id}/activity")
+def activity(tenant_id: uuid.UUID, member: TenantMember, db: DB, limit: int = 30) -> dict:
+    """ADR-093: the work timeline: what each agent actually did (tools, cost, outcome)."""
+    from .activity import timeline
+
+    return timeline(db, tenant_id, max(1, min(limit, 100)))
+
+
 @router.get("/console", include_in_schema=False)
 def console_page() -> Response:
     """Static page with no data in it. Signs in with Clerk when CLERK_PUBLISHABLE_KEY is

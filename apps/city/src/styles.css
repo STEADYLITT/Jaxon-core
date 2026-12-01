@@ -601,3 +601,25 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .panel-side .lt-card .when { margin: 2px 0 0; font-size: 0.64rem; opacity: 0.65; }
 .panel-side button.mini { margin-left: 8px; font-size: 0.7rem; padding: 2px 8px; }
 .jv-live .jv-ready + .jv-ready { margin-top: 4px; }
+
+/* ADR-093: work timeline panel */
+.panel-side ol.wk { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.panel-side .wk-row { padding: 7px 9px; border-radius: 9px; border: 1px solid rgba(143, 216, 255, 0.16); background: rgba(8, 18, 32, 0.5); }
+.panel-side .wk-row.running { border-color: rgba(64, 224, 160, 0.6); }
+.panel-side .wk-row.waiting_approval { border-color: rgba(255, 210, 74, 0.55); }
+.panel-side .wk-row.failed { border-color: rgba(255, 120, 120, 0.55); }
+.panel-side .wk-top { display: flex; align-items: center; gap: 6px; font-size: 0.8rem; }
+.panel-side .wk-top .muted { margin-left: auto; font-size: 0.66rem; }
+.panel-side .wk-title { font-size: 0.78rem; margin-top: 2px; }
+.panel-side .wk-dot { width: 7px; height: 7px; border-radius: 50%; background: #5a6b80; flex: none; }
+.panel-side .wk-dot.running { background: #40e0a0; box-shadow: 0 0 8px #40e0a0; animation: wkpulse 1.2s infinite; }
+.panel-side .wk-dot.waiting_approval { background: #ffd24a; }
+.panel-side .wk-dot.failed { background: #ff7878; }
+.panel-side .wk-dot.succeeded { background: #8fd8ff; }
+@keyframes wkpulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .panel-side .wk-dot.running { animation: none; } }
+.panel-side .wk-tools { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.panel-side .wk-tool { font-size: 0.62rem; padding: 0 6px; border-radius: 999px; border: 1px solid rgba(143, 216, 255, 0.35); color: #8fd8ff; }
+.panel-side .wk-tool.bad { border-color: rgba(255, 120, 120, 0.5); color: #ff9a9a; }
+.panel-side .wk-log { font-size: 0.64rem; opacity: 0.7; font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+.panel-side .wk-out { font-size: 0.74rem; margin-top: 2px; }

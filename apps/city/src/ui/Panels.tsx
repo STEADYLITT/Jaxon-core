@@ -745,6 +745,47 @@ function LiveDataPanel() {
   );
 }
 
+interface WorkRow {
+  task_id: string; title: string; status: string; agent: string; started_at: string | null;
+  seconds: number | null; tools: { tool: string; detail: string; ok: boolean }[];
+  cost_usd: number; logs: string[]; outcome: string;
+}
+
+/** The work timeline (ADR-093): what each agent actually did, live (every 5 seconds). */
+function ActivityPanel() {
+  const setFocus = useCity((st) => st.setFocus);
+  const [r, setR] = useState<{ rows: WorkRow[]; running: number; waiting: number; cost_usd: number } | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    let live = true;
+    const load = () => api<{ rows: WorkRow[]; running: number; waiting: number; cost_usd: number }>("/activity?limit=25")
+      .then((x) => { if (live) { setR(x); setErr(""); } }).catch((e) => setErr((e as Error).message));
+    load();
+    const t = window.setInterval(load, 5000);
+    return () => { live = false; window.clearInterval(t); };
+  }, []);
+  return (
+    <Shell title="Work timeline" label="activity" onClose={() => setFocus(null)}>
+      {err && <p className="msg">{err}</p>}
+      {r && <p className="muted">{r.running} running · {r.waiting} waiting for your yes · ${r.cost_usd.toFixed(4)} on these tasks</p>}
+      {r && r.rows.length === 0 && <p className="muted">No work yet.</p>}
+      <ol className="wk">
+        {(r?.rows ?? []).map((x) => (
+          <li key={x.task_id} className={`wk-row ${x.status}`} data-task={x.task_id}>
+            <div className="wk-top"><span className={`wk-dot ${x.status}`} /><b>{x.agent}</b>
+              <span className="muted">{x.started_at ? `${timeAgo(x.started_at)}${x.seconds != null ? ` · ${x.seconds}s` : ""}` : "not started"}</span></div>
+            <div className="wk-title">{x.title}</div>
+            {x.tools.length ? <div className="wk-tools">{x.tools.map((c, i) => (
+              <span key={i} className={`wk-tool${c.ok ? "" : " bad"}`}>{c.tool}: {c.detail}</span>))}</div> : null}
+            {x.logs.map((l, i) => <div key={i} className="wk-log">{l}</div>)}
+            <div className="wk-out">{x.outcome}{x.cost_usd ? ` · $${x.cost_usd.toFixed(4)}` : ""}</div>
+          </li>
+        ))}
+      </ol>
+    </Shell>
+  );
+}
+
 export function Panels() {
   const focus: Focus = useCity((st) => st.focus);
   const share = useCity((st) => st.shareToken);
@@ -761,6 +802,7 @@ export function Panels() {
     case "board": return <BoardPanel />;
     case "readiness": return <ReadinessPanel />;
     case "livedata": return <LiveDataPanel />;
+    case "activity": return <ActivityPanel />;
     case "company": return focus.agent
       ? <DeskPanel id={focus.id} agent={focus.agent} chief={focus.chief} />
       : <CompanyPanel id={focus.id} chief={focus.chief} />;

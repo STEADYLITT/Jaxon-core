@@ -136,11 +136,13 @@ def home(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
                 Artifact.meta["type"].as_string().in_(("property_comps", "skip_trace")))) or 0},
         {"key": "ideas", "label": "Sourced ideas (30 days)", "value": len(ideas)},
     ]
-    events = db.scalars(select(Event).where(Event.tenant_id == tenant_id)
+    events = db.scalars(select(Event).where(Event.tenant_id == tenant_id, Event.type.not_in((
+        "agent.heartbeat", "agent.log", "agent.offline", "tool.called", "cost.recorded")))
                         .order_by(Event.id.desc()).limit(15)).all()
     activity = [{"id": e.id, "ts": e.ts.isoformat(), "type": e.type, "text": _say(e),
                  "run_id": str(e.run_id) if e.run_id else None} for e in events
-                if e.type not in ("agent.heartbeat", "agent.log", "agent.offline")]
+                if e.type not in ("agent.heartbeat", "agent.log", "agent.offline",
+                                  "tool.called", "cost.recorded")]  # ADR-093: in the timeline
     daily = _daily_run(db, tenant_id)
     return {"feed": feed, "directive": directive, "tiles": tiles,
             "ideas": [_idea(o) for o in ideas[:12]], "activity": activity, "mock": mock,
