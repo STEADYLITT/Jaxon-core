@@ -1786,3 +1786,27 @@ def test_cutaway_shots(client, world, make_token, maker, owner_db, drain, where)
         page.screenshot(path=str(OUT / f"{where}-cutaway.png"))
         assert page.locator(".floor-tag").count() >= 2
         assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_agent_farm_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-114: the Agent Farm: one pod per real agent in its real status colour, grouped by
+    department; "take me to the farm" flies there."""
+    from conftest import new_run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    new_run(client, world, make_token, objective="Write an Instagram post about the grip")
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("#jarvis-core")
+        page.click("#jarvis-core")
+        page.fill("#command", "take me to the farm")
+        page.press("#command", "Enter")
+        page.wait_for_selector("#crumbs:has-text('Agent Farm')")
+        page.click("#jarvis-core")
+        page.wait_for_selector("[data-farm]", state="attached")
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-farm.png"))
+        assert problems == [], problems

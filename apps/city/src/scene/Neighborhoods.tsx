@@ -33,7 +33,7 @@ export function Neighborhoods({ count, extra }: { count: number; extra: number }
   const depts = useCity((st) => st.snapshot?.departments);
   const setFocus = useCity((st) => st.setFocus);
   const hoods = useMemo(() => hoodsOf(depts ?? []), [depts]);
-  const lease = useMemo(() => freeLots(count, extra).slice(1 + extra), [count, extra]);
+  const lease = useMemo(() => freeLots(count, extra).slice(2 + extra), [count, extra]);
   if (!depts) return null;
   return (
     <group name="neighborhoods">

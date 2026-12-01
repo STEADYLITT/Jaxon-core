@@ -108,6 +108,26 @@ export function factoryPos(count: number, extra = 0): Vec3 {
   return freeLots(count, extra)[0] ?? [0, 0, 0];
 }
 
+/** The Agent Farm (ADR-114): the first lot after company districts and venture sites.
+ *  (ringsFor always keeps 4 spare lots, so it always exists; the rest stay FOR LEASE.) */
+export function farmPos(count: number, extra = 0): Vec3 {
+  return freeLots(count, extra)[1 + extra] ?? [0, 0, 0];
+}
+
+/** Every agent's pod on the farm lot: rows in department order, then by name. */
+export function farmPods(agents: { id: string; department_id: string | null; name: string }[],
+  deptOrder: string[]): { id: string; x: number; z: number }[] {
+  const rank = new Map(deptOrder.map((d, i) => [d, i]));
+  const sorted = [...agents].sort((a, b) =>
+    (rank.get(a.department_id ?? "") ?? 99) - (rank.get(b.department_id ?? "") ?? 99)
+    || a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const cols = Math.max(1, Math.ceil(Math.sqrt(sorted.length * 1.2)));
+  const gap = Math.min(2.2, (BLOCK - 3) / cols);
+  const rows = Math.ceil(sorted.length / cols);
+  return sorted.map((a, i) => ({ id: a.id, x: ((i % cols) - (cols - 1) / 2) * gap,
+    z: (Math.floor(i / cols) - (rows - 1) / 2) * gap }));
+}
+
 /** Company districts (ADR-070): the lots right after the Agent Factory's. */
 export function companyLots(count: number, extra: number, companies: number): Vec3[] {
   return freeLots(count, extra).slice(1, 1 + companies);

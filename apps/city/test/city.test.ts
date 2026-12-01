@@ -351,3 +351,18 @@ describe("building cutaway (ADR-113)", () => {
     expect(floorSummary([agent({ status: "idle" })])).toBe("1 agent · all quiet");
   });
 });
+
+describe("agent farm (ADR-114)", () => {
+  it("gives every agent one pod on the lot, grouped by department", async () => {
+    const { BLOCK, farmPods, farmPos, factoryPos, freeLots } = await import("../src/lib/layout");
+    const agents = Array.from({ length: 50 }, (_, i) => ({ id: `a${i}`, name: `A${i}`,
+      department_id: i % 2 ? "d2" : "d1" }));
+    const pods = farmPods(agents, ["d1", "d2"]);
+    expect(pods).toHaveLength(50);
+    expect(new Set(pods.map((p) => `${p.x},${p.z}`)).size).toBe(50);
+    expect(pods.every((p) => Math.abs(p.x) < BLOCK / 2 && Math.abs(p.z) < BLOCK / 2)).toBe(true);
+    expect(pods.slice(0, 25).every((p) => Number(p.id.slice(1)) % 2 === 0)).toBe(true);
+    expect(farmPos(14, 2)).toEqual(freeLots(14, 2)[3]);
+    expect(farmPos(14, 2)).not.toEqual(factoryPos(14, 2));
+  });
+});

@@ -5,7 +5,7 @@ import * as THREE from "three";
 
 import {
   BUILDING_W, FLOOR_H, LOBBY_H, ORB, ORB_Y, PITCH, STREET, TOWER_H, TOWER_W, buildingHeight,
-  buildingPos, cityHalf, companyLots, extraLots, facing, factoryPos, ringsFor, ventureLots,
+  buildingPos, cityHalf, companyLots, extraLots, facing, factoryPos, farmPos, ringsFor, ventureLots,
   windowColor, windows, type Vec3,
 } from "../lib/layout";
 import type { Mode } from "../lib/mode";
@@ -20,6 +20,7 @@ import { Districts } from "./Districts";
 import { VentureSites } from "./Ventures";
 import { Streets } from "./Streets";
 import { Cutaway } from "./Cutaway";
+import { AgentFarm } from "./Farm";
 import { Neighborhoods, hoodsOf } from "./Neighborhoods";
 import { CeoTower, HoloLot, JaxonOrb, Tower as DeptTower, crownH } from "./Architecture";
 import { Office } from "./Office";
@@ -75,6 +76,10 @@ function poseFor(focus: Focus, s: Snapshot, aspect: number, inOffice: boolean): 
     const dir = Math.hypot(x, z) > 1 ? [x / Math.hypot(x, z), z / Math.hypot(x, z)] : [0, 1];
     return { pos: [x + dir[0]! * back * 0.7, back * 0.75, z + dir[1]! * back * 0.7],
       target: [x, 4, z], key: `h${focus.id}` };
+  }
+  if (focus.kind === "farm") { // ADR-114: above the Agent Farm
+    const [x, , z] = farmPos(s.departments.length, extraLots(s));
+    return { pos: [x, 26 * far, z + 22 * far], target: [x, 0, z], key: "farm" };
   }
   if (focus.kind === "factory") { // across the street from the Agent Factory
     const [x, , z] = factoryPos(s.departments.length, extraLots(s));
@@ -570,6 +575,7 @@ export default function City({ mode }: { mode: Mode }) {
           <Neighborhoods count={n} extra={extra} />
           <IdeaBoard />
           <AgentFactory count={n} extra={extra} />
+          <AgentFarm count={n} extra={extra} />
           <Districts count={n} extra={extra} />
           <VentureSites count={n} extra={extra} />
           <Tower inbox={s.inbox.approvals.length} />

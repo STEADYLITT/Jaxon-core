@@ -59,7 +59,7 @@ export function crumbs(f: Focus, s: Snapshot | null): Crumb[] {
     out.push({ label: a?.name ?? "Agent", focus: f });
   } else {
     const names: Record<string, string> = { ceo: "CEO tower", jaxon: "Jaxon", board: "Idea board",
-      factory: "Agent Factory", readiness: "Launch readiness", livedata: "Live data",
+      factory: "Agent Factory", farm: "Agent Farm", readiness: "Launch readiness", livedata: "Live data",
       activity: "Work timeline", safety: "Safety", brain: "Second Brain", trace: "Trace",
       venture: "Venture", company: "Company" };
     out.push({ label: names[f.kind] ?? f.kind, focus: f });
@@ -84,7 +84,7 @@ export function goTo(text: string, s: Snapshot | null): Focus | undefined {
   if (!q) return undefined;
   if (/^(city|home|overview|everything)$/.test(q)) return null;
   const fixed: [RegExp, Focus][] = [[/^(ceo|ceo tower|inbox|my inbox)$/, { kind: "ceo" }],
-    [/^(agent )?factory$/, { kind: "factory" }], [/^(idea )?board|ideas$/, { kind: "board" }],
+    [/^(agent )?factory$/, { kind: "factory" }], [/^(agent )?farm|all agents$/, { kind: "farm" }], [/^(idea )?board|ideas$/, { kind: "board" }],
     [/^jaxon|orb$/, { kind: "jaxon" }], [/^(second )?brain|memory$/, { kind: "brain" }]];
   for (const [re, f] of fixed) if (re.test(q)) return f;
   const h = HOODS.find((x) => norm(x.name) === q || norm(x.name).startsWith(q) || x.id === q);
