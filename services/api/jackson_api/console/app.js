@@ -747,6 +747,28 @@ function renderHome(h) {
   h.activity.forEach((x) => li(a, `${new Date(x.ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}  ${x.text}`));
   $("jk-daily").checked = !!h.daily.on;
   loadMoney();
+  loadScans();
+}
+
+// ADR-091: the last scans: what they found, from which real sources, what they cost.
+function scanLine(s) {
+  const src = Object.entries(s.sources || {}).map(([k, n]) => `${k} ${n}`).join(", ");
+  const cost = s.cost ? ` · cost $${s.cost.total_usd.toFixed(4)}` +
+    (s.cost.apify_usd_max ? ` (Apify up to $${s.cost.apify_usd_max.toFixed(2)})` : "") : "";
+  return `${ago(s.at)} · ${s.apify_step ? "Google search step" : "scan"}: ${s.summary}` +
+    (src ? ` · sources: ${src}` : "") + cost;
+}
+
+async function loadScans() {
+  const ol = $("jk-scans"); clear(ol);
+  try {
+    const r = await api("/ideas/scans");
+    if (!r.scans.length) li(ol, "No scan has run yet.");
+    r.scans.forEach((s) => {
+      const x = li(ol, scanLine(s));
+      if (x) x.dataset.status = s.status;
+    });
+  } catch (e) { li(ol, `Couldn't load the last scans (${e.message}).`); }
 }
 
 async function loadHome() {

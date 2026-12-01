@@ -98,6 +98,19 @@ def run(env=os.environ) -> dict:
         print(f"owner: ready (tenant {done['owner']})")
         for g in done["grants"]:
             print(f"connector: {g} enabled for the owner's workspace (drafts only)")
+        try:  # ADR-091: a real scan on deploy, and the daily scan, without asking to spend
+            from sqlalchemy import select
+
+            from .ideas import ensure_scans
+            from .models import User
+
+            with make_sessionmaker(app_url)() as s:
+                uid = s.scalar(select(User.id).where(User.auth_subject == subject))
+                done["scans"] = ensure_scans(s, done["owner"], uid, env)
+            for x in done["scans"]:
+                print(f"ideas: {x}")
+        except Exception as e:  # noqa: BLE001 - never block a deploy on this
+            print(f"ideas: couldn't queue the scan ({type(e).__name__})")
     else:
         print("owner: not set up yet (set OWNER_EMAIL and OWNER_AUTH_SUBJECT, see DEPLOY.md)")
     return done
