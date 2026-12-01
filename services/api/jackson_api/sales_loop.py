@@ -112,17 +112,25 @@ def receipt_handler(ctx):
     return TaskResult({"receipt": problem or "ok", "amount_cents": amount, "reference": ref})
 
 
-def _draft_and_ask(ctx, subject: str, text: str, what: str):
-    """Ask Steady with the full draft; send only after his yes and only if email is LIVE."""
+def _draft_and_ask(ctx, subject: str, text: str, what: str, must_keep=()):
+    """Ask Steady with the full draft; send only after Steady's yes and only if email is
+    LIVE. Claude writes the body when LIVE (ADR-090); the template otherwise."""
     from .connectors import email as E
+    from .drafting import label, write
     from .policy import Action, Category
     from .worker import TaskResult
 
     inp = ctx.input or {}
     to = inp.get("email") or ""
+    d = write(ctx, f"sale:{what}", purpose=f"{what} body to a real customer", template=text,
+              facts={k: inp.get(k) for k in ("customer", "product", "amount_cents",
+                                               "currency")},
+              must_keep=list(must_keep))
+    text = d["text"]
     ctx.authorize(Action(Category.OUTBOUND_CAMPAIGN,
                          f"{what} to {inp.get('customer') or to or 'the buyer'} "
-                         f"<{to or 'no email from Whop'}>\nSubject: {subject}\n\n{text}",
+                         f"<{to or 'no email from Whop'}>\nSubject: {subject}\n\n{text}"
+                         f"\n\n---\n{label(d)}",
                          channel="email", target="whop_customers", always_ask=True))
     backend = E.email_backend()
     if backend is None or not to:
@@ -157,7 +165,8 @@ def thanks_handler(ctx):
             f"({_money(int(inp.get('amount_cents') or 0), inp.get('currency') or 'usd')}). "
             "Your receipt is in your Whop account.\n\nIf anything isn't right, just reply "
             "to this email and a person will help.")
-    return _draft_and_ask(ctx, f"Thank you for your purchase, {first}", text, "thank-you email")
+    return _draft_and_ask(ctx, f"Thank you for your purchase, {first}", text, "thank-you email",
+                          must_keep=[first, product])
 
 
 def onboard_handler(ctx):
@@ -169,7 +178,8 @@ def onboard_handler(ctx):
             "dashboard (whop.com/hub). If a community is included, your access is given "
             "automatically once your Discord or Telegram is linked in Whop.\n\nReply here "
             "with any question.")
-    return _draft_and_ask(ctx, f"Welcome to {product}"[:120], text, "welcome email")
+    return _draft_and_ask(ctx, f"Welcome to {product}"[:120], text, "welcome email",
+                          must_keep=[first, product])
 
 
 def loop_stats(db, tenant_id) -> dict:

@@ -13,7 +13,7 @@
 """
 
 import os
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 
@@ -110,4 +110,37 @@ def status(db, tenant_id) -> dict:
             if last else False,
             "unexpected_restarts_7d": len(unexpected)},
         "startup_problems": startup_problems(),
+        "claude": claude_proof(db, tenant_id),
     }
+
+
+def claude_proof(db, tenant_id) -> dict:
+    """ADR-090: proof Claude is really used: live vs MOCK calls today (real ModelUsage
+    rows), the last live call, today's cost, and drafts written by Claude vs template."""
+    from .models import ModelUsage, RunEvent
+
+    since = datetime.now(UTC) - timedelta(hours=24)
+    rows = dict(db.execute(select(ModelUsage.mode, func.count()).where(
+        ModelUsage.tenant_id == tenant_id, ModelUsage.created_at >= since)
+        .group_by(ModelUsage.mode)).all())
+    last = db.scalar(select(func.max(ModelUsage.created_at)).where(
+        ModelUsage.tenant_id == tenant_id, ModelUsage.mode == "live"))
+    cost = int(db.scalar(select(func.coalesce(func.sum(ModelUsage.cost_usd_micros), 0)).where(
+        ModelUsage.tenant_id == tenant_id, ModelUsage.created_at >= since)) or 0)
+    by: dict[str, int] = {}
+    for d in db.scalars(select(RunEvent.data).where(
+            RunEvent.tenant_id == tenant_id, RunEvent.type == "draft.written",
+            RunEvent.created_at >= since).limit(5000)):
+        by[(d or {}).get("by")] = by.get((d or {}).get("by"), 0) + 1
+    key = bool((os.environ.get("ANTHROPIC_API_KEY") or "").strip())
+    return {"key_set": key, "live_calls_24h": int(rows.get("live", 0)),
+            "mock_calls_24h": int(rows.get("mock", 0)),
+            "last_live_call_at": last.isoformat() if last else None,
+            "cost_usd_24h": round(cost / 1e6, 4),
+            "drafts_by_claude_24h": int(by.get("claude", 0)),
+            "drafts_by_template_24h": int(by.get("template", 0)),
+            "problem": ("ANTHROPIC_API_KEY is set but calls in the last 24 hours were MOCK: "
+                        "the worker may be running an old deploy; restart it"
+                        if key and rows.get("mock") and not rows.get("live") else
+                        "ANTHROPIC_API_KEY is not set: drafts are MOCK placeholders"
+                        if not key else "")}

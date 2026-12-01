@@ -229,6 +229,8 @@ def _execute(ctx, kind: str, p: dict) -> dict:
         g = content.generate_handler(sub({"channel": p.get("channel") or "instagram",
                                           "brief": str(p.get("brief") or ""), "count": 1}))
         made = (g.output.get("created") or [None])[0]
+        if not made and g.output.get("mode") == "live":  # ADR-090: never call live MOCK
+            raise RuntimeError("Claude returned no draft for this post; retrying")
         if not made:  # MOCK model: a labelled placeholder holding the brief, never posted
             cid = _keep_draft(ctx, {
                 "channel": p.get("channel") or "instagram", "kind": "post",

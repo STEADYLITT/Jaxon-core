@@ -1037,3 +1037,42 @@ def test_company_today_shots(client, world, make_token, maker, owner_db, drain, 
         page.wait_for_selector("[data-panel=company] .today")
         page.wait_for_timeout(4000)
         page.screenshot(path=str(OUT / f"{where}-company-today.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_claude_drafts_shots(client, world, make_token, maker, owner_db, drain, where,
+                             monkeypatch):
+    """ADR-090: Claude writes the drafts when LIVE; the System line proves it."""
+    from test_console_ui import console
+    from test_drafting import FakeClaude, ends
+    from test_offer_push import whop_rows
+    from test_whop import courses_biz
+
+    from jackson_api.models_ai.router import ModelRouter
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    seed(owner_db, world, maker)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    whop_rows(owner_db, world, stu)
+    client.post(f"/tenants/{world.tenant_a}/money/posts", headers=auth(make_token, world.alice),
+                json={"codes": ["BLACKFRIDAY", "REPLAY1"], "ends_at": ends()})
+    w = Worker(maker, retry_base_seconds=0,
+               router=ModelRouter(providers={"anthropic": FakeClaude()}))
+    for _ in range(4):
+        w.run_once()
+    w.city_heartbeat()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#sysstatus:has-text('Claude LIVE')")
+        page.locator("#sysstatus").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-claude-proof.png"))
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate("window.__cityFlyTo({kind: 'ceo'})")
+        page.wait_for_selector("[data-panel] :text('Written by Claude')", timeout=20_000)
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-claude-drafts.png"))
