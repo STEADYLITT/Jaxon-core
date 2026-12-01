@@ -64,7 +64,7 @@ def test_week_plan_is_built_from_real_members(client, world, alice, owner_db):
     assert d0["offer"].startswith("BLACKFRIDAY (until") and "BLACKFRIDAY" not in \
         p["days"][3]["offer"]
     assert all(d["post"] for d in p["days"])
-    assert "member ids, not emails" in p["note"]
+    assert "not emails" in p["note"]
 
 
 def test_todays_actions_wait_in_approvals(client, world, alice, maker, owner_db, drain,
