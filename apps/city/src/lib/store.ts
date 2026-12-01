@@ -37,6 +37,10 @@ export interface Replay {
   playing: boolean;
   speed: number;       // event-time ms per real ms
   clock: number;       // replay time (ms since epoch)
+  t0: number;          // window start (ms): the day's local midnight, or now - 24h
+  t1: number;          // window end (ms)
+  day: string | null;  // "YYYY-MM-DD" (local) or null for the last 24 hours
+  skipQuiet: boolean;  // jump over gaps with no events (ADR-109)
 }
 
 export interface CityState {

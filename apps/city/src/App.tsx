@@ -73,6 +73,7 @@ export function App() {
   const [share] = useState<string | null>(() => new URLSearchParams(location.search).get("share"));
   const [shareErr, setShareErr] = useState("");
   const replaying = useCity((st) => !!st.replay);
+  const replayDay = useCity((st) => st.replay?.day ?? null);
   const client = useCity((st) => st.snapshot?.client);
   useEffect(() => { useCity.setState({ shareToken: share }); }, [share]);
   useShared(share, setShareErr);
@@ -113,7 +114,7 @@ export function App() {
     <div className={`app mode-${mode}`} data-mode={mode}>
       {demo && <div className="demo-banner" role="alert">DEMO DATA — not real activity</div>}
       {client && <div className="client-banner" role="note">CLIENT VIEW · {client.label || client.business} · read only</div>}
-      {replaying && <div className="replay-banner" role="status">REPLAY · past 24 hours from the event log</div>}
+      {replaying && <div className="replay-banner" role="status">REPLAY · {replayDay ? new Date(`${replayDay}T12:00:00`).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }) : "past 24 hours"} from the event log</div>}
       <Hud />
       {mode !== "list" && (
         <button className="toggle" id="list-toggle" onClick={toggle} aria-pressed={listView}>

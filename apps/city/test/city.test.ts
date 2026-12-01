@@ -134,6 +134,22 @@ describe("rule zero", () => {
   });
 });
 
+describe("replay any day (ADR-109)", () => {
+  it("windows a local day and never runs past now", async () => {
+    const { SPEEDS, localDay, windowFor } = await import("../src/lib/replay");
+    expect(SPEEDS).toEqual([1, 4, 16, 60]);
+    const now = new Date(2026, 11, 1, 15, 0).getTime();
+    const [a, b] = windowFor("2026-11-30", now);
+    expect(new Date(a).getDate()).toBe(30);
+    expect(b - a).toBe(24 * 3600 * 1000);
+    const [c, d] = windowFor("2026-12-01", now);
+    expect(new Date(c).getHours()).toBe(0);
+    expect(d).toBe(now);
+    expect(windowFor(null, now)).toEqual([now - 24 * 3600 * 1000, now]);
+    expect(localDay(now)).toBe("2026-12-01");
+  });
+});
+
 describe("replay", () => {
   it("rebuilds statuses from events in order, and finds the moment", async () => {
     const { statusesAt, indexAt } = await import("../src/lib/replay");

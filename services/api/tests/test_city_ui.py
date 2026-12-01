@@ -401,7 +401,7 @@ def test_replay_trace_and_red_letters(client, world, make_token, maker, owner_db
         # replay the last 24h from the event log
         page.click("#replay")
         page.wait_for_selector(".replay-banner")
-        page.select_option(".replay-bar select", "3600")
+        page.click(".replay-bar [data-speed='60']")
         page.wait_for_selector(".ticker li:has-text('Steady → Jaxon: Replay me later')",
                                timeout=20_000)
         assert page.locator(".command-bar").count() == 0  # no commands while replaying

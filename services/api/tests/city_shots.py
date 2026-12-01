@@ -1628,3 +1628,44 @@ def test_app_spend_shots(client, world, make_token, maker, owner_db, drain, wher
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-spend-run.png"))
         assert not errors, errors
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_replay_day_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-109: replay any day from the event log: day picker, play/pause, 1x/4x/16x/60x,
+    scrub bar, and the agents at their desks with what they really did."""
+    from datetime import timedelta
+
+    from conftest import new_run
+    from sqlalchemy import update
+
+    from jackson_api.db import bind_tenant
+    from jackson_api.models import Event
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    for obj in ("Find a trades course niche", "Draft the weekend post"):
+        new_run(client, world, make_token, objective=obj)
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(4):
+        w.run_once()
+    bind_tenant(owner_db, world.tenant_a)
+    owner_db.execute(update(Event).where(Event.tenant_id == world.tenant_a)
+                     .values(ts=Event.ts - timedelta(days=1)))
+    owner_db.commit()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.click("#replay")
+        page.wait_for_selector(".replay-bar")
+        day = page.evaluate("(() => { const d = new Date(Date.now() - 864e5); "
+                            "const p = (n) => String(n).padStart(2, '0'); "
+                            "return `${d.getFullYear()}-${p(d.getMonth()+1)}-`"
+                            " + p(d.getDate()); })()")
+        page.fill("#replay-day", day)
+        page.wait_for_selector(".replay-banner:has-text('from the event log')")
+        page.click(".replay-bar [data-speed='60']")
+        page.wait_for_selector(".replay-desks .desk", timeout=20_000)
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-replay-day.png"))
+        assert problems == [], problems

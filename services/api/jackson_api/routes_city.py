@@ -369,9 +369,10 @@ def city_state(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
 def city_events(tenant_id: uuid.UUID, member: TenantMember, db: DB,
                 since: Annotated[int, Query(ge=0)] = 0, agent: uuid.UUID | None = None,
                 task: uuid.UUID | None = None, run: uuid.UUID | None = None,
-                since_ts: datetime | None = None,
+                since_ts: datetime | None = None, until_ts: datetime | None = None,
                 limit: Annotated[int, Query(ge=1, le=1000)] = 200) -> list[dict]:
-    """Events after id `since` (or after `since_ts`), oldest first. Filters by agent/task."""
+    """Events after id `since` (or after `since_ts`, before `until_ts`), oldest first.
+    Filters by agent/task/run. ADR-109: the City replays any day with since_ts+until_ts."""
     q = select(Event).where(Event.tenant_id == tenant_id, Event.id > since)
     if agent:
         q = q.where(Event.agent_id == agent)
@@ -381,6 +382,8 @@ def city_events(tenant_id: uuid.UUID, member: TenantMember, db: DB,
         q = q.where(Event.run_id == run)
     if since_ts:
         q = q.where(Event.ts >= since_ts)
+    if until_ts:
+        q = q.where(Event.ts < until_ts)
     return [event_dict(e) for e in db.scalars(q.order_by(Event.id).limit(limit))]
 
 
