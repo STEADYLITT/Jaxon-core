@@ -36,6 +36,14 @@ def _last_tests(db, tenant_id) -> dict:
     return out
 
 
+@router.get("/tenants/{tenant_id}/tiles")
+def live_tiles(tenant_id: uuid.UUID, m: TenantMember, db: DB, refresh: bool = False) -> dict:
+    """ADR-092: live tiles: real reads from every LIVE connector, with last-updated times."""
+    from .live_tiles import TILE_TTL, tiles
+
+    return {"tiles": tiles(db, tenant_id, refresh=refresh), "ttl_seconds": TILE_TTL}
+
+
 @router.get("/tenants/{tenant_id}/readiness")
 def readiness(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
     """ADR-084: what unblocks each Launch step and connection (names only, never values)."""
