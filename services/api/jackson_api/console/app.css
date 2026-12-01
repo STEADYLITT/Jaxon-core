@@ -351,3 +351,19 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 .jk-scans li { padding: .15rem 0; border-bottom: 1px dashed rgba(143, 216, 255, .15); }
 .jk-scans li[data-status="waiting_approval"] { color: #ffd98a; }
 .jk-scans li[data-status="failed"] { color: #ff8a8a; }
+/* ADR-092: live tiles */
+.lt { margin: .8rem 0; }
+.lt-head { display: flex; align-items: center; justify-content: space-between; }
+.lt-head h3 { margin: 0; font-size: .9rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.lt-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .6rem; margin-top: .5rem; }
+.lt-tile { padding: .7rem .8rem; border-radius: 12px; border: 1px solid rgba(143, 216, 255, .18);
+  background: rgba(10, 20, 34, .55); }
+.lt-tile.error { border-color: rgba(255, 120, 120, .5); }
+.lt-tile.mock { opacity: .7; }
+.lt-top { display: flex; justify-content: space-between; align-items: center; gap: .4rem; }
+.lt-tile dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: .1rem .5rem; margin: .5rem 0 .2rem; }
+.lt-tile dd { margin: 0; font-size: 1.1rem; font-weight: 700; color: var(--cyan); overflow-wrap: anywhere; }
+.lt-tile dt { font-size: .62rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.lt-note { margin: .2rem 0 0; font-size: .74rem; color: var(--muted); }
+.lt-when { margin: .2rem 0 0; font-size: .68rem; opacity: .7; }
+@media (max-width: 640px) { .lt-tiles { grid-template-columns: 1fr; } }

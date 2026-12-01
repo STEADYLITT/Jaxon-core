@@ -1115,3 +1115,48 @@ def test_live_scan_shots(client, world, make_token, maker, owner_db, drain, wher
         page.wait_for_selector("[data-scans] li:has-text('cost $')", timeout=20_000)
         page.wait_for_timeout(3000)
         page.screenshot(path=str(OUT / f"{where}-scan-board.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_live_tiles_shots(client, world, make_token, maker, owner_db, drain, where,
+                          monkeypatch):
+    """ADR-092: live tiles (YouTube, Shopify, Whop, Resend, Claude, health) with times."""
+    import httpx
+    from test_console_ui import console
+    from test_live_tiles import FakeShop, resend, yt
+    from test_offer_push import whop_rows
+    from test_whop import courses_biz
+
+    from jackson_api import live_tiles as L
+    from jackson_api.connectors import analytics
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    L._CACHE.clear()
+    monkeypatch.setenv("YOUTUBE_API_KEY", "yt-key")
+    monkeypatch.setenv("YOUTUBE_CHANNEL_IDS", "UC1")
+    monkeypatch.setattr(analytics, "_new_client",
+                        lambda: httpx.Client(transport=httpx.MockTransport(yt)))
+    monkeypatch.setenv("SHOPIFY_STORE_DOMAIN", "steady.myshopify.com")
+    monkeypatch.setenv("SHOPIFY_ADMIN_API_TOKEN", "shpat")
+    monkeypatch.setattr(L, "_shopify", lambda: FakeShop())
+    monkeypatch.setenv("RESEND_API_KEY", "re_key")
+    monkeypatch.setattr(L, "_http", lambda: httpx.Client(
+        base_url="https://api.resend.com", transport=httpx.MockTransport(resend)))
+    monkeypatch.setenv("WHOP_API_KEY", "whop")
+    seed(owner_db, world, maker)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    whop_rows(owner_db, world, stu)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#lt-tiles [data-tile=youtube] dd")
+        page.locator("#livedata").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-tiles-console.png"))
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate("window.__cityFlyTo({kind: 'livedata'})")
+        page.wait_for_selector("[data-panel] [data-tile=shopify] dd", timeout=20_000)
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-tiles-city.png"))

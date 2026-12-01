@@ -748,6 +748,7 @@ function renderHome(h) {
   $("jk-daily").checked = !!h.daily.on;
   loadMoney();
   loadScans();
+  loadTiles(false);
 }
 
 // ADR-091: the last scans: what they found, from which real sources, what they cost.
@@ -769,6 +770,43 @@ async function loadScans() {
       if (x) x.dataset.status = s.status;
     });
   } catch (e) { li(ol, `Couldn't load the last scans (${e.message}).`); }
+}
+
+// ADR-092: live tiles: real reads from every LIVE connector, with last-updated times.
+function fmtVal(v) {
+  if (v.value == null) return "—";
+  if (v.unit === "cents") return money(v.value);
+  const n = Number(v.value);  // big counts in compact form (1.45M) so tiles stay one line
+  return n >= 100000 ? new Intl.NumberFormat(undefined, { notation: "compact",
+    maximumFractionDigits: 2 }).format(n) : n.toLocaleString();
+}
+
+async function loadTiles(refresh) {
+  const box = $("lt-tiles");
+  try {
+    const r = await api(`/tiles${refresh ? "?refresh=true" : ""}`);
+    clear(box);
+    r.tiles.forEach((t) => {
+      const d = el("div", `lt-tile ${t.state.toLowerCase()}`); d.dataset.tile = t.key;
+      const h = el("div", "lt-top");
+      h.appendChild(el("b", "", t.label));
+      h.appendChild(el("span", `badge ${t.state.toLowerCase()}`, t.state));
+      d.appendChild(h);
+      if (t.values.length) {
+        const dl = el("dl", "");
+        t.values.forEach((v) => {
+          const cell = el("div", "");
+          cell.appendChild(el("dd", "", fmtVal(v))); cell.appendChild(el("dt", "", v.label));
+          dl.appendChild(cell);
+        });
+        d.appendChild(dl);
+      }
+      if (t.note) d.appendChild(el("p", "lt-note", t.note));
+      d.appendChild(el("p", "lt-when", t.updated_at ? `updated ${ago(t.updated_at)}${t.source ? ` · ${t.source}` : ""}`
+        : t.state === "MOCK" ? "not connected" : "no reading yet"));
+      box.appendChild(d);
+    });
+  } catch (e) { clear(box); box.appendChild(el("p", "jk-quiet", `Couldn't load live data (${e.message}).`)); }
 }
 
 async function loadHome() {
@@ -811,6 +849,7 @@ function wireHome() {
       $("jk-brief").hidden = false;
     } catch (e) { $("jk-msg").textContent = `Couldn't build the preview (${e.message}).`; }
   });
+  $("lt-refresh").addEventListener("click", () => loadTiles(true));
   $("jk-scan").addEventListener("click", async () => {
     $("jk-msg").textContent = "Scanning...";
     try {

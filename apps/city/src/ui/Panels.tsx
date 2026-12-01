@@ -706,6 +706,45 @@ function ReadinessPanel() {
   );
 }
 
+interface LiveTile {
+  key: string; label: string; state: string; note: string; source: string;
+  updated_at: string | null; values: { label: string; value: number | null; unit: string }[];
+}
+
+/** Live data (ADR-092): real reads from every LIVE connector, each with when it was read. */
+function LiveDataPanel() {
+  const setFocus = useCity((st) => st.setFocus);
+  const [t, setT] = useState<LiveTile[] | null>(null);
+  const [err, setErr] = useState("");
+  const load = (refresh: boolean) => api<{ tiles: LiveTile[] }>(`/tiles${refresh ? "?refresh=true" : ""}`)
+    .then((r) => { setT(r.tiles); setErr(""); }).catch((e) => setErr((e as Error).message));
+  useEffect(() => { load(false); const i = window.setInterval(() => load(false), 60000); return () => window.clearInterval(i); }, []);
+  const fmt = (v: LiveTile["values"][number]) => v.value === null ? "—"
+    : v.unit === "cents" ? `$${(v.value / 100).toFixed(2)}`
+    : v.value >= 100000 ? new Intl.NumberFormat(undefined, { notation: "compact",
+      maximumFractionDigits: 2 }).format(v.value)
+    : v.value.toLocaleString();
+  return (
+    <Shell title="Live data" label="livedata" onClose={() => setFocus(null)}>
+      <p className="muted">Real numbers from every LIVE connection (read only).
+        <button className="mini" onClick={() => load(true)}>Refresh</button></p>
+      {err && <p className="msg">{err}</p>}
+      {t === null && !err && <p className="muted">Reading…</p>}
+      <div className="lt-grid">
+        {(t ?? []).map((x) => (
+          <div key={x.key} className={`lt-card ${x.state.toLowerCase()}`} data-tile={x.key}>
+            <div className="lt-top"><b>{x.label}</b><span className={`badge ${x.state.toLowerCase()}`}>{x.state}</span></div>
+            {x.values.length ? <dl>{x.values.map((v) => (
+              <div key={v.label}><dd>{fmt(v)}</dd><dt>{v.label}</dt></div>))}</dl> : null}
+            {x.note ? <p className="muted note">{x.note}</p> : null}
+            <p className="when">{x.updated_at ? `updated ${timeAgo(x.updated_at)}` : x.state === "MOCK" ? "not connected" : "no reading yet"}</p>
+          </div>
+        ))}
+      </div>
+    </Shell>
+  );
+}
+
 export function Panels() {
   const focus: Focus = useCity((st) => st.focus);
   const share = useCity((st) => st.shareToken);
@@ -721,6 +760,7 @@ export function Panels() {
     case "factory": return <FactoryPanel />;
     case "board": return <BoardPanel />;
     case "readiness": return <ReadinessPanel />;
+    case "livedata": return <LiveDataPanel />;
     case "company": return focus.agent
       ? <DeskPanel id={focus.id} agent={focus.agent} chief={focus.chief} />
       : <CompanyPanel id={focus.id} chief={focus.chief} />;

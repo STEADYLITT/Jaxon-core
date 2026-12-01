@@ -587,3 +587,17 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .panel-side .scans li { margin-bottom: 4px; }
 .panel-side .scans li[data-status="waiting_approval"] b { color: #ffd98a; }
 .panel-side .scans li[data-status="failed"] b { color: #ff8a8a; }
+
+/* ADR-092: live data panel */
+.panel-side .lt-grid { display: grid; grid-template-columns: 1fr; gap: 8px; }
+.panel-side .lt-card { padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(143, 216, 255, 0.22); background: rgba(8, 18, 32, 0.5); }
+.panel-side .lt-card.error { border-color: rgba(255, 120, 120, 0.55); }
+.panel-side .lt-card.mock { opacity: 0.65; }
+.panel-side .lt-top { display: flex; justify-content: space-between; align-items: center; }
+.panel-side .lt-card dl { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 8px; margin: 6px 0 2px; }
+.panel-side .lt-card dd { margin: 0; font-size: 1rem; font-weight: 700; color: #8fd8ff; }
+.panel-side .lt-card dt { font-size: 0.6rem; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
+.panel-side .lt-card .note { margin: 2px 0 0; font-size: 0.72rem; }
+.panel-side .lt-card .when { margin: 2px 0 0; font-size: 0.64rem; opacity: 0.65; }
+.panel-side button.mini { margin-left: 8px; font-size: 0.7rem; padding: 2px 8px; }
+.jv-live .jv-ready + .jv-ready { margin-top: 4px; }
