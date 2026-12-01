@@ -1711,3 +1711,26 @@ def test_jarvis_core_brain_shots(client, world, make_token, maker, owner_db, dra
         page.wait_for_timeout(1500)
         page.screenshot(path=str(OUT / f"{where}-second-brain.png"))
         assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_hud_style_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-111: HUD fonts, clipped corners and edge telemetry from real snapshot numbers
+    (red only when something failed today)."""
+    from conftest import new_run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    new_run(client, world, make_token, objective="Find a trades course niche")
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(3):
+        w.run_once()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("[data-gauge=online]", state="attached")
+        page.wait_for_selector("[data-gauge=success]", state="attached")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-hud.png"))
+        assert page.locator(".eg.tone-red").count() == 0  # nothing failed today
+        assert problems == [], problems

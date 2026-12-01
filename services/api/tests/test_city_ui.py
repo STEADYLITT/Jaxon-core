@@ -477,13 +477,14 @@ def test_glass_hud_renders_with_its_fonts_and_adaptive_resolution(client, world,
     Worker(maker).city_heartbeat()
     with city(client, world, make_token(world.alice)) as (page, problems):
         page.wait_for_selector("[data-stat=online]")
-        until(page, "document.fonts.check('600 16px Montserrat') && "
+        # ADR-111: HUD numbers are Oxanium, titles Orbitron, words Space Grotesk
+        until(page, "document.fonts.check('600 16px Oxanium') && "
                     "document.fonts.check('16px \"Space Grotesk\"')")
-        page.evaluate("document.fonts.load('600 16px Montserrat')")
-        until(page, "[...document.fonts].some(f => f.family.includes('Montserrat') "
+        page.evaluate("document.fonts.load('600 16px Oxanium')")
+        until(page, "[...document.fonts].some(f => f.family.includes('Oxanium') "
                     "&& f.status === 'loaded')")
         font = page.evaluate("getComputedStyle(document.querySelector('.stat .v')).fontFamily")
-        assert font.startswith('"Montserrat"') or font.startswith("Montserrat"), font
+        assert font.startswith('"Oxanium"') or font.startswith("Oxanium"), font
         until(page, "document.documentElement.dataset.cityDpr")
         dpr = float(page.evaluate("document.documentElement.dataset.cityDpr"))
         assert 0.75 <= dpr <= 2

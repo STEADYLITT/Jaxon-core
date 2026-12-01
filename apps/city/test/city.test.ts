@@ -298,3 +298,19 @@ describe("second brain fit (ADR-110)", () => {
     expect(Math.max(...r)).toBeCloseTo(FIT, 5);
   });
 });
+
+describe("edge telemetry (ADR-111)", () => {
+  it("comes from real snapshot numbers and uses red only for failures", async () => {
+    const { gauges } = await import("../src/ui/EdgeGauges");
+    const s = snapshot();
+    s.hud = { ...s.hud, agents_online: 9, agents_total: 10, done_today: 4, failed_today: 0,
+      waiting_on_yes: 2 };
+    let g = gauges(s);
+    expect(g.find((x) => x.key === "success")).toMatchObject({ value: "4/4", tone: "green" });
+    expect(g.find((x) => x.key === "yes")).toMatchObject({ value: "2", tone: "amber" });
+    expect(g.every((x) => x.tone !== "red")).toBe(true);
+    s.hud = { ...s.hud, failed_today: 1 };
+    g = gauges(s);
+    expect(g.filter((x) => x.tone === "red").map((x) => x.key)).toEqual(["success"]);
+  });
+});
