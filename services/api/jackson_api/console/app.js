@@ -853,6 +853,13 @@ let topIdea = null;
 function wireHome() {
   $("jk-q-sim").addEventListener("click", () => topIdea && command("SIMULATE", topIdea));
   $("jk-q-plan").addEventListener("click", () => topIdea && command("PLAN", topIdea));
+  $("mn-shop").addEventListener("click", async () => {  // ADR-094
+    try {
+      await api("/shop/batch", { method: "POST", body: "{}" });
+      $("jk-msg").textContent = "Shopify drafts staged: one approval in your inbox creates " +
+        "them as DRAFT products. Nothing is published.";
+    } catch (e) { $("jk-msg").textContent = `Couldn't stage Shopify drafts (${e.message}).`; }
+  });
   $("mn-posts").addEventListener("click", async () => {
     const codes = $("of-codes").value.split(",").map((c) => c.trim()).filter(Boolean);
     try {

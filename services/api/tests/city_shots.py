@@ -1211,3 +1211,46 @@ def test_work_timeline_shots(client, world, make_token, maker, owner_db, drain, 
         page.wait_for_selector("[data-panel] .wk-tool", timeout=20_000)
         page.wait_for_timeout(3000)
         page.screenshot(path=str(OUT / f"{where}-work-city.png"))
+
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_shop_batch_shots(client, world, make_token, maker, owner_db, drain, where,
+                          monkeypatch):
+    """ADR-094: real Whop offers staged as Shopify drafts behind one approval."""
+    from test_console_ui import console
+    from test_shop_batch import PAYMENTS, FakeWhop, Writer
+    from test_whop import courses_biz
+
+    from jackson_api.connectors import whop as W
+    from jackson_api.models_ai.router import ModelRouter
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("WHOP_API_KEY", "whop-key")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    monkeypatch.setattr(W, "client", lambda: FakeWhop(PAYMENTS))
+    seed(owner_db, world, maker)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    h = auth(make_token, world.alice)
+    client.post(f"/tenants/{world.tenant_a}/tool-grants", headers=h,
+                json={"tool_name": "shopify.drafts", "business_id": str(stu)})
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#mn-shop")
+        page.click("#mn-shop")
+        page.wait_for_selector("#jk-msg:has-text('Shopify drafts staged')")
+        page.locator("#money").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-shop-console.png"))
+    w = Worker(maker, retry_base_seconds=0,
+               router=ModelRouter(providers={"anthropic": Writer()}))
+    for _ in range(3):
+        w.run_once()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate("window.__cityFlyTo({kind: 'ceo'})")
+        page.wait_for_selector("[data-panel] :text('Shopify DRAFT')", timeout=20_000)
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-shop-approval.png"))

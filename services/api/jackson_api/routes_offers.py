@@ -60,6 +60,34 @@ def money_posts(tenant_id: uuid.UUID, body: PushIn, w: TenantWriter, db: DB) -> 
     return {"runs": [str(i) for i in ids], "days": 3, "posted": False}
 
 
+class ShopBatchIn(BaseModel):
+    business_id: uuid.UUID | None = None
+
+
+@router.post("/tenants/{tenant_id}/shop/batch", status_code=202)
+def shop_batch(tenant_id: uuid.UUID, body: ShopBatchIn, w: TenantWriter, db: DB) -> dict:
+    """ADR-094: stage STU's real Whop offers as Shopify drafts behind one approval."""
+    from . import money as M
+    from .runs import CommandError, create_run
+
+    if w.role != "owner":
+        raise HTTPException(403, "only the owner stages Shopify drafts")
+    bid = body.business_id or M.default_business(db, tenant_id)
+    try:
+        run, _ = create_run(db, tenant_id, w.user_id, {
+            "type": "EXECUTE", "objective": "Stage Shopify drafts from real Whop offers",
+            "business_id": str(bid) if bid else None,
+            "idempotency_key": f"shop-batch-{uuid.uuid4().hex}"},
+            first_task={"kind": "shopify_batch", "title": "Stage Shopify drafts from real "
+                        "Whop offers", "tool_scope": ["shopify.drafts"],
+                        "input": {"business_id": str(bid) if bid else None}})
+    except CommandError as e:
+        db.rollback()
+        raise HTTPException(e.status, e.message) from None
+    db.commit()
+    return {"run_id": str(run.id), "published": False}
+
+
 @router.get("/tenants/{tenant_id}/offers/facts")
 def offer_facts(tenant_id: uuid.UUID, m: TenantMember, db: DB,
                 business_id: uuid.UUID | None = None) -> dict:
