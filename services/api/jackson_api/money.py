@@ -150,14 +150,24 @@ def post_handler(ctx):
         brand = (db.scalar(select(Business.name).where(Business.id == bid)) if bid else None) \
             or "Steady's community"
         db.rollback()
+    from .drafting import label, write
+
     kind, day = inp["post"], date.fromisoformat(inp["day"])
-    text = post_text(kind, brand, list(inp["codes"]), ends.date(), f)
+    codes = list(inp["codes"])
+    base = post_text(kind, brand, codes, ends.date(), f)
+    d = write(ctx, f"day_post:{kind}", purpose=f"a {kind.replace('_', ' ')} social post for "
+              f"{day:%a %b %d}", template=base, limit=500,
+              facts={"brand": brand, "codes": codes, "codes_end": f"{ends.date():%b %d}",
+                     "real_whop": {k: f[k] for k in ("sales_90d", "members_active",
+                                                     "members_lapsed")}},
+              must_keep=[brand] + ([] if kind == "after" else codes))
+    text = d["text"]
     ctx.authorize(Action(Category.PUBLIC_POST,
                          f"post for {day:%a %b %d} ({kind.replace('_', ' ')}) for {brand}\n\n"
                          f"{text}\n\n---\nReal Whop numbers: {f['sales_90d']} sales in 90 days, "
                          f"{f['members_active']} active and {f['members_lapsed']} lapsed "
-                         f"members. Code uses: {f['code_uses_note']}.",
+                         f"members. Code uses: {f['code_uses_note']}.\n{label(d)}",
                          channel="social", target="weekend_posts", always_ask=True))
     return TaskResult({"approved": True, "posted": False, "day": day.isoformat(),
-                       "post": kind, "text": text,
+                       "post": kind, "text": text, "written_by": d["by"],
                        "reason": "approved as a draft: nothing is posted from here"})

@@ -142,13 +142,20 @@ def draft_handler(ctx):
     if audience == 0:
         return TaskResult({"skipped": f"no {'lapsed' if kind == 'lapsed_email' else 'active'} "
                            "Whop members to write to (real count is 0)", "facts": f})
+    from .drafting import label, write
+
+    d = write(ctx, f"offer:{kind}", purpose=kind.replace("_", " ") + " (body only; the "
+              "subject is fixed)", template=text, facts={"brand": brand, "codes": codes,
+                                                       "ends": ends, "audience": audience},
+              must_keep=[brand, ends] + codes + (["STOP"] if kind != "community_post" else []))
+    text = d["text"]
     cat = Category.PUBLIC_POST if kind == "community_post" else Category.OUTBOUND_CAMPAIGN
     ctx.authorize(Action(cat, f"{kind.replace('_', ' ')} for {' + '.join(codes)} "
                          f"(audience: {audience} real Whop members)\nSubject: {subject}\n\n"
-                         f"{text}\n\n---\n{plan_text(brand, codes, ends_at, f)}",
+                         f"{text}\n\n---\n{plan_text(brand, codes, ends_at, f)}\n{label(d)}",
                          channel="email" if cat == Category.OUTBOUND_CAMPAIGN else "social",
                          target="offer_push", always_ask=True))
     return TaskResult({"approved": True, "sent": False, "subject": subject,
-                       "audience": audience, "facts": f,
+                       "audience": audience, "facts": f, "written_by": d["by"],
                        "reason": "approved as a draft: Whop doesn't give Jackson members' "
                                  "emails, so it is not sent from here"})

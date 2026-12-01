@@ -379,8 +379,16 @@ async function systemStatus() {
     if (w.last_start === "unexpectedly") parts.push("worker restarted unexpectedly");
     else if (w.restart_without_deploy) parts.push("worker restarted without a deploy");
     if (w.unexpected_restarts_7d) parts.push(`${w.unexpected_restarts_7d} unexpected restart(s) in 7 days`);
+    const c = s.claude || {};  // ADR-090: proof Claude is really used
+    if (c.key_set !== undefined) {
+      parts.push(c.problem ? `Claude: ${c.problem}` :
+        `Claude LIVE · ${c.live_calls_24h} calls today ($${(c.cost_usd_24h || 0).toFixed(2)})` +
+        (c.last_live_call_at ? `, last ${ago(c.last_live_call_at)}` : ", none yet") +
+        ` · drafts by Claude ${c.drafts_by_claude_24h}, template ${c.drafts_by_template_24h}`);
+    }
     el2.textContent = parts.join(" · ");
-    el2.className = "sys-status" + ((!w.alive || w.last_start === "unexpectedly") ? " warn" : "");
+    el2.className = "sys-status" + ((!w.alive || w.last_start === "unexpectedly" ||
+      (s.claude || {}).problem) ? " warn" : "");
   } catch (e) { el2.textContent = `System status unavailable (${e.message}).`; }
 }
 
