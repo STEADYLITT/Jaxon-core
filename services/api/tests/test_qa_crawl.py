@@ -86,7 +86,7 @@ def rich(client, world, make_token, maker, owner_db, drain):
 @pytest.mark.parametrize("where", ["desktop", "phone"])
 def test_console_has_no_errors_or_sideways_scroll(client, rich, make_token, where):
     with browse(client, where) as (page, bad):
-        page.goto("http://console.test/console")
+        page.goto("http://console.test/console#more")  # ADR-104: classic sections are under More
         page.fill("#token", make_token(rich.alice))
         page.fill("#tenant", str(rich.tenant_a))
         page.click("#go")

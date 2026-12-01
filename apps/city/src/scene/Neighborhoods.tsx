@@ -1,5 +1,6 @@
 // Neighborhoods (ADR-112): each department's block is tinted with its neighborhood's colour
-// and every neighborhood has a name you can click to zoom in. Empty lots say FOR LEASE:
+// and every neighborhood has its name on the ground (the tint never takes a click
+// from a building; the breadcrumb, Jarvis and the list zoom to a neighborhood). Empty lots say FOR LEASE:
 // room for the next department, company or venture. Nothing moves here; it is a map.
 import { useMemo } from "react";
 
@@ -31,7 +32,6 @@ function labelAt(c: [number, number, number]): [number, number, number] {
 
 export function Neighborhoods({ count, extra }: { count: number; extra: number }) {
   const depts = useCity((st) => st.snapshot?.departments);
-  const setFocus = useCity((st) => st.setFocus);
   const hoods = useMemo(() => hoodsOf(depts ?? []), [depts]);
   const lease = useMemo(() => freeLots(count, extra).slice(2 + extra), [count, extra]);
   if (!depts) return null;
@@ -43,8 +43,7 @@ export function Neighborhoods({ count, extra }: { count: number; extra: number }
             const [x, , z] = buildingPos(d, count);
             return (
               <mesh key={d.id} position={[x, 0.255, z]} rotation-x={-Math.PI / 2}
-                name={`hood-${hood.id}`}
-                onClick={(e) => { e.stopPropagation(); setFocus({ kind: "hood", id: hood.id }); }}>
+                name={`hood-${hood.id}`} raycast={() => null}>
                 <planeGeometry args={[BLOCK + 2, BLOCK + 2]} />
                 <meshBasicMaterial color={hood.color} transparent opacity={0.07} depthWrite={false} />
               </mesh>

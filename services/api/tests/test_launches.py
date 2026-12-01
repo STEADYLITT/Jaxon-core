@@ -434,7 +434,7 @@ def test_console_launch_button_approves_a_launch(client, world, alice, owner_db)
         b = pw.chromium.launch(executable_path=exe, args=["--no-sandbox"] if exe else [])
         page = b.new_page()
         page.route("**/*", proxy)
-        page.goto("http://console.test/console")
+        page.goto("http://console.test/console#more")  # ADR-104: Launch lives under More
         page.fill("#token", token)
         page.fill("#tenant", str(world.tenant_a))
         page.click("#go")

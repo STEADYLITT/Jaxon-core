@@ -9,8 +9,9 @@ lots, zoom levels with a breadcrumb and Back, and go-to ("take me to marketing")
   the default camera), East Side, Back Bay and West Side. Quarters, not themes, because
   departments' lots never move and same-theme departments sit all round the ring; a
   quarter is one contiguous area you can fly to. Each block is tinted with its quarter's
-  colour and the quarter's name sits on the ground past its blocks; clicking a tinted
-  block zooms to that neighborhood.
+  colour and the quarter's name sits on the ground past its blocks. The tint never takes a
+  click away from a building; the breadcrumb, Jarvis ("take me to Back Bay") and the list's
+  "show in City" zoom to a neighborhood.
 - Every empty lot (after the Agent Factory, company districts and venture sites) is
   outlined and says FOR LEASE: room for the next department, company or venture.
 - Zoom levels: City › Neighborhood › Building › Floor › Agent. While zoomed in, a
