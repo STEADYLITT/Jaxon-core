@@ -755,3 +755,9 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .crumbs .crumb-back { min-height: 32px; padding: 0 10px; border: 1px solid rgba(56, 232, 255, 0.5); color: #e6faff; }
 .crumbs [aria-current] { color: #e6faff; font-weight: 700; }
 @media (max-width: 599px) { .crumbs { top: 54px; z-index: 8; font-size: 11px; width: max-content; } }
+
+/* ADR-113: building cutaway floor tags */
+.floor-tag { display: flex; flex-direction: column; gap: 1px; padding: 3px 8px; white-space: nowrap;
+  background: rgba(4, 12, 24, 0.78); border-left: 2px solid #38e8ff; font-size: 11px; transform: translateX(50%); }
+.floor-tag b { color: #e6faff; font-weight: 700; }
+.floor-tag small { color: #9eefff; opacity: 0.8; font-size: 10px; }

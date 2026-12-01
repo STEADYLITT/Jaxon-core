@@ -1762,3 +1762,27 @@ def test_neighborhoods_nav_shots(client, world, make_token, maker, owner_db, dra
         page.click("#crumb-back")
         page.wait_for_selector("#crumbs", state="detached")
         assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_cutaway_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-113: zooming to a building opens its cutaway: a slab per floor, a desk per real
+    agent in its real status colour, a lit figure where an agent is working, and a tag per
+    floor; clicking a floor goes inside."""
+    from conftest import new_run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    new_run(client, world, make_token, objective="Write an Instagram post about the grip")
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("#jarvis-core")
+        page.click("#jarvis-core")
+        page.fill("#command", "take me to marketing")
+        page.press("#command", "Enter")
+        page.wait_for_selector(".floor-tag", timeout=20_000)
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-cutaway.png"))
+        assert page.locator(".floor-tag").count() >= 2
+        assert problems == [], problems

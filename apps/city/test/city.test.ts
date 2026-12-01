@@ -337,3 +337,17 @@ describe("navigation (ADR-112)", () => {
     expect(goTo("take me to atlantis", s)).toBeUndefined();
   });
 });
+
+describe("building cutaway (ADR-113)", () => {
+  it("places one desk per agent inside the slab and summarises real statuses", async () => {
+    const { deskSpots, floorSummary } = await import("../src/scene/Cutaway");
+    expect(deskSpots(0)).toEqual([]);
+    const s = deskSpots(8, 4.8);
+    expect(s).toHaveLength(8);
+    expect(s.every(([x, z]) => Math.abs(x) < 2.4 && Math.abs(z) < 2.4)).toBe(true);
+    expect(new Set(s.map((p) => p.join())).size).toBe(8);
+    const a = agent({ status: "working" }), b = agent({ id: "a2", status: "waiting" });
+    expect(floorSummary([a, b])).toBe("2 agents · 1 working · 1 waiting on you");
+    expect(floorSummary([agent({ status: "idle" })])).toBe("1 agent · all quiet");
+  });
+});

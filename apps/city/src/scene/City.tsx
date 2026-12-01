@@ -19,6 +19,7 @@ import { IdeaBoard } from "./IdeaBoard";
 import { Districts } from "./Districts";
 import { VentureSites } from "./Ventures";
 import { Streets } from "./Streets";
+import { Cutaway } from "./Cutaway";
 import { Neighborhoods, hoodsOf } from "./Neighborhoods";
 import { CeoTower, HoloLot, JaxonOrb, Tower as DeptTower, crownH } from "./Architecture";
 import { Office } from "./Office";
@@ -404,6 +405,7 @@ function floorsLine(d: Department): string {
 function Building({ d, n }: { d: Department; n: number }) {
   const [x, , z] = buildingPos(d, n);
   const rot = facing(d, n);
+  const open = useCity((st) => st.focus?.kind === "building" && st.focus.id === d.id);
   if (!d.staffed) {
     return (
       <group position={[x, 0, z]} rotation-y={rot} name={`lot-${d.key}`}
@@ -416,6 +418,15 @@ function Building({ d, n }: { d: Department; n: number }) {
     );
   }
   const h = buildingHeight(d);
+  if (open) {  // ADR-113: the cutaway replaces the tower while you're looking at it
+    return (
+      <group position={[x, 0, z]} rotation-y={rot} name={`building-${d.key}`}>
+        <Cutaway d={d} h={h} />
+        <Label position={[0, h + 1.6, 0]} className="label holo" always>{d.name}
+          <small className="floors">{floorsLine(d)}</small></Label>
+      </group>
+    );
+  }
   return (
     <group position={[x, 0, z]} rotation-y={rot} name={`building-${d.key}`}
       onClick={(e) => { e.stopPropagation(); useCity.getState().setFocus({ kind: "building", id: d.id }); }}
@@ -455,9 +466,12 @@ function Windows({ s }: { s: Snapshot }) {
       map = past.current.map;
       now = r.clock;
     }
+    const f = useCity.getState().focus;
+    const opened = f?.kind === "building" ? f.id : null; // ADR-113: its cutaway shows the desks
     spots.forEach((w, i) => {
       tmp.position.set(...w.pos);
       tmp.rotation.set(0, w.rotY, 0);
+      tmp.scale.setScalar(opened && byId.get(w.agentId)?.department_id === opened ? 0 : 1);
       tmp.updateMatrix();
       m.setMatrixAt(i, tmp.matrix);
       let a = byId.get(w.agentId);
