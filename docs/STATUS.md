@@ -1,6 +1,6 @@
 # Jackson OS: status
 
-_Last updated: 1 December 2026, evening: Whop people, the webhook log, tile warnings, the quality gate and customers. The overnight list is below it._
+_Last updated: 1 December 2026, night: the Jackson app in the console (Home, Ideas, Execute pipeline, Ops, Spend, replay any day) and City V3 (the Jarvis core, the Second Brain, HUD style, neighborhoods and navigation). The evening and overnight lists are below it._
 
 Rules held throughout:
 - No Railway changes.
@@ -8,6 +8,62 @@ Rules held throughout:
 - Nothing published, posted, sent or charged without an approval.
 - Real data only (Rule Zero); MOCK is labelled.
 - Every change went in as its own PR, with tests and desktop and phone screenshots, and merged only when CI was green.
+
+## The Jackson app in the console (top priority)
+
+The console now opens on a phone-first app with five tabs: **Home, Ideas, Ops, Spend, More**. More is the old console, unchanged.
+
+| PR | What Steady gets |
+|---|---|
+| #110 | **Home.** Jackson's message for today, real KPI tiles (money this month, waiting on you, working now, AI spend), and recent activity. |
+| #111 | **Ideas.** Ideas sorted into Pending, Executing, Completed and Rejected. Each idea shows Jackson's analysis with sources, and a profit range labelled ESTIMATE. The range moves only the guessed inputs (±50%); the sourced inputs stay fixed. You also see the cost to execute, the risks and the departments. **EXECUTE** is your one Launch approval, with the cap shown before you confirm. **Reject** sets the idea aside. |
+| #112 | **Execute pipeline.** After EXECUTE, the idea's departments each get a real progress bar, plus every step's state (queued, working, waiting on you, failed, done), who is on it, and when it started. A step's ETA is the median of how long that kind of step really took before; it says "estimating" until there is history. Steps that need you say exactly what to do. Failures show the reason and a **Retry**. When everything is done it shows LIVE with the real link and real sales. |
+| #113 | **Ops.** Every command that went out, with its state, tasks done/failed, the agents on it, what it built (files, posts, Shopify drafts), and start and finish times. Filter by Working, Waiting on you, Done or Failed, or search. |
+| #114 | **Spend.** What Jackson spent today or this month, as line items by task, agent, department, model or tool. Each line opens its runs in Ops. It also shows the AI cap left, and the projected month as an ESTIMATE with its assumptions. The City's AI cost number has a "What did I spend on? →" link to this page. |
+| #115 | **Replay any day in the City.** Pick a day, then play or pause at 1×, 4×, 16× or 60×, or scrub to a moment. "Skip quiet" jumps over gaps between events. "At their desks" shows each agent's real last action at that moment. Every motion comes from the event log; an empty day stays empty. |
+
+Design notes: `docs/adr/0104` to `0109`. Screenshots: `docs/city-shots/49-app-home` to `54-replay-day`.
+
+### What really runs end to end today, and what waits on a connection
+- **Runs end to end:**
+  - Course and site builds.
+  - Drafts of posts, emails and ads, written by Claude when Claude is LIVE.
+  - Shopify DRAFT products, after one yes.
+  - Community setup, with the Discord and Telegram keys.
+  - Opportunity scans (YouTube plus Claude).
+  - Whop sales, members and the webhook log.
+  - The AI cost guard.
+- **Waits, and says exactly what is missing:**
+  - Research on the web needs `APIFY_TOKEN`, and its paid search asks your OK.
+  - Publishing a post needs Upload-Post.
+  - Live ads need the Meta or TikTok keys.
+  - Sending email needs Resend plus your approval for each send.
+  - Going live on a domain is its own production approval.
+  - Real sales on the LIVE line need Whop (or Shopify) sales for that business.
+- **Never without you:** sending, posting, publishing, charging, and spending beyond the cap.
+
+## City V3
+
+| PR | What Steady gets |
+|---|---|
+| #116 | **The Jarvis core and the Second Brain.** A holographic orb replaces the bottom bar. Its four states are driven by real activity: idle, listening (mic open), thinking (a question is in flight) and speaking (it pulses with the real loudness of the spoken reply). Click the orb to open Jarvis: type, hold-to-talk, voice replies, a **Performance** toggle (on by default on phones) and **Second Brain**. The Second Brain is Jackson's real memory as a 3D graph: businesses, kinds of memory, every memory, and customers. Customer names are shown to you only; anyone else sees just a count. |
+| #117 | **HUD style.** Orbitron and Oxanium fonts (free licence, self-hosted) and clipped corners. Edge gauges along the sides show real numbers: agents online, tasks OK today, AI budget used, and waiting on you. Cyan is normal, amber needs attention, green is good, and red appears only when something failed. "Failed today: 0" is no longer red. |
+| #118 | **Neighborhoods and navigation (part 1 of 12).** The map has four neighborhoods: Front Street, East Side, Back Bay and West Side. Each is a quarter of the City, tinted, with its name on the ground. Every empty lot says FOR LEASE. Zooming in shows a breadcrumb (City › neighborhood › building › floor › agent) with **Back**; Escape also goes back. Type "take me to marketing" (or a neighborhood, agent, the CEO tower, the factory, the board) and the camera flies there. If nothing matches, Jarvis says so. |
+
+Design notes: `docs/adr/0103`, `0110`, `0111`, `0112`. Screenshots: `docs/city-shots/55-jarvis-core` to `57-neighborhoods`.
+
+**Why quarters, not themes:** departments' lots never move, and same-theme departments sit all around the ring. So a "Media Row" would have been four scattered blocks. Quarters are places you can actually fly to.
+
+**City V3 still to come, in order:**
+1. Building cutaway.
+2. Agent farm.
+3. Mail letter.
+4. Follow cam.
+5. Click the monitor (Cancel goes through approvals).
+6. Meetings.
+7. Phone list.
+8. Idle costs nothing.
+9. Effects (last).
 
 ## What changed this evening
 
