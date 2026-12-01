@@ -514,3 +514,14 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .err44 { margin-top: .3rem; color: #ff9a9a; font-size: .85rem; }
 .dept44.st-f { border-color: rgba(255, 107, 107, .5); }
 .dept44.st-y { border-color: rgba(255, 210, 74, .5); }
+/* ADR-107: Ops */
+.search44 { width: 100%; margin: 0 0 .8rem; padding: .7rem .9rem; border-radius: 12px; background: #0d1524;
+  border: 1px solid rgba(143, 216, 255, .15); color: #f2f8ff; font: inherit; }
+.op-top { display: flex; justify-content: space-between; align-items: center; }
+.op-top time { color: #6c7a8f; font-size: .75rem; }
+.op-obj { margin: .4rem 0 .2rem; color: #f2f8ff; font-size: .95rem; overflow-wrap: anywhere; }
+.badge44.s-succeeded { border-color: #38e8ff; color: #38e8ff; margin-left: 0; }
+.badge44.s-running, .badge44.s-queued { border-color: #40e0a0; color: #40e0a0; margin-left: 0; }
+.badge44.s-waiting_approval { border-color: #ffd24a; color: #ffd24a; margin-left: 0; }
+.badge44.s-failed, .badge44.s-canceled { border-color: #ff6b6b; color: #ff9a9a; margin-left: 0; }
+.built44 { margin: .3rem 0 0; font-size: .8rem !important; color: #b8c6d8; }

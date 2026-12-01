@@ -1549,3 +1549,34 @@ def test_app_pipeline_shots(client, world, make_token, maker, owner_db, drain, w
         page.wait_for_selector("#tab-ops .dept44")
         page.wait_for_timeout(400)
         page.screenshot(path=str(OUT / f"{where}-pipeline.png"), full_page=where == "phone")
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_app_ops_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-107: Ops: every command, its state, tasks, agents, builds and times, filterable."""
+    from test_console_ui import console
+    from test_drafting import ends
+    from test_offer_push import whop_rows
+    from test_whop import courses_biz
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    whop_rows(owner_db, world, stu)
+    h = auth(make_token, world.alice)
+    client.post(f"/tenants/{world.tenant_a}/money/posts", headers=h,
+                json={"codes": ["BLACKFRIDAY"], "ends_at": ends()})
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(6):
+        w.run_once()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.evaluate("location.hash = 'ops'")
+        page.wait_for_selector("#tab-ops .op44")
+        page.wait_for_timeout(400)
+        page.screenshot(path=str(OUT / f"{where}-ops.png"), full_page=where == "phone")
+        page.click("#tab-ops .chip44[data-filter='waiting']")
+        page.wait_for_selector("#tab-ops .chip44.on[data-filter='waiting']")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-ops-waiting.png"), full_page=where == "phone")
+        assert not errors, errors

@@ -170,6 +170,15 @@ def app_retry_step(tenant_id: uuid.UUID, lid: uuid.UUID, sid: uuid.UUID,
     return {"retried": str(sid), "run_id": run_id}
 
 
+@router.get("/tenants/{tenant_id}/app/ops")
+def app_ops(tenant_id: uuid.UUID, member: TenantMember, db: DB, status: str | None = None,
+            q: str = "") -> dict:
+    """ADR-107: every command that went out, its state, tasks, agents, builds and times."""
+    from .app44 import ops
+
+    return ops(db, tenant_id, status, q)
+
+
 @router.get("/tenants/{tenant_id}/jackson/home")
 def home(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     from .ideas import missing_keys

@@ -327,3 +327,69 @@ def pipeline(db, tenant_id, lid) -> dict | None:
             if total else 0, "done": done, "total": total,
             "departments": list(depts.values()), "steps": rows, "live": live,
             "waiting_on_you": [r for r in rows if r["state"] == "waiting on you"]}
+
+
+# --- Ops (ADR-107) -----------------------------------------------------------------------
+
+OPS_FILTERS = {"working": ("queued", "running"), "waiting": ("waiting_approval",),
+               "done": ("succeeded",), "failed": ("failed", "canceled")}
+
+
+def ops(db, tenant_id, status: str | None = None, q: str = "", limit: int = 60) -> dict:
+    """Every command and run that went out, from real rows: what it was, its state, its
+    tasks (done/failed), the agents on it, what it built, when it started and finished."""
+    from .models import Artifact, ContentItem, Event, ShopProduct, WorkflowRun
+
+    qy = select(WorkflowRun).where(WorkflowRun.tenant_id == tenant_id)
+    if status in OPS_FILTERS:
+        qy = qy.where(WorkflowRun.status.in_(OPS_FILTERS[status]))
+    if q.strip():
+        qy = qy.where(WorkflowRun.objective.ilike(f"%{q.strip()[:80]}%"))
+    runs = list(db.scalars(qy.order_by(WorkflowRun.created_at.desc()).limit(limit)))
+    ids = [r.id for r in runs]
+    tasks: dict = {i: [] for i in ids}
+    agents: dict = {i: set() for i in ids}
+    built: dict = {i: [] for i in ids}
+    if ids:
+        for t in db.scalars(select(Task).where(Task.run_id.in_(ids))):
+            tasks[t.run_id].append(t)
+        names = {a.id: a.name for a in db.scalars(select(Agent).where(
+            Agent.tenant_id == tenant_id))}
+        for rid, aid in db.execute(select(Event.run_id, Event.agent_id).where(
+                Event.tenant_id == tenant_id, Event.run_id.in_(ids),
+                Event.agent_id.is_not(None)).distinct()).all():
+            if aid in names:
+                agents[rid].add(names[aid])
+        for rid, kind, meta in db.execute(select(Artifact.run_id, Artifact.kind,
+                                                 Artifact.meta).where(
+                Artifact.run_id.in_(ids))).all():
+            m = meta or {}
+            built[rid].append(f"{kind}: {m.get('title') or m.get('type') or 'file'}"[:120])
+        for rid, ch, st, title in db.execute(select(ContentItem.run_id, ContentItem.channel,
+                                                    ContentItem.status, ContentItem.title)
+                                             .where(ContentItem.run_id.in_(ids))).all():
+            built[rid].append(f"{ch} {st}: {title}")
+        for rid, title, st in db.execute(select(ShopProduct.run_id, ShopProduct.title,
+                                                ShopProduct.status).where(
+                ShopProduct.run_id.in_(ids))).all():
+            built[rid].append(f"Shopify {st}: {title}")
+    rows = []
+    for r in runs:
+        ts = tasks[r.id]
+        started = min((t.started_at for t in ts if t.started_at), default=None)
+        finished = max((t.finished_at for t in ts if t.finished_at), default=None) \
+            if r.status in ("succeeded", "failed", "canceled") else None
+        err = next((t.error for t in ts if t.status == "failed" and t.error), None)
+        rows.append({"id": str(r.id), "objective": r.objective[:300], "type": r.command_type,
+                     "status": r.status, "created_at": r.created_at.isoformat(),
+                     "started_at": started.isoformat() if started else None,
+                     "finished_at": finished.isoformat() if finished else None,
+                     "tasks": len(ts), "done": sum(t.status == "succeeded" for t in ts),
+                     "failed": sum(t.status == "failed" for t in ts),
+                     "agents": sorted(agents[r.id]), "built": built[r.id][:8],
+                     "error": (err or "")[:240] or None})
+    counts = dict(db.execute(select(WorkflowRun.status, func.count()).where(
+        WorkflowRun.tenant_id == tenant_id).group_by(WorkflowRun.status)).all())
+    return {"rows": rows, "counts": {k: sum(int(counts.get(s, 0)) for s in v)
+                                     for k, v in OPS_FILTERS.items()}
+            | {"all": sum(int(v) for v in counts.values())}}

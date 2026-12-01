@@ -276,6 +276,50 @@
     pipeTimer = setTimeout(() => { if (location.hash === `#ops/launch/${lid}` && !document.hidden) pipelineView(lid); }, 8000);
   }
 
+  // --- Ops list (ADR-107) ---------------------------------------------------------------
+  let opsFilter = "all";
+  let opsQuery = "";
+  loaders.opsList = async function () {
+    const box = $("tab-ops");
+    try {
+      const r = await api(`/app/ops?${opsFilter !== "all" ? `status=${opsFilter}&` : ""}q=${encodeURIComponent(opsQuery)}`);
+      clear(box);
+      const chips = el("div", "chips44");
+      [["all", "All"], ["working", "Working"], ["waiting", "Waiting on you"], ["done", "Done"],
+        ["failed", "Failed"]].forEach(([k, label]) => {
+        const b = el("button", `chip44${k === opsFilter ? " on" : ""}`, `${label} ${r.counts[k] ?? 0}`);
+        b.dataset.filter = k;
+        b.addEventListener("click", () => { opsFilter = k; loaders.opsList(); });
+        chips.appendChild(b);
+      });
+      box.appendChild(chips);
+      const search = el("input", "search44", "");
+      search.type = "search"; search.placeholder = "Search commands"; search.value = opsQuery;
+      search.addEventListener("change", () => { opsQuery = search.value; loaders.opsList(); });
+      box.appendChild(search);
+      if (!r.rows.length) box.appendChild(el("p", "quiet c44", "Nothing here."));
+      r.rows.forEach((x) => {
+        const c = card(`op44 st-${x.status}`);
+        c.dataset.run = x.id;
+        const top = el("div", "op-top");
+        top.appendChild(el("span", `badge44 s-${x.status}`, x.status.replace("_", " ")));
+        top.appendChild(el("time", "", ago(x.created_at)));
+        c.appendChild(top);
+        c.appendChild(el("p", "op-obj", x.objective));
+        c.appendChild(el("p", "meta", `${x.type} · ${x.done}/${x.tasks} tasks done` +
+          (x.failed ? ` · ${x.failed} failed` : "") +
+          (x.agents.length ? ` · ${x.agents.join(", ")}` : "") +
+          (x.started_at ? ` · started ${ago(x.started_at)}` : "") +
+          (x.finished_at ? ` · finished ${ago(x.finished_at)}` : "")));
+        if (x.built.length) {
+          const ul = el("ul", "built44"); x.built.forEach((b) => ul.appendChild(el("li", "", b))); c.appendChild(ul);
+        }
+        if (x.error) c.appendChild(el("p", "err44", x.error));
+        box.appendChild(c);
+      });
+    } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load Ops (${e.message}).`)); }
+  };
+
   loaders.ops = async function () {
     const parts = location.hash.replace("#", "").split("/");
     if (parts[1] === "launch" && parts[2]) return pipelineView(parts[2]);
