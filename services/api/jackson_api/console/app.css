@@ -390,3 +390,11 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 .wk-tool.bad { border-color: rgba(255, 120, 120, .5); color: #ff9a9a; }
 .wk-log { font-size: .72rem; opacity: .75; margin-top: .15rem; font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 .wk-out { font-size: .8rem; margin-top: .25rem; }
+/* ADR-095: safety */
+.sf { margin: .9rem 0; }
+.sf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: .6rem; margin-top: .4rem; }
+.sf-card { padding: .6rem .8rem; border-radius: 12px; border: 1px solid rgba(143, 216, 255, .16); background: rgba(10, 20, 34, .5); }
+.sf-card h4 { margin: 0 0 .3rem; font-size: .74rem; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.sf-card ol { margin: 0; padding-left: 1rem; font-size: .8rem; display: grid; gap: .2rem; }
+.sf-card li.warn { color: #ffb020; }
+.btn.mini { margin-left: .4rem; padding: .05rem .5rem; font-size: .72rem; }

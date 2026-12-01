@@ -623,3 +623,8 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .panel-side .wk-tool.bad { border-color: rgba(255, 120, 120, 0.5); color: #ff9a9a; }
 .panel-side .wk-log { font-size: 0.64rem; opacity: 0.7; font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 .panel-side .wk-out { font-size: 0.74rem; margin-top: 2px; }
+
+/* ADR-095: safety panel */
+.panel-side .sf h3 { margin: 10px 0 4px; font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: #8fd8ff; }
+.panel-side .sf li { font-size: 0.78rem; }
+.panel-side .sf li.warn { color: #ffb020; }

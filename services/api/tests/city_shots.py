@@ -1254,3 +1254,45 @@ def test_shop_batch_shots(client, world, make_token, maker, owner_db, drain, whe
         page.wait_for_selector("[data-panel] :text('Shopify DRAFT')", timeout=20_000)
         page.wait_for_timeout(3000)
         page.screenshot(path=str(OUT / f"{where}-shop-approval.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_safety_shots(client, world, make_token, maker, owner_db, drain, where,
+                      monkeypatch):
+    """ADR-095: failed work, key ages, backup check and the week (internal only)."""
+    from datetime import UTC, datetime, timedelta
+
+    from test_console_ui import console
+    from test_safety import failed
+
+    from jackson_api.db import bind_tenant
+    from jackson_api.governance import audit
+    from jackson_api.models import AuditEvent
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("WHOP_API_KEY", "whop-key")
+    seed(owner_db, world, maker)
+    failed(owner_db, world, "whop_sync", "Whop isn't connected: set WHOP_API_KEY in Railway", 2)
+    failed(owner_db, world, "idea_scan", "ReadTimeout after 30 seconds (attempt 3)")
+    bind_tenant(owner_db, world.tenant_a)
+    audit(owner_db, world.tenant_a, None, "connector.tested", "Connector", None,
+          connector="whop", ok=True)
+    owner_db.commit()
+    owner_db.execute(AuditEvent.__table__.update().where(
+        AuditEvent.tenant_id == world.tenant_a, AuditEvent.action == "connector.tested")
+        .values(created_at=datetime.now(UTC) - timedelta(days=95)))
+    owner_db.commit()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#sf-keys li")
+        page.locator("#safety").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-safety-console.png"))
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate("window.__cityFlyTo({kind: 'safety'})")
+        page.wait_for_selector("[data-panel] :text('Key ages')", timeout=20_000)
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-safety-city.png"))

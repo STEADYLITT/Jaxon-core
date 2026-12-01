@@ -60,6 +60,8 @@ export function JarvisHud() {
             onClick={() => useCity.getState().setFocus({ kind: "activity" })}>Work timeline →</button>
           <button type="button" className="jv-ready" id="livedata-open"
             onClick={() => useCity.getState().setFocus({ kind: "livedata" })}>Live data →</button>
+          <button type="button" className="jv-ready" id="safety-open"
+            onClick={() => useCity.getState().setFocus({ kind: "safety" })}>Safety →</button>
           <button type="button" className="jv-ready" id="readiness-open"
             onClick={() => useCity.getState().setFocus({ kind: "readiness" })}>Launch readiness →</button>
         </div>

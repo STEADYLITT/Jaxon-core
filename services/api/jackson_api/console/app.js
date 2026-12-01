@@ -750,6 +750,7 @@ function renderHome(h) {
   loadScans();
   loadTiles(false);
   loadWork();
+  loadSafety();
 }
 
 // ADR-091: the last scans: what they found, from which real sources, what they cost.
@@ -840,6 +841,45 @@ async function loadWork() {
     });
   } catch (e) { clear(ol); li(ol, `Couldn't load the work timeline (${e.message}).`); }
   if (!workTimer) workTimer = setInterval(() => { if (!document.hidden) loadWork(); }, 10000);
+}
+
+// ADR-095: hands-off safety: failed work, key ages, backup check, the week.
+async function loadSafety() {
+  try {
+    const r = await api("/safety");
+    const f = $("sf-failed"); clear(f);
+    if (!r.failed.length) li(f, "No failed work.");
+    r.failed.forEach((g) => {
+      const x = li(f, `${g.count}× ${g.kind.replace(/_/g, " ")}: ${g.error.slice(0, 140)} → ${g.fix}`);
+      if (g.retryable) {
+        const b = el("button", "btn mini", "Retry");
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          try { await api(`/safety/retry/${g.task_ids[0]}`, { method: "POST" }); b.textContent = "Retried"; }
+          catch (e) { b.textContent = `Couldn't (${e.message})`; }
+        });
+        x.appendChild(b);
+      }
+    });
+    const k = $("sf-keys"); clear(k);
+    if (!r.keys.length) li(k, "No keys configured.");
+    r.keys.forEach((x) => li(k, `${x.name}: ${x.days == null ? "not tested yet" : `${x.days} days`} · ${x.note}`,
+      x.rotate ? "warn" : ""));
+    const b = $("sf-backup"); clear(b);
+    r.backup.checks.forEach((c) => li(b, `${c.ok ? "OK" : "PROBLEM"} · ${c.detail}`, c.ok ? "" : "warn"));
+    li(b, `Railway backups: ${r.backup.railway_backups}`);
+    const w = r.weekly, wk = $("sf-week"); clear(wk);
+    li(wk, `AI spend: $${w.spend.month_usd.toFixed(2)} this month` +
+      (w.spend.budget_usd ? ` of $${w.spend.budget_usd.toFixed(0)}` : ""));
+    li(wk, `Went out: ${w.went_out.posts} posts, ${w.went_out.emails} emails` +
+      (w.went_out.posts_mock || w.went_out.emails_mock ? ` (MOCK, not counted: ${w.went_out.posts_mock} posts, ${w.went_out.emails_mock} emails)` : ""));
+    li(wk, `Approvals: ${w.approvals.approved} approved, ${w.approvals.rejected} rejected, ${w.approvals.waiting} waiting`);
+    li(wk, `Connections changed: ${w.connection_changes.length ? w.connection_changes.map((c) => `${c.connector} → ${c.to}`).join(", ") : "none"}`);
+    li(wk, `Unexpected restarts: ${w.unexpected_restarts} · failed tasks: ${w.failed_tasks}`);
+    const rot = r.keys.filter((x) => x.rotate).length;
+    $("sf-sum").textContent = `${r.failed.length} failure cause(s) · ${rot} key(s) to rotate · ` +
+      `backup check ${r.backup.ok ? "OK" : "has problems"}`;
+  } catch (e) { $("sf-sum").textContent = `Couldn't load safety (${e.message}).`; }
 }
 
 async function loadHome() {
