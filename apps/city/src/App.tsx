@@ -7,6 +7,7 @@ import { useCity } from "./lib/store";
 import { Hud } from "./ui/Hud";
 import { ListView } from "./ui/ListView";
 import { Breadcrumb } from "./ui/Breadcrumb";
+import { FollowBar } from "./ui/FollowBar";
 import { EdgeGauges } from "./ui/EdgeGauges";
 import { JarvisHud } from "./ui/JarvisHud";
 import { JarvisCore } from "./ui/JarvisCore";
@@ -121,6 +122,7 @@ export function App() {
       <Hud />
       {!showList && <EdgeGauges />}
       {!showList && !share && <Breadcrumb />}
+      {!showList && !share && <FollowBar />}
       {mode !== "list" && (
         <button className="toggle" id="list-toggle" onClick={toggle} aria-pressed={listView}>
           {listView ? "City" : "List"}

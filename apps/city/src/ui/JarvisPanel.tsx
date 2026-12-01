@@ -94,7 +94,7 @@ export function JarvisPanel() {
   async function ask(q: string) {
     const t = q.trim();
     if (!t || busy) return;
-    if (/^(please )?(take me to|go to|fly to|zoom to|go back to)\b/i.test(t)) {  // ADR-112
+    if (/^(please )?(take me to|go to|fly to|zoom to|go back to|follow)\b/i.test(t)) {  // ADR-112
       const st = useCity.getState();
       const to = goTo(t, st.snapshot);
       if (to === undefined) { setMsg("I couldn't find that in the City."); return; }

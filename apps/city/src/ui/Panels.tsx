@@ -169,6 +169,10 @@ export function AgentPanel({ id }: { id: string }) {
   return (
     <Shell title={d.name} label="agent" onClose={() => setFocus(back)}>
       <p className="role">{d.role}</p>
+      {!useCity.getState().shareToken && (
+        <button type="button" className="follow-btn" id="follow-agent"
+          onClick={() => setFocus({ kind: "follow", id })}>Follow {d.name} →</button>
+      )}
       <p data-state={st} className="state"><span className="dot" />{STATE[st]}{d.model ? ` · ${d.model}` : ""}</p>
       <dl className="stats">
         <div><dt>Cost today</dt><dd>${d.cost_today_usd.toFixed(4)}</dd></div>

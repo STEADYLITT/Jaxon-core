@@ -1756,7 +1756,8 @@ def test_neighborhoods_nav_shots(client, world, make_token, maker, owner_db, dra
         page.wait_for_timeout(2500)
         page.screenshot(path=str(OUT / f"{where}-goto-marketing.png"))
         page.click("#crumb-back")
-        page.wait_for_function("document.querySelectorAll('#crumbs li').length === 2")
+        page.wait_for_selector("#crumbs li:nth-child(3)", state="detached")
+        assert page.locator("#crumbs li").count() == 2
         page.wait_for_timeout(2500)
         page.screenshot(path=str(OUT / f"{where}-hood-media.png"))
         page.click("#crumb-back")
@@ -1833,4 +1834,35 @@ def test_mail_letter_shots(client, world, make_token, maker, owner_db, drain, wh
         page.screenshot(path=str(OUT / f"{where}-letter.png"))
         page.click("[data-panel=letter] .letter-actions button:has-text('Open the run')")
         page.wait_for_selector("[data-panel=trace]")
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_follow_cam_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-116: "follow Jaxon Planner" keeps the camera with that agent; it moves only when
+    the agent has a real event, and the bar shows its real status and last action."""
+    from conftest import new_run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("#jarvis-core")
+        page.click("#jarvis-core")
+        page.fill("#command", "follow jaxon planner")
+        page.press("#command", "Enter")
+        page.wait_for_selector("#follow-bar:has-text('Jaxon Planner')")
+        page.click("#jarvis-core")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-follow.png"))
+        new_run(client, world, make_token, objective="Write an Instagram post about the grip")
+        w = Worker(maker, retry_base_seconds=0)
+        for _ in range(3):
+            w.run_once()
+        page.wait_for_selector("#follow-bar .what[data-last]", timeout=20_000)
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-follow-moved.png"))
+        page.click("#follow-stop")
+        page.wait_for_selector("#follow-bar", state="detached")
         assert problems == [], problems

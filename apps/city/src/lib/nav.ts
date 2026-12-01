@@ -59,7 +59,7 @@ export function crumbs(f: Focus, s: Snapshot | null): Crumb[] {
     out.push({ label: a?.name ?? "Agent", focus: f });
   } else {
     const names: Record<string, string> = { ceo: "CEO tower", jaxon: "Jaxon", board: "Idea board",
-      factory: "Agent Factory", farm: "Agent Farm", letter: "Letter", readiness: "Launch readiness", livedata: "Live data",
+      factory: "Agent Factory", farm: "Agent Farm", letter: "Letter", follow: "Following", readiness: "Launch readiness", livedata: "Live data",
       activity: "Work timeline", safety: "Safety", brain: "Second Brain", trace: "Trace",
       venture: "Venture", company: "Company" };
     out.push({ label: names[f.kind] ?? f.kind, focus: f });
@@ -82,6 +82,12 @@ export function goTo(text: string, s: Snapshot | null): Focus | undefined {
   if (!s) return undefined;
   const q = norm(text).replace(/^(please )?(take me to|go to|show me|show|open|fly to|zoom to)( the)? /, "");
   if (!q) return undefined;
+  const fo = /^follow (.+)$/.exec(norm(text).replace(/^(please )?/, ""));
+  if (fo) {
+    const n = fo[1]!;
+    const a = s.agents.find((x) => norm(x.name) === n) ?? s.agents.find((x) => norm(x.name).includes(n));
+    return a ? { kind: "follow", id: a.id } : undefined;
+  }
   if (/^(city|home|overview|everything)$/.test(q)) return null;
   const fixed: [RegExp, Focus][] = [[/^(ceo|ceo tower|inbox|my inbox)$/, { kind: "ceo" }],
     [/^(agent )?factory$/, { kind: "factory" }], [/^(agent )?farm|all agents$/, { kind: "farm" }], [/^(idea )?board|ideas$/, { kind: "board" }],

@@ -778,3 +778,17 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .letter-actions button { min-height: 36px; padding: 0 12px; background: rgba(56, 232, 255, 0.1);
   border: 1px solid rgba(56, 232, 255, 0.5); color: #e6faff; cursor: pointer; }
 .ticker .open-letter { margin-left: 4px; padding: 0 4px; background: none; border: 0; color: #f0b040; cursor: pointer; font-size: 0.9em; }
+
+/* ADR-116: follow cam */
+.follow-btn { margin: 4px 0 8px; min-height: 34px; padding: 0 12px; background: rgba(56, 232, 255, 0.1);
+  border: 1px solid rgba(56, 232, 255, 0.5); color: #e6faff; cursor: pointer; }
+.follow-bar { position: absolute; z-index: 6; left: 50%; transform: translateX(-50%); top: 118px;
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center; max-width: calc(100vw - 32px);
+  padding: 6px 10px; background: rgba(4, 12, 24, 0.82); border: 1px solid rgba(56, 232, 255, 0.45); font-size: 12px; }
+.follow-bar b { color: #38e8ff; letter-spacing: 0.18em; font-family: var(--hud-title, inherit); font-size: 10px; }
+.follow-bar .who { color: #e6faff; font-weight: 700; }
+.follow-bar .st { padding: 0 6px; border: 1px solid currentColor; font-size: 10px; text-transform: uppercase; color: #9eefff; }
+.follow-bar .st-working { color: #40e0a0; } .follow-bar .st-waiting { color: #ffb020; } .follow-bar .st-failed { color: #ff4d5e; }
+.follow-bar .what { color: #b8c6d8; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.follow-bar button { min-height: 30px; padding: 0 10px; background: none; border: 1px solid rgba(56, 232, 255, 0.5); color: #e6faff; cursor: pointer; }
+@media (max-width: 599px) { .follow-bar { top: 96px; } .follow-bar .what { max-width: 220px; } }

@@ -381,3 +381,19 @@ describe("mail letter (ADR-115)", () => {
     expect(JSON.stringify(l)).not.toContain("SECRET");
   });
 });
+
+describe("follow cam (ADR-116)", () => {
+  it("moves only on the followed agent's own events, to where its letter goes", async () => {
+    const { deskOf, followTarget } = await import("../src/lib/follow");
+    const { ORB } = await import("../src/lib/layout");
+    const { goTo } = await import("../src/lib/nav");
+    const s = snapshot();
+    const a = s.agents[0]!;
+    expect(deskOf(s, a.id)).not.toBeNull();
+    expect(followTarget(s, a.id, ev(1, "task.started", { agent_id: "someone-else" }))).toBeNull();
+    expect(followTarget(s, a.id, ev(2, "task.completed", { agent_id: a.id, to: { kind: "jaxon", id: "j" } }))).toEqual(ORB);
+    expect(followTarget(s, a.id, ev(3, "agent.log", { agent_id: a.id }))).toEqual(deskOf(s, a.id));
+    expect(goTo(`follow ${a.name}`, s)).toEqual({ kind: "follow", id: a.id });
+    expect(goTo("follow nobody-here", s)).toBeUndefined();
+  });
+});

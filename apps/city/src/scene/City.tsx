@@ -21,6 +21,7 @@ import { VentureSites } from "./Ventures";
 import { Streets } from "./Streets";
 import { Cutaway } from "./Cutaway";
 import { AgentFarm } from "./Farm";
+import { deskOf } from "../lib/follow";
 import { Neighborhoods, hoodsOf } from "./Neighborhoods";
 import { CeoTower, HoloLot, JaxonOrb, Tower as DeptTower, crownH } from "./Architecture";
 import { Office } from "./Office";
@@ -76,6 +77,14 @@ function poseFor(focus: Focus, s: Snapshot, aspect: number, inOffice: boolean): 
     const dir = Math.hypot(x, z) > 1 ? [x / Math.hypot(x, z), z / Math.hypot(x, z)] : [0, 1];
     return { pos: [x + dir[0]! * back * 0.7, back * 0.75, z + dir[1]! * back * 0.7],
       target: [x, 4, z], key: `h${focus.id}` };
+  }
+  if (focus.kind === "follow") { // ADR-116: with the agent; moves only on its real events
+    const at = useCity.getState().followAt ?? deskOf(s, focus.id);
+    if (!at) return null;
+    const r = Math.hypot(at[0], at[2]);
+    const out = r > 1 ? [at[0] / r, at[2] / r] : [0, 1]; // at the centre: look from the front
+    return { pos: [at[0] + out[0]! * 16 * far, at[1] + 7 * far, at[2] + out[1]! * 16 * far],
+      target: at, key: `f${focus.id}:${at.map((v) => v.toFixed(1)).join(",")}` };
   }
   if (focus.kind === "farm") { // ADR-114: above the Agent Farm
     const [x, , z] = farmPos(s.departments.length, extraLots(s));
@@ -138,6 +147,7 @@ type Tween = { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo
 function CameraRig({ inOffice }: { inOffice: boolean }) {
   const { camera, size, controls } = useThree();
   const focus = useCity((st) => st.focus);
+  useCity((st) => st.followAt); // re-pose when the follow cam's target moves
   const s = useCity((st) => st.snapshot);
   const pose = s ? poseFor(focus, s, size.width / Math.max(size.height, 1), inOffice) : null;
   const tween = useRef<Tween | null>(null);
