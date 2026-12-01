@@ -72,6 +72,18 @@ def money_week(tenant_id: uuid.UUID, m: TenantMember, db: DB, codes: str = "",
     return plan(db, tenant_id, bid, _codes(codes), ends, show_names=m.role == "owner")
 
 
+@router.get("/tenants/{tenant_id}/money/customers")
+def money_customers(tenant_id: uuid.UUID, m: TenantMember, db: DB,
+                    business_id: uuid.UUID | None = None) -> dict:
+    """ADR-102: top, recent and lapsed-valuable customers from real Whop history (owner)."""
+    from . import money as M
+    from .week_plan import customers
+
+    if m.role != "owner":
+        raise HTTPException(403, "customer names are shown to the owner only")
+    return customers(db, tenant_id, business_id or M.default_business(db, tenant_id))
+
+
 class TodayIn(BaseModel):
     codes: list[str] = Field(default_factory=list, max_length=5)
     ends_at: datetime | None = None

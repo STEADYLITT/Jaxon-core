@@ -82,3 +82,31 @@ def test_contact_drafts_name_who_they_are_for(client, world, alice, maker, owner
            "$99.00 on" in ask.description
     assert "- member mem_anon (no name from Whop) (0 purchase(s), $0.00 total; no paid " \
            "purchase on record)" in ask.description
+
+
+def test_customers_are_ranked_from_real_history_owner_only(client, world, alice, owner_db,
+                                                           make_token):
+    """ADR-102: top spenders, recent buyers and lapsed-valuable, from real Whop history."""
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    seed(owner_db, world, stu)
+    bind_tenant(owner_db, world.tenant_a)
+    upsert_member(owner_db, world.tenant_a, {"id": "mem_gone", "status": "canceled",
+                                             "user": {"name": "Lee Ward"}})
+    owner_db.flush()
+    gone = owner_db.scalar(select(WhopMember).where(WhopMember.membership_id == "mem_gone",
+                                                    WhopMember.tenant_id == world.tenant_a))
+    gone.business_id = stu
+    record_payment(owner_db, world.tenant_a, {
+        "id": "pay_9", "status": "paid", "total": {"amount": "199.00"},
+        "membership": {"id": "mem_gone"}, "product": {"title": "Inner Circle"},
+        "paid_at": "2026-10-01T10:00:00Z"})
+    owner_db.commit()
+    r = client.get(f"/tenants/{world.tenant_a}/money/customers", headers=alice).json()
+    assert (r["members"], r["paying"]) == (3, 2)
+    assert [p["label"] for p in r["top"]] == ["Lee Ward", "Dana Ruiz"]
+    assert r["top"][0]["spent_cents"] == 19900
+    assert r["recent"][0]["label"] == "Dana Ruiz"
+    assert [p["label"] for p in r["lapsed_valuable"]] == ["Lee Ward"]
+    no = client.get(f"/tenants/{world.tenant_a}/money/customers",
+                    headers=auth(make_token, world.carol))
+    assert no.status_code == 403
