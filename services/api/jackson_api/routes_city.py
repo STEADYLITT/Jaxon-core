@@ -217,7 +217,37 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
         "factory": _factory(db, tenant_id),
         "ventures": _ventures(db, tenant_id),
         "companies": _companies(db, tenant_id),
+        "meetings": _meetings(db, tenant_id),
     }
+
+
+MEETING_MIN = 15
+
+
+def _meetings(db, tenant_id) -> list[dict]:
+    """ADR-118: a meeting is a run that two or more department agents really worked on in
+    the last 15 minutes (each logged an event on it). Jaxon's own planner and router are on
+    every command, so they don't make a meeting. Attendees and topic come from those rows."""
+    since = datetime.now(UTC) - timedelta(minutes=MEETING_MIN)
+    rows = db.execute(select(Event.run_id, Event.agent_id, func.max(Event.ts))
+                      .join(Agent, Agent.id == Event.agent_id).where(
+        Event.tenant_id == tenant_id, Event.ts >= since, Event.run_id.is_not(None),
+        Agent.department_id.is_not(None)).group_by(Event.run_id, Event.agent_id)).all()
+    by_run: dict = {}
+    for rid, aid, last in rows:
+        by_run.setdefault(rid, []).append((aid, last))
+    out = []
+    for rid, who in by_run.items():
+        if len(who) < 2:
+            continue
+        run = db.get(WorkflowRun, rid)
+        if run is None:
+            continue
+        out.append({"run_id": str(rid), "topic": run.objective[:140], "status": run.status,
+                    "agents": [str(a) for a, _ in sorted(who, key=lambda x: x[1])],
+                    "last_at": _iso(max(t for _, t in who))})
+    out.sort(key=lambda m: m["last_at"], reverse=True)
+    return out[:4]
 
 
 MAX_VENTURE_SITES = 6

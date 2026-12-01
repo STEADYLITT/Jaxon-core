@@ -802,3 +802,10 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .big-screen .tools { margin: 6px 0 0; color: #f0b040; }
 .cancel-ask { margin-top: 10px; min-height: 38px; padding: 0 12px; background: rgba(255, 176, 32, 0.08);
   border: 1px solid rgba(255, 176, 32, 0.6); color: #ffd28a; cursor: pointer; }
+
+/* ADR-118: meetings */
+.meeting-tag { display: flex; flex-direction: column; align-items: center; gap: 1px; max-width: 220px; padding: 4px 8px;
+  background: rgba(4, 12, 24, 0.82); border: 1px solid rgba(56, 232, 255, 0.45); text-align: center; }
+.meeting-tag b { font-size: 9px; letter-spacing: 0.24em; color: #38e8ff; }
+.meeting-tag span { font-size: 11px; color: #e6faff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
+.meeting-tag small { font-size: 9px; color: #9eefff; }

@@ -21,6 +21,7 @@ import { VentureSites } from "./Ventures";
 import { Streets } from "./Streets";
 import { Cutaway } from "./Cutaway";
 import { AgentFarm } from "./Farm";
+import { Meetings } from "./Meetings";
 import { deskOf } from "../lib/follow";
 import { Neighborhoods, hoodsOf } from "./Neighborhoods";
 import { CeoTower, HoloLot, JaxonOrb, Tower as DeptTower, crownH } from "./Architecture";
@@ -586,6 +587,7 @@ export default function City({ mode }: { mode: Mode }) {
           <IdeaBoard />
           <AgentFactory count={n} extra={extra} />
           <AgentFarm count={n} extra={extra} />
+          <Meetings />
           <Districts count={n} extra={extra} />
           <VentureSites count={n} extra={extra} />
           <Tower inbox={s.inbox.approvals.length} />

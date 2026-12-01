@@ -397,3 +397,14 @@ describe("follow cam (ADR-116)", () => {
     expect(goTo("follow nobody-here", s)).toBeUndefined();
   });
 });
+
+describe("meetings (ADR-118)", () => {
+  it("places up to four tables just outside the plaza, apart from each other", async () => {
+    const { tableAt } = await import("../src/scene/Meetings");
+    const ps = [0, 1, 2, 3].map((i) => tableAt(i, 4));
+    ps.forEach((p) => expect(Math.hypot(p[0], p[2])).toBeCloseTo(11.5, 5));
+    for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
+      expect(Math.hypot(ps[i]![0] - ps[j]![0], ps[i]![2] - ps[j]![2])).toBeGreaterThan(10);
+    }
+  });
+});

@@ -1896,3 +1896,35 @@ def test_monitor_cancel_shots(client, world, make_token, maker, owner_db, drain,
         page.wait_for_timeout(800)
         page.screenshot(path=str(OUT / f"{where}-monitor-cancel-asked.png"))
         assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_meetings_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-118: two department agents working the same run in the last 15 minutes meet at a
+    table on the plaza, with the run's topic and lines from their floors."""
+    import uuid as _uuid
+
+    from conftest import new_run
+    from sqlalchemy import select
+
+    from jackson_api import city as C
+    from jackson_api.db import bind_tenant
+    from jackson_api.models import Agent
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    rid = _uuid.UUID(new_run(client, world, make_token, objective="Plan the weekend launch"))
+    bind_tenant(owner_db, world.tenant_a)
+    names = ("Content Writer", "Ad Builder", "Outreach Writer")
+    for ag in owner_db.scalars(select(Agent).where(Agent.tenant_id == world.tenant_a,
+                                                   Agent.name.in_(names))):
+        C.emit(owner_db, world.tenant_a, "agent.log", run_id=rid, agent_id=ag.id,
+               payload={"line": "on the weekend launch plan"})
+    owner_db.commit()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("[data-meeting]", state="attached", timeout=20_000)
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-meeting.png"))
+        assert problems == [], problems
