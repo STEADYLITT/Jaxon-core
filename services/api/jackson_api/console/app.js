@@ -749,6 +749,7 @@ function renderHome(h) {
   loadMoney();
   loadScans();
   loadTiles(false);
+  loadWork();
 }
 
 // ADR-091: the last scans: what they found, from which real sources, what they cost.
@@ -807,6 +808,38 @@ async function loadTiles(refresh) {
       box.appendChild(d);
     });
   } catch (e) { clear(box); box.appendChild(el("p", "jk-quiet", `Couldn't load live data (${e.message}).`)); }
+}
+
+// ADR-093: the work timeline: what each agent actually did, refreshed every 10 seconds.
+let workTimer = null;
+async function loadWork() {
+  const ol = $("wk-rows");
+  try {
+    const r = await api("/activity?limit=25");
+    $("wk-sum").textContent = `${r.running} running · ${r.waiting} waiting for your yes · ` +
+      `$${r.cost_usd.toFixed(4)} on these tasks`;
+    clear(ol);
+    if (!r.rows.length) li(ol, "No work yet.");
+    r.rows.forEach((x) => {
+      const row = el("li", `wk-row ${x.status}`); row.dataset.task = x.task_id;
+      const top = el("div", "wk-top");
+      top.appendChild(el("span", `wk-dot ${x.status}`, ""));
+      top.appendChild(el("b", "", x.agent));
+      top.appendChild(el("span", "wk-title", x.title));
+      top.appendChild(el("span", "wk-when", x.started_at ? `${ago(x.started_at)}` +
+        (x.seconds != null ? ` · ${x.seconds}s` : "") : "not started"));
+      row.appendChild(top);
+      if (x.tools.length) {
+        const t = el("div", "wk-tools");
+        x.tools.forEach((c) => t.appendChild(el("span", `wk-tool${c.ok ? "" : " bad"}`, `${c.tool}: ${c.detail}`)));
+        row.appendChild(t);
+      }
+      x.logs.forEach((l) => row.appendChild(el("div", "wk-log", l)));
+      row.appendChild(el("div", "wk-out", `${x.outcome}${x.cost_usd ? ` · $${x.cost_usd.toFixed(4)}` : ""}`));
+      ol.appendChild(row);
+    });
+  } catch (e) { clear(ol); li(ol, `Couldn't load the work timeline (${e.message}).`); }
+  if (!workTimer) workTimer = setInterval(() => { if (!document.hidden) loadWork(); }, 10000);
 }
 
 async function loadHome() {

@@ -56,6 +56,8 @@ export function JarvisHud() {
               {s.ai_spend.guard_on ? " · non-essential paused" : ""}
             </span>
           )}
+          <button type="button" className="jv-ready" id="activity-open"
+            onClick={() => useCity.getState().setFocus({ kind: "activity" })}>Work timeline →</button>
           <button type="button" className="jv-ready" id="livedata-open"
             onClick={() => useCity.getState().setFocus({ kind: "livedata" })}>Live data →</button>
           <button type="button" className="jv-ready" id="readiness-open"
