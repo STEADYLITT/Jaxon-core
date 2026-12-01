@@ -32,13 +32,17 @@ class ShopHandle:
                         data={"task_id": str(self.task_id), "backend": self.backend.backend,
                               **data}))
 
-    def create_draft(self, **fields) -> dict:
+    def create_draft(self, _action_desc: str | None = None, **fields) -> dict:
+        """`_action_desc` (ADR-094): a batch approved as one action. Every draft in it is
+        checked against that same approval (same task, same words), never a new one."""
         try:
             p = DraftProductIn(**fields)
         except ValueError as e:
             raise NonRetryableError(f"draft product rejected: {e}") from None
-        self.w._authorize(self.task_id,
-                          Action(Category.SANDBOX_CHANGE, f"shopify draft: {p.handle}"))
+        self.w._authorize(self.task_id, Action(
+            Category.SANDBOX_CHANGE, _action_desc or f"shopify draft: {p.handle}",
+            **({"channel": "shopify", "target": "shopify_drafts", "always_ask": True}
+               if _action_desc else {})))
         created = self.backend.create_draft(p)
         with self.w.maker() as db:
             row = db.scalar(select(ShopProduct).where(
