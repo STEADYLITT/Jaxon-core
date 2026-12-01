@@ -285,6 +285,11 @@ def test_orb_shows_routing_and_phone_list_opens_panels(client, world, make_token
 
 # --- Phase 5: command bar -> Jaxon routing, end to end -----------------------------------------
 
+# The live stream polls and React re-renders the ticker; CI runs about 5x slower than a dev
+# machine (41 min vs 8), so stream-driven waits get 30 s there (they pass in ~1 s locally).
+STREAM_WAIT = 30_000
+
+
 def test_typing_a_command_flies_to_jaxon_and_a_real_agent_starts(client, world, make_token,
                                                                  maker, owner_db, drain):
     """Acceptance 2: a row in commands (workflow_runs) and events, the letter flies, and a
@@ -307,7 +312,7 @@ def test_typing_a_command_flies_to_jaxon_and_a_real_agent_starts(client, world, 
         until(page, "window.__city.flown > 0")  # the letter flew (it lasts 2.6 s on screen)
         page.wait_for_selector(f".ticker li:has-text('Steady → Jaxon: {text}')")
         w.run_once()  # Jaxon plans and routes
-        page.wait_for_selector(".ticker li:has-text('Jaxon → Content Writer')", timeout=15_000)
+        page.wait_for_selector(".ticker li:has-text('Jaxon → Content Writer')", timeout=STREAM_WAIT)
         w.run_once()  # the Content Writer starts the routed task
         owner_db.expire_all()
         routed = owner_db.scalar(select(Task).where(Task.run_id == run.id,
@@ -315,7 +320,7 @@ def test_typing_a_command_flies_to_jaxon_and_a_real_agent_starts(client, world, 
         assert routed is not None and routed.started_at is not None
         assert owner_db.scalar(select(Event.id).where(Event.task_id == routed.id,
                                                       Event.type == "task.started"))
-        page.wait_for_selector(".ticker li:has-text('Done: Draft content')", timeout=15_000)
+        page.wait_for_selector(".ticker li:has-text('Done: Draft content')", timeout=STREAM_WAIT)
         assert problems == [], problems
 
 
