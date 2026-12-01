@@ -54,16 +54,25 @@ Design notes: `docs/adr/0103`, `0110`, `0111`, `0112`. Screenshots: `docs/city-s
 
 **Why quarters, not themes:** departments' lots never move, and same-theme departments sit all around the ring. So a "Media Row" would have been four scattered blocks. Quarters are places you can actually fly to.
 
-**City V3 still to come, in order:**
-1. Building cutaway.
-2. Agent farm.
-3. Mail letter.
-4. Follow cam.
-5. Click the monitor (Cancel goes through approvals).
-6. Meetings.
-7. Phone list.
-8. Idle costs nothing.
-9. Effects (last).
+**The rest of City V3, built the same night:**
+
+| PR | What Steady gets |
+|---|---|
+| #119 | **Building cutaway.** Zoom to a building and its shell turns to glass. Every floor opens with one desk per real agent, lit in its real status colour, and a lit figure where an agent is working. A tag per floor says "8 agents · 2 working · 1 waiting on you". Click a floor to go inside. |
+| #120 | **Agent Farm.** Every agent as one pod on its own lot, in rows by department, lit by real status. Click a pod to open the agent. "Take me to the farm" flies there. |
+| #121 | **Mail letter.** Click a flying envelope, or the ✉ on any ticker line, to read the real event as a letter: from, to, when and its fields. It never shows ids, keys or secrets. It links to the run and, for approvals, to your inbox. |
+| #122 | **Follow cam.** "Follow" on an agent (or "follow Jaxon Planner" to Jarvis) keeps the camera with that agent. It moves only on that agent's real events, to where its letter lands. A bar shows its status and last action, with Stop. |
+| #123 | **Click the monitor.** An agent's screen opens big: its task, time on it, log lines and tool calls. **Cancel never cancels by itself.** It files a "Cancel run …" approval in your inbox. Approve and the run stops; reject and it carries on. |
+| #124 | **Meetings.** When two or more department agents work on the same run within 15 minutes, they meet at a table on the plaza. The table shows the run's topic, with lines from each attendee's floor. When the work goes quiet, the table goes away. |
+| #125 | **Phone list.** Neighborhoods, then departments folded to one line with real counts. Filters for Working, Waiting on you and Failed, plus search, meetings now, and "Show in City". |
+| #126 | **Idle costs nothing.** With no event, touch or motion for 20 seconds, the City stops drawing frames. A hidden tab stops polling too. The next real event or tap wakes it at once. The corner says "idle: drawing paused…" so you know. |
+| #127 | **Effects (last).** A green ring rolls across the plaza when you approve something, grey when you reject, and a gold ring for a real new Whop member. Performance mode keeps only the essentials. |
+
+Design notes: `docs/adr/0113` to `0121`. Screenshots: `docs/city-shots/58-cutaway` to `66-effects`.
+
+All twelve City V3 parts are built. Every motion comes from a real event in the log. Nothing in the City is staged, so nothing needs a DEMO label.
+
+**A CI note, honestly:** PR #106 (the quality gate) failed one City test the first time: a ticker line in "typing a command…" didn't show within 15 seconds on a very slow CI runner. That PR doesn't touch the City. The test passes locally on the same commit and was green on main. It was re-run once, as the rules allow. If it fails again it gets a real fix, not another re-run.
 
 ## What changed this evening
 
