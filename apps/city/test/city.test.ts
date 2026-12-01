@@ -267,3 +267,34 @@ describe("agent factory (ADR-062)", () => {
       .toBe("New agent: scout → Content");
   });
 });
+
+describe("second brain layout (ADR-110)", () => {
+  it("is deterministic, keeps Jackson at the centre and places every node", async () => {
+    const { layout } = await import("../src/lib/brain");
+    const g = {
+      nodes: [{ id: "jackson", type: "core" as const, label: "JACKSON" },
+        { id: "b:1", type: "business" as const, label: "STU" },
+        { id: "k:lesson", type: "hub" as const, label: "Lessons" },
+        { id: "m:1", type: "memory" as const, label: "price" }],
+      edges: [["b:1", "jackson"], ["k:lesson", "jackson"], ["m:1", "k:lesson"], ["m:1", "b:1"]] as [string, string][],
+    };
+    const a = layout(g), b = layout(g);
+    expect(a.get("jackson")).toEqual([0, 0, 0]);
+    expect([...a.keys()].sort()).toEqual(["b:1", "jackson", "k:lesson", "m:1"]);
+    expect(a.get("m:1")).toEqual(b.get("m:1"));
+    expect(a.get("m:1")!.every(Number.isFinite)).toBe(true);
+  });
+});
+
+
+describe("second brain fit (ADR-110)", () => {
+  it("keeps every node inside the camera's sphere", async () => {
+    const { FIT, layout } = await import("../src/lib/brain");
+    const nodes = [{ id: "jackson", type: "core" as const, label: "J" },
+      ...Array.from({ length: 40 }, (_, i) => ({ id: `m:${i}`, type: "memory" as const, label: String(i) }))];
+    const edges = nodes.slice(1).map((n) => [n.id, "jackson"] as [string, string]);
+    const pos = layout({ nodes, edges });
+    const r = [...pos.values()].map((v) => Math.hypot(...v));
+    expect(Math.max(...r)).toBeCloseTo(FIT, 5);
+  });
+});

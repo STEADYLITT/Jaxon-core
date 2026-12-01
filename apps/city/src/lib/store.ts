@@ -17,6 +17,7 @@ export type Focus =
   | { kind: "livedata" }
   | { kind: "activity" }
   | { kind: "safety" }
+  | { kind: "brain" }
   | { kind: "company"; id: string; chief?: string; agent?: string }
   | null;
 
@@ -29,6 +30,20 @@ export function focusKey(f: Focus): string | null {
   if (f.kind === "company") return `c:${f.id}`;
   if (f.kind === "factory" || f.kind === "board" || f.kind === "ceo") return f.kind;
   return null;
+}
+
+/** ADR-103: what the Jarvis core is doing, from real activity only. */
+export type JarvisState = "idle" | "listening" | "thinking" | "speaking";
+export interface Jarvis { open: boolean; state: JarvisState; level: number }
+
+const PERF_KEY = "city-perf";
+function defaultPerf(): boolean {
+  try {
+    const v = localStorage.getItem(PERF_KEY);
+    if (v === "on" || v === "off") return v === "on";
+  } catch { /* private mode */ }
+  return typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)").matches
+    || window.innerWidth < 600);
 }
 
 export interface Replay {
@@ -61,6 +76,10 @@ export interface CityState {
   listView: boolean;
   hover: string | null; // ADR-073: the label of what's under the cursor shows
   setHover(k: string | null): void;
+  jarvis: Jarvis;
+  setJarvis(j: Partial<Jarvis>): void;
+  perf: boolean; // ADR-103: performance mode (phones): lighter effects, SVG orb
+  setPerf(on: boolean): void;
   walk: boolean; // street-level walk mode (ADR-060)
   setWalk(on: boolean): void;
   setSnapshot(s: Snapshot): void;
@@ -87,6 +106,13 @@ export const useCity = create<CityState>((set, get) => ({
   flown: 0,
   hover: null,
   setHover(k) { if (get().hover !== k) set({ hover: k }); },
+  jarvis: { open: false, state: "idle", level: 0 },
+  setJarvis(j) { set((st) => ({ jarvis: { ...st.jarvis, ...j } })); },
+  perf: defaultPerf(),
+  setPerf(on) {
+    try { localStorage.setItem(PERF_KEY, on ? "on" : "off"); } catch { /* private mode */ }
+    set({ perf: on });
+  },
   walk: false,
   setWalk(on) { set({ walk: on, focus: on ? null : get().focus }); },
   listView: false,

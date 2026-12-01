@@ -365,6 +365,14 @@ def city_state(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     return out
 
 
+@router.get("/tenants/{tenant_id}/city/brain")
+def city_brain(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-110: the Second Brain graph (memories, businesses, customers; names owner only)."""
+    from .brain import graph
+
+    return graph(db, tenant_id, member.role == "owner")
+
+
 @router.get("/tenants/{tenant_id}/city/events")
 def city_events(tenant_id: uuid.UUID, member: TenantMember, db: DB,
                 since: Annotated[int, Query(ge=0)] = 0, agent: uuid.UUID | None = None,

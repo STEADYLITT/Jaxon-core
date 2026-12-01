@@ -7,6 +7,7 @@ import { useCity } from "./lib/store";
 import { Hud } from "./ui/Hud";
 import { ListView } from "./ui/ListView";
 import { JarvisHud } from "./ui/JarvisHud";
+import { JarvisCore } from "./ui/JarvisCore";
 import { JarvisPanel } from "./ui/JarvisPanel";
 import { Panels } from "./ui/Panels";
 import { ReplayBar } from "./ui/ReplayBar";
@@ -133,6 +134,7 @@ export function App() {
       {!showList && !share && <a className="nav-console" href="/console">Classic console</a>}
       <Panels />
       <JarvisHud />
+      {!share && !replaying && <JarvisCore />}
       {!share && !replaying && <JarvisPanel />}
       {!share && <ReplayBar />}
       <Ticker />

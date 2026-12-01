@@ -301,6 +301,7 @@ def test_typing_a_command_flies_to_jaxon_and_a_real_agent_starts(client, world, 
     text = "Write an Instagram post about the magnetic grip"
     with city(client, world, make_token(world.alice)) as (page, problems):
         page.wait_for_selector(".label.ceo", state="attached", timeout=20_000)
+        page.click("#jarvis-core")  # ADR-103: the orb opens Jarvis
         page.fill("#command", text)
         page.click(".command-bar button.send")
         page.wait_for_selector(".cmd-msg:has-text('Sent to Jaxon')")
@@ -405,7 +406,9 @@ def test_replay_trace_and_red_letters(client, world, make_token, maker, owner_db
         page.wait_for_selector(".ticker li:has-text('Steady → Jaxon: Replay me later')",
                                timeout=20_000)
         assert page.locator(".command-bar").count() == 0  # no commands while replaying
+        assert page.locator("#jarvis-core").count() == 0
         page.click(".replay-bar button:has-text('Live')")
+        page.click("#jarvis-core")
         page.wait_for_selector(".command-bar")
         assert problems == [], problems
 
@@ -578,6 +581,7 @@ def test_jarvis_answers_in_the_city_and_flies_there(client, world, make_token, m
     with city(client, world, make_token(world.alice)) as (page, problems):
         page.wait_for_selector(".label.ceo", state="attached", timeout=20_000)
         assert page.is_visible("[data-stat=yes]")  # the yes counter is always on screen
+        page.click("#jarvis-core")
         page.fill("#command", "how is revenue?")
         page.click(".command-bar button.ask")
         page.wait_for_selector("[data-jarvis=answer]:has-text('No sales recorded')")

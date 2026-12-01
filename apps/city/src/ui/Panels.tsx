@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, post } from "../lib/api";
 import { describe } from "../lib/effects";
 import { windowState } from "../lib/layout";
+import { SecondBrain } from "./SecondBrain";
 import { useCity, type Focus } from "../lib/store";
 import type {
   AgentDesk, AgentDetail, BoardIdea, CompanyToday, CompanyView, CourseSummary, Fix, JaxonView,
@@ -892,6 +893,7 @@ export function Panels() {
     case "livedata": return <LiveDataPanel />;
     case "activity": return <ActivityPanel />;
     case "safety": return <SafetyPanel />;
+    case "brain": return <SecondBrain />;
     case "company": return focus.agent
       ? <DeskPanel id={focus.id} agent={focus.agent} chief={focus.chief} />
       : <CompanyPanel id={focus.id} chief={focus.chief} />;

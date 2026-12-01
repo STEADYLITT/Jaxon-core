@@ -666,3 +666,76 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
   .replay-desks { top: auto; bottom: calc(300px + env(safe-area-inset-bottom)); max-height: 24vh; right: 8px; }
   .replay-bar { left: 8px; right: 8px; gap: 6px; }
 }
+
+/* ADR-103: the Jarvis core (orb) and console */
+.jarvis-core { position: absolute; z-index: 5; left: 50%; bottom: 34px; transform: translateX(-50%);
+  width: 132px; height: 150px; padding: 0; border: 0; background: none; cursor: pointer;
+  display: flex; flex-direction: column; align-items: center; color: #9eefff; }
+.jarvis-core .jc-stage { width: 132px; height: 132px; display: block; border-radius: 50%;
+  background: radial-gradient(circle, rgba(56, 232, 255, 0.16), rgba(56, 232, 255, 0) 65%); }
+.jarvis-core .jc-label { margin-top: -6px; font-size: 0.56rem; letter-spacing: 0.28em;
+  font-family: "Oxanium", "Chakra Petch", "Rajdhani", ui-monospace, monospace; opacity: 0.75; }
+.jarvis-core.listening .jc-label { color: #ffb020; opacity: 1; }
+.jarvis-core.thinking .jc-label, .jarvis-core.speaking .jc-label { color: #38e8ff; opacity: 1; }
+.jarvis-core:focus-visible { outline: 1px solid #38e8ff; outline-offset: 4px; }
+.jarvis-core.open .jc-stage { filter: drop-shadow(0 0 14px rgba(56, 232, 255, 0.6)); }
+.jc-svg { width: 100%; height: 100%; overflow: visible; }
+.jc-svg circle { transform-box: fill-box; transform-origin: center; }
+.jarvis-core .jc-label { white-space: nowrap; }
+.jc-svg .jc-core { fill: rgba(56, 232, 255, 0.55); filter: drop-shadow(0 0 6px #38e8ff);
+  animation: jc-breathe 3.2s ease-in-out infinite; transform-origin: center; }
+.jc-svg .jc-ring { fill: none; stroke: #38e8ff; stroke-width: 1.4; stroke-dasharray: 9 5; opacity: 0.8;
+  transform-origin: center; animation: jc-spin 18s linear infinite; }
+.jc-svg .r2 { animation-direction: reverse; animation-duration: 26s; stroke-dasharray: 3 4; }
+.jc-svg .r3 { animation-duration: 40s; stroke-dasharray: 22 10; opacity: 0.5; }
+.jc-svg.thinking .jc-ring { animation-duration: 3s; }
+.jc-svg.listening .jc-ring { stroke: #ffb020; transform: scale(0.85); }
+.jc-svg.speaking .jc-core { animation-duration: 0.45s; }
+@keyframes jc-spin { to { transform: rotate(360deg); } }
+@keyframes jc-breathe { 50% { transform: scale(1.12); opacity: 0.9; } }
+@media (prefers-reduced-motion: reduce) { .jc-svg * { animation: none !important; } }
+
+.jarvis.hud-panel { bottom: 190px; padding: 10px 12px 12px; background: rgba(4, 12, 24, 0.72);
+  border: 1px solid rgba(56, 232, 255, 0.35); backdrop-filter: blur(10px);
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px); }
+.jarvis .jv-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
+.hud-title { font-family: "Oxanium", "Chakra Petch", "Rajdhani", ui-monospace, monospace;
+  letter-spacing: 0.32em; font-size: 0.78rem; color: #38e8ff; }
+.hud-dim { font-size: 0.62rem; letter-spacing: 0.08em; color: rgba(158, 239, 255, 0.45);
+  text-transform: uppercase; }
+.jv-x { margin-left: auto; background: none; border: 0; color: #9eefff; font-size: 1.2rem; cursor: pointer; }
+.jarvis.hud-panel .command-bar { border-radius: 0; background: rgba(2, 8, 18, 0.6); }
+.jv-perf { font-size: 0.68rem !important; letter-spacing: 0.08em; opacity: 0.75; }
+.jv-perf.on { opacity: 1; color: #38e8ff; }
+@media (max-width: 599px) {
+  .jarvis-core { width: 96px; height: 112px; bottom: 26px; }
+  .jarvis-core .jc-stage { width: 96px; height: 96px; }
+  .jarvis.hud-panel { bottom: 140px; }
+  .jarvis.hud-panel .command-bar { flex-wrap: wrap; }
+  .jarvis.hud-panel .command-bar input { flex-basis: 100%; }
+}
+
+/* ADR-110: the Second Brain */
+.brain-panel { width: min(560px, calc(100vw - 16px)); }
+.brain-stage { height: min(380px, 46vh); margin: 6px 0; border: 1px solid rgba(56, 232, 255, 0.25);
+  background: radial-gradient(circle, rgba(56, 232, 255, 0.08), rgba(4, 12, 24, 0) 70%);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); }
+.brain-svg { width: 100%; height: 100%; }
+.brain-svg line { stroke: rgba(56, 232, 255, 0.25); stroke-width: 0.5; }
+.brain-svg circle { cursor: pointer; }
+.brain-counts { font-size: 0.72rem; letter-spacing: 0.04em; }
+.brain-legend { display: flex; gap: 12px; list-style: none; padding: 0; margin: 4px 0; font-size: 0.68rem;
+  text-transform: uppercase; letter-spacing: 0.1em; color: rgba(158, 239, 255, 0.7); }
+.brain-legend span { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+.brain-list { display: flex; flex-wrap: wrap; gap: 4px; max-height: 120px; overflow: auto; }
+.brain-list .bn { font: inherit; font-size: 0.7rem; padding: 3px 8px; border-radius: 0; cursor: pointer;
+  background: rgba(2, 8, 18, 0.6); color: #9eefff; border: 1px solid rgba(56, 232, 255, 0.25);
+  max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brain-list .bn.t-business { color: #ffb020; border-color: rgba(255, 176, 32, 0.4); }
+.brain-list .bn.t-hub { color: #7dffb0; border-color: rgba(125, 255, 176, 0.4); }
+.brain-list .bn.t-customer, .brain-list .bn.t-customers { color: #ffd24a; }
+.brain-list .bn.on { background: rgba(56, 232, 255, 0.18); }
+.brain-pick { margin-top: 8px; padding: 8px 10px; border-left: 2px solid #38e8ff; background: rgba(56, 232, 255, 0.06); }
+.brain-pick p { margin: 4px 0; white-space: pre-line; overflow-wrap: anywhere; }
+.brain-pick small { color: rgba(158, 239, 255, 0.6); }
+.jv-brain { font-size: 0.68rem !important; letter-spacing: 0.08em; color: #7dffb0 !important; }

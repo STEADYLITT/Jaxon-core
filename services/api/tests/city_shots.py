@@ -497,6 +497,7 @@ def test_jarvis_shots(client, world, make_token, maker, owner_db, drain, where):
     with city(client, world, make_token(world.alice), query="?fxslow", **kw) as (page, problems):
         page.wait_for_selector(".label.ceo", state="attached", timeout=30_000)
         page.wait_for_timeout(3000)
+        page.click("#jarvis-core")
         page.fill("#command", "show me marketing")
         page.press("#command", "Enter")
         page.wait_for_selector("[data-jarvis=answer]")
@@ -1668,4 +1669,45 @@ def test_replay_day_shots(client, world, make_token, maker, owner_db, drain, whe
         page.wait_for_selector(".replay-desks .desk", timeout=20_000)
         page.wait_for_timeout(2500)
         page.screenshot(path=str(OUT / f"{where}-replay-day.png"))
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_jarvis_core_brain_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-103/110/111: the Jarvis orb (closed and open), the Second Brain graph with real
+    memories (customer names owner only) and the HUD edge telemetry."""
+    from test_brain import remember
+    from test_whop import courses_biz
+
+    from jackson_api.db import bind_tenant
+    from jackson_api.models import WhopMember
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    h = auth(make_token, world.alice)
+    biz = str(courses_biz(owner_db, world, name="Steady Trades University"))
+    for text, key in (("STU course price is $49", "stu.price"),
+                      ("Buyers ask for a refund window", "stu.refunds"),
+                      ("Weekend posts go out Fri-Sun", "stu.posts")):
+        remember(client, world, h, text, key=key, biz=biz)
+    bind_tenant(owner_db, world.tenant_a)
+    owner_db.add(WhopMember(tenant_id=world.tenant_a, membership_id="m-shot", business_id=biz,
+                            status="active", name="Dana Real", purchases=[{"amount": "49.00"}]))
+    owner_db.commit()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("#jarvis-core")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-orb.png"))
+        page.click("#jarvis-core")
+        page.wait_for_selector("#jarvis-console")
+        page.wait_for_timeout(800)
+        page.screenshot(path=str(OUT / f"{where}-orb-open.png"))
+        page.click("#brain-open")
+        page.wait_for_selector("[data-panel=brain] .brain-stage")
+        page.click("[data-panel=brain] .bn:has-text('stu.price')")
+        page.wait_for_selector("[data-panel=brain] .brain-pick")
+        page.wait_for_timeout(1500)
+        page.screenshot(path=str(OUT / f"{where}-second-brain.png"))
         assert problems == [], problems
