@@ -78,7 +78,7 @@ export function EnvelopeFlight({ e, light }: { e: Envelope; light: boolean }) {
   const trail = useMemo(() => bright(e.color, 2), [e.color]);
   const body = (
     <group ref={ref} position={e.from} name="envelope"
-      onClick={(ev) => { ev.stopPropagation(); if (e.runId) useCity.getState().setFocus({ kind: "trace", runId: e.runId }); }}>
+      onClick={(ev) => { ev.stopPropagation(); useCity.getState().setFocus({ kind: "letter", eventId: e.eventId }); }}>
       <group scale={2.6}><Drone color={e.color} sealed={e.sealed} /></group>
     </group>
   );

@@ -366,3 +366,18 @@ describe("agent farm (ADR-114)", () => {
     expect(farmPos(14, 2)).not.toEqual(factoryPos(14, 2));
   });
 });
+
+describe("mail letter (ADR-115)", () => {
+  it("reads only the real event and never shows ids or secrets", async () => {
+    const { letterOf } = await import("../src/lib/letter");
+    const s = snapshot();
+    const e = ev(7, "approval.requested", { from: { kind: "agent", id: "a1" }, to: { kind: "ceo", id: "x" },
+      payload: { question: "Post the weekend offer?", amount_cents: 4900, approval_id: "abc",
+        api_key: "SECRET", meta: { x: 1 }, issued_by: "44270f5a-63a6-41c0-941e-2f1e1e5a1b87" } });
+    const l = letterOf(e, s);
+    expect(l.to).toBe("Steady");
+    expect(l.approval && l.sealed).toBe(true);
+    expect(l.lines).toEqual([["Question", "Post the weekend offer?"], ["Amount", "$49.00"]]);
+    expect(JSON.stringify(l)).not.toContain("SECRET");
+  });
+});

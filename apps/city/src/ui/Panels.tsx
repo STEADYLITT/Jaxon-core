@@ -7,9 +7,10 @@ import { api, post } from "../lib/api";
 import { describe } from "../lib/effects";
 import { windowState } from "../lib/layout";
 import { SecondBrain } from "./SecondBrain";
+import { letterOf } from "../lib/letter";
 import { useCity, type Focus } from "../lib/store";
 import type {
-  AgentDesk, AgentDetail, BoardIdea, CompanyToday, CompanyView, CourseSummary, Fix, JaxonView,
+  AgentDesk, AgentDetail, BoardIdea, CityEvent, CompanyToday, CompanyView, CourseSummary, Fix, JaxonView,
   LineView,
   Readiness, TraceView,
 } from "../lib/types";
@@ -875,6 +876,49 @@ function SafetyPanel() {
   );
 }
 
+/** ADR-115: an envelope, opened: the real event as a letter. */
+function LetterPanel({ eventId }: { eventId: number }) {
+  const setFocus = useCity((st) => st.setFocus);
+  const snap = useCity((st) => st.snapshot);
+  const known = useCity((st) => st.ticker.find((e) => e.id === eventId)
+    ?? st.replay?.events.find((e) => e.id === eventId));
+  const [ev, setEv] = useState<CityEvent | null>(known ?? null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    if (ev) return;
+    api<CityEvent[]>(`/city/events?since=${eventId - 1}&limit=1`)
+      .then((r) => (r[0]?.id === eventId ? setEv(r[0]) : setErr("This letter is no longer in the log.")))
+      .catch((e) => setErr((e as Error).message));
+  }, [eventId, ev]);
+  const l = ev ? letterOf(ev, snap) : null;
+  return (
+    <Shell title="Letter" label="letter" onClose={() => setFocus(null)}>
+      {err && <p className="muted">{err}</p>}
+      {!l && !err && <p className="muted">Opening…</p>}
+      {l && (
+        <article className={`letter-paper${l.sealed ? " sealed" : ""}`} data-letter={eventId}>
+          <dl className="letter-head">
+            <dt>From</dt><dd>{l.from}</dd>
+            <dt>To</dt><dd>{l.to}</dd>
+            <dt>When</dt><dd>{l.when}</dd>
+          </dl>
+          <h3>{l.subject}</h3>
+          {l.lines.length > 0 && (
+            <dl className="letter-body">
+              {l.lines.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+            </dl>
+          )}
+          <div className="letter-actions">
+            {l.runId && <button type="button" onClick={() => setFocus({ kind: "trace", runId: l.runId! })}>Open the run →</button>}
+            {l.approval && <button type="button" onClick={() => setFocus({ kind: "ceo" })}>Review in your inbox →</button>}
+          </div>
+          <small className="muted">Read from the event log, word for word. Nothing here is sent anywhere.</small>
+        </article>
+      )}
+    </Shell>
+  );
+}
+
 export function Panels() {
   const focus: Focus = useCity((st) => st.focus);
   const share = useCity((st) => st.shareToken);
@@ -894,6 +938,7 @@ export function Panels() {
     case "activity": return <ActivityPanel />;
     case "safety": return <SafetyPanel />;
     case "brain": return <SecondBrain />;
+    case "letter": return <LetterPanel eventId={focus.eventId} />;
     case "company": return focus.agent
       ? <DeskPanel id={focus.id} agent={focus.agent} chief={focus.chief} />
       : <CompanyPanel id={focus.id} chief={focus.chief} />;

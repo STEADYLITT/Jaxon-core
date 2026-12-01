@@ -761,3 +761,20 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
   background: rgba(4, 12, 24, 0.78); border-left: 2px solid #38e8ff; font-size: 11px; transform: translateX(50%); }
 .floor-tag b { color: #e6faff; font-weight: 700; }
 .floor-tag small { color: #9eefff; opacity: 0.8; font-size: 10px; }
+
+/* ADR-115: the mail letter */
+.letter-paper { padding: 12px 14px; background: linear-gradient(180deg, rgba(240, 232, 210, 0.06), rgba(240, 232, 210, 0.02));
+  border: 1px solid rgba(240, 176, 64, 0.35); }
+.letter-paper.sealed { border-color: rgba(255, 34, 68, 0.6); }
+.letter-head { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; margin: 0 0 8px; font-size: 0.78rem; }
+.letter-head dt { color: rgba(158, 239, 255, 0.6); text-transform: uppercase; letter-spacing: 0.12em; font-size: 0.66rem; }
+.letter-head dd { margin: 0; color: #e6faff; }
+.letter-paper h3 { margin: 6px 0 8px; font-size: 1rem; color: #f0b040; overflow-wrap: anywhere; }
+.letter-body { margin: 0; display: grid; gap: 6px; }
+.letter-body div { display: grid; gap: 1px; }
+.letter-body dt { font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.12em; color: rgba(158, 239, 255, 0.6); }
+.letter-body dd { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
+.letter-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+.letter-actions button { min-height: 36px; padding: 0 12px; background: rgba(56, 232, 255, 0.1);
+  border: 1px solid rgba(56, 232, 255, 0.5); color: #e6faff; cursor: pointer; }
+.ticker .open-letter { margin-left: 4px; padding: 0 4px; background: none; border: 0; color: #f0b040; cursor: pointer; font-size: 0.9em; }

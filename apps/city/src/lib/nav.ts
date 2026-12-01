@@ -59,7 +59,7 @@ export function crumbs(f: Focus, s: Snapshot | null): Crumb[] {
     out.push({ label: a?.name ?? "Agent", focus: f });
   } else {
     const names: Record<string, string> = { ceo: "CEO tower", jaxon: "Jaxon", board: "Idea board",
-      factory: "Agent Factory", farm: "Agent Farm", readiness: "Launch readiness", livedata: "Live data",
+      factory: "Agent Factory", farm: "Agent Farm", letter: "Letter", readiness: "Launch readiness", livedata: "Live data",
       activity: "Work timeline", safety: "Safety", brain: "Second Brain", trace: "Trace",
       venture: "Venture", company: "Company" };
     out.push({ label: names[f.kind] ?? f.kind, focus: f });

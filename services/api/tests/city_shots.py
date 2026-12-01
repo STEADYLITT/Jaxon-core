@@ -1810,3 +1810,27 @@ def test_agent_farm_shots(client, world, make_token, maker, owner_db, drain, whe
         page.wait_for_timeout(3000)
         page.screenshot(path=str(OUT / f"{where}-farm.png"))
         assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_mail_letter_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-115: an envelope (or a ticker line's ✉) opens the real event as a letter: from,
+    to, when, subject and its fields, with links to the run and the inbox."""
+    from conftest import new_run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    new_run(client, world, make_token, objective="Write an Instagram post about the grip")
+    Worker(maker, retry_base_seconds=0).run_once()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector(".ticker [data-letter-open]")
+        page.locator(".ticker li[data-event='command.issued'] [data-letter-open]").first.click()
+        page.wait_for_selector("[data-panel=letter] [data-letter]")
+        assert "Steady" in page.text_content("[data-panel=letter] .letter-head")
+        page.wait_for_timeout(1500)
+        page.screenshot(path=str(OUT / f"{where}-letter.png"))
+        page.click("[data-panel=letter] .letter-actions button:has-text('Open the run')")
+        page.wait_for_selector("[data-panel=trace]")
+        assert problems == [], problems
