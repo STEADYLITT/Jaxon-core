@@ -23,6 +23,21 @@ Design notes: `docs/adr/0098` to `0102`. Screenshots: `docs/city-shots/44-whop-p
 
 **The webhook, once WHOP_WEBHOOK_SECRET is set:** open Live data and press "Send a test event". It should say "signature OK". Then real Whop calls appear in the same list. If one is refused, the line says why.
 
+## Skills added for content work (Claude Code, `.claude/skills/`)
+Open-source (MIT) skills, read in full before adding. Licenses and source commits are in `.claude/skills/THIRD_PARTY_LICENSES.md`.
+- **Instagram (13):** `ig-audit`, `ig-caption`, `ig-carousel`, `ig-comment`, `ig-dm`, `ig-human`, `ig-plan`, `ig-profile`, `ig-reel`, `ig-reply`, `ig-repurpose`, `ig-story`, `ig-viral`. From Jakeschincariol/instagram-agent-skill.
+- **YouTube (11):** `yt-audit`, `yt-chapters`, `yt-comment`, `yt-edit`, `yt-package`, `yt-plan`, `yt-retention`, `yt-script`, `yt-seo`, `yt-shorts`, `yt-viral`. From jakeschincariol/youtube-agent-skill.
+- **`watch`** (Claude sees video frames). From bradautomates/claude-video.
+
+Both content packs only write drafts and run local scripts: nothing is posted, uploaded or sent. They say so themselves ("the user posts it").
+
+`watch` can upload video to Google (Gemini) or audio to Groq or OpenAI when their keys exist, and its setup script can install tools. So it was added with a Jackson policy at the top of its SKILL.md:
+- the local engine only (`--engine local --no-whisper`);
+- no keys, no installs, no sudo;
+- no browser cookies unless you ask.
+
+Its startup hook, tests and build script were not copied. It needs `ffmpeg` and `yt-dlp` already on the machine. No API keys were added anywhere.
+
 ## What changed overnight
 
 | PR | What Steady gets |
