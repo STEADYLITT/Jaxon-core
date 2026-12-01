@@ -786,6 +786,59 @@ function ActivityPanel() {
   );
 }
 
+interface SafetyReport {
+  failed: { kind: string; error: string; count: number; fix: string; retryable: boolean; task_ids: string[] }[];
+  keys: { id: string; name: string; days: number | null; rotate: boolean; note: string }[];
+  backup: { ok: boolean; checks: { check: string; ok: boolean; detail: string }[]; railway_backups: string };
+  weekly: { spend: { month_usd: number; budget_usd: number | null };
+    went_out: { posts: number; posts_mock: number; emails: number; emails_mock: number };
+    approvals: { approved: number; rejected: number; waiting: number };
+    connection_changes: { connector: string; to: string }[]; unexpected_restarts: number; failed_tasks: number };
+}
+
+/** Safety (ADR-095): failed work by cause, key ages, the backup check and the week.
+ *  Internal only: nothing here sends, spends or publishes. */
+function SafetyPanel() {
+  const setFocus = useCity((st) => st.setFocus);
+  const [r, setR] = useState<SafetyReport | null>(null);
+  const [err, setErr] = useState("");
+  const [msg, setMsg] = useState("");
+  useEffect(() => { api<SafetyReport>("/safety").then(setR).catch((e) => setErr((e as Error).message)); }, []);
+  async function retry(id: string) {
+    try { await post(`/safety/retry/${id}`, {}); setMsg("Retry started."); } catch (e) { setMsg((e as Error).message); }
+  }
+  const w = r?.weekly;
+  return (
+    <Shell title="Safety" label="safety" onClose={() => setFocus(null)}>
+      {err && <p className="msg">{err}</p>}
+      {r && w && (
+        <div className="sf">
+          <h3>Failed work (14 days)</h3>
+          {r.failed.length === 0 ? <p className="muted">No failed work.</p> : <ol className="drafts">{r.failed.map((g, i) => (
+            <li key={i}><b>{g.count}× {g.kind.replace(/_/g, " ")}</b> <span className="muted">{g.error.slice(0, 120)}</span>
+              <div>{g.fix} {g.retryable ? <button className="mini" onClick={() => retry(g.task_ids[0] ?? "")}>Retry</button> : null}</div></li>))}</ol>}
+          <h3>Key ages</h3>
+          <ol className="drafts">{r.keys.map((k) => (
+            <li key={k.id} className={k.rotate ? "warn" : ""}><b>{k.name}</b> <span className="muted">{k.days == null ? "not tested yet" : `${k.days} days`} · {k.note}</span></li>))}</ol>
+          <h3>Backup check {r.backup.ok ? <span className="badge live">OK</span> : <span className="badge error">PROBLEM</span>}</h3>
+          <ol className="drafts">{r.backup.checks.map((c) => (
+            <li key={c.check} className={c.ok ? "" : "warn"}>{c.ok ? "OK" : "PROBLEM"} · {c.detail}</li>))}
+            <li className="muted">Railway backups: {r.backup.railway_backups}</li></ol>
+          <h3>This week</h3>
+          <ol className="drafts">
+            <li>AI spend ${w.spend.month_usd.toFixed(2)} this month{w.spend.budget_usd ? ` of $${w.spend.budget_usd.toFixed(0)}` : ""}</li>
+            <li>Went out: {w.went_out.posts} posts, {w.went_out.emails} emails{w.went_out.posts_mock || w.went_out.emails_mock ? ` (MOCK not counted: ${w.went_out.posts_mock} posts, ${w.went_out.emails_mock} emails)` : ""}</li>
+            <li>Approvals: {w.approvals.approved} approved, {w.approvals.rejected} rejected, {w.approvals.waiting} waiting</li>
+            <li>Connections changed: {w.connection_changes.length ? w.connection_changes.map((c) => `${c.connector} → ${c.to}`).join(", ") : "none"}</li>
+            <li>Unexpected restarts {w.unexpected_restarts} · failed tasks {w.failed_tasks}</li>
+          </ol>
+        </div>
+      )}
+      {msg && <p className="msg" role="status">{msg}</p>}
+    </Shell>
+  );
+}
+
 export function Panels() {
   const focus: Focus = useCity((st) => st.focus);
   const share = useCity((st) => st.shareToken);
@@ -803,6 +856,7 @@ export function Panels() {
     case "readiness": return <ReadinessPanel />;
     case "livedata": return <LiveDataPanel />;
     case "activity": return <ActivityPanel />;
+    case "safety": return <SafetyPanel />;
     case "company": return focus.agent
       ? <DeskPanel id={focus.id} agent={focus.agent} chief={focus.chief} />
       : <CompanyPanel id={focus.id} chief={focus.chief} />;

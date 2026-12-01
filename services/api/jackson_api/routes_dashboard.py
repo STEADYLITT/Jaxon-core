@@ -175,6 +175,34 @@ def activity(tenant_id: uuid.UUID, member: TenantMember, db: DB, limit: int = 30
     return timeline(db, tenant_id, max(1, min(limit, 100)))
 
 
+@router.get("/tenants/{tenant_id}/safety")
+def safety_report(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-095: failed-work inbox, key ages, backup check, weekly safety report."""
+    from .safety import report
+
+    return report(db, tenant_id)
+
+
+@router.post("/tenants/{tenant_id}/safety/retry/{task_id}", status_code=202)
+def safety_retry(tenant_id: uuid.UUID, task_id: uuid.UUID, writer: TenantWriter,
+                 db: DB) -> dict:
+    """ADR-095: retry one failed task as a fresh run (owner only; nothing else changes)."""
+    from .runs import CommandError
+    from .safety import retry
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner retries failed work")
+    try:
+        out = retry(db, tenant_id, writer.user_id, task_id)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from None
+    except CommandError as e:
+        db.rollback()
+        raise HTTPException(e.status, e.message) from None
+    db.commit()
+    return out
+
+
 @router.get("/console", include_in_schema=False)
 def console_page() -> Response:
     """Static page with no data in it. Signs in with Clerk when CLERK_PUBLISHABLE_KEY is
