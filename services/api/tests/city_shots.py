@@ -1975,3 +1975,44 @@ def test_idle_costs_nothing_shots(client, world, make_token, maker, owner_db, dr
         new_run(client, world, make_token, objective="Wake the City with real work")
         page.wait_for_selector("html[data-city-idle='0']", state="attached", timeout=20_000)
         assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_effects_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-121: approving a real approval sends a green ring across the plaza (and the
+    decision letter); performance mode keeps only the essentials."""
+    import time
+
+    from sqlalchemy import select
+    from test_monitor_cancel import busy_agent
+
+    from jackson_api.db import bind_tenant
+    from jackson_api.models import Approval
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    h = auth(make_token, world.alice)
+    busy_agent(client, world, h, maker, owner_db)
+    bind_tenant(owner_db, world.tenant_a)
+    ap = owner_db.scalar(select(Approval).where(Approval.tenant_id == world.tenant_a,
+                                                Approval.status == "pending").limit(1))
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), query="?fxslow&nointro", **kw) as (
+            page, problems):
+        page.wait_for_selector("#jarvis-core")
+        if where == "phone":  # phones default to performance mode: turn it off for the shot
+            page.click("#jarvis-core")
+            page.click(".jv-perf")
+            page.click("#jarvis-core")
+        page.wait_for_timeout(1500)
+        r = client.post(f"/tenants/{world.tenant_a}/approvals/{ap.id}/decision", headers=h,
+                        json={"decision": "approve"})
+        assert r.status_code == 200, r.text
+        deadline = time.time() + 20
+        while time.time() < deadline and not page.evaluate("window.__city && window.__city.rings"):
+            page.wait_for_timeout(200)
+        assert page.evaluate("window.__city.rings") >= 1
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-ring.png"))
+        assert problems == [], problems

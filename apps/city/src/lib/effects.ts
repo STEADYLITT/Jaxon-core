@@ -23,7 +23,10 @@ export interface Envelope {
   sealed: boolean; start: number; label: string; runId?: string | null;
 }
 export interface Beam { kind: "beam"; eventId: number; at: Vec3; color: string; start: number }
-export type Effect = Envelope | Beam;
+/** ADR-121: a shockwave ring on the ground where a real decision or join landed. */
+export interface Ring { kind: "ring"; eventId: number; at: Vec3; color: string; start: number }
+export type Effect = Envelope | Beam | Ring;
+export const RING_COLOR = { approved: "#39ff88", rejected: "#8a97ab", joined: "#ffd166" } as const;
 
 export function effectsFor(ev: CityEvent, s: Snapshot, now: number): Effect[] {
   const env = (style: string, sealed = false): Envelope | null => {
@@ -52,7 +55,16 @@ export function effectsFor(ev: CityEvent, s: Snapshot, now: number): Effect[] {
       break;
     case "approval.requested": out.push(env("approval", true)); break;
     case "alert.raised": out.push(env("approval", true)); break; // a red letter to Steady
-    case "approval.decided": out.push(env("decision")); break;
+    case "approval.decided": {
+      out.push(env("decision"));
+      const ok = (ev.payload as Record<string, unknown>)["decision"] === "approved";
+      out.push({ kind: "ring", eventId: ev.id, at: [0, 0.4, 0], start: now,
+        color: ok ? RING_COLOR.approved : RING_COLOR.rejected });
+      break;
+    }
+    case "member.joined": // a real new member: a gold ring round the plaza
+      out.push({ kind: "ring", eventId: ev.id, at: [0, 0.4, 0], color: RING_COLOR.joined, start: now });
+      break;
     case "agent.hired": out.push(env("hire")); break; // Factory -> its floor (ADR-062)
     case "revenue.recorded":
       out.push({ kind: "beam", eventId: ev.id, at: CEO_TOP, color: "#ffd166", start: now });
@@ -64,11 +76,11 @@ export function effectsFor(ev: CityEvent, s: Snapshot, now: number): Effect[] {
 
 /** At most MAX_ENVELOPES fly at once; the rest wait their turn (FIFO). */
 export function admit(active: Effect[], queue: Effect[], now: number): { active: Effect[]; queue: Effect[] } {
-  const alive = active.filter((e) => now - e.start < (e.kind === "beam" ? beamMs() : envelopeMs()));
+  const alive = active.filter((e) => now - e.start < (e.kind === "envelope" ? envelopeMs() : beamMs()));
   if (alive.length === active.length && !queue.length) return { active, queue };
   const q = [...queue];
   let flying = alive.filter((e) => e.kind === "envelope").length;
-  while (q.length && (q[0]!.kind === "beam" || flying < MAX_ENVELOPES)) {
+  while (q.length && (q[0]!.kind !== "envelope" || flying < MAX_ENVELOPES)) {
     const e = q.shift()!;
     if (e.kind === "envelope") flying += 1;
     alive.push({ ...e, start: now });

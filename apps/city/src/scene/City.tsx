@@ -13,7 +13,7 @@ import { seeded } from "../lib/rand";
 import { statusesAt, type PastStatus } from "../lib/replay";
 import { useCity, type Focus } from "../lib/store";
 import { slowFactor } from "../lib/effects";
-import { BeamColumn, CoinBurst, EnvelopeFlight } from "./Life";
+import { BeamColumn, CoinBurst, EnvelopeFlight, RingPulse } from "./Life";
 import { AgentFactory } from "./Factory";
 import { IdeaBoard } from "./IdeaBoard";
 import { Districts } from "./Districts";
@@ -525,17 +525,20 @@ function Windows({ s }: { s: Snapshot }) {
 
 function Effects({ light }: { light: boolean }) {
   const active = useCity((st) => st.active);
+  const perf = useCity((st) => st.perf); // ADR-121: performance mode keeps only the essentials
   useFrame(() => useCity.getState().step(performance.now()));
   return (
     <group>
       {active.map((e) => e.kind === "envelope"
-        ? <EnvelopeFlight key={`e${e.eventId}-${e.label}`} e={e} light={light} />
-        : (
-          <group key={`b${e.eventId}`}>
-            <BeamColumn b={e} />
-            {e.color === "#ffd166" && !light && <CoinBurst b={e} />}
-          </group>
-        ))}
+        ? <EnvelopeFlight key={`e${e.eventId}-${e.label}`} e={e} light={light || perf} />
+        : e.kind === "ring"
+          ? (perf ? null : <RingPulse key={`r${e.eventId}`} r={e} />)
+          : (
+            <group key={`b${e.eventId}`}>
+              <BeamColumn b={e} />
+              {e.color === "#ffd166" && !light && !perf && <CoinBurst b={e} />}
+            </group>
+          ))}
     </group>
   );
 }

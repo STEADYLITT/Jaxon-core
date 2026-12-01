@@ -436,3 +436,20 @@ describe("idle costs nothing (ADR-120)", () => {
     expect(isIdle({ ...base, lastInput: 99_000, hidden: true })).toBe(true);
   });
 });
+
+describe("effects (ADR-121)", () => {
+  it("a ring only for a real decision or join, coloured by what happened", async () => {
+    const E = await import("../src/lib/effects");
+    const s = snapshot();
+    const yes = E.effectsFor(ev(50, "approval.decided", { payload: { decision: "approved" } }), s, 0);
+    expect(yes.find((x) => x.kind === "ring")).toMatchObject({ color: E.RING_COLOR.approved });
+    const no = E.effectsFor(ev(51, "approval.decided", { payload: { decision: "rejected" } }), s, 0);
+    expect(no.find((x) => x.kind === "ring")).toMatchObject({ color: E.RING_COLOR.rejected });
+    expect(E.effectsFor(ev(52, "member.joined", {}), s, 0)).toEqual([
+      expect.objectContaining({ kind: "ring", color: E.RING_COLOR.joined })]);
+    expect(E.effectsFor(ev(53, "agent.log", {}), s, 0)).toEqual([]);
+    const { active } = E.admit([], [...yes], 0);
+    expect(active.some((x) => x.kind === "ring")).toBe(true);
+    expect(E.admit(active, [], E.beamMs() + 1).active.some((x) => x.kind === "ring")).toBe(false);
+  });
+});
