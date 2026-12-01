@@ -36,7 +36,7 @@ def console(client, world, token, viewport=None, reduced_motion=None):
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.route("**/*", proxy)
-        page.goto("http://console.test/console")
+        page.goto("http://console.test/console#more")
         page.fill("#token", token)
         page.fill("#tenant", str(world.tenant_a))
         page.click("#go")

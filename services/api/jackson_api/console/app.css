@@ -419,3 +419,55 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 .mn-cu-grid h5 { margin: .3rem 0; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .mn-cu-grid ol { margin: 0; padding-left: 1.1rem; font-size: .8rem; display: grid; gap: .15rem; }
 .jk-ideas > .jk-quiet { grid-column: 1 / -1; max-width: none; }
+
+/* ADR-104: the Jackson app (mobile-first tabs; "More" is the classic console) */
+body[data-tab]:not([data-tab="more"]) #dash > :not(.v44):not(#tabs) { display: none !important; }
+.v44 { display: none; max-width: 760px; margin: 0 auto; padding: 0 0 6rem; }
+body[data-tab="home"] #tab-home, body[data-tab="ideas"] #tab-ideas,
+body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: block; }
+.tabs44 { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: flex;
+  background: rgba(6, 10, 18, .96); border-top: 1px solid rgba(143, 216, 255, .15);
+  padding: .3rem .4rem calc(.3rem + env(safe-area-inset-bottom)); backdrop-filter: blur(8px); }
+.tabs44 button { flex: 1; background: none; border: 0; color: #8a97ab; font: inherit;
+  font-size: .82rem; padding: .7rem 0; border-radius: 10px; cursor: pointer; }
+.tabs44 button[aria-current="page"] { color: #e9f6ff; background: rgba(56, 232, 255, .12); font-weight: 600; }
+@media (min-width: 900px) {
+  .tabs44 { position: sticky; top: 0; bottom: auto; max-width: 760px; margin: 0 auto 1rem;
+    border: 1px solid rgba(143, 216, 255, .15); border-radius: 14px; }
+}
+.c44 { background: #0d1524; border: 1px solid rgba(143, 216, 255, .1); border-radius: 16px;
+  padding: 1rem 1.1rem; margin: 0 0 .8rem; }
+.c44-h { margin: 0 0 .5rem; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: #8a97ab; }
+.c44.msg { background: linear-gradient(160deg, #10233a, #0d1524 60%); border-color: rgba(56, 232, 255, .25); }
+.msg-found { margin: 0 0 .5rem; color: #b8c6d8; font-size: .95rem; }
+.msg-rec { margin: 0 0 .7rem; font-size: 1.08rem; line-height: 1.45; color: #f2f8ff; font-weight: 500; }
+.chip { display: inline-block; margin: 0 0 .6rem; padding: .15rem .6rem; border-radius: 999px; font-size: .72rem; }
+.chip.mock { border: 1px solid #9fb4d0; color: #9fb4d0; }
+.chip.est { border: 1px solid #ffd24a; color: #ffd24a; }
+.btn44 { display: inline-block; background: #38e8ff; color: #04121c; border: 0; border-radius: 12px;
+  padding: .7rem 1.1rem; font: inherit; font-weight: 700; cursor: pointer; }
+.btn44.ghost { background: none; color: #cfe3f5; border: 1px solid rgba(143, 216, 255, .3); }
+.btn44.big { width: 100%; padding: 1rem; font-size: 1.05rem; }
+.kpi44 { display: grid; grid-template-columns: repeat(2, 1fr); gap: .6rem; margin: 0 0 .8rem; }
+@media (min-width: 600px) { .kpi44 { grid-template-columns: repeat(4, 1fr); } }
+.kpi44 .kpi { background: #0d1524; border: 1px solid rgba(143, 216, 255, .1); border-radius: 16px;
+  padding: .9rem; display: flex; flex-direction: column; gap: .15rem; }
+.kpi44 .v { font-size: 1.6rem; font-weight: 700; color: #f2f8ff; font-variant-numeric: tabular-nums; }
+.kpi44 .k { font-size: .74rem; color: #8a97ab; }
+.kpi44 .n { font-size: .68rem; color: #6c7a8f; }
+.kpi44 .kpi.hot { border-color: rgba(255, 210, 74, .6); }
+.kpi44 .kpi.hot .v { color: #ffd24a; }
+.kpi44 .kpi.revenue .v { color: #7dffb0; }
+.act44 { list-style: none; margin: 0; padding: 0; display: grid; gap: .1rem; }
+.act44 li { display: grid; grid-template-columns: 12px 1fr auto; gap: .6rem; align-items: start;
+  padding: .6rem 0; border-bottom: 1px solid rgba(143, 216, 255, .07); }
+.act44 .dot { width: 9px; height: 9px; border-radius: 50%; margin-top: .35rem; background: #5a6b80; }
+.act44 .st-running .dot { background: #40e0a0; box-shadow: 0 0 8px #40e0a0; }
+.act44 .st-waiting_approval .dot { background: #ffd24a; }
+.act44 .st-failed .dot { background: #ff6b6b; }
+.act44 .st-succeeded .dot { background: #38e8ff; }
+.act44 b { color: #f2f8ff; font-size: .92rem; }
+.act44 .t { color: #cfe3f5; font-size: .88rem; }
+.act44 .o { color: #8a97ab; font-size: .8rem; margin-top: .15rem; }
+.act44 time { color: #6c7a8f; font-size: .72rem; white-space: nowrap; }
+.quiet { color: #8a97ab; }

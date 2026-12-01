@@ -1450,3 +1450,38 @@ def test_customers_shots(client, world, make_token, maker, owner_db, drain, wher
         page.locator("#mn-cu").scroll_into_view_if_needed()
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-customers.png"))
+
+
+def app_tab(page, tab):
+    """ADR-104: switch the console to one of the Jackson app tabs."""
+    page.evaluate(f"location.hash = '{tab}'")
+    page.wait_for_selector(f"#tab-{tab} .c44, #tab-{tab} .kpi44", timeout=15_000)
+    page.wait_for_timeout(400)
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_app_home_shots(client, world, make_token, maker, owner_db, drain, where,
+                        monkeypatch):
+    """ADR-104: the Jackson app's Home: message, KPI tiles, activity."""
+    from test_console_ui import console
+    from test_drafting import FakeClaude, ends
+    from test_offer_push import whop_rows
+    from test_whop import courses_biz
+
+    from jackson_api.models_ai.router import ModelRouter
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    seed(owner_db, world, maker)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    whop_rows(owner_db, world, stu)
+    client.post(f"/tenants/{world.tenant_a}/money/posts", headers=auth(make_token, world.alice),
+                json={"codes": ["BLACKFRIDAY"], "ends_at": ends()})
+    w = Worker(maker, retry_base_seconds=0,
+               router=ModelRouter(providers={"anthropic": FakeClaude()}))
+    for _ in range(4):
+        w.run_once()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        app_tab(page, "home")
+        page.screenshot(path=str(OUT / f"{where}-home.png"))

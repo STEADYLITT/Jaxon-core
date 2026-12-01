@@ -61,6 +61,14 @@ def _daily_run(db, tenant_id):
         .order_by(WorkflowRun.created_at.desc()).limit(1))
 
 
+@router.get("/tenants/{tenant_id}/app/home")
+def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-104: the Jackson app's Home: top message, KPI tiles, recent activity."""
+    from .app44 import home as h
+
+    return h(db, tenant_id)
+
+
 @router.get("/tenants/{tenant_id}/jackson/home")
 def home(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     from .ideas import missing_keys
