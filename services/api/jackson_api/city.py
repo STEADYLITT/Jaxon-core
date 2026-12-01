@@ -38,6 +38,8 @@ BUILT_IN = {
                        "publishes approved courses (student platform + sales page)"),
     "voice_generate": ("courses", "lessons", "Voice Narrator",
                        "narrates lessons and ad scripts with AI voice (cost approved first)"),
+    "week_action": ("marketing", "email", "Success Manager",
+                    "drafts today's contacts and post from real Whop members"),
     "shopify_batch": ("marketing", "email", "Store",
                       "stages real Whop offers as Shopify drafts behind one approval"),
     "day_post": ("marketing", "email", "Publisher",

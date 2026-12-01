@@ -398,3 +398,7 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 .sf-card ol { margin: 0; padding-left: 1rem; font-size: .8rem; display: grid; gap: .2rem; }
 .sf-card li.warn { color: #ffb020; }
 .btn.mini { margin-left: .4rem; padding: .05rem .5rem; font-size: .72rem; }
+/* ADR-096: STU week plan */
+.mn-h { margin: .8rem 0 .3rem; font-size: .78rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.mn-weekplan { margin: 0 0 .6rem; padding-left: 1.1rem; display: grid; gap: .35rem; font-size: .82rem; }
+.mn-weekplan b { color: #ffd98a; }
