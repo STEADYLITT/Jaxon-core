@@ -47,9 +47,13 @@ def _v(label: str, value, unit: str = "") -> dict:
 def youtube() -> dict:
     from .connectors import analytics as A
 
-    if not os.environ.get("YOUTUBE_API_KEY") or not A._list("YOUTUBE_CHANNEL_IDS"):
-        return _tile("youtube", "YouTube channel", "MOCK",
-                     note="set YOUTUBE_API_KEY and YOUTUBE_CHANNEL_IDS")
+    need = [v for v, ok in (("YOUTUBE_API_KEY", bool(os.environ.get("YOUTUBE_API_KEY"))),
+                            ("YOUTUBE_CHANNEL_IDS", bool(A._list("YOUTUBE_CHANNEL_IDS"))))
+            if not ok]
+    if need:  # ADR-100: name only what is actually missing
+        return _tile("youtube", "YouTube channel", "MOCK", note="set " + " and ".join(need)
+                     + (" (your channel ids, comma-separated, e.g. UC…)"
+                        if need == ["YOUTUBE_CHANNEL_IDS"] else ""))
     with A._new_client() as c:
         body = A._check(c.get(A.YT, params={
             "part": "statistics", "id": ",".join(A._list("YOUTUBE_CHANNEL_IDS")[:50]),
@@ -137,8 +141,7 @@ def whop(db, tenant_id) -> dict:
 
 def resend() -> dict:
     if not os.environ.get("RESEND_API_KEY"):
-        return _tile("resend", "Email (Resend)", "MOCK", note="set RESEND_API_KEY and "
-                     "RESEND_FROM")
+        return _tile("resend", "Email (Resend)", "MOCK", note="set RESEND_API_KEY")
     with _http() as c:
         r = c.get(RESEND, params={"limit": 100}, headers={
             "Authorization": f"Bearer {os.environ['RESEND_API_KEY'].strip()}"})
@@ -207,7 +210,10 @@ def tiles(db, tenant_id, refresh: bool = False) -> list[dict]:
                      "resend": "Email (Resend)"}[key]
             t = _tile(key, label, "ERROR", note=f"couldn't read: {str(e)[:140]}",
                       updated_at=_now())
-        _CACHE[ck] = (time.monotonic(), t)
+        if t["state"] == "LIVE":  # ADR-100: a MOCK or ERROR tile is never kept stale
+            _CACHE[ck] = (time.monotonic(), t)
+        else:
+            _CACHE.pop(ck, None)
         out.append({**t, "cached": False})
     for fn in (whop, claude, health):
         try:

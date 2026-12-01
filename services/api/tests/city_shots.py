@@ -1408,3 +1408,25 @@ def test_webhook_log_shots(client, world, make_token, maker, owner_db, drain, wh
         page.wait_for_selector("[data-panel] [data-webhook] li", timeout=20_000)
         page.wait_for_timeout(3000)
         page.screenshot(path=str(OUT / f"{where}-webhook-city.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_tile_warnings_shots(client, world, make_token, maker, owner_db, drain, where,
+                             monkeypatch):
+    """ADR-100: tile warnings name only what is missing (YouTube key set, ids not)."""
+    from test_console_ui import console
+
+    from jackson_api import live_tiles as L
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    L._CACHE.clear()
+    monkeypatch.setenv("YOUTUBE_API_KEY", "yt-key")
+    monkeypatch.delenv("YOUTUBE_CHANNEL_IDS", raising=False)
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    seed(owner_db, world, maker)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#lt-tiles [data-tile=youtube]")
+        page.locator("#livedata").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-tile-warnings.png"))
