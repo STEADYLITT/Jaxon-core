@@ -1,49 +1,48 @@
 # Jackson OS: status
 
-_Last updated: 30 November 2026, after Steady's A–H queue._
+_Last updated: 1 December 2026, overnight: "make Jackson DO real things with what is LIVE"._
 
 Rules held throughout:
 - No Railway changes.
-- No spending.
-- Nothing sent or published.
-- Real data only (Rule Zero).
+- No spending beyond the existing caps.
+- Nothing published, posted, sent or charged without an approval.
+- Real data only (Rule Zero); MOCK is labelled.
 - Every change went in as its own PR, with tests and desktop and phone screenshots, and merged only when CI was green.
 
-## What merged in this queue
+## What changed overnight
 
 | PR | What Steady gets |
 |---|---|
-| #86 | **A. Launches build and draft.** Launch plans can include a store (Shopify DRAFT), website (sandbox, not launched) or course (draft) build. Writing steps (posts, ad copy) produce drafts even when the publishing account isn't connected; nothing posts. The self-test now reaches **built** and **drafted** (`docs/SELFTEST.md`). |
-| #87 | **B. Launch readiness.** For every Launch step and connection: LIVE or MOCK, the exact variable that unblocks it, and three plain steps. In the console and the City ("Launch readiness →"). |
-| #88 | **C. Connector watchdog.** Every LIVE connection is re-tested on each deploy and once a day. One that fails turns ERROR everywhere and raises an alert in the console, the City and the morning page, naming the variable to check. |
-| #89 | **D. Health and safe start-up.** A System line shows the last deploy and commit, whether the worker is alive, and whether it restarted unexpectedly. A production API missing a variable now starts "not ready" and names the variable instead of crashing; the worker waits with a clear message. |
-| #90 | **E. AI cost guard.** Today's and this month's AI spend against `MODEL_MONTHLY_BUDGET_USD`, in the City HUD and on the morning page. At 80%, non-essential work (scans, content, research, builds) waits, with one alert; money and customer work keeps running. It lifts by itself. |
-| #91 | **F. STU Money page.** Steady Trades University: today's and 7 days of real Whop sales, members (active, lapsed, new), the codes and time left, and what to do next. Plus drafts for the next three days of posts (countdown, last day, thank-you), waiting in Approvals. Code usage stays "not read" (as Steady chose). |
-| #92 | **G. Company daily page.** Each company in the City opens on Today: what came in, what went out, key numbers, what waits on your yes. MOCK posts and emails are shown apart, never counted. |
+| #94 | **Claude really writes the drafts.** The Claude key was already being used. But the weekend posts, the offer emails and the thank-you and welcome emails were fixed templates, so they read like MOCK. Now Claude writes them from the real Whop numbers whenever Claude is LIVE. Each approval card says "Written by Claude", or why the template was kept. The words you approve are exactly the words kept. The System line proves Claude is live: calls today, cost, last call, and drafts by Claude vs template. |
+| #95 | **Proof of life: real opportunity scans.** The scan used to wait for a yes on the paid Google search before doing anything. Now YouTube trends per business line plus Claude produce sourced ideas straight away, each with evidence links. The capped Apify search asks your OK as its own step. Every scan shows its sources and what it cost. A real scan runs on every deploy (if none ran in 24 hours), and a daily scan runs at 12:00 UTC. The City board has "Scan now". |
+| #96 | **Live tiles.** Real numbers wherever a connection is LIVE, each with when it was read: YouTube subscribers, views and videos; Shopify products and drafts (read only); Whop members and sales; Resend delivery states; Claude usage; connection health. In the console under "Live data", and in the City under "Live data →". |
+| #97 | **Work timeline.** What each agent actually did: the task, every tool call (Claude LIVE or MOCK), cost, the last log lines and the outcome. It refreshes live in the console and the City ("Work timeline →"). Running work pulses, waiting work is gold, failed work is red. |
+| #98 | **Shopify drafts ready to approve.** STU's real Whop offers (products with paid sales, at their real price) are staged as one batch. One yes creates them all as verified Shopify DRAFT products; nothing is published or made active. Button: Money page → "Stage Shopify drafts from Whop offers". |
+| #99 | **Safety** (the four proposals you approved; all internal). Failed work grouped by cause, with the exact fix and a Retry. Key-age reminders: rotate at 90 days; values are never read. A backup check that the live database still has what a restore needs. A weekly safety report. Approval expiry is not built, as asked. |
+| #100 | **STU week plan.** For the next 7 days, from real Whop members: who to contact (renewing, new, lapsed), what to post and what to offer. "Draft today's actions" puts each one in Approvals; nothing is sent. |
+| #101 | **QA pass.** A crawl of the console and every City panel on desktop and phone found no errors and no sideways scrolling. Fixes from the screenshots: approval drafts keep their line breaks, empty panels step aside, the duplicate Activity list is gone, and the week plan and readiness steps fold away. The console is about 30% shorter with the same information. |
 
-Earlier today: #80 agent desks, #81 Whop sales loop, #82 BLACKFRIDAY + REPLAY1 offer push, #83 Launch self-test + Skip, #84 Rule Zero audit, #85 status.
-Design notes: `docs/adr/0083`–`0089`. Screenshots: `docs/city-shots/29-launch-builds` to `35-company-today`.
+Design notes: `docs/adr/0090` to `0097`. Screenshots: `docs/city-shots/36-claude-drafts` to `43-qa`.
+
+## Run it once now: what to expect
+This environment has no access to the live keys, by design: they live only in Railway. So the first real scan runs on Railway, not here. Now that #95 is merged and deployed, `deploy_init` queues a "Proof of life" scan, and you can also press **Scan now** on the City board.
+- **What it produces** shows on the board and in the Work timeline: sourced ideas with YouTube evidence links, the sources by kind, and the cost.
+- **Cost:** one Claude call (standard profile, about 16k output tokens at most). YouTube quota is free (about 1,100 of the 10,000 daily units). Apify is $0 until you approve its capped step.
 
 ## Waiting on Steady's yes
-Nothing is blocked; these only move when you act. **Launch readiness** lists each one with three steps.
-1. **Keys.** Each one unblocks a Launch step or a service:
-   - Research: `APIFY_TOKEN`.
-   - Writing real drafts instead of MOCK placeholders: `ANTHROPIC_API_KEY`.
-   - Posting: `UPLOADPOST_API_KEY` + `UPLOADPOST_USER`.
-   - Paused ads: `META_ACCESS_TOKEN` + `META_AD_ACCOUNT_ID`.
-   - Discord: `DISCORD_BOT_TOKEN` + `DISCORD_GUILD_ID` + `DISCORD_MEMBER_ROLE_ID`.
-   - Morning email: `RESEND_API_KEY` + `RESEND_FROM`.
-   - Instagram followers: `META_ACCESS_TOKEN` + `INSTAGRAM_USER_IDS`.
-2. **Whop sales loop.** Add the webhook URL (shown on Connections) in Whop, then set `WHOP_WEBHOOK_SECRET`.
-3. **Store builds.** Grant the `shopify.drafts` tool to the business in the console (Tools). Store builds then make Shopify drafts, never published.
-4. **Approvals.** The "waiting on your yes" ring lists them: Whop thank-you and welcome drafts, the BLACKFRIDAY / REPLAY1 drafts, the 3 dated weekend posts, proposed ventures, Agent Factory drafts.
-5. **Budget.** If the cost guard pauses non-essential work, raise `MODEL_MONTHLY_BUDGET_USD` or wait for the new month.
+Nothing is blocked; these only move when you act.
+1. **Approvals:**
+   - the Claude-written weekend posts and offer emails;
+   - today's week-plan actions;
+   - the Shopify draft batch (one yes);
+   - the Apify search step of each scan (capped).
+2. **Live tiles need two variables to fill in:** `YOUTUBE_CHANNEL_IDS` (your channel ids) for YouTube stats, and `RESEND_API_KEY` for delivery stats. Live data shows which tiles are MOCK and why.
+3. **Key ages:** the Safety section lists any key at 90+ days to rotate.
+4. **Morning email:** switch "Morning scan + email" on if you want the brief emailed. It replaces the automatic email-less daily scan.
 
-## Proposed next, so Jackson runs hands-off safely (not built; nothing here sends, spends or publishes)
-1. **Approval expiry and a daily digest.** Approvals older than 72 hours expire (rejected, nothing happens) instead of lingering. One daily summary of what is waiting. Needs your yes on the 72-hour window.
-2. **Failed-work inbox.** Tasks that failed 3+ times are grouped by cause, with a one-click "retry" for retryable ones and the exact fix for the rest (often a variable). Today they only appear as an alert count.
-3. **Key-age reminders.** Track when each connection first went LIVE and remind you to rotate keys at 90 days. It never shows or reads the values.
-4. **Backup check.** A weekly check that the database backup exists and is recent, using Railway's own backups. It needs a read-only token from you, and Jackson would never restore anything by itself.
-5. **External uptime ping.** A third-party monitor hits `/health` every few minutes and texts you if the app is down or "not ready". It needs a monitor account (your choice of service).
-6. **Weekly safety report.** Every Monday: spend vs budget, everything that went out (real vs MOCK), approvals decided, connections that changed state, unexpected restarts. Read-only.
-7. **Draft quality gate.** Before a draft reaches Approvals, a second check for claims, disclosures and brand voice. It needs `ANTHROPIC_API_KEY` and adds a small model cost per draft.
+## Proposed next (not built; nothing here sends, spends or publishes)
+1. **Approval expiry and a daily digest.** On hold, as you asked.
+2. **External uptime ping.** A third-party monitor of `/health` that texts you when the app is down. It needs a monitor account.
+3. **Draft quality gate.** A second Claude check for claims and brand voice before a draft reaches Approvals. It adds a small cost per draft.
+4. **Whop promo-code usage.** Read how often BLACKFRIDAY and REPLAY1 were used, if Whop exposes it. You skipped this for now.
+5. **Real-time Whop member names in the week plan.** Show names instead of ids if Whop returns them, so contact drafts can be addressed personally.
