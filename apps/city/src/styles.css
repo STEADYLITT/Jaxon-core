@@ -739,3 +739,19 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .brain-pick p { margin: 4px 0; white-space: pre-line; overflow-wrap: anywhere; }
 .brain-pick small { color: rgba(158, 239, 255, 0.6); }
 .jv-brain { font-size: 0.68rem !important; letter-spacing: 0.08em; color: #7dffb0 !important; }
+
+/* ADR-112: neighborhoods, FOR LEASE lots, breadcrumb */
+.hood-label span { font-family: "Orbitron", "Oxanium", var(--ui); font-size: 11px; font-weight: 700;
+  letter-spacing: 0.24em; text-transform: uppercase; text-shadow: 0 0 8px rgba(0, 0, 0, 0.9); white-space: nowrap; }
+.lease-label span { font-size: 9px; letter-spacing: 0.2em; color: #a8a3e0; padding: 2px 6px;
+  border: 1px dashed rgba(168, 163, 224, 0.6); background: rgba(10, 6, 30, 0.7); white-space: nowrap; }
+.crumbs { position: absolute; z-index: 6; left: 50%; transform: translateX(-50%); top: 74px; display: flex; gap: 8px; align-items: center;
+  max-width: calc(100vw - 32px); padding: 4px 8px; background: rgba(4, 12, 24, 0.72);
+  border: 1px solid rgba(56, 232, 255, 0.35); font-size: 12px;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+.crumbs ol { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; }
+.crumbs li + li::before { content: "›"; color: rgba(158, 239, 255, 0.5); margin-right: 4px; }
+.crumbs button { background: none; border: 0; color: #38e8ff; cursor: pointer; font: inherit; padding: 2px 0; }
+.crumbs .crumb-back { min-height: 32px; padding: 0 10px; border: 1px solid rgba(56, 232, 255, 0.5); color: #e6faff; }
+.crumbs [aria-current] { color: #e6faff; font-weight: 700; }
+@media (max-width: 599px) { .crumbs { top: 54px; z-index: 8; font-size: 11px; width: max-content; } }

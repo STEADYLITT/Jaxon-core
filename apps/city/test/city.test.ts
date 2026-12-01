@@ -314,3 +314,26 @@ describe("edge telemetry (ADR-111)", () => {
     expect(g.filter((x) => x.tone === "red").map((x) => x.key)).toEqual(["success"]);
   });
 });
+
+describe("navigation (ADR-112)", () => {
+  it("splits the map into four quarters and builds crumbs and go-to", async () => {
+    const { HOODS, back, crumbs, goTo, hoodAt, hoodOf } = await import("../src/lib/nav");
+    expect(HOODS.map((h) => h.id)).toEqual(["front", "east", "back", "west"]);
+    expect(hoodAt(0, 30).id).toBe("front");
+    expect(hoodAt(30, 5).id).toBe("east");
+    expect(hoodAt(-2, -30).id).toBe("back");
+    expect(hoodAt(-30, 2).id).toBe("west");
+    const s = snapshot();
+    const d = s.departments.find((x) => x.key === "marketing")!;
+    const h = hoodOf(d, s.departments.length);
+    const c = crumbs({ kind: "building", id: d.id }, s).map((x) => x.label);
+    expect(c).toEqual(["City", h.name, d.name]);
+    expect(back({ kind: "building", id: d.id }, s)).toEqual({ kind: "hood", id: h.id });
+    expect(back({ kind: "hood", id: h.id }, s)).toBeNull();
+    expect(goTo("take me to marketing", s)).toEqual({ kind: "building", id: d.id });
+    expect(goTo("go to back bay", s)).toEqual({ kind: "hood", id: "back" });
+    expect(goTo("take me to the factory", s)).toEqual({ kind: "factory" });
+    expect(goTo("take me to the city", s)).toBeNull();
+    expect(goTo("take me to atlantis", s)).toBeUndefined();
+  });
+});

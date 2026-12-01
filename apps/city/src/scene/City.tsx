@@ -19,6 +19,7 @@ import { IdeaBoard } from "./IdeaBoard";
 import { Districts } from "./Districts";
 import { VentureSites } from "./Ventures";
 import { Streets } from "./Streets";
+import { Neighborhoods, hoodsOf } from "./Neighborhoods";
 import { CeoTower, HoloLot, JaxonOrb, Tower as DeptTower, crownH } from "./Architecture";
 import { Office } from "./Office";
 import { HAZE, Post, World } from "./World";
@@ -60,6 +61,19 @@ function poseFor(focus: Focus, s: Snapshot, aspect: number, inOffice: boolean): 
     const back = 26 * far;
     return { pos: [x + Math.sin(r) * back, h + 9 * far, z + Math.cos(r) * back],
       target: [x, h / 2, z], key: `b${d.id}` };
+  }
+  if (focus.kind === "hood") { // ADR-112: above a neighborhood, all its blocks in view
+    const h = hoodsOf(s.departments).find((x) => x.hood.id === focus.id);
+    if (!h) return null;
+    const [x, , z] = h.centre;
+    const n = s.departments.length;
+    const spread = Math.max(...h.depts.map((d) => {
+      const p = buildingPos(d, n); return Math.hypot(p[0] - x, p[2] - z);
+    }), 10);
+    const back = (spread * 2.2 + 50) * far;
+    const dir = Math.hypot(x, z) > 1 ? [x / Math.hypot(x, z), z / Math.hypot(x, z)] : [0, 1];
+    return { pos: [x + dir[0]! * back * 0.7, back * 0.75, z + dir[1]! * back * 0.7],
+      target: [x, 4, z], key: `h${focus.id}` };
   }
   if (focus.kind === "factory") { // across the street from the Agent Factory
     const [x, , z] = factoryPos(s.departments.length, extraLots(s));
@@ -539,6 +553,7 @@ export default function City({ mode }: { mode: Mode }) {
       {floor ? <Office deptId={floor.deptId} floorId={floor.floorId} layer={layer} light={light} /> : (
         <group name="city" onPointerMissed={() => useCity.getState().setFocus(null)}>
           <Streets count={n} light={light} extra={extra} />
+          <Neighborhoods count={n} extra={extra} />
           <IdeaBoard />
           <AgentFactory count={n} extra={extra} />
           <Districts count={n} extra={extra} />

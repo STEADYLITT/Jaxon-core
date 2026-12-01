@@ -1734,3 +1734,31 @@ def test_hud_style_shots(client, world, make_token, maker, owner_db, drain, wher
         page.screenshot(path=str(OUT / f"{where}-hud.png"))
         assert page.locator(".eg.tone-red").count() == 0  # nothing failed today
         assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_neighborhoods_nav_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-112: neighborhoods with FOR LEASE lots; "take me to marketing" flies there with a
+    breadcrumb (City › its quarter › Marketing); Back goes up to the neighborhood."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("[data-hood=front]", state="attached", timeout=30_000)
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-neighborhoods.png"))
+        page.click("#jarvis-core")
+        page.fill("#command", "take me to marketing")
+        page.press("#command", "Enter")
+        page.wait_for_selector("#crumbs [aria-current]:has-text('Marketing')")
+        assert page.locator("#crumbs li").count() == 3
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-goto-marketing.png"))
+        page.click("#crumb-back")
+        page.wait_for_function("document.querySelectorAll('#crumbs li').length === 2")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-hood-media.png"))
+        page.click("#crumb-back")
+        page.wait_for_selector("#crumbs", state="detached")
+        assert problems == [], problems

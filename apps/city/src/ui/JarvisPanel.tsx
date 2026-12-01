@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { post, postAudio } from "../lib/api";
+import { crumbs, goTo } from "../lib/nav";
 import { useCity, type Focus } from "../lib/store";
 
 interface Answer {
@@ -93,6 +94,15 @@ export function JarvisPanel() {
   async function ask(q: string) {
     const t = q.trim();
     if (!t || busy) return;
+    if (/^(please )?(take me to|go to|fly to|zoom to|go back to)\b/i.test(t)) {  // ADR-112
+      const st = useCity.getState();
+      const to = goTo(t, st.snapshot);
+      if (to === undefined) { setMsg("I couldn't find that in the City."); return; }
+      st.setFocus(to);
+      const c = crumbs(to, st.snapshot);
+      setMsg(`Taking you to ${c[c.length - 1]!.label}.`); setText("");
+      return;
+    }
     setBusy(true); setMsg("");
     try {
       const a = await post<Answer>("/jarvis/ask", { text: t });

@@ -18,6 +18,7 @@ export type Focus =
   | { kind: "activity" }
   | { kind: "safety" }
   | { kind: "brain" }
+  | { kind: "hood"; id: string }
   | { kind: "company"; id: string; chief?: string; agent?: string }
   | null;
 

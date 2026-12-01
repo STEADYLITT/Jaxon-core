@@ -6,6 +6,7 @@ import { pickMode, type Mode } from "./lib/mode";
 import { useCity } from "./lib/store";
 import { Hud } from "./ui/Hud";
 import { ListView } from "./ui/ListView";
+import { Breadcrumb } from "./ui/Breadcrumb";
 import { EdgeGauges } from "./ui/EdgeGauges";
 import { JarvisHud } from "./ui/JarvisHud";
 import { JarvisCore } from "./ui/JarvisCore";
@@ -119,6 +120,7 @@ export function App() {
       {replaying && <div className="replay-banner" role="status">REPLAY · {replayDay ? new Date(`${replayDay}T12:00:00`).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }) : "past 24 hours"} from the event log</div>}
       <Hud />
       {!showList && <EdgeGauges />}
+      {!showList && !share && <Breadcrumb />}
       {mode !== "list" && (
         <button className="toggle" id="list-toggle" onClick={toggle} aria-pressed={listView}>
           {listView ? "City" : "List"}
