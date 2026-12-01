@@ -704,6 +704,15 @@ async function loadMoney() {
     m.week.forEach((d) => li(wk, `${d.date.slice(5)} · ${d.sales} · ${usd(d.revenue_cents)}`));
     const nx = $("mn-next"); clear(nx);
     m.next.forEach((x) => li(nx, x));
+    const wp = await api(`/money/week?codes=${codes}&ends_at=${ends}`);  // ADR-096
+    const ol = $("mn-weekplan"); clear(ol);
+    wp.days.forEach((d) => {
+      const item = li(ol, "");
+      item.appendChild(el("b", "", d.day));
+      item.appendChild(el("div", "", `Contact: ${d.contact.length ? d.contact.map((c) => c.why).join("; ") : "no one due"}`));
+      item.appendChild(el("div", "", `Post: ${d.post}`));
+      item.appendChild(el("div", "", `Offer: ${d.offer}`));
+    });
   } catch (e) { $("mn-sum").textContent = `Couldn't load the Money page (${e.message}).`; }
 }
 
@@ -893,6 +902,14 @@ let topIdea = null;
 function wireHome() {
   $("jk-q-sim").addEventListener("click", () => topIdea && command("SIMULATE", topIdea));
   $("jk-q-plan").addEventListener("click", () => topIdea && command("PLAN", topIdea));
+  $("mn-today").addEventListener("click", async () => {  // ADR-096
+    const codes = $("of-codes").value.split(",").map((c) => c.trim()).filter(Boolean);
+    try {
+      const r = await api("/money/week/today", { method: "POST", body: JSON.stringify({
+        codes, ends_at: `${$("of-ends").value}:00Z` }) });
+      $("jk-msg").textContent = `${r.runs.length} draft(s) for today will wait in Approvals; nothing is sent.`;
+    } catch (e) { $("jk-msg").textContent = `Couldn't draft today's actions (${e.message}).`; }
+  });
   $("mn-shop").addEventListener("click", async () => {  // ADR-094
     try {
       await api("/shop/batch", { method: "POST", body: "{}" });

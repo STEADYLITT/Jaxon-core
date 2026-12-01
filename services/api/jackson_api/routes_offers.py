@@ -60,6 +60,40 @@ def money_posts(tenant_id: uuid.UUID, body: PushIn, w: TenantWriter, db: DB) -> 
     return {"runs": [str(i) for i in ids], "days": 3, "posted": False}
 
 
+@router.get("/tenants/{tenant_id}/money/week")
+def money_week(tenant_id: uuid.UUID, m: TenantMember, db: DB, codes: str = "",
+               ends_at: datetime | None = None, business_id: uuid.UUID | None = None) -> dict:
+    """ADR-096: the next 7 days: who to contact, what to post, what to offer (real rows)."""
+    from . import money as M
+    from .week_plan import plan
+
+    bid = business_id or M.default_business(db, tenant_id)
+    ends = (ends_at if ends_at is None or ends_at.tzinfo else ends_at.replace(tzinfo=UTC))
+    return plan(db, tenant_id, bid, _codes(codes), ends)
+
+
+class TodayIn(BaseModel):
+    codes: list[str] = Field(default_factory=list, max_length=5)
+    ends_at: datetime | None = None
+    business_id: uuid.UUID | None = None
+
+
+@router.post("/tenants/{tenant_id}/money/week/today", status_code=202)
+def money_today(tenant_id: uuid.UUID, body: TodayIn, w: TenantWriter, db: DB) -> dict:
+    """ADR-096: drafts of today's actions, each waiting in Approvals; nothing is sent."""
+    from . import money as M
+    from .week_plan import start_today
+
+    if w.role != "owner":
+        raise HTTPException(403, "only the owner starts today's drafts")
+    bid = body.business_id or M.default_business(db, tenant_id)
+    ends = body.ends_at if body.ends_at is None or body.ends_at.tzinfo else \
+        body.ends_at.replace(tzinfo=UTC)
+    ids = start_today(db, tenant_id, w.user_id, bid, _codes(",".join(body.codes)), ends)
+    db.commit()
+    return {"runs": [str(i) for i in ids], "sent": False}
+
+
 class ShopBatchIn(BaseModel):
     business_id: uuid.UUID | None = None
 

@@ -1,0 +1,154 @@
+"""STU's week plan (ADR-096): from real Whop rows, for each of the next 7 days, who to
+contact, what to post and what to offer, plus drafts of today's actions in Approvals.
+
+Rules over real numbers only (no forecasts):
+- Contact: members whose access renews or ends that day (WhopMember.period_end), members
+  who joined in the last 7 days (onboarding check-in, days 1 and 3), lapsed members
+  (a comeback note, once mid-week), and today's buyers (thank-you is already automatic).
+- Post: a rotating plan anchored on real facts (members, sales this week, the codes and
+  when they end), never invented results.
+- Offer: the codes while they run; after they end, a renewal reminder for members due and
+  a comeback for the lapsed.
+
+Whop gives Jackson member ids, not emails, so contact drafts are written for Steady to
+send from Whop or Discord. "Draft today's actions" queues one run per action; each waits
+in Approvals. Nothing is sent or posted from here.
+"""
+
+import uuid
+from datetime import UTC, date, datetime, timedelta
+
+from sqlalchemy import select
+
+from .models import Business, WhopMember
+from .offer_push import ACTIVE, facts
+
+POSTS = ("member win or question of the week (ask members, don't invent one)",
+         "behind the scenes: what members get inside, from the course outline",
+         "one practical trade tip from the course",
+         "answer a common question from the community",
+         "what's coming next week inside the community",
+         "weekend recap: real numbers of the week (members, new joiners)",
+         "Sunday planning: one task members can do this week")
+
+
+def _when(s: str | None) -> date | None:
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(str(s).replace("Z", "+00:00")).date()
+    except ValueError:
+        return None
+
+
+def plan(db, tenant_id, business_id, codes: list[str], ends_at: datetime | None) -> dict:
+    today = datetime.now(UTC).date()
+    rows = db.execute(select(WhopMember.membership_id, WhopMember.status, WhopMember.period_end,
+                             WhopMember.created_at, WhopMember.discord_id).where(
+        WhopMember.tenant_id == tenant_id,
+        *([WhopMember.business_id == business_id] if business_id else []))).all()
+    f = facts(db, tenant_id, business_id)
+    brand = (db.scalar(select(Business.name).where(Business.id == business_id))
+             if business_id else None) or "Steady Trades University"
+    active = [r for r in rows if r.status in ACTIVE]
+    lapsed = [r for r in rows if r.status not in ACTIVE]
+    days = []
+    for i in range(7):
+        d = today + timedelta(days=i)
+        due = [r.membership_id for r in active if _when(r.period_end) == d]
+        onboard = [r.membership_id for r in active
+                   if (d - r.created_at.date()).days in (1, 3)]
+        contact = []
+        if due:
+            contact.append({"who": "renewing", "count": len(due), "ids": due[:20],
+                            "why": f"{len(due)} member(s) renew or end on {d:%a %b %d}",
+                            "draft": "renewal"})
+        if onboard:
+            contact.append({"who": "new members", "count": len(onboard), "ids": onboard[:20],
+                            "why": f"{len(onboard)} new member(s): the day-1 / day-3 "
+                                   "check-in",
+                            "draft": "checkin"})
+        if lapsed and i == 2:
+            contact.append({"who": "lapsed", "count": len(lapsed),
+                            "ids": [r.membership_id for r in lapsed][:20],
+                            "why": f"{len(lapsed)} lapsed member(s): one comeback note this "
+                                   "week", "draft": "comeback"})
+        live = bool(codes) and ends_at is not None and ends_at.date() >= d
+        offer = (f"{' + '.join(codes)} (until {ends_at:%b %d})" if live else
+                 "renewal reminder for members due" if due else
+                 "comeback note for lapsed members" if lapsed and i == 2 else "none")
+        days.append({"date": d.isoformat(), "day": f"{d:%a %b %d}",
+                     "contact": contact, "post": POSTS[d.weekday()], "offer": offer})
+    return {"business": brand, "business_id": str(business_id) if business_id else None,
+            "members": {"active": len(active), "lapsed": len(lapsed)},
+            "facts": f, "days": days,
+            "note": "Whop gives member ids, not emails: contact drafts are for you to send "
+                    "from Whop or Discord"}
+
+
+def start_today(db, tenant_id, user_id, business_id, codes, ends_at) -> list[uuid.UUID]:
+    from .runs import create_run
+
+    p = plan(db, tenant_id, business_id, codes, ends_at)
+    today = p["days"][0]
+    actions = [{"type": "post", "what": today["post"]}]
+    actions += [{"type": c["draft"], "count": c["count"], "who": c["who"]}
+                for c in today["contact"]]
+    ids = []
+    for a in actions:
+        run, _ = create_run(db, tenant_id, user_id, {
+            "type": "REPORT", "objective": f"Today's action: {a['type']} ({today['day']})",
+            "idempotency_key": f"week-action-{business_id}-{today['date']}-{a['type']}"},
+            first_task={"kind": "week_action", "title": f"Draft: {a['type']} for "
+                        f"{today['day']}"[:200], "tool_scope": [], "input": {
+                            "action": a, "day": today["date"], "codes": codes,
+                            "ends_at": ends_at.isoformat() if ends_at else None,
+                            "business_id": str(business_id) if business_id else None}})
+        ids.append(run.id)
+    return ids
+
+
+TEMPLATES = {
+    "post": "{brand}: {what}. Members, reply below.",
+    "renewal": "Hi! Your {brand} access renews soon. If anything isn't working for you, "
+               "reply and a person will help before then.",
+    "checkin": "Hi, welcome to {brand}! How are your first days going? Reply with one "
+               "question and we'll answer it.",
+    "comeback": "Hi, it's been a while since you were in {brand}. Here's what's new inside; "
+                "if you'd like to come back, reply and we'll help. Reply STOP to stop these.",
+}
+
+
+def action_handler(ctx):
+    """CRO / CMO: one of today's actions, written from real facts, asked of Steady."""
+    from .drafting import label, write
+    from .policy import Action, Category
+    from .worker import TaskResult
+
+    inp = ctx.input or {}
+    a = inp["action"]
+    bid = uuid.UUID(inp["business_id"]) if inp.get("business_id") else None
+    with ctx.db_session() as db:
+        f = facts(db, ctx.tenant_id, bid)
+        brand = (db.scalar(select(Business.name).where(Business.id == bid)) if bid else None) \
+            or "Steady Trades University"
+        db.rollback()
+    kind = a["type"]
+    base = TEMPLATES[kind].format(brand=brand, what=a.get("what", ""))
+    codes = list(inp.get("codes") or [])
+    d = write(ctx, f"week:{kind}", purpose=(f"a social post: {a.get('what')}" if kind == "post"
+                                            else f"a short {kind} message to "
+                                                 f"{a.get('count')} {a.get('who')}"),
+              template=base, limit=600,
+              facts={"brand": brand, "members_active": f["members_active"],
+                     "members_lapsed": f["members_lapsed"], "codes": codes,
+                     "codes_end": inp.get("ends_at")},
+              must_keep=[brand] + (["STOP"] if kind == "comeback" else []))
+    cat = Category.PUBLIC_POST if kind == "post" else Category.OUTBOUND_CAMPAIGN
+    who = "" if kind == "post" else f" to {a.get('count')} {a.get('who')} (real Whop members)"
+    ctx.authorize(Action(cat, f"{kind} for {inp['day']}{who} for {brand}\n\n{d['text']}\n\n"
+                              f"---\n{label(d)} Nothing is sent or posted from here.",
+                         channel="social" if kind == "post" else "email",
+                         target="week_plan", always_ask=True))
+    return TaskResult({"approved": True, "sent": False, "posted": False, "type": kind,
+                       "text": d["text"], "written_by": d["by"]})

@@ -184,6 +184,7 @@ def default_handlers() -> dict[str, Handler]:
     from .ventures import step_handler as venture_step
     from .voice import voice_handler as voice_generate
     from .webresearch import research_handler as web_research
+    from .week_plan import action_handler as week_action
     from .whop_sync import sync_handler as whop_sync
 
     return {"plan": plan_handler, "agent": agent_handler, "agent_eval": eval_handler,
@@ -210,7 +211,7 @@ def default_handlers() -> dict[str, Handler]:
             "growth_track": growth_track, "receipt_check": receipt_check,
             "sale_thanks": sale_thanks, "sale_onboard": sale_onboard,
             "offer_draft": offer_draft, "day_post": day_post,
-            "shopify_batch": shopify_batch}
+            "shopify_batch": shopify_batch, "week_action": week_action}
 
 
 class ModelBudgetExhausted(NonRetryableError):
