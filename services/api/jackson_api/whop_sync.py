@@ -54,6 +54,14 @@ def _external(m: dict, platform: str) -> str | None:
     return None
 
 
+def _person(obj: dict) -> tuple[str | None, str | None]:
+    """(name, username) exactly as Whop sent them; None when Whop didn't say."""
+    u = obj.get("user") if isinstance(obj.get("user"), dict) else {}
+    name = str(u.get("name") or "").strip()[:120] or None
+    username = str(u.get("username") or "").strip()[:120] or None
+    return name, username
+
+
 def upsert_member(db: Session, tenant_id, m: dict) -> bool:
     mid = str(m.get("id") or "")
     if not mid.startswith("mem_"):
@@ -64,7 +72,8 @@ def upsert_member(db: Session, tenant_id, m: dict) -> bool:
            "variant_id": m.get("variant_id"), "user_id": m.get("user_id"),
            "status": str(m.get("status") or "unknown")[:24],
            "discord_id": _external(m, "discord"), "telegram_id": _external(m, "telegram"),
-           "period_end": str(m.get("current_period_end") or "")[:40] or None}
+           "period_end": str(m.get("current_period_end") or "")[:40] or None,
+           "name": _person(m)[0], "username": _person(m)[1]}
     stmt = insert(WhopMember).values(id=uuid.uuid4(), **row)
     ex = stmt.excluded
     db.execute(stmt.on_conflict_do_update(
@@ -73,6 +82,8 @@ def upsert_member(db: Session, tenant_id, m: dict) -> bool:
               "user_id": func.coalesce(ex.user_id, WhopMember.user_id),
               "business_id": func.coalesce(ex.business_id, WhopMember.business_id),
               "discord_id": func.coalesce(ex.discord_id, WhopMember.discord_id),
+              "name": func.coalesce(ex.name, WhopMember.name),
+              "username": func.coalesce(ex.username, WhopMember.username),
               "telegram_id": func.coalesce(ex.telegram_id, WhopMember.telegram_id),
               "period_end": ex.period_end, "updated_at": func.now()}))
     return True
@@ -89,6 +100,42 @@ def _add(db: Session, tenant_id, business_id, kind: str, cents: int, currency: s
     return db.execute(stmt).scalar() is not None
 
 
+def remember_purchase(db: Session, tenant_id, p: dict, cents: int, cur: str) -> bool:
+    """ADR-098: a paid payment joins its member's purchase history (once per payment)."""
+    mem = p.get("membership") if isinstance(p.get("membership"), dict) else {}
+    mid = str(mem.get("id") or p.get("membership_id") or "")
+    u = p.get("user") if isinstance(p.get("user"), dict) else {}
+    uid = str(u.get("id") or p.get("user_id") or "")
+    q = select(WhopMember).where(WhopMember.tenant_id == tenant_id)
+    if mid.startswith("mem_"):
+        q = q.where(WhopMember.membership_id == mid)
+    elif uid:
+        q = q.where(WhopMember.user_id == uid).order_by(WhopMember.updated_at.desc())
+    else:
+        return False
+    row = db.scalars(q.limit(1)).first()
+    if row is None:
+        return False
+    pid = str(p.get("id") or "")
+    if any(x.get("payment_id") == pid for x in row.purchases or []):
+        return False
+    from .sales_loop import _product
+
+    at = str(p.get("paid_at") or p.get("created_at") or "")[:40] or None
+    row.purchases = ([{"payment_id": pid, "product": _product(p) or None,
+                       "amount_cents": cents, "currency": cur, "at": at}]
+                     + list(row.purchases or []))[:50]
+    name, username = _person(p)
+    row.name, row.username = row.name or name, row.username or username
+    try:
+        paid = datetime.fromisoformat(at.replace("Z", "+00:00")) if at else None
+    except ValueError:
+        paid = None
+    if paid and (row.last_paid_at is None or paid > row.last_paid_at):
+        row.last_paid_at = paid
+    return True
+
+
 def record_payment(db: Session, tenant_id, p: dict) -> dict:
     """Returns what was newly recorded: {"sale": bool, "refund_cents": int}."""
     pid = str(p.get("id") or "")
@@ -101,6 +148,7 @@ def record_payment(db: Session, tenant_id, p: dict) -> dict:
     period = _period(p.get("created_at"))
     if total > 0:
         out["sale"] = _add(db, tenant_id, biz, "actual", total, cur, period, f"whop:{pid}")
+        remember_purchase(db, tenant_id, p, total, cur)
     refunded = W.money_cents(p.get("refunded_amount"))
     if refunded > 0:
         before = int(db.scalar(select(func.coalesce(func.sum(RevenueEntry.amount_cents), 0))

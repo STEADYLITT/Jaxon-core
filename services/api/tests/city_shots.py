@@ -1334,3 +1334,36 @@ def test_week_plan_shots(client, world, make_token, maker, owner_db, drain, wher
         page.wait_for_selector("[data-panel] :text('checkin')", timeout=20_000)
         page.wait_for_timeout(3000)
         page.screenshot(path=str(OUT / f"{where}-week-approvals.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_whop_people_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-098: real Whop names and purchase history in the week plan and the drafts."""
+    from test_console_ui import console
+    from test_whop import courses_biz
+    from test_whop_people import seed as seed_people
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    seed_people(owner_db, world, stu)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector(".mn-person", state="attached")
+        page.evaluate("document.querySelector('.mn-wp').open = true")
+        page.click("#mn-today")
+        page.wait_for_selector("#jk-msg:has-text('draft(s) for today')")
+        page.locator("#mn-weekplan").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-names-week.png"))
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(3):
+        w.run_once()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate("window.__cityFlyTo({kind: 'ceo'})")
+        page.wait_for_selector("[data-panel] :text('Dana Ruiz')", timeout=20_000)
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-names-approval.png"))

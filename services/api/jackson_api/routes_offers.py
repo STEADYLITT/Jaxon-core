@@ -69,7 +69,7 @@ def money_week(tenant_id: uuid.UUID, m: TenantMember, db: DB, codes: str = "",
 
     bid = business_id or M.default_business(db, tenant_id)
     ends = (ends_at if ends_at is None or ends_at.tzinfo else ends_at.replace(tzinfo=UTC))
-    return plan(db, tenant_id, bid, _codes(codes), ends)
+    return plan(db, tenant_id, bid, _codes(codes), ends, show_names=m.role == "owner")
 
 
 class TodayIn(BaseModel):

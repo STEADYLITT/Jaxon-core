@@ -712,6 +712,12 @@ async function loadMoney() {
       const item = li(ol, "");
       item.appendChild(el("b", "", d.day));
       item.appendChild(el("div", "", `Contact: ${d.contact.length ? d.contact.map((c) => c.why).join("; ") : "no one due"}`));
+      d.contact.forEach((c) => (c.people || []).forEach((p) => {  // ADR-098: owner only
+        const last = p.purchases[0];
+        item.appendChild(el("div", "mn-person", `· ${p.label}: ${p.purchases_total} purchase(s), ` +
+          `${money(p.spent_cents)} total` + (last ? `, last ${last.product || "a product"} ` +
+          `${money(last.amount_cents)}${last.at ? ` on ${String(last.at).slice(0, 10)}` : ""}` : "")));
+      }));
       item.appendChild(el("div", "", `Post: ${d.post}`));
       item.appendChild(el("div", "", `Offer: ${d.offer}`));
     });
