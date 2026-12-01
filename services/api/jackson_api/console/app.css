@@ -346,3 +346,8 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 .mn-week { display: flex; flex-wrap: wrap; gap: .3rem .8rem; list-style: none; padding: 0;
   margin: .4rem 0; font-size: .78rem; opacity: .85; }
 .mn-next { margin: .3rem 0 .6rem 1rem; padding: 0; font-size: .85rem; }
+/* ADR-091: the last scans */
+.jk-scans { list-style: none; margin: 0 0 .6rem; padding: 0; font-size: .8rem; opacity: .85; }
+.jk-scans li { padding: .15rem 0; border-bottom: 1px dashed rgba(143, 216, 255, .15); }
+.jk-scans li[data-status="waiting_approval"] { color: #ffd98a; }
+.jk-scans li[data-status="failed"] { color: #ff8a8a; }

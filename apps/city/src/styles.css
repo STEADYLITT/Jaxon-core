@@ -580,3 +580,10 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .panel-side .today dd { margin: 0; font-size: 0.82rem; }
 .panel-side .today .badge.mock { margin-left: 6px; font-size: 0.6rem; padding: 1px 6px; border-radius: 999px; border: 1px solid #9fb4d0; color: #9fb4d0; }
 .panel-side .today ul { margin: 2px 0 0; padding-left: 16px; font-size: 0.76rem; }
+
+/* ADR-091: the last scans on the board */
+.panel-side .scans { margin: 0 0 10px; font-size: 0.78rem; }
+.panel-side .scans ol { margin: 6px 0 0; padding-left: 16px; }
+.panel-side .scans li { margin-bottom: 4px; }
+.panel-side .scans li[data-status="waiting_approval"] b { color: #ffd98a; }
+.panel-side .scans li[data-status="failed"] b { color: #ff8a8a; }

@@ -41,6 +41,14 @@ LINE_QUERIES = {  # what R&D searches for, per line (queries, not ideas)
     "realestate": "wholesale real estate markets rising demand",
 }
 MAX_IDEAS = 12
+# ADR-091: YouTube search per line (free quota: ~100 units a search, 10,000 a day).
+YT_QUERIES = {
+    "courses": "online course launch", "marketing": "marketing agency clients",
+    "agency": "agency services business", "sales": "lead generation business",
+    "factory": "micro saas", "clips": "clipping channel shorts",
+    "creators": "creator economy", "influencers": "ai influencer",
+    "ecommerce": "trending products to sell", "community": "paid community skool whop",
+}
 
 IDEA_SCHEMA = {
     "type": "object",
@@ -276,10 +284,8 @@ def gather(ctx, inp: dict) -> tuple[list[dict], list[str]]:
     """Evidence items {url, title, text, kind}; and notes on sources not used."""
     from sqlalchemy import select
 
-    from .connectors import clips
     from .connectors import webresearch as R
     from .models import Opportunity
-    from .policy import Action, Category
 
     items, notes = [], []
     for url in list(dict.fromkeys(inp.get("urls") or []))[:8]:
@@ -289,7 +295,79 @@ def gather(ctx, inp: dict) -> tuple[list[dict], list[str]]:
                           "text": r["output"].get("text", "")[:6000]})
         except NonRetryableError as e:
             notes.append(f"skipped {url}: {str(e)[:120]}")
+    if inp.get("apify_only"):  # ADR-091: the capped, approved part on its own
+        items += _apify(ctx)
+        return _uniq(items), notes
     if inp.get("web_search", True) and R.configured():
+        notes.append("Google search (Apify) runs as its own step and asks your OK first "
+                     f"(capped at ${apify_cap() / 100:.2f})")
+    elif inp.get("web_search", True):
+        notes.append("web search is MOCK: set APIFY_TOKEN")
+    if os.environ.get("YOUTUBE_API_KEY"):
+        items += _youtube(notes)
+    else:
+        notes.append("YouTube trends are MOCK: set YOUTUBE_API_KEY")
+    since = datetime.now(UTC) - timedelta(days=30)
+    with ctx.db_session() as db:
+        for o in db.scalars(select(Opportunity).where(
+                Opportunity.tenant_id == ctx.tenant_id, Opportunity.created_at >= since,
+                Opportunity.created_by == "run").order_by(Opportunity.score.desc()).limit(20)):
+            for s in (o.signals or [])[:3] + (o.sources or [])[:2]:
+                url = s.get("source_url") or s.get("url")
+                if url:
+                    items.append({"kind": "research", "url": url, "title": o.title,
+                                  "text": s.get("note") or s.get("fact") or o.summary or ""})
+    return _uniq(items), notes
+
+
+def _uniq(items: list[dict]) -> list[dict]:
+    seen, uniq = set(), []
+    for it in items:
+        if str(it["url"]).startswith(("http://", "https://")) and it["url"] not in seen:
+            seen.add(it["url"])
+            uniq.append(it)
+    return uniq
+
+
+def apify_cap() -> int:
+    from .connectors import webresearch as R
+
+    return R.estimate_cents("search", 10 * len(list(LINE_QUERIES)[:10]))
+
+
+def _youtube(notes: list[str]) -> list[dict]:
+    """Trending YouTube videos per line (last 7 days, most viewed) plus the 2-day overall
+    top: real titles, channels, views and views/hour, each with its URL."""
+    from .connectors import clips
+
+    out, yt = [], clips.youtube()
+    for line, q in YT_QUERIES.items():
+        try:
+            for v in yt.find(query=q, days=7, limit=4):
+                out.append({"kind": "youtube", "line": line, "url": v["url"],
+                            "title": v["title"],
+                            "text": f"[{line}] YouTube '{q}', last 7 days: {v['title']} by "
+                                    f"{v['creator']}: {v['views']:,} views, "
+                                    f"{v['views_per_hour']:,} views/hour"})
+        except NonRetryableError as e:
+            notes.append(f"YouTube ({line}): {str(e)[:120]}")
+            break  # the same key/quota problem would repeat for every line
+    try:
+        for v in yt.find(days=2, limit=10):
+            out.append({"kind": "youtube", "url": v["url"], "title": v["title"],
+                        "text": f"{v['title']} by {v['creator']}: {v['views']:,} views, "
+                                f"{v['views_per_hour']:,} views/hour"})
+    except NonRetryableError as e:
+        notes.append(f"YouTube: {str(e)[:120]}")
+    return out
+
+
+def _apify(ctx) -> list[dict]:
+    from .connectors import webresearch as R
+    from .policy import Action, Category
+
+    items = []
+    if True:
         terms = [LINE_QUERIES[k] for k in LINE_QUERIES][:10]  # Apify: 10 queries per run
         cap = R.estimate_cents("search", 10 * len(terms))
         desc = f"Daily idea scan: Google search via Apify for {len(terms)} lines, capped at " \
@@ -303,34 +381,7 @@ def gather(ctx, inp: dict) -> tuple[list[dict], list[str]]:
             items.append({"kind": "search", "url": row["url"], "title": row.get("title"),
                           "text": f"search '{row.get('term')}' #{row.get('rank')}: "
                                   f"{row.get('snippet') or ''}"[:500]})
-    elif inp.get("web_search", True):
-        notes.append("web search is MOCK: set APIFY_TOKEN")
-    if os.environ.get("YOUTUBE_API_KEY"):
-        try:
-            for v in clips.youtube().find(days=2, limit=15):
-                items.append({"kind": "youtube", "url": v["url"], "title": v["title"],
-                              "text": f"{v['title']} by {v['creator']}: {v['views']:,} views, "
-                                      f"{v['views_per_hour']:,} views/hour"})
-        except NonRetryableError as e:
-            notes.append(f"YouTube: {str(e)[:120]}")
-    else:
-        notes.append("YouTube trends are MOCK: set YOUTUBE_API_KEY")
-    since = datetime.now(UTC) - timedelta(days=30)
-    with ctx.db_session() as db:
-        for o in db.scalars(select(Opportunity).where(
-                Opportunity.tenant_id == ctx.tenant_id, Opportunity.created_at >= since,
-                Opportunity.created_by == "run").order_by(Opportunity.score.desc()).limit(20)):
-            for s in (o.signals or [])[:3] + (o.sources or [])[:2]:
-                url = s.get("source_url") or s.get("url")
-                if url:
-                    items.append({"kind": "research", "url": url, "title": o.title,
-                                  "text": s.get("note") or s.get("fact") or o.summary or ""})
-    seen, uniq = set(), []
-    for it in items:
-        if str(it["url"]).startswith(("http://", "https://")) and it["url"] not in seen:
-            seen.add(it["url"])
-            uniq.append(it)
-    return uniq, notes
+    return items
 
 
 def scan_handler(ctx):
@@ -340,8 +391,13 @@ def scan_handler(ctx):
 
     inp = ctx.input or {}
     evidence, notes = gather(ctx, inp)
+    kinds: dict[str, int] = {}
+    for e in evidence:
+        kinds[e["kind"]] = kinds.get(e["kind"], 0) + 1
     out = {"evidence": len(evidence), "notes": notes, "ideas": [], "dropped": 0,
-           "mock": missing_keys()}
+           "mock": missing_keys(), "sources": kinds, "apify_step": bool(inp.get("apify_only"))}
+    ctx.log(f"evidence: {len(evidence)} real sources "
+            f"({', '.join(f'{k} {n}' for k, n in kinds.items()) or 'none'})")
     if not evidence:
         out["summary"] = ("No real sources to scan yet, so no ideas (Rule Zero). "
                           + "; ".join(notes))
@@ -370,7 +426,14 @@ def scan_handler(ctx):
             top = sorted(out["ideas"], key=lambda i: -i["probability"])[:1]
             out["summary"] = (f"{len(out['ideas'])} sourced ideas from {len(evidence)} pieces "
                               f"of evidence" + (f"; top: {top[0]['title']}" if top else ""))
+    out["cost"] = scan_cost(ctx, apify=bool(inp.get("apify_only")))
+    ctx.log(out.get("summary", "") + f" · cost ${out['cost']['total_usd']:.4f}")
     follow = []
+    from .connectors import webresearch as R
+
+    if not inp.get("apify_only") and inp.get("web_search", True) and R.configured():
+        follow.append(("idea_scan", "Add Google search evidence (Apify, capped; asks first)",
+                       {"web_search": True, "apify_only": True}))
     if inp.get("email"):
         out["email"] = send_brief(ctx, inp["email"], out["ideas"])
     if inp.get("daily"):
@@ -379,6 +442,86 @@ def scan_handler(ctx):
                        {"next_attempt_at": nxt}))
         out["next_scan_at"] = nxt.isoformat()
     return TaskResult(out, follow_ups=follow)
+
+
+def scan_cost(ctx, apify: bool) -> dict:
+    """What this scan cost, from real rows: model usage metered on this task, plus the
+    Apify cap that was reserved and settled (the most it could have charged)."""
+    from sqlalchemy import func, select
+
+    from .models import ModelUsage
+
+    with ctx.db_session() as db:
+        micros = int(db.scalar(select(func.coalesce(func.sum(ModelUsage.cost_usd_micros), 0))
+                               .where(ModelUsage.task_id == ctx.task_id)) or 0)
+        db.rollback()
+    model = round(micros / 1e6, 4)
+    ap = round(apify_cap() / 100, 2) if apify else 0.0
+    return {"model_usd": model, "apify_usd_max": ap, "total_usd": round(model + ap, 4)}
+
+
+def last_scans(db, tenant_id, n: int = 3) -> list[dict]:
+    """ADR-091: the latest scans for the console and the City board (real task rows)."""
+    from sqlalchemy import select
+
+    from .models import Task
+
+    out = []
+    for t in db.scalars(select(Task).where(Task.tenant_id == tenant_id,
+                                           Task.kind == "idea_scan")
+                        .order_by(Task.created_at.desc()).limit(n)):
+        o = t.output or {}
+        out.append({"id": str(t.id), "run_id": str(t.run_id), "status": t.status,
+                    "apify_step": bool((t.input or {}).get("apify_only")),
+                    "at": (t.finished_at or t.created_at).isoformat(),
+                    "summary": o.get("summary") or (
+                        "waiting for your OK (Google search via Apify, capped)"
+                        if t.status == "waiting_approval" else t.error or t.status),
+                    "ideas": len(o.get("ideas") or []), "evidence": o.get("evidence"),
+                    "sources": o.get("sources") or {}, "cost": o.get("cost"),
+                    "notes": o.get("notes") or []})
+    return out
+
+
+def ensure_scans(session, tenant_id, user_id, env=os.environ) -> list[str]:
+    """ADR-091, on every deploy: one proof-of-life scan if none started in the last 24
+    hours, and the automatic daily scan (no email) if no daily scan is on. Only when
+    Claude or YouTube is LIVE; AUTO_IDEAS=0 turns it off. Apify still asks first."""
+    from sqlalchemy import select
+
+    from .db import bind_tenant
+    from .models import Task, WorkflowRun
+    from .runs import create_run
+
+    if env.get("AUTO_IDEAS", "1") == "0" or not (
+            env.get("ANTHROPIC_API_KEY") or env.get("YOUTUBE_API_KEY")):
+        return []
+    bind_tenant(session, tenant_id)
+    done = []
+    since = datetime.now(UTC) - timedelta(hours=24)
+    recent = session.scalar(select(Task.id).where(
+        Task.tenant_id == tenant_id, Task.kind == "idea_scan", Task.created_at >= since)
+        .limit(1))
+    if recent is None:
+        create_run(session, tenant_id, user_id, {
+            "type": "REPORT", "objective": "Proof of life: scan for new ideas (live sources)",
+            "idempotency_key": f"idea-scan-proof-{datetime.now(UTC):%Y%m%d}"},
+            first_task={"kind": "idea_scan", "title": "Scan for new ideas (live sources)",
+                        "tool_scope": [], "input": {"web_search": True}})
+        done.append("proof-of-life scan queued")
+    daily = session.scalar(select(WorkflowRun.id).where(
+        WorkflowRun.tenant_id == tenant_id, WorkflowRun.idempotency_key.like("daily-ideas-%"),
+        WorkflowRun.status.not_in(("succeeded", "failed", "canceled"))).limit(1))
+    if daily is None:
+        create_run(session, tenant_id, user_id, {
+            "type": "REPORT", "objective": "Daily ideas scan (no email)",
+            "idempotency_key": f"daily-ideas-auto-{uuid.uuid4().hex}"},
+            first_task={"kind": "idea_scan", "title": "Daily ideas scan", "tool_scope": [],
+                        "input": {"daily": True, "hour_utc": 12, "web_search": True},
+                        "next_attempt_at": next_morning(12)})
+        done.append("daily scan on (12:00 UTC, no email)")
+    session.commit()
+    return done
 
 
 def next_morning(hour_utc: int, now: datetime | None = None) -> datetime:

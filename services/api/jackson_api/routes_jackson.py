@@ -202,14 +202,33 @@ def daily(tenant_id: uuid.UUID, body: DailyIn, writer: TenantWriter, db: DB) -> 
                 raise HTTPException(e.status, e.message) from None
             db.commit()
         return {"on": False}
+    email = db.scalar(select(User.email).where(User.id == writer.user_id))
+    if run is not None and (run.objective or "").endswith("(no email)") and email:
+        try:  # ADR-091: the automatic scan has no email; Steady's switch adds the brief
+            control_run(db, run, CommandType.STOP, writer.user_id)
+        except CommandError:
+            db.rollback()
+        else:
+            db.commit()
+            from .db import bind_tenant
+
+            bind_tenant(db, tenant_id)  # the commit ended the tenant-bound transaction
+            run = None
     if run is not None:
         return {"on": True, "run_id": str(run.id)}
-    email = db.scalar(select(User.email).where(User.id == writer.user_id))
     run = _start(db, tenant_id, writer.user_id, f"{DAILY_KEY}-{uuid.uuid4().hex}",
                  "Daily ideas scan and morning brief",
                  {"daily": True, "email": email, "hour_utc": body.hour_utc,
                   "web_search": body.web_search})
     return {"on": True, "run_id": str(run.id), "email": email}
+
+
+@router.get("/tenants/{tenant_id}/ideas/scans")
+def scans(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-091: the last scans: what they found, from which sources, and what they cost."""
+    from .ideas import configured_sources, last_scans
+
+    return {"scans": last_scans(db, tenant_id), "sources": configured_sources()}
 
 
 @router.get("/tenants/{tenant_id}/ideas/brief/preview")

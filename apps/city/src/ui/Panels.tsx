@@ -446,6 +446,23 @@ function BoardPanel() {
   const ideas = useCity((st) => st.snapshot?.ideas) ?? [];
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
+  const [scans, setScans] = useState<ScanRow[] | null>(null);
+  useEffect(() => {  // ADR-091: the last scans, refreshed while the board is open
+    let live = true;
+    const load = () => api<{ scans: ScanRow[] }>("/ideas/scans")
+      .then((r) => { if (live) setScans(r.scans); }).catch(() => undefined);
+    load();
+    const t = window.setInterval(load, 15000);
+    return () => { live = false; window.clearInterval(t); };
+  }, []);
+  async function scanNow() {
+    setBusy("scan"); setMsg("");
+    try {
+      await post("/ideas/scan", { idempotency_key: `scan-${Date.now()}`, web_search: true });
+      setMsg("Scan started: YouTube trends + Claude now; Google search asks your OK first.");
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy("");
+  }
   async function run(i: BoardIdea, type: "SIMULATE" | "PLAN") {
     setBusy(i.id + type); setMsg("");
     const verb = type === "SIMULATE" ? "Simulate" : "Plan";
@@ -470,6 +487,17 @@ function BoardPanel() {
     <Shell title="Opportunities" label="board" onClose={() => setFocus(null)}>
       <p className="muted">Jackson's top sourced ideas. Simulate and Plan start real runs;
         Propose Launch only proposes: you still approve its scope and budget.</p>
+      <div className="scans" data-scans>
+        <button disabled={!!busy} onClick={scanNow}>Scan now</button>
+        {scans === null ? <span className="muted"> loading scans…</span>
+          : scans.length === 0 ? <span className="muted"> no scan has run yet</span>
+          : <ol>{scans.map((s) => (
+            <li key={s.id} data-status={s.status}>
+              <b>{s.apify_step ? "Google search step" : "Scan"}</b> · {timeAgo(s.at)} · {s.summary}
+              {Object.keys(s.sources).length ? <div className="muted">sources: {Object.entries(s.sources).map(([k, n]) => `${k} ${n}`).join(", ")}</div> : null}
+              {s.cost ? <div className="muted">cost ${s.cost.total_usd.toFixed(4)}{s.cost.apify_usd_max ? ` (Apify up to $${s.cost.apify_usd_max.toFixed(2)})` : ""}</div> : null}
+            </li>))}</ol>}
+      </div>
       {ideas.length === 0 && <p className="muted">No sourced ideas yet. Run a scan from Jackson's home.</p>}
       <ol className="drafts ideas">
         {ideas.map((i) => (
@@ -495,6 +523,18 @@ function BoardPanel() {
       {msg && <p className="msg" role="status">{msg}</p>}
     </Shell>
   );
+}
+
+interface ScanRow {
+  id: string; status: string; apify_step: boolean; at: string; summary: string;
+  ideas: number; sources: Record<string, number>;
+  cost: { model_usd: number; apify_usd_max: number; total_usd: number } | null;
+}
+
+function timeAgo(iso: string): string {
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  return s < 90 ? "just now" : s < 5400 ? `${Math.round(s / 60)} min ago`
+    : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`;
 }
 
 function shortUrl(u: string): string {

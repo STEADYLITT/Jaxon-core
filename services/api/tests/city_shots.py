@@ -1076,3 +1076,42 @@ def test_claude_drafts_shots(client, world, make_token, maker, owner_db, drain, 
         page.wait_for_selector("[data-panel] :text('Written by Claude')", timeout=20_000)
         page.wait_for_timeout(3000)
         page.screenshot(path=str(OUT / f"{where}-claude-drafts.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_live_scan_shots(client, world, make_token, maker, owner_db, drain, where,
+                         monkeypatch):
+    """ADR-091: a live scan (YouTube per line + Claude) with its sources and cost, and the
+    capped Google search step waiting for Steady's OK, on the console and the City board."""
+    import httpx
+    from test_console_ui import console
+    from test_ideas import REPLY, router, yt
+
+    from jackson_api.connectors import clips
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("YOUTUBE_API_KEY", "yt-" + "k" * 30)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key-not-real-0000")
+    monkeypatch.setenv("APIFY_TOKEN", "apify-test")
+    monkeypatch.setattr(clips, "_new_client",
+                        lambda: httpx.Client(transport=httpx.MockTransport(yt)))
+    seed(owner_db, world, maker)
+    client.post(f"/tenants/{world.tenant_a}/ideas/scan", headers=auth(make_token, world.alice),
+                json={"idempotency_key": uuid.uuid4().hex})
+    w = Worker(maker, router=router(REPLY, {}), retry_base_seconds=0)
+    for _ in range(3):
+        w.run_once()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#jk-scans li:has-text('sources: youtube')")
+        page.locator("#jk-scans").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-scan-console.png"))
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate("window.__cityFlyTo({kind: 'board'})")
+        page.wait_for_selector("[data-scans] li:has-text('cost $')", timeout=20_000)
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-scan-board.png"))
