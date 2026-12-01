@@ -11,16 +11,18 @@ Rules held throughout:
 
 ## The Jackson app in the console (top priority)
 
+_All of this, the City V3 work below and the content skills shipped together in **PR #108** at Steady's request (one batch instead of 21 small PRs waiting on slow CI). Each piece keeps its own design note and screenshots._
+
 The console now opens on a phone-first app with five tabs: **Home, Ideas, Ops, Spend, More**. More is the old console, unchanged.
 
 | PR | What Steady gets |
 |---|---|
-| #110 | **Home.** Jackson's message for today, real KPI tiles (money this month, waiting on you, working now, AI spend), and recent activity. |
-| #111 | **Ideas.** Ideas sorted into Pending, Executing, Completed and Rejected. Each idea shows Jackson's analysis with sources, and a profit range labelled ESTIMATE. The range moves only the guessed inputs (±50%); the sourced inputs stay fixed. You also see the cost to execute, the risks and the departments. **EXECUTE** is your one Launch approval, with the cap shown before you confirm. **Reject** sets the idea aside. |
-| #112 | **Execute pipeline.** After EXECUTE, the idea's departments each get a real progress bar, plus every step's state (queued, working, waiting on you, failed, done), who is on it, and when it started. A step's ETA is the median of how long that kind of step really took before; it says "estimating" until there is history. Steps that need you say exactly what to do. Failures show the reason and a **Retry**. When everything is done it shows LIVE with the real link and real sales. |
-| #113 | **Ops.** Every command that went out, with its state, tasks done/failed, the agents on it, what it built (files, posts, Shopify drafts), and start and finish times. Filter by Working, Waiting on you, Done or Failed, or search. |
-| #114 | **Spend.** What Jackson spent today or this month, as line items by task, agent, department, model or tool. Each line opens its runs in Ops. It also shows the AI cap left, and the projected month as an ESTIMATE with its assumptions. The City's AI cost number has a "What did I spend on? →" link to this page. |
-| #115 | **Replay any day in the City.** Pick a day, then play or pause at 1×, 4×, 16× or 60×, or scrub to a moment. "Skip quiet" jumps over gaps between events. "At their desks" shows each agent's real last action at that moment. Every motion comes from the event log; an empty day stays empty. |
+| #108 | **Home.** Jackson's message for today, real KPI tiles (money this month, waiting on you, working now, AI spend), and recent activity. |
+| #108 | **Ideas.** Ideas sorted into Pending, Executing, Completed and Rejected. Each idea shows Jackson's analysis with sources, and a profit range labelled ESTIMATE. The range moves only the guessed inputs (±50%); the sourced inputs stay fixed. You also see the cost to execute, the risks and the departments. **EXECUTE** is your one Launch approval, with the cap shown before you confirm. **Reject** sets the idea aside. |
+| #108 | **Execute pipeline.** After EXECUTE, the idea's departments each get a real progress bar, plus every step's state (queued, working, waiting on you, failed, done), who is on it, and when it started. A step's ETA is the median of how long that kind of step really took before; it says "estimating" until there is history. Steps that need you say exactly what to do. Failures show the reason and a **Retry**. When everything is done it shows LIVE with the real link and real sales. |
+| #108 | **Ops.** Every command that went out, with its state, tasks done/failed, the agents on it, what it built (files, posts, Shopify drafts), and start and finish times. Filter by Working, Waiting on you, Done or Failed, or search. |
+| #108 | **Spend.** What Jackson spent today or this month, as line items by task, agent, department, model or tool. Each line opens its runs in Ops. It also shows the AI cap left, and the projected month as an ESTIMATE with its assumptions. The City's AI cost number has a "What did I spend on? →" link to this page. |
+| #108 | **Replay any day in the City.** Pick a day, then play or pause at 1×, 4×, 16× or 60×, or scrub to a moment. "Skip quiet" jumps over gaps between events. "At their desks" shows each agent's real last action at that moment. Every motion comes from the event log; an empty day stays empty. |
 
 Design notes: `docs/adr/0104` to `0109`. Screenshots: `docs/city-shots/49-app-home` to `54-replay-day`.
 
@@ -46,9 +48,9 @@ Design notes: `docs/adr/0104` to `0109`. Screenshots: `docs/city-shots/49-app-ho
 
 | PR | What Steady gets |
 |---|---|
-| #116 | **The Jarvis core and the Second Brain.** A holographic orb replaces the bottom bar. Its four states are driven by real activity: idle, listening (mic open), thinking (a question is in flight) and speaking (it pulses with the real loudness of the spoken reply). Click the orb to open Jarvis: type, hold-to-talk, voice replies, a **Performance** toggle (on by default on phones) and **Second Brain**. The Second Brain is Jackson's real memory as a 3D graph: businesses, kinds of memory, every memory, and customers. Customer names are shown to you only; anyone else sees just a count. |
-| #117 | **HUD style.** Orbitron and Oxanium fonts (free licence, self-hosted) and clipped corners. Edge gauges along the sides show real numbers: agents online, tasks OK today, AI budget used, and waiting on you. Cyan is normal, amber needs attention, green is good, and red appears only when something failed. "Failed today: 0" is no longer red. |
-| #118 | **Neighborhoods and navigation (part 1 of 12).** The map has four neighborhoods: Front Street, East Side, Back Bay and West Side. Each is a quarter of the City, tinted, with its name on the ground. Every empty lot says FOR LEASE. Zooming in shows a breadcrumb (City › neighborhood › building › floor › agent) with **Back**; Escape also goes back. Type "take me to marketing" (or a neighborhood, agent, the CEO tower, the factory, the board) and the camera flies there. If nothing matches, Jarvis says so. |
+| #108 | **The Jarvis core and the Second Brain.** A holographic orb replaces the bottom bar. Its four states are driven by real activity: idle, listening (mic open), thinking (a question is in flight) and speaking (it pulses with the real loudness of the spoken reply). Click the orb to open Jarvis: type, hold-to-talk, voice replies, a **Performance** toggle (on by default on phones) and **Second Brain**. The Second Brain is Jackson's real memory as a 3D graph: businesses, kinds of memory, every memory, and customers. Customer names are shown to you only; anyone else sees just a count. |
+| #108 | **HUD style.** Orbitron and Oxanium fonts (free licence, self-hosted) and clipped corners. Edge gauges along the sides show real numbers: agents online, tasks OK today, AI budget used, and waiting on you. Cyan is normal, amber needs attention, green is good, and red appears only when something failed. "Failed today: 0" is no longer red. |
+| #108 | **Neighborhoods and navigation (part 1 of 12).** The map has four neighborhoods: Front Street, East Side, Back Bay and West Side. Each is a quarter of the City, tinted, with its name on the ground. Every empty lot says FOR LEASE. Zooming in shows a breadcrumb (City › neighborhood › building › floor › agent) with **Back**; Escape also goes back. Type "take me to marketing" (or a neighborhood, agent, the CEO tower, the factory, the board) and the camera flies there. If nothing matches, Jarvis says so. |
 
 Design notes: `docs/adr/0103`, `0110`, `0111`, `0112`. Screenshots: `docs/city-shots/55-jarvis-core` to `57-neighborhoods`.
 
@@ -58,15 +60,15 @@ Design notes: `docs/adr/0103`, `0110`, `0111`, `0112`. Screenshots: `docs/city-s
 
 | PR | What Steady gets |
 |---|---|
-| #119 | **Building cutaway.** Zoom to a building and its shell turns to glass. Every floor opens with one desk per real agent, lit in its real status colour, and a lit figure where an agent is working. A tag per floor says "8 agents · 2 working · 1 waiting on you". Click a floor to go inside. |
-| #120 | **Agent Farm.** Every agent as one pod on its own lot, in rows by department, lit by real status. Click a pod to open the agent. "Take me to the farm" flies there. |
-| #121 | **Mail letter.** Click a flying envelope, or the ✉ on any ticker line, to read the real event as a letter: from, to, when and its fields. It never shows ids, keys or secrets. It links to the run and, for approvals, to your inbox. |
-| #122 | **Follow cam.** "Follow" on an agent (or "follow Jaxon Planner" to Jarvis) keeps the camera with that agent. It moves only on that agent's real events, to where its letter lands. A bar shows its status and last action, with Stop. |
-| #123 | **Click the monitor.** An agent's screen opens big: its task, time on it, log lines and tool calls. **Cancel never cancels by itself.** It files a "Cancel run …" approval in your inbox. Approve and the run stops; reject and it carries on. |
-| #124 | **Meetings.** When two or more department agents work on the same run within 15 minutes, they meet at a table on the plaza. The table shows the run's topic, with lines from each attendee's floor. When the work goes quiet, the table goes away. |
-| #125 | **Phone list.** Neighborhoods, then departments folded to one line with real counts. Filters for Working, Waiting on you and Failed, plus search, meetings now, and "Show in City". |
-| #126 | **Idle costs nothing.** With no event, touch or motion for 20 seconds, the City stops drawing frames. A hidden tab stops polling too. The next real event or tap wakes it at once. The corner says "idle: drawing paused…" so you know. |
-| #127 | **Effects (last).** A green ring rolls across the plaza when you approve something, grey when you reject, and a gold ring for a real new Whop member. Performance mode keeps only the essentials. |
+| #108 | **Building cutaway.** Zoom to a building and its shell turns to glass. Every floor opens with one desk per real agent, lit in its real status colour, and a lit figure where an agent is working. A tag per floor says "8 agents · 2 working · 1 waiting on you". Click a floor to go inside. |
+| #108 | **Agent Farm.** Every agent as one pod on its own lot, in rows by department, lit by real status. Click a pod to open the agent. "Take me to the farm" flies there. |
+| #108 | **Mail letter.** Click a flying envelope, or the ✉ on any ticker line, to read the real event as a letter: from, to, when and its fields. It never shows ids, keys or secrets. It links to the run and, for approvals, to your inbox. |
+| #108 | **Follow cam.** "Follow" on an agent (or "follow Jaxon Planner" to Jarvis) keeps the camera with that agent. It moves only on that agent's real events, to where its letter lands. A bar shows its status and last action, with Stop. |
+| #108 | **Click the monitor.** An agent's screen opens big: its task, time on it, log lines and tool calls. **Cancel never cancels by itself.** It files a "Cancel run …" approval in your inbox. Approve and the run stops; reject and it carries on. |
+| #108 | **Meetings.** When two or more department agents work on the same run within 15 minutes, they meet at a table on the plaza. The table shows the run's topic, with lines from each attendee's floor. When the work goes quiet, the table goes away. |
+| #108 | **Phone list.** Neighborhoods, then departments folded to one line with real counts. Filters for Working, Waiting on you and Failed, plus search, meetings now, and "Show in City". |
+| #108 | **Idle costs nothing.** With no event, touch or motion for 20 seconds, the City stops drawing frames. A hidden tab stops polling too. The next real event or tap wakes it at once. The corner says "idle: drawing paused…" so you know. |
+| #108 | **Effects (last).** A green ring rolls across the plaza when you approve something, grey when you reject, and a gold ring for a real new Whop member. Performance mode keeps only the essentials. |
 
 Design notes: `docs/adr/0113` to `0121`. Screenshots: `docs/city-shots/58-cutaway` to `66-effects`.
 
