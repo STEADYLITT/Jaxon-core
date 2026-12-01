@@ -1430,3 +1430,23 @@ def test_tile_warnings_shots(client, world, make_token, maker, owner_db, drain, 
         page.locator("#livedata").scroll_into_view_if_needed()
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-tile-warnings.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_customers_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-102: top, recent and lapsed-valuable customers from real Whop history."""
+    from test_console_ui import console
+    from test_whop import courses_biz
+    from test_whop_people import seed as seed_people
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    seed_people(owner_db, world, stu)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#mn-cu-top li:has-text('Dana Ruiz')", state="attached")
+        page.evaluate("document.querySelector('#mn-cu').open = true")
+        page.locator("#mn-cu").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-customers.png"))

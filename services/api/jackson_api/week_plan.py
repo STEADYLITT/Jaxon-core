@@ -64,6 +64,39 @@ def people(db, tenant_id, ids: list[str]) -> list[dict]:
     return out
 
 
+def customers(db, tenant_id, business_id=None) -> dict:
+    """ADR-102: who STU's customers are, from real Whop purchase history: the top spenders,
+    the most recent buyers, and lapsed members who spent the most (worth a personal note).
+    Owner only (the route checks)."""
+    from .offer_push import ACTIVE
+
+    q = select(WhopMember).where(WhopMember.tenant_id == tenant_id)
+    if business_id:
+        q = q.where(WhopMember.business_id == business_id)
+    rows = list(db.scalars(q))
+    ppl = []
+    for r in rows:
+        buys = list(r.purchases or [])
+        ppl.append({"membership_id": r.membership_id,
+                    "label": r.name or (f"@{r.username}" if r.username else
+                                        f"member {r.membership_id} (no name from Whop)"),
+                    "status": r.status, "active": r.status in ACTIVE,
+                    "purchases_total": len(buys),
+                    "spent_cents": sum(int(b.get("amount_cents") or 0) for b in buys),
+                    "last": buys[0] if buys else None,
+                    "last_paid_at": r.last_paid_at.isoformat() if r.last_paid_at else None})
+    paying = [p for p in ppl if p["spent_cents"] > 0]
+    return {"members": len(ppl), "paying": len(paying),
+            "with_history": sum(1 for p in ppl if p["purchases_total"]),
+            "top": sorted(paying, key=lambda p: -p["spent_cents"])[:10],
+            "recent": sorted([p for p in paying if p["last_paid_at"]],
+                             key=lambda p: p["last_paid_at"], reverse=True)[:10],
+            "lapsed_valuable": sorted([p for p in paying if not p["active"]],
+                                      key=lambda p: -p["spent_cents"])[:10],
+            "note": "Purchase history starts from the payments Jackson has recorded (Whop "
+                    "sync and webhook); older payments appear after the next Whop sync."}
+
+
 def _who_line(p: dict) -> str:
     last = (p["purchases"] or [None])[0]
     bought = (f"; last bought {last.get('product') or 'a product'} for "

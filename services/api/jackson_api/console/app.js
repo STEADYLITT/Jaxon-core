@@ -767,6 +767,7 @@ function renderHome(h) {
   loadScans();
   loadTiles(false);
   loadWebhook();
+  loadCustomers();
   loadWork();
   loadSafety();
 }
@@ -915,6 +916,27 @@ async function loadWebhook() {
       ` (${x.status_code})` + (x.signature_ok ? (x.result ? ` · ${x.result}` : "") : ` · ${x.reason}`),
       x.signature_ok ? "" : "warn"));
   } catch (e) { $("wh-sum").textContent = `Couldn't load the webhook log (${e.message}).`; }
+}
+
+// ADR-102: who the customers are (real Whop purchase history; owner only).
+async function loadCustomers() {
+  const box = $("mn-cu");
+  try {
+    const r = await api("/money/customers");
+    box.hidden = false;
+    $("mn-cu-sum").textContent = `· ${r.paying} paying of ${r.members} members`;
+    const fill = (id, rows, f) => {
+      const ol = $(id); clear(ol);
+      if (!rows.length) li(ol, "none yet");
+      rows.forEach((p) => li(ol, f(p)));
+    };
+    const spent = (p) => `${p.label}: ${money(p.spent_cents)} over ${p.purchases_total} purchase(s)`;
+    fill("mn-cu-top", r.top, spent);
+    fill("mn-cu-recent", r.recent, (p) => `${p.label}: ${p.last ? `${p.last.product || "a product"} ` +
+      `${money(p.last.amount_cents)}` : ""} ${p.last_paid_at ? ago(p.last_paid_at) : ""}`);
+    fill("mn-cu-lapsed", r.lapsed_valuable, spent);
+    $("mn-cu-note").textContent = r.note;
+  } catch (e) { box.hidden = true; }  // not the owner: names stay hidden
 }
 
 async function loadHome() {

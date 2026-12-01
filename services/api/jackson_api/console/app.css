@@ -414,3 +414,8 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 .wh { margin-top: .8rem; }
 .wh-log { margin: .2rem 0 0; padding-left: 1.1rem; font-size: .78rem; display: grid; gap: .15rem; }
 .wh-log li.warn { color: #ffb020; }
+/* ADR-102: customers */
+.mn-cu-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: .6rem; }
+.mn-cu-grid h5 { margin: .3rem 0; font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.mn-cu-grid ol { margin: 0; padding-left: 1.1rem; font-size: .8rem; display: grid; gap: .15rem; }
+.jk-ideas > .jk-quiet { grid-column: 1 / -1; max-width: none; }
