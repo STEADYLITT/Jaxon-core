@@ -109,29 +109,109 @@ def whop_link(tenant_id: uuid.UUID, body: LinkIn, writer: TenantWriter, db: DB) 
     return _link(x)
 
 
+@router.get("/tenants/{tenant_id}/webhooks/whop")
+def webhook_log(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
+    """ADR-099: the Whop webhook's setup and the last calls it received."""
+    from .models import WebhookReceipt
+
+    rows = db.scalars(select(WebhookReceipt).where(WebhookReceipt.tenant_id == tenant_id,
+                                                   WebhookReceipt.source == "whop")
+                      .order_by(WebhookReceipt.id.desc()).limit(15)).all()
+    base = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+    return {"secret_set": bool(os.environ.get("WHOP_WEBHOOK_SECRET")),
+            "url": f"{base}/webhooks/whop/{tenant_id}",
+            "receipts": [{"at": r.received_at.isoformat(), "event_type": r.event_type,
+                          "event_id": r.event_id, "signature_ok": r.signature_ok,
+                          "status_code": r.status_code, "reason": r.reason,
+                          "result": r.result, "test": r.test} for r in rows]}
+
+
+@router.post("/tenants/{tenant_id}/webhooks/whop/test")
+def webhook_test(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """ADR-099: sign a "jackson.test" event with WHOP_WEBHOOK_SECRET and run it through the
+    same check and handler a real Whop call gets. It changes no data and sends nothing."""
+    import time
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner runs the webhook test")
+    secret = os.environ.get("WHOP_WEBHOOK_SECRET", "")
+    body = json.dumps({"type": "jackson.test", "data": {"id": "test"}}).encode()
+    mid, ts = f"msg_test_{uuid.uuid4().hex[:12]}", int(time.time())
+    if not secret:
+        _receipt(db, tenant_id, ok=False, code=503, reason="WHOP_WEBHOOK_SECRET is not set",
+                 event_type="jackson.test", event_id=mid, test=True)
+        return {"ok": False, "reason": "WHOP_WEBHOOK_SECRET is not set"}
+    headers = {"webhook-id": mid, "webhook-timestamp": str(ts),
+               "webhook-signature": W.sign(secret, mid, ts, body)}
+    ok, why = W.check_webhook(secret, headers, body)
+    out = handle_event(db, tenant_id, "jackson.test", {"id": "test"}) if ok else {}
+    _receipt(db, tenant_id, ok=ok, code=200 if ok else 401, reason=why,
+             event_type="jackson.test", event_id=mid, result=out.get("recorded"), test=True)
+    return {"ok": ok, "reason": why, "result": out.get("recorded")}
+
+
 def checkout_url(db, tenant_id, course_id) -> str | None:
     return db.scalar(select(WhopLink.purchase_url).where(
         WhopLink.tenant_id == tenant_id, WhopLink.course_id == course_id,
         WhopLink.purchase_url.is_not(None)).order_by(WhopLink.created_at.desc()).limit(1))
 
 
+def _receipt(db, tenant_id, *, ok: bool, code: int, reason: str, event_type=None,
+             event_id=None, result=None, test=False) -> None:
+    """ADR-099: keep one row per webhook call (never the body or the secret)."""
+    from .models import Tenant, WebhookReceipt
+
+    try:
+        if db.get(Tenant, tenant_id) is None:
+            return
+        bind_tenant(db, tenant_id)
+        db.add(WebhookReceipt(tenant_id=tenant_id, source="whop", signature_ok=ok,
+                              status_code=code, reason=(reason or "")[:300] or None,
+                              event_type=(event_type or None) and str(event_type)[:64],
+                              event_id=(event_id or None) and str(event_id)[:128],
+                              result=(result or None) and str(result)[:300], test=test))
+        db.commit()
+    except Exception:  # noqa: BLE001 - the log never blocks a webhook
+        db.rollback()
+
+
+def _refuse(db, tenant_id, code: int, reason: str, **kw):
+    _receipt(db, tenant_id, ok=code != 401 and code != 503, code=code, reason=reason, **kw)
+    raise HTTPException(code, reason)
+
+
 @router.post("/webhooks/whop/{tenant_id}", include_in_schema=False)
 async def whop_webhook(tenant_id: uuid.UUID, request: Request, db: DB):
     """Sales, refunds and membership changes from Whop. Signed (Standard Webhooks); unsigned
-    or stale calls are refused."""
+    or stale calls are refused. Every call is logged with the reason (ADR-099)."""
     secret = os.environ.get("WHOP_WEBHOOK_SECRET", "")
-    if not secret:
-        raise HTTPException(503, "WHOP_WEBHOOK_SECRET is not set")
     body = await request.body()
-    if not W.verify_webhook(secret, {k.lower(): v for k, v in request.headers.items()}, body):
-        raise HTTPException(401, "bad signature")
+    headers = {k.lower(): v for k, v in request.headers.items()}
+    if not secret:
+        _refuse(db, tenant_id, 503, "WHOP_WEBHOOK_SECRET is not set",
+                event_id=headers.get("webhook-id"))
+    ok, why = W.check_webhook(secret, headers, body)
+    if not ok:
+        _refuse(db, tenant_id, 401, why, event_id=headers.get("webhook-id"))
     try:
         event = json.loads(body)
         kind, data = str(event.get("type") or ""), event.get("data") or {}
         assert isinstance(data, dict)
     except (ValueError, AttributeError, AssertionError):
-        raise HTTPException(400, "not a Whop event") from None
+        _refuse(db, tenant_id, 400, "signature OK but the body isn't a Whop event",
+                event_id=headers.get("webhook-id"))
+    out = handle_event(db, tenant_id, kind, data)
+    _receipt(db, tenant_id, ok=True, code=200, reason="signature OK", event_type=kind,
+             event_id=headers.get("webhook-id") or data.get("id"),
+             result=out.get("recorded") or ("ignored" if out.get("ignored") else "ok"),
+             test=kind == "jackson.test")
+    return out
+
+
+def handle_event(db, tenant_id, kind: str, data: dict) -> dict:
     bind_tenant(db, tenant_id)
+    if kind == "jackson.test":  # ADR-099: the Test button: verified, changes nothing
+        return {"ok": True, "recorded": "test event: signature OK, nothing changed"}
     from . import sales_loop
     from .city import emit
     from .whop_sync import business_for

@@ -631,3 +631,7 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 
 /* ADR-097 QA: approval drafts keep their line breaks */
 .approvals li > p:first-child { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* ADR-099: Whop webhook log in Live data */
+.panel-side .wh-log { margin: 4px 0 0; padding-left: 16px; font-size: 0.7rem; }
+.panel-side .wh-log li.warn { color: #ffb020; }

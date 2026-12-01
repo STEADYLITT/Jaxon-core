@@ -1367,3 +1367,44 @@ def test_whop_people_shots(client, world, make_token, maker, owner_db, drain, wh
         page.wait_for_selector("[data-panel] :text('Dana Ruiz')", timeout=20_000)
         page.wait_for_timeout(3000)
         page.screenshot(path=str(OUT / f"{where}-names-approval.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_webhook_log_shots(client, world, make_token, maker, owner_db, drain, where,
+                           monkeypatch):
+    """ADR-099: the Whop webhook log: a refused call with its reason, a verified sale, and
+    the Test event."""
+    import httpx
+    from test_console_ui import console
+    from test_sales_loop import pay_event
+    from test_whop import KEY, SECRET, FakeWhop, courses_biz, signed
+
+    from jackson_api.connectors import whop as W
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("WHOP_API_KEY", KEY)
+    monkeypatch.setenv("WHOP_WEBHOOK_SECRET", SECRET)
+    fake = FakeWhop()
+    monkeypatch.setattr(W, "_new_client", lambda: httpx.Client(transport=httpx.MockTransport(fake)))
+    seed(owner_db, world, maker)
+    biz = courses_biz(owner_db, world)
+    url = f"/webhooks/whop/{world.tenant_a}"
+    raw, h = signed(pay_event(biz, pid="pay_shot"))
+    client.post(url, content=raw, headers={**h, "webhook-signature": "v1,AAAA"})
+    client.post(url, content=raw, headers=h)
+    client.post(f"/tenants/{world.tenant_a}/webhooks/whop/test",
+                headers=auth(make_token, world.alice))
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.wait_for_selector("#wh-log li")
+        page.locator("#wh").scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-webhook-console.png"))
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.evaluate("window.__cityFlyTo({kind: 'livedata'})")
+        page.wait_for_selector("[data-panel] [data-webhook] li", timeout=20_000)
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-webhook-city.png"))
