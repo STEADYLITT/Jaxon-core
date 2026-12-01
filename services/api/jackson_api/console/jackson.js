@@ -73,6 +73,140 @@
     } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load Home (${e.message}).`)); }
   };
 
+  // --- Ideas (ADR-105) -------------------------------------------------------------------
+  const BUCKETS = [["pending", "Pending"], ["executing", "Executing"], ["completed", "Completed"],
+    ["rejected", "Rejected"]];
+  let bucketNow = "pending";
+  const usd = (n) => `$${Number(n).toLocaleString()}`;
+  const rangeText = (r) => r ? `${usd(r.low_usd)} to ${usd(r.high_usd)} / month` : "no estimate yet";
+
+  loaders.ideas = async function () {
+    const id = (location.hash.split("/")[1] || "").trim();
+    return id ? ideaDetail(id) : ideaList();
+  };
+
+  async function ideaList() {
+    const box = $("tab-ideas");
+    try {
+      const r = await api("/app/ideas");
+      clear(box);
+      const chips = el("div", "chips44");
+      BUCKETS.forEach(([k, label]) => {
+        const b = el("button", `chip44${k === bucketNow ? " on" : ""}`, `${label} ${r.counts[k]}`);
+        b.dataset.bucket = k;
+        b.addEventListener("click", () => { bucketNow = k; ideaList(); });
+        chips.appendChild(b);
+      });
+      box.appendChild(chips);
+      const rows = r[bucketNow];
+      if (!rows.length) box.appendChild(el("p", "quiet c44", `No ${bucketNow} ideas.`));
+      rows.forEach((i) => {
+        const c = card("idea44");
+        c.dataset.idea = i.id;
+        c.appendChild(el("h4", "", i.title));
+        c.appendChild(el("p", "meta", `${i.line} · ${Math.round((i.probability || 0) * 100)}% ` +
+          `(model estimate) · ${i.sources} source(s)`));
+        const est = el("p", "est", `ESTIMATE ${rangeText(i.range)}`);
+        c.appendChild(est);
+        if (i.launch) c.appendChild(el("p", "meta", `Launch: ${i.launch.status}`));
+        c.addEventListener("click", () => { location.hash = `ideas/${i.id}`; });
+        box.appendChild(c);
+      });
+    } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load ideas (${e.message}).`)); }
+  }
+
+  async function ideaDetail(id) {
+    const box = $("tab-ideas");
+    try {
+      const d = await api(`/app/ideas/${id}`);
+      clear(box);
+      const back = el("button", "btn44 ghost", "← All ideas");
+      back.addEventListener("click", () => { location.hash = "ideas"; });
+      box.appendChild(back);
+      const a = card("idea-detail", "Jackson's analysis");
+      a.appendChild(el("h2", "idea-title", d.title));
+      if (d.thesis) a.appendChild(el("p", "", d.thesis));
+      a.appendChild(el("p", "meta", `${Math.round((d.probability || 0) * 100)}% chance in 90 days ` +
+        `(model estimate)${d.probability_reason ? `: ${d.probability_reason}` : ""}`));
+      const ev = el("ul", "ev44");
+      (d.evidence || []).forEach((x) => {
+        const li2 = el("li", "");
+        const link = el("a", "", x.fact || x.url); link.href = x.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+        li2.appendChild(link); ev.appendChild(li2);
+      });
+      a.appendChild(el("h4", "", "Sources"));
+      a.appendChild(ev);
+      box.appendChild(a);
+      const p = card("profit", "Estimated profit");
+      p.appendChild(el("p", "chip est", "ESTIMATE"));
+      p.appendChild(el("p", "big44", rangeText(d.range)));
+      if (d.range) {
+        p.appendChild(el("p", "meta", d.range.method));
+        [["Assumptions", d.range.assumptions], ["Sourced inputs", d.range.sourced]].forEach(([t, xs]) => {
+          if (!xs.length) return;
+          p.appendChild(el("h4", "", t));
+          const ul = el("ul", ""); xs.forEach((x) => ul.appendChild(el("li", "", x))); p.appendChild(ul);
+        });
+      }
+      box.appendChild(p);
+      const c = card("cost", "Cost to execute");
+      c.appendChild(el("p", "big44", d.cost.plan_budget_usd != null
+        ? `${usd(d.cost.plan_budget_usd)} cap${d.cost.days ? ` over ${d.cost.days} days` : ""}` : "no budget in the plan ($0 cap)"));
+      if (d.cost.label) c.appendChild(el("p", "chip est", d.cost.label));
+      c.appendChild(el("p", "meta", d.cost.note));
+      box.appendChild(c);
+      const r = card("risks", "Risks");
+      const ul = el("ul", ""); d.risks.forEach((x) => ul.appendChild(el("li", "", x))); r.appendChild(ul);
+      box.appendChild(r);
+      const dp = card("depts", "Departments");
+      d.steps.forEach((s) => {
+        const row = el("div", "step44");
+        row.appendChild(el("b", "", s.department));
+        row.appendChild(el("span", "", ` ${s.title}`));
+        row.appendChild(el("span", `badge44 ${s.state.toLowerCase().replace(/\s+/g, "-")}`, s.state));
+        dp.appendChild(row);
+      });
+      if (!d.steps.length) dp.appendChild(el("p", "quiet", "No step plan yet: run a new scan."));
+      box.appendChild(dp);
+      const act = el("div", "act-bar");
+      const msg = el("p", "meta", "");
+      if (d.launch && d.launch.status !== "proposed") {
+        const go = el("button", "btn44 big", `Open the pipeline (${d.launch.status})`);
+        go.addEventListener("click", () => { location.hash = `ops/launch/${d.launch.id}`; });
+        act.appendChild(go);
+      } else if (d.executable && d.bucket !== "rejected") {
+        const ex = el("button", "btn44 big", "EXECUTE");
+        ex.id = "idea-execute";
+        ex.addEventListener("click", async () => {
+          const cap = d.cost.plan_budget_usd != null ? usd(d.cost.plan_budget_usd) : "$0";
+          if (!confirm(`Execute "${d.title}"?\n\nThis is your one Launch approval: Jackson runs ` +
+            `its ${d.steps.length} step(s) inside a ${cap} cap. Anything that sends, posts or ` +
+            `spends beyond the cap still asks you.`)) return;
+          ex.disabled = true; msg.textContent = "Starting…";
+          try {
+            const r2 = await api(`/app/ideas/${id}/execute`, { method: "POST", body: "{}" });
+            location.hash = `ops/launch/${r2.id}`;
+          } catch (e) { ex.disabled = false; msg.textContent = `Couldn't execute (${e.message}).`; }
+        });
+        act.appendChild(ex);
+      }
+      if (d.bucket === "pending") {
+        const rj = el("button", "btn44 ghost", "Reject");
+        rj.id = "idea-reject";
+        rj.addEventListener("click", async () => {
+          try {
+            await api(`/opportunities/${id}/status`, { method: "POST",
+              body: JSON.stringify({ status: "rejected", note: "rejected in the Jackson app" }) });
+            location.hash = "ideas";
+          } catch (e) { msg.textContent = `Couldn't reject (${e.message}).`; }
+        });
+        act.appendChild(rj);
+      }
+      act.appendChild(msg);
+      box.appendChild(act);
+    } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load the idea (${e.message}).`)); }
+  }
+
   window.app44 = { show, loaders, card, tabFromHash };
   document.addEventListener("DOMContentLoaded", () => {
     document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => {

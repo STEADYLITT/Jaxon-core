@@ -45,7 +45,7 @@ class OpportunityOut(BaseModel):
     uncertainty: float
     scores: dict
     signals: list[dict]
-    sources: list[str]
+    sources: list[str | dict]  # URLs, or {url, fact} evidence from scans (ADR-105 fix)
     economics: dict | None
     status: str
     created_by: str

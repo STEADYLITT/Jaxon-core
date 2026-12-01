@@ -1485,3 +1485,25 @@ def test_app_home_shots(client, world, make_token, maker, owner_db, drain, where
     with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
         app_tab(page, "home")
         page.screenshot(path=str(OUT / f"{where}-home.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_app_ideas_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-105: the Ideas tab and an idea's detail with ESTIMATE range, cost, risks."""
+    from test_app_ideas import idea
+    from test_console_ui import console
+    from test_whop import courses_biz
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    courses_biz(owner_db, world, name="Steady Trades University")
+    oid = idea(owner_db, world)
+    idea(owner_db, world, "Weekend clip channel for job-site fails")
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        app_tab(page, "ideas")
+        page.screenshot(path=str(OUT / f"{where}-ideas.png"))
+        page.evaluate(f"location.hash = 'ideas/{oid}'")
+        page.wait_for_selector("#idea-execute")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-idea-detail.png"), full_page=True)
