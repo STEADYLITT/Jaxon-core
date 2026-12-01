@@ -275,6 +275,7 @@ def test_orb_shows_routing_and_phone_list_opens_panels(client, world, make_token
         assert "Jaxon → Jaxon Planner" in page.text_content("[data-panel=jaxon]")
     with city(client, world, make_token(world.alice), device="iPhone 15") as (page, problems):
         page.click("#list-toggle")
+        page.fill(".list-tools input", "content writer")  # ADR-119: departments fold on phones
         page.click(".list .agent-link:has-text('Content Writer')")
         page.wait_for_selector("[data-panel=agent] h2:has-text('Content Writer')")
         page.click("[data-panel=agent] .close")

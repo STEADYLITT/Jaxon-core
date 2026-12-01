@@ -1928,3 +1928,31 @@ def test_meetings_shots(client, world, make_token, maker, owner_db, drain, where
         page.wait_for_timeout(3000)
         page.screenshot(path=str(OUT / f"{where}-meeting.png"))
         assert problems == [], problems
+
+
+def test_phone_list_shots(client, world, make_token, maker, owner_db, drain):
+    """ADR-119: the phone list: neighborhoods, folded departments with real counts, filters,
+    search, meetings, and "Show in City"."""
+    from conftest import new_run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    new_run(client, world, make_token, objective="Write an Instagram post about the grip")
+    Worker(maker, retry_base_seconds=0).run_once()
+    with city(client, world, make_token(world.alice), device="iPhone 15") as (page, problems):
+        page.click("#list-toggle")
+        page.wait_for_selector(".list [data-hood-list]")
+        page.wait_for_timeout(500)
+        page.screenshot(path=str(OUT / "phone-list.png"))
+        page.fill(".list-tools input", "writer")
+        page.wait_for_timeout(400)
+        page.screenshot(path=str(OUT / "phone-list-search.png"))
+        page.fill(".list-tools input", "")
+        page.click(".list .dept-row[data-dept=marketing] summary")
+        page.click(".list .dept-row[data-dept=marketing] .show-in")
+        page.wait_for_selector("#crumbs:has-text('Marketing')")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / "phone-list-show-in-city.png"))
+        width = page.evaluate("document.documentElement.scrollWidth")
+        assert width <= page.viewport_size["width"]
+        assert problems == [], problems

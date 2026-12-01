@@ -408,3 +408,16 @@ describe("meetings (ADR-118)", () => {
     }
   });
 });
+
+describe("phone list (ADR-119)", () => {
+  it("filters by real status and search, and counts real statuses", async () => {
+    const { counts, keep } = await import("../src/ui/ListView");
+    const w = agent({ id: "w", name: "Writer", status: "working", current_task: { id: "t", title: "Weekend post", status: "running", started_at: null, run_id: "r", command: "" } });
+    const i = agent({ id: "i", name: "Idle One", status: "idle" });
+    expect(keep(w, "working", "")).toBe(true);
+    expect(keep(i, "working", "")).toBe(false);
+    expect(keep(w, "all", "weekend")).toBe(true);
+    expect(keep(i, "all", "weekend")).toBe(false);
+    expect(counts([w, i])).toBe("2 agents · 1 working");
+  });
+});

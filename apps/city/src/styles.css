@@ -809,3 +809,22 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .meeting-tag b { font-size: 9px; letter-spacing: 0.24em; color: #38e8ff; }
 .meeting-tag span { font-size: 11px; color: #e6faff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 200px; }
 .meeting-tag small { font-size: 9px; color: #9eefff; }
+
+/* ADR-119: the phone list */
+.list-tools { position: sticky; top: 0; z-index: 2; display: grid; gap: 6px; padding: 8px 0; background: var(--bg, #07031a); }
+.list-tools .chips { display: flex; gap: 6px; overflow-x: auto; }
+.list-tools .chip { flex: none; min-height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(143, 216, 255, 0.25);
+  background: #0d0826; color: #cfe3f5; font: inherit; font-size: 13px; }
+.list-tools .chip.on { background: #38e8ff; color: #04121c; border-color: #38e8ff; font-weight: 700; }
+.list-tools input { min-height: 40px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(143, 216, 255, 0.25);
+  background: #0d0826; color: #e6faff; font: inherit; }
+.hood-group .hood-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  font-family: var(--hud-title, inherit); letter-spacing: 0.14em; font-size: 0.85rem; text-transform: uppercase; }
+.dept-row { border-top: 1px solid rgba(255, 255, 255, 0.06); padding: 6px 0; }
+.dept-row summary { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; cursor: pointer; min-height: 36px; }
+.dept-row summary .dname { font-weight: 700; }
+.dept-row summary small { color: #9eefff; }
+.dept-row .show-in { margin-top: 4px; }
+.list { padding-bottom: 190px; } /* ADR-119: the list scrolls clear of the Jarvis orb */
+.list-tools { top: 0; }
+.app[data-list] .jv-live { display: none; } /* ADR-119: the list already shows all of it */

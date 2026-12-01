@@ -115,7 +115,7 @@ export function App() {
     );
   }
   return (
-    <div className={`app mode-${mode}`} data-mode={mode}>
+    <div className={`app mode-${mode}`} data-mode={mode} data-list={showList ? "1" : undefined}>
       {demo && <div className="demo-banner" role="alert">DEMO DATA — not real activity</div>}
       {client && <div className="client-banner" role="note">CLIENT VIEW · {client.label || client.business} · read only</div>}
       {replaying && <div className="replay-banner" role="status">REPLAY · {replayDay ? new Date(`${replayDay}T12:00:00`).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }) : "past 24 hours"} from the event log</div>}
@@ -142,7 +142,7 @@ export function App() {
       <JarvisHud />
       {!share && !replaying && <JarvisCore />}
       {!share && !replaying && <JarvisPanel />}
-      {!share && <ReplayBar />}
+      {!share && !showList && <ReplayBar />}
       <Ticker />
     </div>
   );
