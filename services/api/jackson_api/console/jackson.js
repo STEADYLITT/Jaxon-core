@@ -158,6 +158,11 @@
       const r = card("risks", "Risks");
       const ul = el("ul", ""); d.risks.forEach((x) => ul.appendChild(el("li", "", x))); r.appendChild(ul);
       box.appendChild(r);
+      if ((d.covers || []).length) {  // shown before EXECUTE, not only in the dialog
+        const cv = card("covers44", "EXECUTE also approves");
+        const ul2 = el("ul", ""); d.covers.forEach((x) => ul2.appendChild(el("li", "", x))); cv.appendChild(ul2);
+        box.appendChild(cv);
+      }
       const dp = card("depts", "Departments");
       d.steps.forEach((s) => {
         const row = el("div", "step44");
@@ -179,9 +184,11 @@
         ex.id = "idea-execute";
         ex.addEventListener("click", async () => {
           const cap = d.cost.plan_budget_usd != null ? usd(d.cost.plan_budget_usd) : "$0";
+          const covers = (d.covers || []).length
+            ? `\n\nThis approval also covers:\n- ${d.covers.join("\n- ")}` : "";
           if (!confirm(`Execute "${d.title}"?\n\nThis is your one Launch approval: Jackson runs ` +
-            `its ${d.steps.length} step(s) inside a ${cap} cap. Anything that sends, posts or ` +
-            `spends beyond the cap still asks you.`)) return;
+            `its ${d.steps.length} step(s) inside a ${cap} cap.${covers}\n\nAnything outside ` +
+            `this (other channels, going live, spending beyond the cap) still asks you.`)) return;
           ex.disabled = true; msg.textContent = "Starting…";
           try {
             const r2 = await api(`/app/ideas/${id}/execute`, { method: "POST", body: "{}" });

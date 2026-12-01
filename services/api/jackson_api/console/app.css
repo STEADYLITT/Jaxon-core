@@ -421,7 +421,10 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 .jk-ideas > .jk-quiet { grid-column: 1 / -1; max-width: none; }
 
 /* ADR-104: the Jackson app (mobile-first tabs; "More" is the classic console) */
-body[data-tab]:not([data-tab="more"]) #dash > :not(.v44):not(#tabs) { display: none !important; }
+body[data-tab]:not([data-tab="more"]) #dash > :not(.v44):not(#tabs):not(#banner.critical):not(#banner.warn) {
+  display: none !important; }
+/* A global stop or a warning shows on every tab, not only under More */
+#banner.critical, #banner.warn { position: sticky; top: 0; z-index: 3; }
 .v44 { display: none; max-width: 760px; margin: 0 auto; padding: 0 0 6rem; }
 body[data-tab="home"] #tab-home, body[data-tab="ideas"] #tab-ideas,
 body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: block; }

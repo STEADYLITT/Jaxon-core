@@ -165,9 +165,17 @@ def app_retry_step(tenant_id: uuid.UUID, lid: uuid.UUID, sid: uuid.UUID,
         raise HTTPException(409, f"launch is {la.status}")
     st.status, st.ask, st.result = "pending", None, None
     db.flush()
-    run_id = _run_steps(db, la, writer.user_id, "retry")
+    from .models import Task
+
+    busy = db.scalar(select(Task.id).where(
+        Task.tenant_id == tenant_id, Task.kind == "venture_step",
+        Task.status.in_(("queued", "running", "waiting_approval")),
+        Task.input["launch_id"].as_string() == str(lid)).limit(1))
+    # one runner per launch: if one is still going it picks the retried step up next;
+    # starting a second would run the remaining steps twice (posts, spend)
+    run_id = None if busy else _run_steps(db, la, writer.user_id, "retry")
     db.commit()
-    return {"retried": str(sid), "run_id": run_id}
+    return {"retried": str(sid), "run_id": run_id, "runner": "existing" if busy else "new"}
 
 
 @router.get("/tenants/{tenant_id}/app/ops")

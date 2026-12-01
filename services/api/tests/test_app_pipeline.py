@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from conftest import auth
-from sqlalchemy import select
+from sqlalchemy import func, select
 from test_app_ideas import idea
 from test_whop import courses_biz
 
@@ -77,6 +77,23 @@ def test_pipeline_states_eta_ask_and_retry(client, world, alice, maker, owner_db
     again = client.post(f"/tenants/{world.tenant_a}/app/launches/{lid}/steps/{bad['id']}/retry",
                         headers=alice)
     assert again.status_code == 409
+    # one runner per launch: while one is queued, a second retry reuses it (no double runs)
+    from jackson_api.models import Task
+
+    assert r.json()["runner"] == "new"
+    bind_tenant(owner_db, world.tenant_a)
+    st = owner_db.get(LaunchStep, st.id)
+    st.status = "failed"
+    owner_db.commit()
+    count = lambda: owner_db.scalar(select(func.count()).select_from(Task).where(  # noqa: E731
+        Task.tenant_id == world.tenant_a, Task.kind == "venture_step"))
+    before = count()
+    r2 = client.post(f"/tenants/{world.tenant_a}/app/launches/{lid}/steps/{bad['id']}/retry",
+                     headers=alice)
+    assert r2.status_code == 200 and r2.json()["runner"] == "existing"
+    assert r2.json()["run_id"] is None
+    owner_db.expire_all()
+    assert count() == before
 
 
 def test_eta_comes_from_real_history_only(world, owner_db):

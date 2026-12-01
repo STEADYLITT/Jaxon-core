@@ -165,7 +165,7 @@ def ideas(db, tenant_id) -> dict:
 def idea_detail(db, tenant_id, opp_id) -> dict | None:
     from . import readiness as RD
     from .routes_jackson import _idea
-    from .ventures import clean_steps
+    from .ventures import clean_steps, scope_for
 
     o = db.get(Opportunity, opp_id)
     if o is None or o.tenant_id != tenant_id:
@@ -195,7 +195,14 @@ def idea_detail(db, tenant_id, opp_id) -> dict | None:
     if o.category == "realestate":
         risks.append("Real estate is research only: it can't be executed")
     budget = plan.get("budget_usd")
+    ch = scope_for(steps, budget, plan.get("days"))["channels"] if steps else {}
+    covers = ([f"posts to {', '.join(ch['social_accounts'])} without asking again"]
+              if ch.get("social_accounts") else [])
+    covers += ["ad drafts (going live is still its own approval)"] if ch.get("ads") else []
+    covers += ["setting up and running your community (Discord/Telegram admin)"] \
+        if ch.get("community_admin") else []
     return {**i, "bucket": bucket(o, la), "range": profit_range(e or None),
+            "covers": covers,  # ADR-105: what EXECUTE pre-approves, shown before the yes
             "cost": {"plan_budget_usd": budget, "days": plan.get("days"),
                      "label": "ESTIMATE" if budget is not None else None,
                      "note": "Jackson's proposed cap; you confirm or change it on Execute. "

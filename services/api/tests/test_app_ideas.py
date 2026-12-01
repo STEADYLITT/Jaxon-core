@@ -64,6 +64,7 @@ def test_detail_execute_and_reject(client, world, alice, owner_db, make_token):
     assert any("60% chance" in x for x in d["risks"])
     assert any("only you can do" in x for x in d["risks"])
     assert d["executable"] and d["bucket"] == "pending"
+    assert d["covers"] == []  # this plan posts nowhere: EXECUTE pre-approves no channel
     viewer = client.post(f"/tenants/{world.tenant_a}/app/ideas/{oid}/execute",
                          headers=auth(make_token, world.carol), json={})
     assert viewer.status_code == 403
@@ -79,3 +80,17 @@ def test_detail_execute_and_reject(client, world, alice, owner_db, make_token):
     r = client.get(f"/tenants/{world.tenant_a}/app/ideas", headers=alice).json()
     assert r["counts"] == {"pending": 0, "executing": 1, "completed": 0, "rejected": 1}
     assert r["executing"][0]["launch"]["status"] == "active"
+
+
+def test_execute_lists_every_channel_it_preapproves(client, world, alice, owner_db):
+    """ADR-105: what EXECUTE covers is shown before the yes (accounts it may post to)."""
+    oid = idea(owner_db, world, "Social idea")
+    bind_tenant(owner_db, world.tenant_a)
+    o = owner_db.get(Opportunity, uuid.UUID(oid))
+    o.scores = {**o.scores, "plan": {**PLAN, "steps": PLAN["steps"] + [
+        {"kind": "social_post", "title": "Post the launch", "params": {"channel": "instagram"}},
+        {"kind": "community_post", "title": "Share it", "params": {}}]}}
+    owner_db.commit()
+    d = client.get(f"/tenants/{world.tenant_a}/app/ideas/{oid}", headers=alice).json()
+    assert any("instagram" in c and "reddit" in c and "without asking again" in c
+               for c in d["covers"]), d["covers"]
