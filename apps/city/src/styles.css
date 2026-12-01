@@ -828,3 +828,7 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .list { padding-bottom: 190px; } /* ADR-119: the list scrolls clear of the Jarvis orb */
 .list-tools { top: 0; }
 .app[data-list] .jv-live { display: none; } /* ADR-119: the list already shows all of it */
+
+/* ADR-120: idle costs nothing */
+.idle-note { display: none; color: rgba(158, 239, 255, 0.55); font-size: 9px; letter-spacing: 0.1em; }
+html[data-city-idle="1"] .idle-note { display: block; }

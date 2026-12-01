@@ -72,6 +72,7 @@ export function JarvisHud() {
       <div className="jv-read br-read" aria-label="City time">
         {clock.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
         <span>{s.hud.tasks_in_flight} in flight</span>
+        <span className="idle-note" id="idle-note">idle: drawing paused until something happens</span>
       </div>
     </div>
   );

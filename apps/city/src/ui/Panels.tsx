@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { api, post } from "../lib/api";
 import { describe } from "../lib/effects";
+import { visible } from "../lib/idle";
 import { windowState } from "../lib/layout";
 import { SecondBrain } from "./SecondBrain";
 import { letterOf } from "../lib/letter";
@@ -24,7 +25,7 @@ const STATE: Record<string, string> = {
 function useEvery<T>(load: () => Promise<T>, deps: unknown[], ms = 2500): [T | null, () => void] {
   const [data, setData] = useState<T | null>(null);
   const lastEvent = useCity((st) => st.lastEventId);
-  const reload = () => { load().then(setData).catch(() => undefined); };
+  const reload = () => { if (visible()) load().then(setData).catch(() => undefined); };
   useEffect(() => {
     reload();
     const t = window.setInterval(reload, ms);

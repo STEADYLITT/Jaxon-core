@@ -9,6 +9,7 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three";
 
 import { seeded } from "../lib/rand";
+import { IdleGate } from "../scene/IdleGate";
 import { useCity, type JarvisState } from "../lib/store";
 
 const CYAN = new THREE.Color("#38e8ff");
@@ -139,6 +140,7 @@ export function JarvisCore() {
         {perf ? <SvgOrb state={state} /> : (
           <Canvas dpr={[1, 1.5]} camera={{ position: [0, 0, 4.2], fov: 45 }}
             gl={{ alpha: true, antialias: true, powerPreference: "low-power" }}>
+            <IdleGate />
             <ambientLight intensity={0.6} /><pointLight position={[2, 3, 4]} intensity={20} />
             <Core />
           </Canvas>

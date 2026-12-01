@@ -1956,3 +1956,22 @@ def test_phone_list_shots(client, world, make_token, maker, owner_db, drain):
         width = page.evaluate("document.documentElement.scrollWidth")
         assert width <= page.viewport_size["width"]
         assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_idle_costs_nothing_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-120: with no events, no input and nothing flying, the City stops drawing frames
+    (and says so); the next real event wakes it at once."""
+    from conftest import new_run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("html[data-city-idle='0']", state="attached")
+        page.wait_for_selector("html[data-city-idle='1']", state="attached", timeout=40_000)
+        page.screenshot(path=str(OUT / f"{where}-idle.png"))
+        new_run(client, world, make_token, objective="Wake the City with real work")
+        page.wait_for_selector("html[data-city-idle='0']", state="attached", timeout=20_000)
+        assert problems == [], problems

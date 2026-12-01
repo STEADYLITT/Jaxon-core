@@ -7,6 +7,7 @@ import * as THREE from "three";
 
 import { api } from "../lib/api";
 import { describe } from "../lib/effects";
+import { visible } from "../lib/idle";
 import { windowColor } from "../lib/layout";
 import { useCity } from "../lib/store";
 import type { Agent, AgentDetail } from "../lib/types";
@@ -23,7 +24,7 @@ function useDetail(id: string): AgentDetail | null {
     const load = () => api<AgentDetail>(`/city/agents/${id}`).then((x) => { if (live) setD(x); })
       .catch(() => undefined);
     load();
-    const t = window.setInterval(load, 3000);
+    const t = window.setInterval(() => { if (visible()) load(); }, 3000); // ADR-120
     return () => { live = false; window.clearInterval(t); };
   }, [id, last, share]);
   return d;

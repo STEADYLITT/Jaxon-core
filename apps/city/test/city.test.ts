@@ -421,3 +421,18 @@ describe("phone list (ADR-119)", () => {
     expect(counts([w, i])).toBe("2 agents · 1 working");
   });
 });
+
+describe("idle costs nothing (ADR-120)", () => {
+  it("stops drawing only when nothing real is happening", async () => {
+    const { IDLE_MS, isIdle } = await import("../src/lib/idle");
+    const base = { now: 100_000, lastInput: 0, lastEvent: 0, hidden: false, effects: 0,
+      cameraBusy: false, replaying: false, walking: false };
+    expect(isIdle(base)).toBe(true);
+    expect(isIdle({ ...base, lastEvent: 100_000 - IDLE_MS + 1 })).toBe(false);
+    expect(isIdle({ ...base, lastInput: 99_000 })).toBe(false);
+    expect(isIdle({ ...base, effects: 1 })).toBe(false);
+    expect(isIdle({ ...base, cameraBusy: true })).toBe(false);
+    expect(isIdle({ ...base, replaying: true })).toBe(false);
+    expect(isIdle({ ...base, lastInput: 99_000, hidden: true })).toBe(true);
+  });
+});

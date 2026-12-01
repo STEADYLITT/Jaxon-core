@@ -22,6 +22,7 @@ import { Streets } from "./Streets";
 import { Cutaway } from "./Cutaway";
 import { AgentFarm } from "./Farm";
 import { Meetings } from "./Meetings";
+import { IdleGate } from "./IdleGate";
 import { deskOf } from "../lib/follow";
 import { Neighborhoods, hoodsOf } from "./Neighborhoods";
 import { CeoTower, HoloLot, JaxonOrb, Tower as DeptTower, crownH } from "./Architecture";
@@ -133,10 +134,9 @@ function introWanted(): boolean {
   return !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** ADR-120: the idle orbit drift is off (motion with no event behind it); ?drift opts in. */
 function driftWanted(): boolean {
-  const q = new URLSearchParams(window.location.search);
-  if (q.has("drift")) return true;
-  return !navigator.webdriver && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  return new URLSearchParams(window.location.search).has("drift");
 }
 
 type Tween = { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3;
@@ -575,6 +575,7 @@ export default function City({ mode }: { mode: Mode }) {
       <PerformanceMonitor bounds={(hz) => (light ? [26, Math.min(hz, 45)] : [Math.min(hz, 60) * 0.83, Math.min(hz, 60)])}
         onChange={({ factor: f }) => setFactor(f)} onDecline={() => { if (!light) setSlow(true); }}
         flipflops={3} />
+      <IdleGate />
       <CameraRig inOffice={!!floor} />
       {!floor && <WalkRig count={n + extra} />}
       <ScreenProbe />

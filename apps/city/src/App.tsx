@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { follow, getSharedState, getState, manualSignIn, startAuth, type SignIn } from "./lib/api";
 import { windowState } from "./lib/layout";
 import { pickMode, type Mode } from "./lib/mode";
+import { visible } from "./lib/idle";
 import { useCity } from "./lib/store";
 import { Hud } from "./ui/Hud";
 import { ListView } from "./ui/ListView";
@@ -32,7 +33,7 @@ function useLive(ready: boolean) {
       window.clearTimeout(refetch.current);
       refetch.current = window.setTimeout(load, 700);
     }, () => stopped));
-    const every = window.setInterval(load, 15_000); // offline/heartbeat changes
+    const every = window.setInterval(() => { if (visible()) load(); }, 15_000); // ADR-120
     return () => { stopped = true; window.clearInterval(every); };
   }, [ready]);
 }
@@ -43,7 +44,7 @@ function useShared(token: string | null, setErr: (m: string) => void) {
     const load = () => getSharedState(token).then((s) => useCity.getState().setSnapshot(s))
       .catch((e: Error) => setErr(e.message));
     load();
-    const t = window.setInterval(load, 5000); // read-only: a refresh every few seconds
+    const t = window.setInterval(() => { if (visible()) load(); }, 5000); // read-only refresh
     return () => window.clearInterval(t);
   }, [token, setErr]);
 }
