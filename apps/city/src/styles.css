@@ -628,3 +628,6 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .panel-side .sf h3 { margin: 10px 0 4px; font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: #8fd8ff; }
 .panel-side .sf li { font-size: 0.78rem; }
 .panel-side .sf li.warn { color: #ffb020; }
+
+/* ADR-097 QA: approval drafts keep their line breaks */
+.approvals li > p:first-child { white-space: pre-line; overflow-wrap: anywhere; }

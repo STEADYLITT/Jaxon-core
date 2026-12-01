@@ -52,7 +52,8 @@ def test_readiness_in_the_console_and_the_city(client, world, make_token, maker,
 
     monkeypatch.delenv("APIFY_TOKEN", raising=False)
     with console(client, world, make_token(world.alice)) as (page, errors):
-        page.wait_for_selector("#rd-steps li[data-state=BLOCKED]:has-text('research')")
+        page.wait_for_selector("#rd-steps li[data-state=BLOCKED]:has-text('research')",
+                               state="attached")  # folded under "Every Launch step"
         assert "APIFY_TOKEN" in page.text_content("#rd-steps")
         assert errors == []
     Worker(maker).city_heartbeat()

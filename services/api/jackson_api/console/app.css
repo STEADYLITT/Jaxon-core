@@ -402,3 +402,10 @@ dialog.codlg { width: min(1240px, calc(100% - 2rem)); max-width: none; max-heigh
 .mn-h { margin: .8rem 0 .3rem; font-size: .78rem; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .mn-weekplan { margin: 0 0 .6rem; padding-left: 1.1rem; display: grid; gap: .35rem; font-size: .82rem; }
 .mn-weekplan b { color: #ffd98a; }
+/* ADR-097 QA: Jarvis-clean. Panels with nothing in them step aside; long lists fold. */
+.panel:has(> ul > li.empty:only-child), .panel:has(> ol > li.empty:only-child) { display: none; }
+.jk-grid:has(> section[hidden]) { grid-template-columns: 1fr; }
+.mn-wp summary { cursor: pointer; list-style: revert; }
+.mn-wp-today { text-transform: none; letter-spacing: 0; color: var(--text, #e6f1ff); opacity: .85; font-size: .78rem; }
+/* ADR-097 QA: approval drafts keep their line breaks */
+#approvals li { white-space: pre-line; overflow-wrap: anywhere; }

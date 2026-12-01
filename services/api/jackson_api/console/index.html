@@ -83,15 +83,16 @@
         <ul id="mn-next" class="mn-next"></ul>
         <button id="mn-posts" class="btn" type="button">Draft the next 3 days of posts</button>
         <button id="mn-shop" class="btn" type="button">Stage Shopify drafts from Whop offers</button>
-        <h4 class="mn-h">This week: who to contact, what to post, what to offer</h4>
-        <ol id="mn-weekplan" class="mn-weekplan"></ol>
+        <details class="mn-wp"><summary class="mn-h">This week: who to contact, what to post,
+          what to offer <span id="mn-wp-today" class="mn-wp-today"></span></summary>
+          <ol id="mn-weekplan" class="mn-weekplan"></ol></details>
         <button id="mn-today" class="btn" type="button">Draft today's actions</button>
       </section>
       <div class="jk-grid">
         <section aria-labelledby="jk-ideas-h"><h3 id="jk-ideas-h">Opportunities</h3>
           <ol id="jk-scans" class="jk-scans" aria-label="Last scans"></ol>
           <div id="jk-ideas" class="jk-ideas"></div></section>
-        <section aria-labelledby="jk-act-h"><h3 id="jk-act-h">Activity</h3>
+        <section aria-labelledby="jk-act-h" hidden><h3 id="jk-act-h">Activity</h3>
           <ol id="jk-activity" class="jk-activity"></ol></section>
       </div>
       <section id="safety" class="sf" aria-labelledby="sf-h">
@@ -210,7 +211,7 @@
         <p class="hint">Exactly which variable unblocks each Launch step and connection. You add
           them in Railway yourself; Jackson never sets a variable.</p>
         <p id="rd-sum"></p>
-        <ul id="rd-steps" class="rows rd"></ul>
+        <details><summary>Every Launch step</summary><ul id="rd-steps" class="rows rd"></ul></details>
         <details><summary>Every connection</summary><ul id="rd-conns" class="rows rd"></ul></details>
       </section>
       <section class="panel wide" aria-labelledby="cx-h">

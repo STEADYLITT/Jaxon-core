@@ -41,7 +41,7 @@ async function api(path, opts = {}) {
 // Approvals for that amount (or runs inside an active Launch approval's budget).
 async function renderContent(d) {
   const ct = $("content"); clear(ct);
-  if (!(d.content || []).length) li(ct, "No drafts yet.");
+  if (!(d.content || []).length) li(ct, "No drafts yet.", "empty");
   let est = null;
   try { est = await api("/video/estimate?duration_s=8&resolution=1080p&audio=true"); }
   catch (e) { est = null; }
@@ -212,7 +212,7 @@ function render(d) {
   businesses(d.portfolio);
 
   const al = $("alerts"); clear(al);
-  if (!d.alerts.length) li(al, "No alerts.");
+  if (!d.alerts.length) li(al, "No alerts.", "empty");
   d.alerts.forEach((a) => li(al, a.message, a.level));
 
   const tb = $("pnl").tBodies[0]; clear(tb);
@@ -273,7 +273,7 @@ function render(d) {
     b.addEventListener("click", () => openLaunch(o, d.portfolio.businesses));
     el.appendChild(b);
   });
-  if (!d.opportunities.top.length) li(op, "No opportunities yet.");
+  if (!d.opportunities.top.length) li(op, "No opportunities yet.", "empty");
 
   const la = $("launches"); clear(la);
   if (!d.launches.length) li(la, "No launches yet. Use Launch on an opportunity.");
@@ -321,11 +321,11 @@ function render(d) {
   if (!state.feedStarted) { state.feedStarted = true; feed(d.activity.last_event_id); }
 
   const lv = $("live"); clear(lv);
-  if (!d.live_visual_work.length) li(lv, "No browser sessions running.");
+  if (!d.live_visual_work.length) li(lv, "No browser sessions running.", "empty");
   d.live_visual_work.forEach((s) => li(lv, `${s.status} · ${s.url || ""} · ${s.last_action || ""}`));
 
   const ar = $("artifacts"); clear(ar);
-  if (!d.artifacts.length) li(ar, "No artifacts yet.");
+  if (!d.artifacts.length) li(ar, "No artifacts yet.", "empty");
   d.artifacts.forEach((a) => li(ar, `${a.type || a.kind} · ${a.content_type} · ${a.size_bytes} bytes`));
 
   renderContent(d);
@@ -706,6 +706,8 @@ async function loadMoney() {
     m.next.forEach((x) => li(nx, x));
     const wp = await api(`/money/week?codes=${codes}&ends_at=${ends}`);  // ADR-096
     const ol = $("mn-weekplan"); clear(ol);
+    const t0 = wp.days[0];
+    $("mn-wp-today").textContent = t0 ? `· today: ${t0.contact.length ? t0.contact.map((c) => `${c.count} ${c.who}`).join(", ") : "no one to contact"}; post: ${t0.post}` : "";
     wp.days.forEach((d) => {
       const item = li(ol, "");
       item.appendChild(el("b", "", d.day));

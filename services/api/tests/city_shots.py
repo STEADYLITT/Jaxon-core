@@ -878,7 +878,8 @@ def test_readiness_shots(client, world, make_token, maker, owner_db, drain, wher
     seed(owner_db, world, maker)
     vp = {"width": 390, "height": 844} if where == "phone" else None
     with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
-        page.wait_for_selector("#rd-steps li")
+        page.wait_for_selector("#rd-steps li", state="attached")
+        page.evaluate("document.querySelector('#rd-steps').closest('details').open = true")
         page.locator("#rd-h").scroll_into_view_if_needed()
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-readiness-console.png"))
@@ -1315,7 +1316,8 @@ def test_week_plan_shots(client, world, make_token, maker, owner_db, drain, wher
     members(owner_db, world, stu)
     vp = {"width": 390, "height": 844} if where == "phone" else None
     with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
-        page.wait_for_selector("#mn-weekplan li")
+        page.wait_for_selector("#mn-weekplan li", state="attached")
+        page.evaluate("document.querySelector('.mn-wp').open = true")
         page.click("#mn-today")
         page.wait_for_selector("#jk-msg:has-text('draft(s) for today')")
         page.locator("#mn-weekplan").scroll_into_view_if_needed()
