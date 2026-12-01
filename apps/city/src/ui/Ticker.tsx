@@ -22,6 +22,8 @@ export function Ticker() {
                   ? <button className="link traceable" onClick={() => setFocus({ kind: "trace", runId: e.run_id! })}
                       title="Trace this back to the command">{describeItem({ e, n })}</button>
                   : describeItem({ e, n })}
+                {!share && <button className="link open-letter" data-letter-open={e.id} aria-label="Open this letter"
+                  title="Open the letter" onClick={() => setFocus({ kind: "letter", eventId: e.id })}>✉</button>}
               </li>
             ))}
           </ol>

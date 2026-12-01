@@ -1,4 +1,4 @@
-// Replay: rebuild each agent's status at any moment from the last 24h of real events.
+// Replay: rebuild each agent's status at any moment of any day from real events.
 import type { AgentStatus, CityEvent } from "./types";
 
 const STATUS_OF: Record<string, AgentStatus> = {
@@ -32,4 +32,23 @@ export function indexAt(events: CityEvent[], t: number): number {
     if (Date.parse(events[mid]!.ts) <= t) { ans = mid; lo = mid + 1; } else hi = mid - 1;
   }
   return ans;
+}
+
+const DAY = 24 * 3600 * 1000;
+/** Replay speeds (ADR-109): event-time ms per real ms. */
+export const SPEEDS = [1, 4, 16, 60];
+
+/** A timestamp's local calendar day as "YYYY-MM-DD". */
+export function localDay(t: number): string {
+  const d = new Date(t);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** [start, end) of a local calendar day (never past now), or the last 24 hours (day null). */
+export function windowFor(day: string | null, now = Date.now()): [number, number] {
+  if (!day) return [now - DAY, now];
+  const [y, m, d] = day.split("-").map(Number);
+  const start = new Date(y!, (m ?? 1) - 1, d ?? 1).getTime();
+  return [start, Math.min(start + DAY, now)];
 }

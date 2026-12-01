@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/console/app.css">
 <script src="/console/app.js" defer></script>
 <script src="/console/companies.js" defer></script>
+<script src="/console/jackson.js" defer></script>
 </head>
 <body data-mode="2d">
 <div class="grid-bg" aria-hidden="true"></div>
@@ -41,6 +42,17 @@
   </section>
 
   <div id="dash" hidden>
+    <nav id="tabs" class="tabs44" aria-label="Jackson">
+      <button type="button" data-tab="home">Home</button>
+      <button type="button" data-tab="ideas">Ideas</button>
+      <button type="button" data-tab="ops">Ops</button>
+      <button type="button" data-tab="spend">Spend</button>
+      <button type="button" data-tab="more">More</button>
+    </nav>
+    <div id="tab-home" class="v44" data-view="home" aria-live="polite"></div>
+    <div id="tab-ideas" class="v44" data-view="ideas"></div>
+    <div id="tab-ops" class="v44" data-view="ops"></div>
+    <div id="tab-spend" class="v44" data-view="spend"></div>
     <p id="banner" role="status"></p>
 
     <!-- Jackson's home (ADR-061): his messages, today's focus, KPI tiles, quick links,

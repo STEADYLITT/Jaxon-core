@@ -7,7 +7,7 @@ import { useFrame } from "@react-three/fiber";
 import { useLayoutEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 
-import { AVENUES, BLOCK, PITCH, STREET, STREETS, cityHalf, freeLots, ringsFor } from "../lib/layout";
+import { AVENUES, BLOCK, PITCH, STREET, STREETS, cityHalf, ringsFor } from "../lib/layout";
 import { collapse, describeItem } from "../lib/effects";
 import { useCity } from "../lib/store";
 import { Label } from "./labels";
@@ -85,9 +85,6 @@ export function Streets({ count, light, extra = 0 }: { count: number; light: boo
     return out.filter((_, i) => i % (light ? 4 : 2) === 0); // ADR-073: fewer lamps, calmer streets
   }, [blocks, light]);
 
-  // lot 0: the Agent Factory; then company districts (ADR-070) and venture sites (ADR-066)
-  const lots = useMemo(() => freeLots(count, extra).slice(1 + extra), [count, extra]);
-
   const walk = useCity((st) => st.walk); // ADR-073: road markings only at street level
   return (
     <group name="streets">
@@ -123,13 +120,7 @@ export function Streets({ count, light, extra = 0 }: { count: number; light: boo
         <sphereGeometry args={[0.28, 10, 8]} />
         <meshBasicMaterial color={LAMP} toneMapped={false} />
       </Instanced>
-      {/* empty lots: a faint outline, room for the next department or company */}
-      {walk && lots.map((p, i) => (
-        <mesh key={i} position={[p[0], 0.26, p[2]]} rotation-x={-Math.PI / 2} name="free-lot">
-          <ringGeometry args={[BLOCK / 2 - 1.4, BLOCK / 2 - 1.1, 4, 1, Math.PI / 4]} />
-          <meshBasicMaterial color="#3a3560" transparent opacity={0.6} />
-        </mesh>
-      ))}
+      {/* empty lots: drawn as FOR LEASE by the Neighborhoods layer (ADR-112) */}
       {!light && <StreetSigns lines={lines} half={half} />}
     </group>
   );

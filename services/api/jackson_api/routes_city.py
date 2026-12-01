@@ -217,7 +217,37 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
         "factory": _factory(db, tenant_id),
         "ventures": _ventures(db, tenant_id),
         "companies": _companies(db, tenant_id),
+        "meetings": _meetings(db, tenant_id),
     }
+
+
+MEETING_MIN = 15
+
+
+def _meetings(db, tenant_id) -> list[dict]:
+    """ADR-118: a meeting is a run that two or more department agents really worked on in
+    the last 15 minutes (each logged an event on it). Jaxon's own planner and router are on
+    every command, so they don't make a meeting. Attendees and topic come from those rows."""
+    since = datetime.now(UTC) - timedelta(minutes=MEETING_MIN)
+    rows = db.execute(select(Event.run_id, Event.agent_id, func.max(Event.ts))
+                      .join(Agent, Agent.id == Event.agent_id).where(
+        Event.tenant_id == tenant_id, Event.ts >= since, Event.run_id.is_not(None),
+        Agent.department_id.is_not(None)).group_by(Event.run_id, Event.agent_id)).all()
+    by_run: dict = {}
+    for rid, aid, last in rows:
+        by_run.setdefault(rid, []).append((aid, last))
+    out = []
+    for rid, who in by_run.items():
+        if len(who) < 2:
+            continue
+        run = db.get(WorkflowRun, rid)
+        if run is None:
+            continue
+        out.append({"run_id": str(rid), "topic": run.objective[:140], "status": run.status,
+                    "agents": [str(a) for a, _ in sorted(who, key=lambda x: x[1])],
+                    "last_at": _iso(max(t for _, t in who))})
+    out.sort(key=lambda m: m["last_at"], reverse=True)
+    return out[:4]
 
 
 MAX_VENTURE_SITES = 6
@@ -365,13 +395,47 @@ def city_state(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     return out
 
 
+@router.post("/tenants/{tenant_id}/city/agents/{agent_id}/cancel-request", status_code=201)
+def cancel_request(tenant_id: uuid.UUID, agent_id: uuid.UUID, writer: TenantWriter,
+                   db: DB) -> dict:
+    """ADR-117: "Cancel this task" on an agent's monitor files an approval; it never cancels
+    by itself. Approving it in the inbox stops the run."""
+    from .monitor_cancel import request
+    from .runs import CommandError
+
+    _admin(writer)
+    a = _get_agent(db, tenant_id, agent_id)
+    task = db.get(Task, a.current_task_id) if a.current_task_id else None
+    if task is None:
+        raise HTTPException(409, "this agent has no task to cancel")
+    target = db.get(WorkflowRun, task.run_id)
+    try:
+        run, ap = request(db, tenant_id, writer.user_id, target)
+    except CommandError as e:
+        db.rollback()
+        raise HTTPException(e.status, {"code": e.code, "message": e.message}) from None
+    out = {"approval_id": str(ap.id), "run_id": str(run.id), "target_run": str(target.id),
+           "status": "waiting for your yes"}
+    db.commit()
+    return out
+
+
+@router.get("/tenants/{tenant_id}/city/brain")
+def city_brain(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-110: the Second Brain graph (memories, businesses, customers; names owner only)."""
+    from .brain import graph
+
+    return graph(db, tenant_id, member.role == "owner")
+
+
 @router.get("/tenants/{tenant_id}/city/events")
 def city_events(tenant_id: uuid.UUID, member: TenantMember, db: DB,
                 since: Annotated[int, Query(ge=0)] = 0, agent: uuid.UUID | None = None,
                 task: uuid.UUID | None = None, run: uuid.UUID | None = None,
-                since_ts: datetime | None = None,
+                since_ts: datetime | None = None, until_ts: datetime | None = None,
                 limit: Annotated[int, Query(ge=1, le=1000)] = 200) -> list[dict]:
-    """Events after id `since` (or after `since_ts`), oldest first. Filters by agent/task."""
+    """Events after id `since` (or after `since_ts`, before `until_ts`), oldest first.
+    Filters by agent/task/run. ADR-109: the City replays any day with since_ts+until_ts."""
     q = select(Event).where(Event.tenant_id == tenant_id, Event.id > since)
     if agent:
         q = q.where(Event.agent_id == agent)
@@ -381,6 +445,8 @@ def city_events(tenant_id: uuid.UUID, member: TenantMember, db: DB,
         q = q.where(Event.run_id == run)
     if since_ts:
         q = q.where(Event.ts >= since_ts)
+    if until_ts:
+        q = q.where(Event.ts < until_ts)
     return [event_dict(e) for e in db.scalars(q.order_by(Event.id).limit(limit))]
 
 

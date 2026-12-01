@@ -497,6 +497,7 @@ def test_jarvis_shots(client, world, make_token, maker, owner_db, drain, where):
     with city(client, world, make_token(world.alice), query="?fxslow", **kw) as (page, problems):
         page.wait_for_selector(".label.ceo", state="attached", timeout=30_000)
         page.wait_for_timeout(3000)
+        page.click("#jarvis-core")
         page.fill("#command", "show me marketing")
         page.press("#command", "Enter")
         page.wait_for_selector("[data-jarvis=answer]")
@@ -1450,3 +1451,568 @@ def test_customers_shots(client, world, make_token, maker, owner_db, drain, wher
         page.locator("#mn-cu").scroll_into_view_if_needed()
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-customers.png"))
+
+
+def app_tab(page, tab):
+    """ADR-104: switch the console to one of the Jackson app tabs."""
+    page.evaluate(f"location.hash = '{tab}'")
+    page.wait_for_selector(f"#tab-{tab} .c44, #tab-{tab} .kpi44", timeout=15_000)
+    page.wait_for_timeout(400)
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_app_home_shots(client, world, make_token, maker, owner_db, drain, where,
+                        monkeypatch):
+    """ADR-104: the Jackson app's Home: message, KPI tiles, activity."""
+    from test_console_ui import console
+    from test_drafting import FakeClaude, ends
+    from test_offer_push import whop_rows
+    from test_whop import courses_biz
+
+    from jackson_api.models_ai.router import ModelRouter
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    seed(owner_db, world, maker)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    whop_rows(owner_db, world, stu)
+    client.post(f"/tenants/{world.tenant_a}/money/posts", headers=auth(make_token, world.alice),
+                json={"codes": ["BLACKFRIDAY"], "ends_at": ends()})
+    w = Worker(maker, retry_base_seconds=0,
+               router=ModelRouter(providers={"anthropic": FakeClaude()}))
+    for _ in range(4):
+        w.run_once()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        app_tab(page, "home")
+        page.screenshot(path=str(OUT / f"{where}-home.png"))
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_app_ideas_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-105: the Ideas tab and an idea's detail with ESTIMATE range, cost, risks."""
+    from test_app_ideas import idea
+    from test_console_ui import console
+    from test_whop import courses_biz
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    courses_biz(owner_db, world, name="Steady Trades University")
+    oid = idea(owner_db, world)
+    idea(owner_db, world, "Weekend clip channel for job-site fails")
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        app_tab(page, "ideas")
+        page.screenshot(path=str(OUT / f"{where}-ideas.png"))
+        page.evaluate(f"location.hash = 'ideas/{oid}'")
+        page.wait_for_selector("#idea-execute")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-idea-detail.png"), full_page=True)
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_app_pipeline_shots(client, world, make_token, maker, owner_db, drain, where,
+                            monkeypatch):
+    """ADR-106: the pipeline after EXECUTE: departments, progress, waiting on you, Retry."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy import select
+    from test_app_ideas import idea
+    from test_console_ui import console
+    from test_whop import courses_biz
+
+    from jackson_api.db import bind_tenant
+    from jackson_api.models import LaunchStep
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.delenv("APIFY_TOKEN", raising=False)
+    seed(owner_db, world, maker)
+    courses_biz(owner_db, world, name="Steady Trades University")
+    oid = idea(owner_db, world)
+    h = auth(make_token, world.alice)
+    lid = client.post(f"/tenants/{world.tenant_a}/app/ideas/{oid}/execute", headers=h,
+                      json={}).json()["id"]
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(4):
+        w.run_once()
+    bind_tenant(owner_db, world.tenant_a)
+    steps = {x.kind: x for x in owner_db.scalars(select(LaunchStep).where(
+        LaunchStep.tenant_id == world.tenant_a))}
+    steps["course_build"].status, steps["course_build"].done_at = "done", datetime.now(UTC)
+    steps["research"].status = "failed"
+    steps["research"].result = {"error": "web search needs APIFY_TOKEN (not set)"}
+    steps["human"].status = "waiting_human"
+    steps["human"].ask = "Record a 2 minute intro video and upload it to the course"
+    owner_db.commit()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.evaluate(f"location.hash = 'ops/launch/{lid}'")
+        page.wait_for_selector("#tab-ops .dept44")
+        page.wait_for_timeout(400)
+        page.screenshot(path=str(OUT / f"{where}-pipeline.png"), full_page=where == "phone")
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_app_ops_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-107: Ops: every command, its state, tasks, agents, builds and times, filterable."""
+    from test_console_ui import console
+    from test_drafting import ends
+    from test_offer_push import whop_rows
+    from test_whop import courses_biz
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    whop_rows(owner_db, world, stu)
+    h = auth(make_token, world.alice)
+    client.post(f"/tenants/{world.tenant_a}/money/posts", headers=h,
+                json={"codes": ["BLACKFRIDAY"], "ends_at": ends()})
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(6):
+        w.run_once()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.evaluate("location.hash = 'ops'")
+        page.wait_for_selector("#tab-ops .op44")
+        page.wait_for_timeout(400)
+        page.screenshot(path=str(OUT / f"{where}-ops.png"), full_page=where == "phone")
+        page.click("#tab-ops .chip44[data-filter='waiting']")
+        page.wait_for_selector("#tab-ops .chip44.on[data-filter='waiting']")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-ops-waiting.png"), full_page=where == "phone")
+        assert not errors, errors
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_app_spend_shots(client, world, make_token, maker, owner_db, drain, where,
+                         monkeypatch):
+    """ADR-108: Spend: line items by task/agent/department/model/tool, each clickable to
+    its run, cap left, projected month (ESTIMATE); the City's AI cost links here."""
+    import uuid as _uuid
+
+    from conftest import new_run
+    from test_console_ui import console
+
+    from jackson_api.db import bind_tenant
+    from jackson_api.models import LedgerEntry, ModelUsage
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("MODEL_MONTHLY_BUDGET_USD", "20")
+    seed(owner_db, world, maker)
+    rid = _uuid.UUID(new_run(client, world, make_token, objective="Find a trades course niche"))
+    Worker(maker, retry_base_seconds=0).run_once()
+    bind_tenant(owner_db, world.tenant_a)
+    owner_db.add_all([
+        ModelUsage(tenant_id=world.tenant_a, run_id=rid, provider="anthropic", model="big",
+                   mode="live", profile="standard", input_tokens=1, output_tokens=1,
+                   cost_usd_micros=1_520_000),
+        LedgerEntry(tenant_id=world.tenant_a, run_id=rid, kind="commit", amount_cents=300,
+                    description="fal.ai: image", idempotency_key=f"x-{_uuid.uuid4()}")])
+    owner_db.commit()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        sel = "#ai-spend-link" if where == "phone" else "#hud-spend-link"
+        page.wait_for_selector(sel)
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-city-link.png"))
+        assert page.get_attribute(sel, "href") == "/console#spend"
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.evaluate("location.hash = 'spend'")
+        page.wait_for_selector("#tab-spend .sline")
+        page.click("#tab-spend .sline summary")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-spend.png"), full_page=where == "phone")
+        page.click("#tab-spend .srun")
+        page.wait_for_selector(f"#tab-ops .op44[data-run='{rid}']")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-spend-run.png"))
+        assert not errors, errors
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_replay_day_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-109: replay any day from the event log: day picker, play/pause, 1x/4x/16x/60x,
+    scrub bar, and the agents at their desks with what they really did."""
+    from datetime import timedelta
+
+    from conftest import new_run
+    from sqlalchemy import update
+
+    from jackson_api.db import bind_tenant
+    from jackson_api.models import Event
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    for obj in ("Find a trades course niche", "Draft the weekend post"):
+        new_run(client, world, make_token, objective=obj)
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(4):
+        w.run_once()
+    bind_tenant(owner_db, world.tenant_a)
+    owner_db.execute(update(Event).where(Event.tenant_id == world.tenant_a)
+                     .values(ts=Event.ts - timedelta(days=1)))
+    owner_db.commit()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.click("#replay")
+        page.wait_for_selector(".replay-bar")
+        day = page.evaluate("(() => { const d = new Date(Date.now() - 864e5); "
+                            "const p = (n) => String(n).padStart(2, '0'); "
+                            "return `${d.getFullYear()}-${p(d.getMonth()+1)}-`"
+                            " + p(d.getDate()); })()")
+        page.fill("#replay-day", day)
+        page.wait_for_selector(".replay-banner:has-text('from the event log')")
+        page.click(".replay-bar [data-speed='60']")
+        page.wait_for_selector(".replay-desks .desk", timeout=20_000)
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-replay-day.png"))
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_jarvis_core_brain_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-103/110/111: the Jarvis orb (closed and open), the Second Brain graph with real
+    memories (customer names owner only) and the HUD edge telemetry."""
+    from test_brain import remember
+    from test_whop import courses_biz
+
+    from jackson_api.db import bind_tenant
+    from jackson_api.models import WhopMember
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    h = auth(make_token, world.alice)
+    biz = str(courses_biz(owner_db, world, name="Steady Trades University"))
+    for text, key in (("STU course price is $49", "stu.price"),
+                      ("Buyers ask for a refund window", "stu.refunds"),
+                      ("Weekend posts go out Fri-Sun", "stu.posts")):
+        remember(client, world, h, text, key=key, biz=biz)
+    bind_tenant(owner_db, world.tenant_a)
+    owner_db.add(WhopMember(tenant_id=world.tenant_a, membership_id="m-shot", business_id=biz,
+                            status="active", name="Dana Real", purchases=[{"amount": "49.00"}]))
+    owner_db.commit()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("#jarvis-core")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-orb.png"))
+        page.click("#jarvis-core")
+        page.wait_for_selector("#jarvis-console")
+        page.wait_for_timeout(800)
+        page.screenshot(path=str(OUT / f"{where}-orb-open.png"))
+        page.click("#brain-open")
+        page.wait_for_selector("[data-panel=brain] .brain-stage")
+        page.click("[data-panel=brain] .bn:has-text('stu.price')")
+        page.wait_for_selector("[data-panel=brain] .brain-pick")
+        page.wait_for_timeout(1500)
+        page.screenshot(path=str(OUT / f"{where}-second-brain.png"))
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_hud_style_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-111: HUD fonts, clipped corners and edge telemetry from real snapshot numbers
+    (red only when something failed today)."""
+    from conftest import new_run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    new_run(client, world, make_token, objective="Find a trades course niche")
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(3):
+        w.run_once()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("[data-gauge=online]", state="attached")
+        page.wait_for_selector("[data-gauge=success]", state="attached")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-hud.png"))
+        assert page.locator(".eg.tone-red").count() == 0  # nothing failed today
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_neighborhoods_nav_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-112: neighborhoods with FOR LEASE lots; "take me to marketing" flies there with a
+    breadcrumb (City › its quarter › Marketing); Back goes up to the neighborhood."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("[data-hood=front]", state="attached", timeout=30_000)
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-neighborhoods.png"))
+        page.click("#jarvis-core")
+        page.fill("#command", "take me to marketing")
+        page.press("#command", "Enter")
+        page.wait_for_selector("#crumbs [aria-current]:has-text('Marketing')")
+        assert page.locator("#crumbs li").count() == 3
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-goto-marketing.png"))
+        page.click("#crumb-back")
+        page.wait_for_selector("#crumbs li:nth-child(3)", state="detached")
+        assert page.locator("#crumbs li").count() == 2
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-hood-media.png"))
+        page.click("#crumb-back")
+        page.wait_for_selector("#crumbs", state="detached")
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_cutaway_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-113: zooming to a building opens its cutaway: a slab per floor, a desk per real
+    agent in its real status colour, a lit figure where an agent is working, and a tag per
+    floor; clicking a floor goes inside."""
+    from conftest import new_run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    new_run(client, world, make_token, objective="Write an Instagram post about the grip")
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("#jarvis-core")
+        page.click("#jarvis-core")
+        page.fill("#command", "take me to marketing")
+        page.press("#command", "Enter")
+        page.wait_for_selector(".floor-tag", timeout=20_000)
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-cutaway.png"))
+        assert page.locator(".floor-tag").count() >= 2
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_agent_farm_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-114: the Agent Farm: one pod per real agent in its real status colour, grouped by
+    department; "take me to the farm" flies there."""
+    from conftest import new_run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    new_run(client, world, make_token, objective="Write an Instagram post about the grip")
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("#jarvis-core")
+        page.click("#jarvis-core")
+        page.fill("#command", "take me to the farm")
+        page.press("#command", "Enter")
+        page.wait_for_selector("#crumbs:has-text('Agent Farm')")
+        page.click("#jarvis-core")
+        page.wait_for_selector("[data-farm]", state="attached")
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-farm.png"))
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_mail_letter_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-115: an envelope (or a ticker line's ✉) opens the real event as a letter: from,
+    to, when, subject and its fields, with links to the run and the inbox."""
+    from conftest import new_run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    new_run(client, world, make_token, objective="Write an Instagram post about the grip")
+    Worker(maker, retry_base_seconds=0).run_once()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector(".ticker [data-letter-open]")
+        page.locator(".ticker li[data-event='command.issued'] [data-letter-open]").first.click()
+        page.wait_for_selector("[data-panel=letter] [data-letter]")
+        assert "Steady" in page.text_content("[data-panel=letter] .letter-head")
+        page.wait_for_timeout(1500)
+        page.screenshot(path=str(OUT / f"{where}-letter.png"))
+        page.click("[data-panel=letter] .letter-actions button:has-text('Open the run')")
+        page.wait_for_selector("[data-panel=trace]")
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_follow_cam_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-116: "follow Jaxon Planner" keeps the camera with that agent; it moves only when
+    the agent has a real event, and the bar shows its real status and last action."""
+    from conftest import new_run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("#jarvis-core")
+        page.click("#jarvis-core")
+        page.fill("#command", "follow jaxon planner")
+        page.press("#command", "Enter")
+        page.wait_for_selector("#follow-bar:has-text('Jaxon Planner')")
+        page.click("#jarvis-core")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-follow.png"))
+        new_run(client, world, make_token, objective="Write an Instagram post about the grip")
+        w = Worker(maker, retry_base_seconds=0)
+        for _ in range(3):
+            w.run_once()
+        page.wait_for_selector("#follow-bar .what[data-last]", timeout=20_000)
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-follow-moved.png"))
+        page.click("#follow-stop")
+        page.wait_for_selector("#follow-bar", state="detached")
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_monitor_cancel_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-117: an agent's monitor, big; "Cancel this task" files an approval and stops
+    nothing until Steady says yes in the inbox."""
+    from test_monitor_cancel import busy_agent
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    h = auth(make_token, world.alice)
+    a = busy_agent(client, world, h, maker, owner_db)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.on("dialog", lambda d: d.accept())
+        page.wait_for_selector("#jarvis-core")
+        page.click("#jarvis-core")
+        page.fill("#command", f"take me to {a.name}")
+        page.press("#command", "Enter")
+        page.wait_for_selector("#open-monitor")
+        page.click("#open-monitor")
+        page.wait_for_selector("[data-panel=monitor] [data-monitor]")
+        page.wait_for_timeout(800)
+        page.screenshot(path=str(OUT / f"{where}-monitor.png"))
+        page.click("#monitor-cancel")
+        page.wait_for_selector("#monitor-msg:has-text('waiting for your yes')")
+        page.wait_for_timeout(800)
+        page.screenshot(path=str(OUT / f"{where}-monitor-cancel-asked.png"))
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_meetings_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-118: two department agents working the same run in the last 15 minutes meet at a
+    table on the plaza, with the run's topic and lines from their floors."""
+    import uuid as _uuid
+
+    from conftest import new_run
+    from sqlalchemy import select
+
+    from jackson_api import city as C
+    from jackson_api.db import bind_tenant
+    from jackson_api.models import Agent
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    rid = _uuid.UUID(new_run(client, world, make_token, objective="Plan the weekend launch"))
+    bind_tenant(owner_db, world.tenant_a)
+    names = ("Content Writer", "Ad Builder", "Outreach Writer")
+    for ag in owner_db.scalars(select(Agent).where(Agent.tenant_id == world.tenant_a,
+                                                   Agent.name.in_(names))):
+        C.emit(owner_db, world.tenant_a, "agent.log", run_id=rid, agent_id=ag.id,
+               payload={"line": "on the weekend launch plan"})
+    owner_db.commit()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("[data-meeting]", state="attached", timeout=20_000)
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-meeting.png"))
+        assert problems == [], problems
+
+
+def test_phone_list_shots(client, world, make_token, maker, owner_db, drain):
+    """ADR-119: the phone list: neighborhoods, folded departments with real counts, filters,
+    search, meetings, and "Show in City"."""
+    from conftest import new_run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    new_run(client, world, make_token, objective="Write an Instagram post about the grip")
+    Worker(maker, retry_base_seconds=0).run_once()
+    with city(client, world, make_token(world.alice), device="iPhone 15") as (page, problems):
+        page.click("#list-toggle")
+        page.wait_for_selector(".list [data-hood-list]")
+        page.wait_for_timeout(500)
+        page.screenshot(path=str(OUT / "phone-list.png"))
+        page.fill(".list-tools input", "writer")
+        page.wait_for_timeout(400)
+        page.screenshot(path=str(OUT / "phone-list-search.png"))
+        page.fill(".list-tools input", "")
+        page.click(".list .dept-row[data-dept=marketing] summary")
+        page.click(".list .dept-row[data-dept=marketing] .show-in")
+        page.wait_for_selector("#crumbs:has-text('Marketing')")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / "phone-list-show-in-city.png"))
+        width = page.evaluate("document.documentElement.scrollWidth")
+        assert width <= page.viewport_size["width"]
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_idle_costs_nothing_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-120: with no events, no input and nothing flying, the City stops drawing frames
+    (and says so); the next real event wakes it at once."""
+    from conftest import new_run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("html[data-city-idle='0']", state="attached")
+        page.wait_for_selector("html[data-city-idle='1']", state="attached", timeout=40_000)
+        page.screenshot(path=str(OUT / f"{where}-idle.png"))
+        new_run(client, world, make_token, objective="Wake the City with real work")
+        page.wait_for_selector("html[data-city-idle='0']", state="attached", timeout=20_000)
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_effects_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-121: approving a real approval sends a green ring across the plaza (and the
+    decision letter); performance mode keeps only the essentials."""
+    import time
+
+    from sqlalchemy import select
+    from test_monitor_cancel import busy_agent
+
+    from jackson_api.db import bind_tenant
+    from jackson_api.models import Approval
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    h = auth(make_token, world.alice)
+    busy_agent(client, world, h, maker, owner_db)
+    bind_tenant(owner_db, world.tenant_a)
+    ap = owner_db.scalar(select(Approval).where(Approval.tenant_id == world.tenant_a,
+                                                Approval.status == "pending").limit(1))
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), query="?fxslow&nointro", **kw) as (
+            page, problems):
+        page.wait_for_selector("#jarvis-core")
+        if where == "phone":  # phones default to performance mode: turn it off for the shot
+            page.click("#jarvis-core")
+            page.click(".jv-perf")
+            page.click("#jarvis-core")
+        page.wait_for_timeout(1500)
+        r = client.post(f"/tenants/{world.tenant_a}/approvals/{ap.id}/decision", headers=h,
+                        json={"decision": "approve"})
+        assert r.status_code == 200, r.text
+        deadline = time.time() + 20
+        while time.time() < deadline and not page.evaluate("window.__city && window.__city.rings"):
+            page.wait_for_timeout(200)
+        assert page.evaluate("window.__city.rings") >= 1
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-ring.png"))
+        assert problems == [], problems

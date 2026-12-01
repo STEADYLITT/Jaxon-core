@@ -7,6 +7,7 @@ import * as THREE from "three";
 
 import { api } from "../lib/api";
 import { describe } from "../lib/effects";
+import { visible } from "../lib/idle";
 import { windowColor } from "../lib/layout";
 import { useCity } from "../lib/store";
 import type { Agent, AgentDetail } from "../lib/types";
@@ -23,7 +24,7 @@ function useDetail(id: string): AgentDetail | null {
     const load = () => api<AgentDetail>(`/city/agents/${id}`).then((x) => { if (live) setD(x); })
       .catch(() => undefined);
     load();
-    const t = window.setInterval(load, 3000);
+    const t = window.setInterval(() => { if (visible()) load(); }, 3000); // ADR-120
     return () => { live = false; window.clearInterval(t); };
   }, [id, last, share]);
   return d;
@@ -94,7 +95,11 @@ function Desk({ agent, x, layer }: { agent: Agent; x: number; layer: RefObject<H
           <meshStandardMaterial color="#2a2650" metalness={0.9} roughness={0.25} /></mesh>
       ))}
       {/* the holographic monitor: a thin lit frame, a translucent pane and a scan glow */}
-      <mesh position={[0, 2.3, -0.5]}><boxGeometry args={[3.4, 2.1, 0.04]} />
+      <mesh position={[0, 2.3, -0.5]} name={`monitor-${agent.id}`}
+        onClick={(e) => {  // ADR-117: the monitor opens big, with Cancel (through approvals)
+          e.stopPropagation();
+          if (!useCity.getState().shareToken) setFocus({ kind: "monitor", id: agent.id, from: focus });
+        }}><boxGeometry args={[3.4, 2.1, 0.04]} />
         <meshPhysicalMaterial color="#05030f" metalness={0.5} roughness={0.15} transparent opacity={0.7}
           clearcoat={1} />
         <Edges color={color} threshold={15} /></mesh>

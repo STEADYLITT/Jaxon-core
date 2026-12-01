@@ -1054,6 +1054,7 @@ async function load() {
     if (window.loadCompanies) window.loadCompanies();
     loadLanes();
     if (!coreStarted) { coreStarted = true; startCore(); }
+    if (window.app44Ready) window.app44Ready();  // ADR-104: the Jackson app tabs
   } catch (e) {
     $("signin").hidden = false; $("dash").hidden = true;
     $("err").textContent = `Couldn't load the dashboard (${e.message}).`;

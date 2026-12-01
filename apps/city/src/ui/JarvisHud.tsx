@@ -56,6 +56,9 @@ export function JarvisHud() {
               {s.ai_spend.guard_on ? " · non-essential paused" : ""}
             </span>
           )}
+          {!share && s.ai_spend && (
+            <a className="jv-ready" id="ai-spend-link" href="/console#spend">What did I spend on? →</a>
+          )}
           <button type="button" className="jv-ready" id="activity-open"
             onClick={() => useCity.getState().setFocus({ kind: "activity" })}>Work timeline →</button>
           <button type="button" className="jv-ready" id="livedata-open"
@@ -69,6 +72,7 @@ export function JarvisHud() {
       <div className="jv-read br-read" aria-label="City time">
         {clock.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
         <span>{s.hud.tasks_in_flight} in flight</span>
+        <span className="idle-note" id="idle-note">idle: drawing paused until something happens</span>
       </div>
     </div>
   );

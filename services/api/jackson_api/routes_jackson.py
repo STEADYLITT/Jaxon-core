@@ -61,6 +61,141 @@ def _daily_run(db, tenant_id):
         .order_by(WorkflowRun.created_at.desc()).limit(1))
 
 
+@router.get("/tenants/{tenant_id}/app/home")
+def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-104: the Jackson app's Home: top message, KPI tiles, recent activity."""
+    from .app44 import home as h
+
+    return h(db, tenant_id)
+
+
+@router.get("/tenants/{tenant_id}/app/ideas")
+def app_ideas(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-105: ideas by Pending / Executing / Completed / Rejected."""
+    from .app44 import ideas as f
+
+    return f(db, tenant_id)
+
+
+@router.get("/tenants/{tenant_id}/app/ideas/{opp_id}")
+def app_idea(tenant_id: uuid.UUID, opp_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-105: one idea: analysis, ESTIMATE profit range with assumptions and sources,
+    cost to execute, risks, departments, steps."""
+    from .app44 import idea_detail
+
+    d = idea_detail(db, tenant_id, opp_id)
+    if d is None:
+        raise HTTPException(404, "idea not found")
+    return d
+
+
+class ExecuteIn(BaseModel):
+    total_budget_cents: int | None = Field(default=None, ge=0, le=100_000_000)
+    duration_days: int | None = Field(default=None, ge=1, le=90)
+
+
+@router.post("/tenants/{tenant_id}/app/ideas/{opp_id}/execute")
+def app_execute(tenant_id: uuid.UUID, opp_id: uuid.UUID, body: ExecuteIn,
+                writer: TenantWriter, db: DB) -> dict:
+    """ADR-105: EXECUTE is Steady's one Launch approval: the idea's plan becomes a Launch
+    (if it isn't one yet) and is approved with the cap shown on screen (or the one Steady
+    set). Every step then runs under that scope, the caps and the policy engine."""
+    from .models import Launch, LaunchStep, Opportunity
+    from .routes_launches import Scope, approve_proposal
+    from .ventures import clean_steps, scope_for
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner executes an idea")
+    o = db.get(Opportunity, opp_id)
+    if o is None or o.tenant_id != tenant_id:
+        raise HTTPException(404, "idea not found")
+    la = db.scalar(select(Launch).where(Launch.tenant_id == tenant_id,
+                                        Launch.opportunity_id == opp_id)
+                   .order_by(Launch.created_at.desc()).limit(1))
+    if la is not None and la.status not in ("proposed",):
+        raise HTTPException(409, f"already {la.status}")
+    if la is None:
+        out = propose(tenant_id, opp_id, ProposeIn(), writer, db)
+        lid = uuid.UUID(out["id"])
+    else:
+        lid = la.id
+    from .db import bind_tenant
+
+    bind_tenant(db, tenant_id)
+    plan = (o.scores or {}).get("plan") or {}
+    steps = [{"kind": s.kind, "title": s.title, "params": s.params or {}}
+             for s in db.scalars(select(LaunchStep).where(LaunchStep.launch_id == lid))]
+    sc = scope_for(clean_steps(steps) or steps, plan.get("budget_usd"), plan.get("days"))
+    if body.total_budget_cents is not None:
+        sc["total_budget_cents"] = body.total_budget_cents
+    if body.duration_days is not None:
+        sc["duration_days"] = body.duration_days
+    sc["daily_cap_cents"] = min(sc["daily_cap_cents"], sc["total_budget_cents"])
+    return approve_proposal(tenant_id, lid, Scope(**sc), writer, db)
+
+
+@router.get("/tenants/{tenant_id}/app/launches/{lid}/pipeline")
+def app_pipeline(tenant_id: uuid.UUID, lid: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-106: an executing idea, department by department, from real step rows."""
+    from .app44 import pipeline
+
+    p = pipeline(db, tenant_id, lid)
+    if p is None:
+        raise HTTPException(404, "launch not found")
+    return p
+
+
+@router.post("/tenants/{tenant_id}/app/launches/{lid}/steps/{sid}/retry")
+def app_retry_step(tenant_id: uuid.UUID, lid: uuid.UUID, sid: uuid.UUID,
+                   writer: TenantWriter, db: DB) -> dict:
+    """ADR-106: retry one failed step: it goes back in the queue and Jackson continues the
+    plan inside the same approved Launch scope (no new approval is created or skipped)."""
+    from .models import Launch, LaunchStep
+    from .routes_launches import _run_steps
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner retries a step")
+    la = db.get(Launch, lid)
+    st = db.get(LaunchStep, sid)
+    if la is None or la.tenant_id != tenant_id or st is None or st.launch_id != lid:
+        raise HTTPException(404, "step not found")
+    if st.status != "failed":
+        raise HTTPException(409, f"step is {st.status}, not failed")
+    if la.status != "active":
+        raise HTTPException(409, f"launch is {la.status}")
+    st.status, st.ask, st.result = "pending", None, None
+    db.flush()
+    from .models import Task
+
+    busy = db.scalar(select(Task.id).where(
+        Task.tenant_id == tenant_id, Task.kind == "venture_step",
+        Task.status.in_(("queued", "running", "waiting_approval")),
+        Task.input["launch_id"].as_string() == str(lid)).limit(1))
+    # one runner per launch: if one is still going it picks the retried step up next;
+    # starting a second would run the remaining steps twice (posts, spend)
+    run_id = None if busy else _run_steps(db, la, writer.user_id, "retry")
+    db.commit()
+    return {"retried": str(sid), "run_id": run_id, "runner": "existing" if busy else "new"}
+
+
+@router.get("/tenants/{tenant_id}/app/ops")
+def app_ops(tenant_id: uuid.UUID, member: TenantMember, db: DB, status: str | None = None,
+            q: str = "", run: uuid.UUID | None = None) -> dict:
+    """ADR-107: every command that went out, its state, tasks, agents, builds and times."""
+    from .app44 import ops
+
+    return ops(db, tenant_id, status, q, run=run)
+
+
+@router.get("/tenants/{tenant_id}/app/spend")
+def app_spend(tenant_id: uuid.UUID, member: TenantMember, db: DB, period: str = "month",
+              group: str = "task") -> dict:
+    """ADR-108: what Jackson spent, line by line, each line clickable to its runs."""
+    from .app44 import spend
+
+    return spend(db, tenant_id, "day" if period == "day" else "month", group)
+
+
 @router.get("/tenants/{tenant_id}/jackson/home")
 def home(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     from .ideas import missing_keys

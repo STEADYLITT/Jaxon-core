@@ -5,7 +5,7 @@ import * as THREE from "three";
 
 import {
   BUILDING_W, FLOOR_H, LOBBY_H, ORB, ORB_Y, PITCH, STREET, TOWER_H, TOWER_W, buildingHeight,
-  buildingPos, cityHalf, companyLots, extraLots, facing, factoryPos, ringsFor, ventureLots,
+  buildingPos, cityHalf, companyLots, extraLots, facing, factoryPos, farmPos, ringsFor, ventureLots,
   windowColor, windows, type Vec3,
 } from "../lib/layout";
 import type { Mode } from "../lib/mode";
@@ -13,12 +13,18 @@ import { seeded } from "../lib/rand";
 import { statusesAt, type PastStatus } from "../lib/replay";
 import { useCity, type Focus } from "../lib/store";
 import { slowFactor } from "../lib/effects";
-import { BeamColumn, CoinBurst, EnvelopeFlight } from "./Life";
+import { BeamColumn, CoinBurst, EnvelopeFlight, RingPulse } from "./Life";
 import { AgentFactory } from "./Factory";
 import { IdeaBoard } from "./IdeaBoard";
 import { Districts } from "./Districts";
 import { VentureSites } from "./Ventures";
 import { Streets } from "./Streets";
+import { Cutaway } from "./Cutaway";
+import { AgentFarm } from "./Farm";
+import { Meetings } from "./Meetings";
+import { IdleGate } from "./IdleGate";
+import { deskOf } from "../lib/follow";
+import { Neighborhoods, hoodsOf } from "./Neighborhoods";
 import { CeoTower, HoloLot, JaxonOrb, Tower as DeptTower, crownH } from "./Architecture";
 import { Office } from "./Office";
 import { HAZE, Post, World } from "./World";
@@ -60,6 +66,31 @@ function poseFor(focus: Focus, s: Snapshot, aspect: number, inOffice: boolean): 
     const back = 26 * far;
     return { pos: [x + Math.sin(r) * back, h + 9 * far, z + Math.cos(r) * back],
       target: [x, h / 2, z], key: `b${d.id}` };
+  }
+  if (focus.kind === "hood") { // ADR-112: above a neighborhood, all its blocks in view
+    const h = hoodsOf(s.departments).find((x) => x.hood.id === focus.id);
+    if (!h) return null;
+    const [x, , z] = h.centre;
+    const n = s.departments.length;
+    const spread = Math.max(...h.depts.map((d) => {
+      const p = buildingPos(d, n); return Math.hypot(p[0] - x, p[2] - z);
+    }), 10);
+    const back = (spread * 2.2 + 50) * far;
+    const dir = Math.hypot(x, z) > 1 ? [x / Math.hypot(x, z), z / Math.hypot(x, z)] : [0, 1];
+    return { pos: [x + dir[0]! * back * 0.7, back * 0.75, z + dir[1]! * back * 0.7],
+      target: [x, 4, z], key: `h${focus.id}` };
+  }
+  if (focus.kind === "follow") { // ADR-116: with the agent; moves only on its real events
+    const at = useCity.getState().followAt ?? deskOf(s, focus.id);
+    if (!at) return null;
+    const r = Math.hypot(at[0], at[2]);
+    const out = r > 1 ? [at[0] / r, at[2] / r] : [0, 1]; // at the centre: look from the front
+    return { pos: [at[0] + out[0]! * 16 * far, at[1] + 7 * far, at[2] + out[1]! * 16 * far],
+      target: at, key: `f${focus.id}:${at.map((v) => v.toFixed(1)).join(",")}` };
+  }
+  if (focus.kind === "farm") { // ADR-114: above the Agent Farm
+    const [x, , z] = farmPos(s.departments.length, extraLots(s));
+    return { pos: [x, 26 * far, z + 22 * far], target: [x, 0, z], key: "farm" };
   }
   if (focus.kind === "factory") { // across the street from the Agent Factory
     const [x, , z] = factoryPos(s.departments.length, extraLots(s));
@@ -103,10 +134,9 @@ function introWanted(): boolean {
   return !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** ADR-120: the idle orbit drift is off (motion with no event behind it); ?drift opts in. */
 function driftWanted(): boolean {
-  const q = new URLSearchParams(window.location.search);
-  if (q.has("drift")) return true;
-  return !navigator.webdriver && !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  return new URLSearchParams(window.location.search).has("drift");
 }
 
 type Tween = { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo: THREE.Vector3;
@@ -118,6 +148,7 @@ type Tween = { from: THREE.Vector3; to: THREE.Vector3; tFrom: THREE.Vector3; tTo
 function CameraRig({ inOffice }: { inOffice: boolean }) {
   const { camera, size, controls } = useThree();
   const focus = useCity((st) => st.focus);
+  useCity((st) => st.followAt); // re-pose when the follow cam's target moves
   const s = useCity((st) => st.snapshot);
   const pose = s ? poseFor(focus, s, size.width / Math.max(size.height, 1), inOffice) : null;
   const tween = useRef<Tween | null>(null);
@@ -390,6 +421,7 @@ function floorsLine(d: Department): string {
 function Building({ d, n }: { d: Department; n: number }) {
   const [x, , z] = buildingPos(d, n);
   const rot = facing(d, n);
+  const open = useCity((st) => st.focus?.kind === "building" && st.focus.id === d.id);
   if (!d.staffed) {
     return (
       <group position={[x, 0, z]} rotation-y={rot} name={`lot-${d.key}`}
@@ -402,6 +434,15 @@ function Building({ d, n }: { d: Department; n: number }) {
     );
   }
   const h = buildingHeight(d);
+  if (open) {  // ADR-113: the cutaway replaces the tower while you're looking at it
+    return (
+      <group position={[x, 0, z]} rotation-y={rot} name={`building-${d.key}`}>
+        <Cutaway d={d} h={h} />
+        <Label position={[0, h + 1.6, 0]} className="label holo" always>{d.name}
+          <small className="floors">{floorsLine(d)}</small></Label>
+      </group>
+    );
+  }
   return (
     <group position={[x, 0, z]} rotation-y={rot} name={`building-${d.key}`}
       onClick={(e) => { e.stopPropagation(); useCity.getState().setFocus({ kind: "building", id: d.id }); }}
@@ -441,9 +482,12 @@ function Windows({ s }: { s: Snapshot }) {
       map = past.current.map;
       now = r.clock;
     }
+    const f = useCity.getState().focus;
+    const opened = f?.kind === "building" ? f.id : null; // ADR-113: its cutaway shows the desks
     spots.forEach((w, i) => {
       tmp.position.set(...w.pos);
       tmp.rotation.set(0, w.rotY, 0);
+      tmp.scale.setScalar(opened && byId.get(w.agentId)?.department_id === opened ? 0 : 1);
       tmp.updateMatrix();
       m.setMatrixAt(i, tmp.matrix);
       let a = byId.get(w.agentId);
@@ -481,17 +525,20 @@ function Windows({ s }: { s: Snapshot }) {
 
 function Effects({ light }: { light: boolean }) {
   const active = useCity((st) => st.active);
+  const perf = useCity((st) => st.perf); // ADR-121: performance mode keeps only the essentials
   useFrame(() => useCity.getState().step(performance.now()));
   return (
     <group>
       {active.map((e) => e.kind === "envelope"
-        ? <EnvelopeFlight key={`e${e.eventId}-${e.label}`} e={e} light={light} />
-        : (
-          <group key={`b${e.eventId}`}>
-            <BeamColumn b={e} />
-            {e.color === "#ffd166" && !light && <CoinBurst b={e} />}
-          </group>
-        ))}
+        ? <EnvelopeFlight key={`e${e.eventId}-${e.label}`} e={e} light={light || perf} />
+        : e.kind === "ring"
+          ? (perf ? null : <RingPulse key={`r${e.eventId}`} r={e} />)
+          : (
+            <group key={`b${e.eventId}`}>
+              <BeamColumn b={e} />
+              {e.color === "#ffd166" && !light && !perf && <CoinBurst b={e} />}
+            </group>
+          ))}
     </group>
   );
 }
@@ -531,6 +578,7 @@ export default function City({ mode }: { mode: Mode }) {
       <PerformanceMonitor bounds={(hz) => (light ? [26, Math.min(hz, 45)] : [Math.min(hz, 60) * 0.83, Math.min(hz, 60)])}
         onChange={({ factor: f }) => setFactor(f)} onDecline={() => { if (!light) setSlow(true); }}
         flipflops={3} />
+      <IdleGate />
       <CameraRig inOffice={!!floor} />
       {!floor && <WalkRig count={n + extra} />}
       <ScreenProbe />
@@ -539,8 +587,11 @@ export default function City({ mode }: { mode: Mode }) {
       {floor ? <Office deptId={floor.deptId} floorId={floor.floorId} layer={layer} light={light} /> : (
         <group name="city" onPointerMissed={() => useCity.getState().setFocus(null)}>
           <Streets count={n} light={light} extra={extra} />
+          <Neighborhoods count={n} extra={extra} />
           <IdeaBoard />
           <AgentFactory count={n} extra={extra} />
+          <AgentFarm count={n} extra={extra} />
+          <Meetings />
           <Districts count={n} extra={extra} />
           <VentureSites count={n} extra={extra} />
           <Tower inbox={s.inbox.approvals.length} />

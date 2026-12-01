@@ -1,6 +1,6 @@
 # Jackson OS: status
 
-_Last updated: 1 December 2026, overnight: "make Jackson DO real things with what is LIVE"._
+_Last updated: 1 December 2026, night: the Jackson app in the console (Home, Ideas, Execute pipeline, Ops, Spend, replay any day) and City V3 (the Jarvis core, the Second Brain, HUD style, neighborhoods and navigation). The evening and overnight lists are below it._
 
 Rules held throughout:
 - No Railway changes.
@@ -8,6 +8,102 @@ Rules held throughout:
 - Nothing published, posted, sent or charged without an approval.
 - Real data only (Rule Zero); MOCK is labelled.
 - Every change went in as its own PR, with tests and desktop and phone screenshots, and merged only when CI was green.
+
+## The Jackson app in the console (top priority)
+
+_All of this, the City V3 work below and the content skills shipped together in **PR #108** at Steady's request (one batch instead of 21 small PRs waiting on slow CI). Each piece keeps its own design note and screenshots._
+
+The console now opens on a phone-first app with five tabs: **Home, Ideas, Ops, Spend, More**. More is the old console, unchanged.
+
+| PR | What Steady gets |
+|---|---|
+| #108 | **Home.** Jackson's message for today, real KPI tiles (money this month, waiting on you, working now, AI spend), and recent activity. |
+| #108 | **Ideas.** Ideas sorted into Pending, Executing, Completed and Rejected. Each idea shows Jackson's analysis with sources, and a profit range labelled ESTIMATE. The range moves only the guessed inputs (±50%); the sourced inputs stay fixed. You also see the cost to execute, the risks and the departments. **EXECUTE** is your one Launch approval, with the cap shown before you confirm. **Reject** sets the idea aside. |
+| #108 | **Execute pipeline.** After EXECUTE, the idea's departments each get a real progress bar, plus every step's state (queued, working, waiting on you, failed, done), who is on it, and when it started. A step's ETA is the median of how long that kind of step really took before; it says "estimating" until there is history. Steps that need you say exactly what to do. Failures show the reason and a **Retry**. When everything is done it shows LIVE with the real link and real sales. |
+| #108 | **Ops.** Every command that went out, with its state, tasks done/failed, the agents on it, what it built (files, posts, Shopify drafts), and start and finish times. Filter by Working, Waiting on you, Done or Failed, or search. |
+| #108 | **Spend.** What Jackson spent today or this month, as line items by task, agent, department, model or tool. Each line opens its runs in Ops. It also shows the AI cap left, and the projected month as an ESTIMATE with its assumptions. The City's AI cost number has a "What did I spend on? →" link to this page. |
+| #108 | **Replay any day in the City.** Pick a day, then play or pause at 1×, 4×, 16× or 60×, or scrub to a moment. "Skip quiet" jumps over gaps between events. "At their desks" shows each agent's real last action at that moment. Every motion comes from the event log; an empty day stays empty. |
+
+Design notes: `docs/adr/0104` to `0109`. Screenshots: `docs/city-shots/49-app-home` to `54-replay-day`.
+
+### What really runs end to end today, and what waits on a connection
+- **Runs end to end:**
+  - Course and site builds.
+  - Drafts of posts, emails and ads, written by Claude when Claude is LIVE.
+  - Shopify DRAFT products, after one yes.
+  - Community setup, with the Discord and Telegram keys.
+  - Opportunity scans (YouTube plus Claude).
+  - Whop sales, members and the webhook log.
+  - The AI cost guard.
+- **Waits, and says exactly what is missing:**
+  - Research on the web needs `APIFY_TOKEN`, and its paid search asks your OK.
+  - Publishing a post needs Upload-Post.
+  - Live ads need the Meta or TikTok keys.
+  - Sending email needs Resend plus your approval for each send.
+  - Going live on a domain is its own production approval.
+  - Real sales on the LIVE line need Whop (or Shopify) sales for that business.
+- **Never without you:** sending, posting, publishing, charging, and spending beyond the cap.
+
+## City V3
+
+| PR | What Steady gets |
+|---|---|
+| #108 | **The Jarvis core and the Second Brain.** A holographic orb replaces the bottom bar. Its four states are driven by real activity: idle, listening (mic open), thinking (a question is in flight) and speaking (it pulses with the real loudness of the spoken reply). Click the orb to open Jarvis: type, hold-to-talk, voice replies, a **Performance** toggle (on by default on phones) and **Second Brain**. The Second Brain is Jackson's real memory as a 3D graph: businesses, kinds of memory, every memory, and customers. Customer names are shown to you only; anyone else sees just a count. |
+| #108 | **HUD style.** Orbitron and Oxanium fonts (free licence, self-hosted) and clipped corners. Edge gauges along the sides show real numbers: agents online, tasks OK today, AI budget used, and waiting on you. Cyan is normal, amber needs attention, green is good, and red appears only when something failed. "Failed today: 0" is no longer red. |
+| #108 | **Neighborhoods and navigation (part 1 of 12).** The map has four neighborhoods: Front Street, East Side, Back Bay and West Side. Each is a quarter of the City, tinted, with its name on the ground. Every empty lot says FOR LEASE. Zooming in shows a breadcrumb (City › neighborhood › building › floor › agent) with **Back**; Escape also goes back. Type "take me to marketing" (or a neighborhood, agent, the CEO tower, the factory, the board) and the camera flies there. If nothing matches, Jarvis says so. |
+
+Design notes: `docs/adr/0103`, `0110`, `0111`, `0112`. Screenshots: `docs/city-shots/55-jarvis-core` to `57-neighborhoods`.
+
+**Why quarters, not themes:** departments' lots never move, and same-theme departments sit all around the ring. So a "Media Row" would have been four scattered blocks. Quarters are places you can actually fly to.
+
+**The rest of City V3, built the same night:**
+
+| PR | What Steady gets |
+|---|---|
+| #108 | **Building cutaway.** Zoom to a building and its shell turns to glass. Every floor opens with one desk per real agent, lit in its real status colour, and a lit figure where an agent is working. A tag per floor says "8 agents · 2 working · 1 waiting on you". Click a floor to go inside. |
+| #108 | **Agent Farm.** Every agent as one pod on its own lot, in rows by department, lit by real status. Click a pod to open the agent. "Take me to the farm" flies there. |
+| #108 | **Mail letter.** Click a flying envelope, or the ✉ on any ticker line, to read the real event as a letter: from, to, when and its fields. It never shows ids, keys or secrets. It links to the run and, for approvals, to your inbox. |
+| #108 | **Follow cam.** "Follow" on an agent (or "follow Jaxon Planner" to Jarvis) keeps the camera with that agent. It moves only on that agent's real events, to where its letter lands. A bar shows its status and last action, with Stop. |
+| #108 | **Click the monitor.** An agent's screen opens big: its task, time on it, log lines and tool calls. **Cancel never cancels by itself.** It files a "Cancel run …" approval in your inbox. Approve and the run stops; reject and it carries on. |
+| #108 | **Meetings.** When two or more department agents work on the same run within 15 minutes, they meet at a table on the plaza. The table shows the run's topic, with lines from each attendee's floor. When the work goes quiet, the table goes away. |
+| #108 | **Phone list.** Neighborhoods, then departments folded to one line with real counts. Filters for Working, Waiting on you and Failed, plus search, meetings now, and "Show in City". |
+| #108 | **Idle costs nothing.** With no event, touch or motion for 20 seconds, the City stops drawing frames. A hidden tab stops polling too. The next real event or tap wakes it at once. The corner says "idle: drawing paused…" so you know. |
+| #108 | **Effects (last).** A green ring rolls across the plaza when you approve something, grey when you reject, and a gold ring for a real new Whop member. Performance mode keeps only the essentials. |
+
+Design notes: `docs/adr/0113` to `0121`. Screenshots: `docs/city-shots/58-cutaway` to `66-effects`.
+
+All twelve City V3 parts are built. Every motion comes from a real event in the log. Nothing in the City is staged, so nothing needs a DEMO label.
+
+**A CI note, honestly:** PR #106 (the quality gate) failed one City test the first time: a ticker line in "typing a command…" didn't show within 15 seconds on a very slow CI runner. That PR doesn't touch the City. The test passes locally on the same commit and was green on main. It was re-run once, as the rules allow. If it fails again it gets a real fix, not another re-run.
+
+## What changed this evening
+
+| PR | What Steady gets |
+|---|---|
+| #103 | **Whop names and purchase history.** The week plan and contact drafts say who each member is (name or @username exactly as Whop sends it) and what they bought: count, total and last purchase. Only you see names; anyone else sees ids. A member Whop sent no name for shows as "member <id> (no name from Whop)". Nothing is invented. |
+| #104 | **Whop webhook log and Test event.** Every call to the webhook is logged with "signature OK" or the exact reason it was refused: secret not set, missing headers, stale timestamp, or a secret that doesn't match (re-copy it). A verified sale or join lights up the City and console in the same moment. "Send a test event" proves the secret works and changes nothing. In the console under Live data, and in the City under "Live data →". |
+| #105 | **Tile warnings fixed.** They were partly stale. The YouTube tile named the API key even when it was set, and MOCK or ERROR tiles were cached for 10 minutes. Now each tile names only what is actually missing and re-checks on every load. |
+| #106 | **Draft quality gate** (a proposal, built as rules at no model cost). Every number and link in a Claude draft must come from the real facts. No shouting, and emails keep the opt-out. A draft that fails falls back to the template, and the card says why. |
+| #107 | **Customers (owner only).** Top spenders, the most recent buyers, and lapsed members who spent the most, from real Whop history, on the Money page. |
+
+Design notes: `docs/adr/0098` to `0102`. Screenshots: `docs/city-shots/44-whop-people` to `48-customers`.
+
+**The webhook, once WHOP_WEBHOOK_SECRET is set:** open Live data and press "Send a test event". It should say "signature OK". Then real Whop calls appear in the same list. If one is refused, the line says why.
+
+## Skills added for content work (Claude Code, `.claude/skills/`)
+Open-source (MIT) skills, read in full before adding. Licenses and source commits are in `.claude/skills/THIRD_PARTY_LICENSES.md`.
+- **Instagram (13):** `ig-audit`, `ig-caption`, `ig-carousel`, `ig-comment`, `ig-dm`, `ig-human`, `ig-plan`, `ig-profile`, `ig-reel`, `ig-reply`, `ig-repurpose`, `ig-story`, `ig-viral`. From Jakeschincariol/instagram-agent-skill.
+- **YouTube (11):** `yt-audit`, `yt-chapters`, `yt-comment`, `yt-edit`, `yt-package`, `yt-plan`, `yt-retention`, `yt-script`, `yt-seo`, `yt-shorts`, `yt-viral`. From jakeschincariol/youtube-agent-skill.
+- **`watch`** (Claude sees video frames). From bradautomates/claude-video.
+
+Both content packs only write drafts and run local scripts: nothing is posted, uploaded or sent. They say so themselves ("the user posts it").
+
+`watch` can upload video to Google (Gemini) or audio to Groq or OpenAI when their keys exist, and its setup script can install tools. So it was added with a Jackson policy at the top of its SKILL.md:
+- the local engine only (`--engine local --no-whisper`);
+- no keys, no installs, no sudo;
+- no browser cookies unless you ask.
+
+Its startup hook, tests and build script were not copied. It needs `ffmpeg` and `yt-dlp` already on the machine. No API keys were added anywhere.
 
 ## What changed overnight
 
@@ -36,13 +132,16 @@ Nothing is blocked; these only move when you act.
    - today's week-plan actions;
    - the Shopify draft batch (one yes);
    - the Apify search step of each scan (capped).
-2. **Live tiles need two variables to fill in:** `YOUTUBE_CHANNEL_IDS` (your channel ids) for YouTube stats, and `RESEND_API_KEY` for delivery stats. Live data shows which tiles are MOCK and why.
-3. **Key ages:** the Safety section lists any key at 90+ days to rotate.
-4. **Morning email:** switch "Morning scan + email" on if you want the brief emailed. It replaces the automatic email-less daily scan.
+2. **Live tiles:** each MOCK tile now names exactly the variable it is missing. If `YOUTUBE_CHANNEL_IDS` and `RESEND_API_KEY` are already set in Railway, the tiles turn LIVE on the next load after this deploy.
+3. **Whop webhook:** set `WHOP_WEBHOOK_SECRET`, then press "Send a test event" under Live data.
+4. **Key ages:** the Safety section lists any key at 90+ days to rotate.
+5. **Morning email:** switch "Morning scan + email" on if you want the brief emailed. It replaces the automatic email-less daily scan.
 
 ## Proposed next (not built; nothing here sends, spends or publishes)
 1. **Approval expiry and a daily digest.** On hold, as you asked.
 2. **External uptime ping.** A third-party monitor of `/health` that texts you when the app is down. It needs a monitor account.
-3. **Draft quality gate.** A second Claude check for claims and brand voice before a draft reaches Approvals. It adds a small cost per draft.
-4. **Whop promo-code usage.** Read how often BLACKFRIDAY and REPLAY1 were used, if Whop exposes it. You skipped this for now.
-5. **Real-time Whop member names in the week plan.** Show names instead of ids if Whop returns them, so contact drafts can be addressed personally.
+3. **Whop promo-code usage.** Read how often BLACKFRIDAY and REPLAY1 were used, if Whop exposes it. You skipped this for now.
+4. **Backfill purchase history.** A one-off owner-approved Whop sync that fills every member's history from all past payments. Read-only on Whop; it only reads.
+5. **Brand-voice check with Claude.** A second, model-based check on top of the rules gate. It adds a small cost per draft.
+
+Built from the earlier list: the draft quality gate (#106, as rules) and Whop member names (#103).

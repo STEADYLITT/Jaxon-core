@@ -3,9 +3,10 @@
 // proposes: "Ask" never changes anything; "Send" is Steady's own command, which goes through
 // planning, policy and approvals like every command. Voice input uses the browser's speech
 // recognition; spoken replies use ElevenLabs only when Steady turns voice on.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { post, postAudio } from "../lib/api";
+import { crumbs, goTo } from "../lib/nav";
 import { useCity, type Focus } from "../lib/store";
 
 interface Answer {
@@ -53,18 +54,55 @@ export function JarvisPanel() {
     try { return localStorage.getItem(VOICE_KEY) === "on"; } catch { return false; }
   });
   const rec = useRef<Recognition | null>(null);
+  const { open } = useCity((s) => s.jarvis);
+  const setJarvis = useCity((s) => s.setJarvis);
+  const perf = useCity((s) => s.perf);
+  const setPerf = useCity((s) => s.setPerf);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {  // ADR-103: the orb's state follows what is really happening
+    setJarvis({ state: listening ? "listening" : busy ? "thinking"
+      : useCity.getState().jarvis.state === "speaking" ? "speaking" : "idle" });
+  }, [listening, busy, setJarvis]);
+  useEffect(() => { if (open) input.current?.focus(); }, [open]);
 
   async function speak(say: string) {
     if (!voice) return;
     try {
       const blob = await postAudio("/jarvis/speak", { text: say });
-      new Audio(URL.createObjectURL(blob)).play().catch(() => undefined);
+      const audio = new Audio(URL.createObjectURL(blob));
+      let raf = 0;
+      try {  // the orb pulses with the voice's real loudness
+        const ctx = new AudioContext();
+        const an = ctx.createAnalyser(); an.fftSize = 256;
+        ctx.createMediaElementSource(audio).connect(an); an.connect(ctx.destination);
+        const buf = new Uint8Array(an.frequencyBinCount);
+        const tick = () => {
+          an.getByteTimeDomainData(buf);
+          let peak = 0;
+          for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+          setJarvis({ level: peak / 128 });
+          raf = requestAnimationFrame(tick);
+        };
+        tick();
+      } catch { /* no Web Audio: a steady pulse */ }
+      setJarvis({ state: "speaking" });
+      audio.onended = () => { cancelAnimationFrame(raf); setJarvis({ state: "idle", level: 0 }); };
+      audio.play().catch(() => setJarvis({ state: "idle", level: 0 }));
     } catch (e) { setMsg(`Voice off: ${(e as Error).message}`); }
   }
 
   async function ask(q: string) {
     const t = q.trim();
     if (!t || busy) return;
+    if (/^(please )?(take me to|go to|fly to|zoom to|go back to|follow)\b/i.test(t)) {  // ADR-112
+      const st = useCity.getState();
+      const to = goTo(t, st.snapshot);
+      if (to === undefined) { setMsg("I couldn't find that in the City."); return; }
+      st.setFocus(to);
+      const c = crumbs(to, st.snapshot);
+      setMsg(`Taking you to ${c[c.length - 1]!.label}.`); setText("");
+      return;
+    }
     setBusy(true); setMsg("");
     try {
       const a = await post<Answer>("/jarvis/ask", { text: t });
@@ -95,6 +133,12 @@ export function JarvisPanel() {
     setBusy(false);
   }
 
+  function talkStart() {  // push-to-talk: hold to speak, release to send
+    if (listening) return;
+    mic();
+  }
+  function talkEnd() { if (listening) rec.current?.stop(); }
+
   function mic() {
     if (listening) { rec.current?.stop(); return; }
     const r = recognizer();
@@ -116,8 +160,13 @@ export function JarvisPanel() {
     try { localStorage.setItem(VOICE_KEY, on ? "on" : "off"); } catch { /* private mode */ }
   }
 
+  if (!open) return null;
   return (
-    <section className="jarvis" aria-label="Jarvis">
+    <section className="jarvis hud-panel" id="jarvis-console" aria-label="Jarvis">
+      <header className="jv-head"><span className="hud-title">JARVIS</span>
+        <span className="hud-dim">reads real rows · proposes · never sends without your yes</span>
+        <button type="button" className="jv-x" aria-label="Close Jarvis"
+          onClick={() => setJarvis({ open: false })}>×</button></header>
       {ans && (
         <div className="jv-answer" role="status" data-jarvis="answer">
           <p>{ans.answer}</p>
@@ -129,12 +178,14 @@ export function JarvisPanel() {
       )}
       <form className="command-bar" onSubmit={(e) => { e.preventDefault(); void ask(text); }}
         aria-label="Ask Jarvis or command Jaxon">
-        <span className="jv-orb" aria-hidden="true" data-busy={busy || listening} />
-        <input id="command" value={text} onChange={(e) => setText(e.target.value)} maxLength={500}
+        <input id="command" ref={input} value={text} onChange={(e) => setText(e.target.value)} maxLength={500}
           placeholder="Ask Jarvis… what's waiting on me? · how is revenue? · show me CSW Trades"
           aria-label="Ask Jarvis" autoComplete="off" enterKeyHint="send" />
-        <button type="button" className={`jv-mic${listening ? " on" : ""}`} onClick={mic}
-          aria-label={listening ? "Stop listening" : "Speak to Jarvis"} aria-pressed={listening}>
+        <button type="button" className={`jv-mic${listening ? " on" : ""}`}
+          onPointerDown={talkStart} onPointerUp={talkEnd} onPointerLeave={talkEnd}
+          onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); mic(); } }}
+          title="Hold to talk" aria-label={listening ? "Release to send" : "Hold to talk to Jarvis"}
+          aria-pressed={listening}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zm-6 9a6 6 0 0 0 12 0M12 18v3" /></svg>
         </button>
         <button type="submit" className="ask" disabled={busy || !text.trim()}>Ask</button>
@@ -142,7 +193,12 @@ export function JarvisPanel() {
           onClick={() => send(text)} title="Send as a command (goes through approvals)">
           {busy ? "…" : "Send"}</button>
         <button type="button" className={`jv-voice${voice ? " on" : ""}`} onClick={toggleVoice}
-          aria-pressed={voice} title="Spoken replies (ElevenLabs)">{voice ? "Voice on" : "Voice off"}</button>
+          aria-pressed={voice} title="Spoken replies (ElevenLabs, capped)">{voice ? "Voice on" : "Voice off"}</button>
+        <button type="button" className="jv-brain" id="brain-open"
+          onClick={() => useCity.getState().setFocus({ kind: "brain" })}>Second Brain</button>
+        <button type="button" className={`jv-perf${perf ? " on" : ""}`} aria-pressed={perf}
+          onClick={() => setPerf(!perf)} title="Lighter effects for phones and slower devices">
+          {perf ? "Performance on" : "Performance off"}</button>
         {msg && <span className="cmd-msg" role="status">{msg}</span>}
       </form>
     </section>

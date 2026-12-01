@@ -1,6 +1,7 @@
 import { create } from "zustand";
 
 import { TICKER_KEEP, admit, effectsFor, type Effect } from "./effects";
+import { followTarget } from "./follow";
 import type { CityEvent, Snapshot } from "./types";
 
 export type Focus =
@@ -17,6 +18,12 @@ export type Focus =
   | { kind: "livedata" }
   | { kind: "activity" }
   | { kind: "safety" }
+  | { kind: "brain" }
+  | { kind: "hood"; id: string }
+  | { kind: "farm" }
+  | { kind: "letter"; eventId: number }
+  | { kind: "follow"; id: string }
+  | { kind: "monitor"; id: string; from?: Focus | null }
   | { kind: "company"; id: string; chief?: string; agent?: string }
   | null;
 
@@ -31,12 +38,30 @@ export function focusKey(f: Focus): string | null {
   return null;
 }
 
+/** ADR-103: what the Jarvis core is doing, from real activity only. */
+export type JarvisState = "idle" | "listening" | "thinking" | "speaking";
+export interface Jarvis { open: boolean; state: JarvisState; level: number }
+
+const PERF_KEY = "city-perf";
+function defaultPerf(): boolean {
+  try {
+    const v = localStorage.getItem(PERF_KEY);
+    if (v === "on" || v === "off") return v === "on";
+  } catch { /* private mode */ }
+  return typeof window !== "undefined" && (window.matchMedia?.("(pointer: coarse)").matches
+    || window.innerWidth < 600);
+}
+
 export interface Replay {
   events: CityEvent[];
   index: number;       // last event applied
   playing: boolean;
   speed: number;       // event-time ms per real ms
   clock: number;       // replay time (ms since epoch)
+  t0: number;          // window start (ms): the day's local midnight, or now - 24h
+  t1: number;          // window end (ms)
+  day: string | null;  // "YYYY-MM-DD" (local) or null for the last 24 hours
+  skipQuiet: boolean;  // jump over gaps with no events (ADR-109)
 }
 
 export interface CityState {
@@ -57,6 +82,11 @@ export interface CityState {
   listView: boolean;
   hover: string | null; // ADR-073: the label of what's under the cursor shows
   setHover(k: string | null): void;
+  jarvis: Jarvis;
+  setJarvis(j: Partial<Jarvis>): void;
+  perf: boolean; // ADR-103: performance mode (phones): lighter effects, SVG orb
+  setPerf(on: boolean): void;
+  followAt: [number, number, number] | null; // ADR-116: where the follow cam looks
   walk: boolean; // street-level walk mode (ADR-060)
   setWalk(on: boolean): void;
   setSnapshot(s: Snapshot): void;
@@ -71,7 +101,7 @@ export const useCity = create<CityState>((set, get) => ({
   setReplay(r) { set({ replay: r, active: [], queue: [] }); },
   shareToken: null,
   focus: null,
-  setFocus(f) { set({ focus: f }); },
+  setFocus(f) { set({ focus: f, followAt: null }); },
   snapshot: null,
   lastEventId: 0,
   ticker: [],
@@ -83,6 +113,14 @@ export const useCity = create<CityState>((set, get) => ({
   flown: 0,
   hover: null,
   setHover(k) { if (get().hover !== k) set({ hover: k }); },
+  jarvis: { open: false, state: "idle", level: 0 },
+  setJarvis(j) { set((st) => ({ jarvis: { ...st.jarvis, ...j } })); },
+  perf: defaultPerf(),
+  setPerf(on) {
+    try { localStorage.setItem(PERF_KEY, on ? "on" : "off"); } catch { /* private mode */ }
+    set({ perf: on });
+  },
+  followAt: null,
   walk: false,
   setWalk(on) { set({ walk: on, focus: on ? null : get().focus }); },
   listView: false,
@@ -97,6 +135,9 @@ export const useCity = create<CityState>((set, get) => ({
     const st = get();
     if (st.ticker.some((t) => t.id === e.id)) return; // already shown
     const fx = st.snapshot ? effectsFor(e, st.snapshot, now) : [];
+    const f = st.focus;
+    const at = f?.kind === "follow" && st.snapshot ? followTarget(st.snapshot, f.id, e) : null;
+    if (at) set({ followAt: at });
     set({
       lastEventId: Math.max(st.lastEventId, e.id),
       ticker: [e, ...st.ticker.filter((t) => t.id !== e.id)].slice(0, TICKER_KEEP),

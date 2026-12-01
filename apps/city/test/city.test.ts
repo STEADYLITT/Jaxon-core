@@ -134,6 +134,22 @@ describe("rule zero", () => {
   });
 });
 
+describe("replay any day (ADR-109)", () => {
+  it("windows a local day and never runs past now", async () => {
+    const { SPEEDS, localDay, windowFor } = await import("../src/lib/replay");
+    expect(SPEEDS).toEqual([1, 4, 16, 60]);
+    const now = new Date(2026, 11, 1, 15, 0).getTime();
+    const [a, b] = windowFor("2026-11-30", now);
+    expect(new Date(a).getDate()).toBe(30);
+    expect(b - a).toBe(24 * 3600 * 1000);
+    const [c, d] = windowFor("2026-12-01", now);
+    expect(new Date(c).getHours()).toBe(0);
+    expect(d).toBe(now);
+    expect(windowFor(null, now)).toEqual([now - 24 * 3600 * 1000, now]);
+    expect(localDay(now)).toBe("2026-12-01");
+  });
+});
+
 describe("replay", () => {
   it("rebuilds statuses from events in order, and finds the moment", async () => {
     const { statusesAt, indexAt } = await import("../src/lib/replay");
@@ -249,5 +265,191 @@ describe("agent factory (ADR-062)", () => {
     expect(env.to).toEqual(L.anchor(s, "department", "d-mkt", "a1"));
     expect(E.describe(ev(41, "agent.hired", { payload: { name: "scout", floor: "Content" } })))
       .toBe("New agent: scout → Content");
+  });
+});
+
+describe("second brain layout (ADR-110)", () => {
+  it("is deterministic, keeps Jackson at the centre and places every node", async () => {
+    const { layout } = await import("../src/lib/brain");
+    const g = {
+      nodes: [{ id: "jackson", type: "core" as const, label: "JACKSON" },
+        { id: "b:1", type: "business" as const, label: "STU" },
+        { id: "k:lesson", type: "hub" as const, label: "Lessons" },
+        { id: "m:1", type: "memory" as const, label: "price" }],
+      edges: [["b:1", "jackson"], ["k:lesson", "jackson"], ["m:1", "k:lesson"], ["m:1", "b:1"]] as [string, string][],
+    };
+    const a = layout(g), b = layout(g);
+    expect(a.get("jackson")).toEqual([0, 0, 0]);
+    expect([...a.keys()].sort()).toEqual(["b:1", "jackson", "k:lesson", "m:1"]);
+    expect(a.get("m:1")).toEqual(b.get("m:1"));
+    expect(a.get("m:1")!.every(Number.isFinite)).toBe(true);
+  });
+});
+
+
+describe("second brain fit (ADR-110)", () => {
+  it("keeps every node inside the camera's sphere", async () => {
+    const { FIT, layout } = await import("../src/lib/brain");
+    const nodes = [{ id: "jackson", type: "core" as const, label: "J" },
+      ...Array.from({ length: 40 }, (_, i) => ({ id: `m:${i}`, type: "memory" as const, label: String(i) }))];
+    const edges = nodes.slice(1).map((n) => [n.id, "jackson"] as [string, string]);
+    const pos = layout({ nodes, edges });
+    const r = [...pos.values()].map((v) => Math.hypot(...v));
+    expect(Math.max(...r)).toBeCloseTo(FIT, 5);
+  });
+});
+
+describe("edge telemetry (ADR-111)", () => {
+  it("comes from real snapshot numbers and uses red only for failures", async () => {
+    const { gauges } = await import("../src/ui/EdgeGauges");
+    const s = snapshot();
+    s.hud = { ...s.hud, agents_online: 9, agents_total: 10, done_today: 4, failed_today: 0,
+      waiting_on_yes: 2 };
+    let g = gauges(s);
+    expect(g.find((x) => x.key === "success")).toMatchObject({ value: "4/4", tone: "green" });
+    expect(g.find((x) => x.key === "yes")).toMatchObject({ value: "2", tone: "amber" });
+    expect(g.every((x) => x.tone !== "red")).toBe(true);
+    s.hud = { ...s.hud, failed_today: 1 };
+    g = gauges(s);
+    expect(g.filter((x) => x.tone === "red").map((x) => x.key)).toEqual(["success"]);
+  });
+});
+
+describe("navigation (ADR-112)", () => {
+  it("splits the map into four quarters and builds crumbs and go-to", async () => {
+    const { HOODS, back, crumbs, goTo, hoodAt, hoodOf } = await import("../src/lib/nav");
+    expect(HOODS.map((h) => h.id)).toEqual(["front", "east", "back", "west"]);
+    expect(hoodAt(0, 30).id).toBe("front");
+    expect(hoodAt(30, 5).id).toBe("east");
+    expect(hoodAt(-2, -30).id).toBe("back");
+    expect(hoodAt(-30, 2).id).toBe("west");
+    const s = snapshot();
+    const d = s.departments.find((x) => x.key === "marketing")!;
+    const h = hoodOf(d, s.departments.length);
+    const c = crumbs({ kind: "building", id: d.id }, s).map((x) => x.label);
+    expect(c).toEqual(["City", h.name, d.name]);
+    expect(back({ kind: "building", id: d.id }, s)).toEqual({ kind: "hood", id: h.id });
+    expect(back({ kind: "hood", id: h.id }, s)).toBeNull();
+    expect(goTo("take me to marketing", s)).toEqual({ kind: "building", id: d.id });
+    expect(goTo("go to back bay", s)).toEqual({ kind: "hood", id: "back" });
+    expect(goTo("take me to the factory", s)).toEqual({ kind: "factory" });
+    expect(goTo("take me to the city", s)).toBeNull();
+    expect(goTo("take me to atlantis", s)).toBeUndefined();
+  });
+});
+
+describe("building cutaway (ADR-113)", () => {
+  it("places one desk per agent inside the slab and summarises real statuses", async () => {
+    const { deskSpots, floorSummary } = await import("../src/scene/Cutaway");
+    expect(deskSpots(0)).toEqual([]);
+    const s = deskSpots(8, 4.8);
+    expect(s).toHaveLength(8);
+    expect(s.every(([x, z]) => Math.abs(x) < 2.4 && Math.abs(z) < 2.4)).toBe(true);
+    expect(new Set(s.map((p) => p.join())).size).toBe(8);
+    const a = agent({ status: "working" }), b = agent({ id: "a2", status: "waiting" });
+    expect(floorSummary([a, b])).toBe("2 agents · 1 working · 1 waiting on you");
+    expect(floorSummary([agent({ status: "idle" })])).toBe("1 agent · all quiet");
+  });
+});
+
+describe("agent farm (ADR-114)", () => {
+  it("gives every agent one pod on the lot, grouped by department", async () => {
+    const { BLOCK, farmPods, farmPos, factoryPos, freeLots } = await import("../src/lib/layout");
+    const agents = Array.from({ length: 50 }, (_, i) => ({ id: `a${i}`, name: `A${i}`,
+      department_id: i % 2 ? "d2" : "d1" }));
+    const pods = farmPods(agents, ["d1", "d2"]);
+    expect(pods).toHaveLength(50);
+    expect(new Set(pods.map((p) => `${p.x},${p.z}`)).size).toBe(50);
+    expect(pods.every((p) => Math.abs(p.x) < BLOCK / 2 && Math.abs(p.z) < BLOCK / 2)).toBe(true);
+    expect(pods.slice(0, 25).every((p) => Number(p.id.slice(1)) % 2 === 0)).toBe(true);
+    expect(farmPos(14, 2)).toEqual(freeLots(14, 2)[3]);
+    expect(farmPos(14, 2)).not.toEqual(factoryPos(14, 2));
+  });
+});
+
+describe("mail letter (ADR-115)", () => {
+  it("reads only the real event and never shows ids or secrets", async () => {
+    const { letterOf } = await import("../src/lib/letter");
+    const s = snapshot();
+    const e = ev(7, "approval.requested", { from: { kind: "agent", id: "a1" }, to: { kind: "ceo", id: "x" },
+      payload: { question: "Post the weekend offer?", amount_cents: 4900, approval_id: "abc",
+        api_key: "SECRET", meta: { x: 1 }, issued_by: "44270f5a-63a6-41c0-941e-2f1e1e5a1b87" } });
+    const l = letterOf(e, s);
+    expect(l.to).toBe("Steady");
+    expect(l.approval && l.sealed).toBe(true);
+    expect(l.lines).toEqual([["Question", "Post the weekend offer?"], ["Amount", "$49.00"]]);
+    expect(JSON.stringify(l)).not.toContain("SECRET");
+  });
+});
+
+describe("follow cam (ADR-116)", () => {
+  it("moves only on the followed agent's own events, to where its letter goes", async () => {
+    const { deskOf, followTarget } = await import("../src/lib/follow");
+    const { ORB } = await import("../src/lib/layout");
+    const { goTo } = await import("../src/lib/nav");
+    const s = snapshot();
+    const a = s.agents[0]!;
+    expect(deskOf(s, a.id)).not.toBeNull();
+    expect(followTarget(s, a.id, ev(1, "task.started", { agent_id: "someone-else" }))).toBeNull();
+    expect(followTarget(s, a.id, ev(2, "task.completed", { agent_id: a.id, to: { kind: "jaxon", id: "j" } }))).toEqual(ORB);
+    expect(followTarget(s, a.id, ev(3, "agent.log", { agent_id: a.id }))).toEqual(deskOf(s, a.id));
+    expect(goTo(`follow ${a.name}`, s)).toEqual({ kind: "follow", id: a.id });
+    expect(goTo("follow nobody-here", s)).toBeUndefined();
+  });
+});
+
+describe("meetings (ADR-118)", () => {
+  it("places up to four tables just outside the plaza, apart from each other", async () => {
+    const { tableAt } = await import("../src/scene/Meetings");
+    const ps = [0, 1, 2, 3].map((i) => tableAt(i, 4));
+    ps.forEach((p) => expect(Math.hypot(p[0], p[2])).toBeCloseTo(11.5, 5));
+    for (let i = 0; i < 4; i++) for (let j = i + 1; j < 4; j++) {
+      expect(Math.hypot(ps[i]![0] - ps[j]![0], ps[i]![2] - ps[j]![2])).toBeGreaterThan(10);
+    }
+  });
+});
+
+describe("phone list (ADR-119)", () => {
+  it("filters by real status and search, and counts real statuses", async () => {
+    const { counts, keep } = await import("../src/ui/ListView");
+    const w = agent({ id: "w", name: "Writer", status: "working", current_task: { id: "t", title: "Weekend post", status: "running", started_at: null, run_id: "r", command: "" } });
+    const i = agent({ id: "i", name: "Idle One", status: "idle" });
+    expect(keep(w, "working", "")).toBe(true);
+    expect(keep(i, "working", "")).toBe(false);
+    expect(keep(w, "all", "weekend")).toBe(true);
+    expect(keep(i, "all", "weekend")).toBe(false);
+    expect(counts([w, i])).toBe("2 agents · 1 working");
+  });
+});
+
+describe("idle costs nothing (ADR-120)", () => {
+  it("stops drawing only when nothing real is happening", async () => {
+    const { IDLE_MS, isIdle } = await import("../src/lib/idle");
+    const base = { now: 100_000, lastInput: 0, lastEvent: 0, hidden: false, effects: 0,
+      cameraBusy: false, replaying: false, walking: false };
+    expect(isIdle(base)).toBe(true);
+    expect(isIdle({ ...base, lastEvent: 100_000 - IDLE_MS + 1 })).toBe(false);
+    expect(isIdle({ ...base, lastInput: 99_000 })).toBe(false);
+    expect(isIdle({ ...base, effects: 1 })).toBe(false);
+    expect(isIdle({ ...base, cameraBusy: true })).toBe(false);
+    expect(isIdle({ ...base, replaying: true })).toBe(false);
+    expect(isIdle({ ...base, lastInput: 99_000, hidden: true })).toBe(true);
+  });
+});
+
+describe("effects (ADR-121)", () => {
+  it("a ring only for a real decision or join, coloured by what happened", async () => {
+    const E = await import("../src/lib/effects");
+    const s = snapshot();
+    const yes = E.effectsFor(ev(50, "approval.decided", { payload: { decision: "approved" } }), s, 0);
+    expect(yes.find((x) => x.kind === "ring")).toMatchObject({ color: E.RING_COLOR.approved });
+    const no = E.effectsFor(ev(51, "approval.decided", { payload: { decision: "rejected" } }), s, 0);
+    expect(no.find((x) => x.kind === "ring")).toMatchObject({ color: E.RING_COLOR.rejected });
+    expect(E.effectsFor(ev(52, "member.joined", {}), s, 0)).toEqual([
+      expect.objectContaining({ kind: "ring", color: E.RING_COLOR.joined })]);
+    expect(E.effectsFor(ev(53, "agent.log", {}), s, 0)).toEqual([]);
+    const { active } = E.admit([], [...yes], 0);
+    expect(active.some((x) => x.kind === "ring")).toBe(true);
+    expect(E.admit(active, [], E.beamMs() + 1).active.some((x) => x.kind === "ring")).toBe(false);
   });
 });

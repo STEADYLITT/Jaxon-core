@@ -5,10 +5,13 @@ import { useEffect, useMemo, useState } from "react";
 
 import { api, post } from "../lib/api";
 import { describe } from "../lib/effects";
+import { visible } from "../lib/idle";
 import { windowState } from "../lib/layout";
+import { SecondBrain } from "./SecondBrain";
+import { letterOf } from "../lib/letter";
 import { useCity, type Focus } from "../lib/store";
 import type {
-  AgentDesk, AgentDetail, BoardIdea, CompanyToday, CompanyView, CourseSummary, Fix, JaxonView,
+  AgentDesk, AgentDetail, BoardIdea, CityEvent, CompanyToday, CompanyView, CourseSummary, Fix, JaxonView,
   LineView,
   Readiness, TraceView,
 } from "../lib/types";
@@ -22,7 +25,7 @@ const STATE: Record<string, string> = {
 function useEvery<T>(load: () => Promise<T>, deps: unknown[], ms = 2500): [T | null, () => void] {
   const [data, setData] = useState<T | null>(null);
   const lastEvent = useCity((st) => st.lastEventId);
-  const reload = () => { load().then(setData).catch(() => undefined); };
+  const reload = () => { if (visible()) load().then(setData).catch(() => undefined); };
   useEffect(() => {
     reload();
     const t = window.setInterval(reload, ms);
@@ -167,6 +170,14 @@ export function AgentPanel({ id }: { id: string }) {
   return (
     <Shell title={d.name} label="agent" onClose={() => setFocus(back)}>
       <p className="role">{d.role}</p>
+      {!useCity.getState().shareToken && (
+        <span className="agent-links">
+          <button type="button" className="follow-btn" id="follow-agent"
+            onClick={() => setFocus({ kind: "follow", id })}>Follow {d.name} →</button>
+          <button type="button" className="follow-btn" id="open-monitor"
+            onClick={() => setFocus({ kind: "monitor", id, from: focus })}>Monitor →</button>
+        </span>
+      )}
       <p data-state={st} className="state"><span className="dot" />{STATE[st]}{d.model ? ` · ${d.model}` : ""}</p>
       <dl className="stats">
         <div><dt>Cost today</dt><dd>${d.cost_today_usd.toFixed(4)}</dd></div>
@@ -874,6 +885,88 @@ function SafetyPanel() {
   );
 }
 
+/** ADR-117: an agent's monitor, big. Cancel never cancels: it files an approval. */
+function MonitorPanel({ id }: { id: string }) {
+  const setFocus = useCity((st) => st.setFocus);
+  const focus = useCity((st) => st.focus);
+  const [d] = useEvery(() => api<AgentDetail>(`/city/agents/${id}`), [id], 3000);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const back = focus && focus.kind === "monitor" ? (focus.from ?? null) : null;
+  async function cancel() {
+    if (!d?.current_task) return;
+    if (!window.confirm(`Ask to cancel "${d.current_task.title}"?\n\nThis files an approval in your ` +
+      "inbox. Nothing stops until you approve it there.")) return;
+    setBusy(true); setMsg("");
+    try {
+      await post(`/city/agents/${id}/cancel-request`, {});
+      setMsg("Filed. It's in your inbox, waiting for your yes; nothing has stopped yet.");
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy(false);
+  }
+  if (!d) return <Shell title="Monitor" label="monitor" onClose={() => setFocus(back)}><p className="muted">Loading…</p></Shell>;
+  const log = d.log.slice(0, 12).reverse();
+  return (
+    <Shell title={`${d.name} · monitor`} label="monitor" onClose={() => setFocus(back)}>
+      <div className="big-screen" data-monitor={id}>
+        <div className="task">{d.current_task ? d.current_task.title : "no task right now"}
+          {d.time_on_task_s != null ? <small> · {d.time_on_task_s}s on it</small> : null}</div>
+        <ol className="lines">{log.length ? log.map((e) => <li key={e.id}>{String(e.payload["line"] ?? describe(e))}</li>)
+          : <li className="muted">No log lines yet.</li>}</ol>
+        {d.tools.length > 0 && <p className="tools">{d.tools.slice(0, 5).map((e) => describe(e)).join(" · ")}</p>}
+      </div>
+      {d.current_task && (
+        <button type="button" className="cancel-ask" id="monitor-cancel" disabled={busy} onClick={cancel}>
+          Cancel this task (asks your approval)</button>
+      )}
+      {msg && <p className="muted" role="status" id="monitor-msg">{msg}</p>}
+    </Shell>
+  );
+}
+
+/** ADR-115: an envelope, opened: the real event as a letter. */
+function LetterPanel({ eventId }: { eventId: number }) {
+  const setFocus = useCity((st) => st.setFocus);
+  const snap = useCity((st) => st.snapshot);
+  const known = useCity((st) => st.ticker.find((e) => e.id === eventId)
+    ?? st.replay?.events.find((e) => e.id === eventId));
+  const [ev, setEv] = useState<CityEvent | null>(known ?? null);
+  const [err, setErr] = useState("");
+  useEffect(() => {
+    if (ev) return;
+    api<CityEvent[]>(`/city/events?since=${eventId - 1}&limit=1`)
+      .then((r) => (r[0]?.id === eventId ? setEv(r[0]) : setErr("This letter is no longer in the log.")))
+      .catch((e) => setErr((e as Error).message));
+  }, [eventId, ev]);
+  const l = ev ? letterOf(ev, snap) : null;
+  return (
+    <Shell title="Letter" label="letter" onClose={() => setFocus(null)}>
+      {err && <p className="muted">{err}</p>}
+      {!l && !err && <p className="muted">Opening…</p>}
+      {l && (
+        <article className={`letter-paper${l.sealed ? " sealed" : ""}`} data-letter={eventId}>
+          <dl className="letter-head">
+            <dt>From</dt><dd>{l.from}</dd>
+            <dt>To</dt><dd>{l.to}</dd>
+            <dt>When</dt><dd>{l.when}</dd>
+          </dl>
+          <h3>{l.subject}</h3>
+          {l.lines.length > 0 && (
+            <dl className="letter-body">
+              {l.lines.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+            </dl>
+          )}
+          <div className="letter-actions">
+            {l.runId && <button type="button" onClick={() => setFocus({ kind: "trace", runId: l.runId! })}>Open the run →</button>}
+            {l.approval && <button type="button" onClick={() => setFocus({ kind: "ceo" })}>Review in your inbox →</button>}
+          </div>
+          <small className="muted">Read from the event log, word for word. Nothing here is sent anywhere.</small>
+        </article>
+      )}
+    </Shell>
+  );
+}
+
 export function Panels() {
   const focus: Focus = useCity((st) => st.focus);
   const share = useCity((st) => st.shareToken);
@@ -892,6 +985,9 @@ export function Panels() {
     case "livedata": return <LiveDataPanel />;
     case "activity": return <ActivityPanel />;
     case "safety": return <SafetyPanel />;
+    case "brain": return <SecondBrain />;
+    case "letter": return <LetterPanel eventId={focus.eventId} />;
+    case "monitor": return <MonitorPanel id={focus.id} />;
     case "company": return focus.agent
       ? <DeskPanel id={focus.id} agent={focus.agent} chief={focus.chief} />
       : <CompanyPanel id={focus.id} chief={focus.chief} />;

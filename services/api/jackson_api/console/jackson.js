@@ -1,0 +1,422 @@
+// The Jackson app (ADR-104): mobile-first tabs over the classic console. Home, Ideas, Ops,
+// Spend read only real rows; "More" is the full classic console. Uses app.js helpers
+// ($, api, el, li, clear, money, ago).
+(function () {
+  const TABS = ["home", "ideas", "ops", "spend", "more"];
+  const loaders = {};
+
+  function tabFromHash() {
+    const h = (location.hash || "").replace("#", "").split("/")[0];
+    return TABS.includes(h) ? h : "home";
+  }
+
+  function show(tab) {
+    document.body.dataset.tab = tab;
+    document.querySelectorAll("#tabs button").forEach((b) => {
+      b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false");
+    });
+    if (loaders[tab]) loaders[tab]();
+    window.scrollTo(0, 0);
+  }
+
+  function card(cls, title) {
+    const c = el("section", `c44 ${cls || ""}`);
+    if (title) c.appendChild(el("h3", "c44-h", title));
+    return c;
+  }
+
+  // --- Home ---------------------------------------------------------------------------
+  loaders.home = async function () {
+    const box = $("tab-home");
+    try {
+      const h = await api("/app/home");
+      clear(box);
+      const m = card("msg", "Jackson");
+      m.appendChild(el("p", "msg-found", h.message.found));
+      m.appendChild(el("p", "msg-rec", h.message.recommend));
+      if (h.message.mock.length) {
+        m.appendChild(el("p", "chip mock", `MOCK until ${h.message.mock.join(", ")} ${h.message.mock.length > 1 ? "are" : "is"} set`));
+      }
+      if (h.message.top_idea_id) {
+        const b = el("button", "btn44", "Open the idea");
+        b.addEventListener("click", () => { location.hash = `ideas/${h.message.top_idea_id}`; });
+        m.appendChild(b);
+      }
+      box.appendChild(m);
+      const k = el("div", "kpi44");
+      h.kpis.forEach((x) => {
+        const t = el("div", `kpi ${x.key}`); t.dataset.kpi = x.key;
+        t.appendChild(el("span", "v", x.value == null ? "—" : x.unit === "cents" ? money(x.value)
+          : Number(x.value).toLocaleString()));
+        t.appendChild(el("span", "k", x.label));
+        if (x.note) t.appendChild(el("span", "n", x.note));
+        if (x.key === "yes" && x.value) t.classList.add("hot");
+        k.appendChild(t);
+      });
+      box.appendChild(k);
+      const a = card("act", "Recent activity");
+      const ol = el("ol", "act44");
+      if (!h.activity.length) ol.appendChild(el("li", "quiet", "No work yet."));
+      h.activity.forEach((x) => {
+        const row = el("li", `st-${x.status}`);
+        row.appendChild(el("span", "dot", ""));
+        const body = el("div", "");
+        body.appendChild(el("b", "", x.agent));
+        body.appendChild(el("span", "t", ` ${x.title}`));
+        body.appendChild(el("div", "o", `${x.outcome}${x.cost_usd ? ` · $${x.cost_usd.toFixed(4)}` : ""}`));
+        row.appendChild(body);
+        row.appendChild(el("time", "", ago(x.at)));
+        ol.appendChild(row);
+      });
+      a.appendChild(ol);
+      box.appendChild(a);
+    } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load Home (${e.message}).`)); }
+  };
+
+  // --- Ideas (ADR-105) -------------------------------------------------------------------
+  const BUCKETS = [["pending", "Pending"], ["executing", "Executing"], ["completed", "Completed"],
+    ["rejected", "Rejected"]];
+  let bucketNow = "pending";
+  const usd = (n) => `$${Number(n).toLocaleString()}`;
+  const rangeText = (r) => r ? `${usd(r.low_usd)} to ${usd(r.high_usd)} / month` : "no estimate yet";
+
+  loaders.ideas = async function () {
+    const id = (location.hash.split("/")[1] || "").trim();
+    return id ? ideaDetail(id) : ideaList();
+  };
+
+  async function ideaList() {
+    const box = $("tab-ideas");
+    try {
+      const r = await api("/app/ideas");
+      clear(box);
+      const chips = el("div", "chips44");
+      BUCKETS.forEach(([k, label]) => {
+        const b = el("button", `chip44${k === bucketNow ? " on" : ""}`, `${label} ${r.counts[k]}`);
+        b.dataset.bucket = k;
+        b.addEventListener("click", () => { bucketNow = k; ideaList(); });
+        chips.appendChild(b);
+      });
+      box.appendChild(chips);
+      const rows = r[bucketNow];
+      if (!rows.length) box.appendChild(el("p", "quiet c44", `No ${bucketNow} ideas.`));
+      rows.forEach((i) => {
+        const c = card("idea44");
+        c.dataset.idea = i.id;
+        c.appendChild(el("h4", "", i.title));
+        c.appendChild(el("p", "meta", `${i.line} · ${Math.round((i.probability || 0) * 100)}% ` +
+          `(model estimate) · ${i.sources} source(s)`));
+        const est = el("p", "est", `ESTIMATE ${rangeText(i.range)}`);
+        c.appendChild(est);
+        if (i.launch) c.appendChild(el("p", "meta", `Launch: ${i.launch.status}`));
+        c.addEventListener("click", () => { location.hash = `ideas/${i.id}`; });
+        box.appendChild(c);
+      });
+    } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load ideas (${e.message}).`)); }
+  }
+
+  async function ideaDetail(id) {
+    const box = $("tab-ideas");
+    try {
+      const d = await api(`/app/ideas/${id}`);
+      clear(box);
+      const back = el("button", "btn44 ghost", "← All ideas");
+      back.addEventListener("click", () => { location.hash = "ideas"; });
+      box.appendChild(back);
+      const a = card("idea-detail", "Jackson's analysis");
+      a.appendChild(el("h2", "idea-title", d.title));
+      if (d.thesis) a.appendChild(el("p", "", d.thesis));
+      a.appendChild(el("p", "meta", `${Math.round((d.probability || 0) * 100)}% chance in 90 days ` +
+        `(model estimate)${d.probability_reason ? `: ${d.probability_reason}` : ""}`));
+      const ev = el("ul", "ev44");
+      (d.evidence || []).forEach((x) => {
+        const li2 = el("li", "");
+        const link = el("a", "", x.fact || x.url); link.href = x.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+        li2.appendChild(link); ev.appendChild(li2);
+      });
+      a.appendChild(el("h4", "", "Sources"));
+      a.appendChild(ev);
+      box.appendChild(a);
+      const p = card("profit", "Estimated profit");
+      p.appendChild(el("p", "chip est", "ESTIMATE"));
+      p.appendChild(el("p", "big44", rangeText(d.range)));
+      if (d.range) {
+        p.appendChild(el("p", "meta", d.range.method));
+        [["Assumptions", d.range.assumptions], ["Sourced inputs", d.range.sourced]].forEach(([t, xs]) => {
+          if (!xs.length) return;
+          p.appendChild(el("h4", "", t));
+          const ul = el("ul", ""); xs.forEach((x) => ul.appendChild(el("li", "", x))); p.appendChild(ul);
+        });
+      }
+      box.appendChild(p);
+      const c = card("cost", "Cost to execute");
+      c.appendChild(el("p", "big44", d.cost.plan_budget_usd != null
+        ? `${usd(d.cost.plan_budget_usd)} cap${d.cost.days ? ` over ${d.cost.days} days` : ""}` : "no budget in the plan ($0 cap)"));
+      if (d.cost.label) c.appendChild(el("p", "chip est", d.cost.label));
+      c.appendChild(el("p", "meta", d.cost.note));
+      box.appendChild(c);
+      const r = card("risks", "Risks");
+      const ul = el("ul", ""); d.risks.forEach((x) => ul.appendChild(el("li", "", x))); r.appendChild(ul);
+      box.appendChild(r);
+      if ((d.covers || []).length) {  // shown before EXECUTE, not only in the dialog
+        const cv = card("covers44", "EXECUTE also approves");
+        const ul2 = el("ul", ""); d.covers.forEach((x) => ul2.appendChild(el("li", "", x))); cv.appendChild(ul2);
+        box.appendChild(cv);
+      }
+      const dp = card("depts", "Departments");
+      d.steps.forEach((s) => {
+        const row = el("div", "step44");
+        row.appendChild(el("b", "", s.department));
+        row.appendChild(el("span", "", ` ${s.title}`));
+        row.appendChild(el("span", `badge44 ${s.state.toLowerCase().replace(/\s+/g, "-")}`, s.state));
+        dp.appendChild(row);
+      });
+      if (!d.steps.length) dp.appendChild(el("p", "quiet", "No step plan yet: run a new scan."));
+      box.appendChild(dp);
+      const act = el("div", "act-bar");
+      const msg = el("p", "meta", "");
+      if (d.launch && d.launch.status !== "proposed") {
+        const go = el("button", "btn44 big", `Open the pipeline (${d.launch.status})`);
+        go.addEventListener("click", () => { location.hash = `ops/launch/${d.launch.id}`; });
+        act.appendChild(go);
+      } else if (d.executable && d.bucket !== "rejected") {
+        const ex = el("button", "btn44 big", "EXECUTE");
+        ex.id = "idea-execute";
+        ex.addEventListener("click", async () => {
+          const cap = d.cost.plan_budget_usd != null ? usd(d.cost.plan_budget_usd) : "$0";
+          const covers = (d.covers || []).length
+            ? `\n\nThis approval also covers:\n- ${d.covers.join("\n- ")}` : "";
+          if (!confirm(`Execute "${d.title}"?\n\nThis is your one Launch approval: Jackson runs ` +
+            `its ${d.steps.length} step(s) inside a ${cap} cap.${covers}\n\nAnything outside ` +
+            `this (other channels, going live, spending beyond the cap) still asks you.`)) return;
+          ex.disabled = true; msg.textContent = "Starting…";
+          try {
+            const r2 = await api(`/app/ideas/${id}/execute`, { method: "POST", body: "{}" });
+            location.hash = `ops/launch/${r2.id}`;
+          } catch (e) { ex.disabled = false; msg.textContent = `Couldn't execute (${e.message}).`; }
+        });
+        act.appendChild(ex);
+      }
+      if (d.bucket === "pending") {
+        const rj = el("button", "btn44 ghost", "Reject");
+        rj.id = "idea-reject";
+        rj.addEventListener("click", async () => {
+          try {
+            await api(`/opportunities/${id}/status`, { method: "POST",
+              body: JSON.stringify({ status: "rejected", note: "rejected in the Jackson app" }) });
+            location.hash = "ideas";
+          } catch (e) { msg.textContent = `Couldn't reject (${e.message}).`; }
+        });
+        act.appendChild(rj);
+      }
+      act.appendChild(msg);
+      box.appendChild(act);
+    } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load the idea (${e.message}).`)); }
+  }
+
+  // --- The pipeline after EXECUTE (ADR-106) --------------------------------------------
+  const STATE_CLS = { queued: "q", working: "w", "waiting on you": "y", failed: "f", done: "d",
+    skipped: "d" };
+  let pipeTimer = null;
+
+  async function pipelineView(lid) {
+    const box = $("tab-ops");
+    try {
+      const p = await api(`/app/launches/${lid}/pipeline`);
+      clear(box);
+      const back = el("button", "btn44 ghost", "← Ops");
+      back.addEventListener("click", () => { location.hash = "ops"; });
+      box.appendChild(back);
+      const head = card("pipe-head");
+      head.appendChild(el("h2", "idea-title", p.title.replace(/^Venture: /, "")));
+      head.appendChild(el("p", "meta", `${p.status} · ${p.done} of ${p.total} steps done · cap ` +
+        `${money(p.budget_cents)}${p.approved_at ? ` · started ${ago(p.approved_at)}` : ""}`));
+      const bar = el("div", "bar44"); const fill = el("span", "", "");
+      fill.style.width = `${p.progress}%`; bar.appendChild(fill); head.appendChild(bar);
+      if (p.live) {
+        const lv = el("div", "live44");
+        lv.appendChild(el("b", "", "LIVE"));
+        if (p.live.url) { const a = el("a", "", p.live.url); a.href = p.live.url; a.target = "_blank"; a.rel = "noopener noreferrer"; lv.appendChild(a); }
+        lv.appendChild(el("span", "", p.live.sales_cents != null ? ` · sales ${money(p.live.sales_cents)}` : ` · ${p.live.sales_note}`));
+        head.appendChild(lv);
+      }
+      box.appendChild(head);
+      p.waiting_on_you.forEach((s) => {
+        const y = card("you44", "Waiting on you");
+        y.appendChild(el("p", "big44", s.title));
+        y.appendChild(el("p", "", s.ask || "Open the Launch to do this step."));
+        box.appendChild(y);
+      });
+      p.departments.forEach((d) => {
+        const c = card(`dept44 st-${STATE_CLS[d.state] || "q"}`, d.name);
+        c.dataset.dept = d.name;
+        const b2 = el("div", "bar44 small"); const f2 = el("span", "", "");
+        f2.style.width = `${d.progress}%`; b2.appendChild(f2); c.appendChild(b2);
+        c.appendChild(el("p", "meta", `${d.state} · ${d.done}/${d.total} done`));
+        d.steps.forEach((s) => {
+          const r = el("div", `pstep st-${STATE_CLS[s.state] || "q"}`);
+          r.dataset.step = s.id;
+          r.appendChild(el("span", "dot", ""));
+          const body = el("div", "");
+          body.appendChild(el("b", "", s.title));
+          body.appendChild(el("div", "meta", `${s.state} · ${s.who}` +
+            (s.started_at ? ` · started ${ago(s.started_at)}` : "") +
+            (s.eta.text ? ` · ETA ${s.eta.text}` : "")));
+          if (s.ask) body.appendChild(el("div", "ask44", `WAITING ON YOU: ${s.ask}`));
+          if (s.error) body.appendChild(el("div", "err44", s.error));
+          r.appendChild(body);
+          if (s.retry) {
+            const rb = el("button", "btn44 ghost", "Retry");
+            rb.addEventListener("click", async () => {
+              rb.disabled = true;
+              try { await api(`/app/launches/${lid}/steps/${s.id}/retry`, { method: "POST" }); pipelineView(lid); }
+              catch (e) { rb.disabled = false; rb.textContent = `Couldn't (${e.message})`; }
+            });
+            r.appendChild(rb);
+          }
+          c.appendChild(r);
+        });
+        box.appendChild(c);
+      });
+    } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load the pipeline (${e.message}).`)); }
+    clearTimeout(pipeTimer);
+    pipeTimer = setTimeout(() => { if (location.hash === `#ops/launch/${lid}` && !document.hidden) pipelineView(lid); }, 8000);
+  }
+
+  // --- Ops list (ADR-107) ---------------------------------------------------------------
+  let opsFilter = "all";
+  let opsQuery = "";
+  loaders.opsList = async function (runId) {
+    const box = $("tab-ops");
+    try {
+      const r = await api(`/app/ops?${runId ? `run=${runId}&` : ""}${opsFilter !== "all" && !runId ? `status=${opsFilter}&` : ""}q=${encodeURIComponent(runId ? "" : opsQuery)}`);
+      clear(box);
+      if (runId) {
+        const back = el("button", "btn44 ghost", "← All of Ops");
+        back.addEventListener("click", () => { location.hash = "ops"; });
+        box.appendChild(back);
+      }
+      const chips = el("div", "chips44");
+      [["all", "All"], ["working", "Working"], ["waiting", "Waiting on you"], ["done", "Done"],
+        ["failed", "Failed"]].forEach(([k, label]) => {
+        const b = el("button", `chip44${k === opsFilter ? " on" : ""}`, `${label} ${r.counts[k] ?? 0}`);
+        b.dataset.filter = k;
+        b.addEventListener("click", () => { opsFilter = k; loaders.opsList(); });
+        chips.appendChild(b);
+      });
+      box.appendChild(chips);
+      const search = el("input", "search44", "");
+      search.type = "search"; search.placeholder = "Search commands"; search.value = opsQuery;
+      search.addEventListener("change", () => { opsQuery = search.value; loaders.opsList(); });
+      box.appendChild(search);
+      if (!r.rows.length) box.appendChild(el("p", "quiet c44", "Nothing here."));
+      r.rows.forEach((x) => {
+        const c = card(`op44 st-${x.status}`);
+        c.dataset.run = x.id;
+        const top = el("div", "op-top");
+        top.appendChild(el("span", `badge44 s-${x.status}`, x.status.replace("_", " ")));
+        top.appendChild(el("time", "", ago(x.created_at)));
+        c.appendChild(top);
+        c.appendChild(el("p", "op-obj", x.objective));
+        c.appendChild(el("p", "meta", `${x.type} · ${x.done}/${x.tasks} tasks done` +
+          (x.failed ? ` · ${x.failed} failed` : "") +
+          (x.agents.length ? ` · ${x.agents.join(", ")}` : "") +
+          (x.started_at ? ` · started ${ago(x.started_at)}` : "") +
+          (x.finished_at ? ` · finished ${ago(x.finished_at)}` : "")));
+        if (x.built.length) {
+          const ul = el("ul", "built44"); x.built.forEach((b) => ul.appendChild(el("li", "", b))); c.appendChild(ul);
+        }
+        if (x.error) c.appendChild(el("p", "err44", x.error));
+        box.appendChild(c);
+      });
+    } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load Ops (${e.message}).`)); }
+  };
+
+  // --- Spend (ADR-108) ------------------------------------------------------------------
+  let spendPeriod = "month";
+  let spendGroup = "task";
+  const usd4 = (n) => (n > 0 && n < 0.01 ? `$${n.toFixed(4)}` : `$${Number(n).toFixed(2)}`);
+  loaders.spend = async function () {
+    const box = $("tab-spend");
+    try {
+      const s = await api(`/app/spend?period=${spendPeriod}&group=${spendGroup}`);
+      clear(box);
+      const top = card("spend-top", "AI spend");
+      const k = el("div", "kpis44");
+      const kpi = (label, v, cls = "") => {
+        const d = el("div", `kpi44 ${cls}`); d.appendChild(el("b", "", v)); d.appendChild(el("span", "", label)); k.appendChild(d);
+      };
+      kpi("today", usd4(s.ai.today_usd));
+      kpi("this month", usd4(s.ai.month_usd));
+      kpi("cap left", s.ai.remaining_usd != null ? usd4(s.ai.remaining_usd) : "no cap set",
+        s.ai.guard_on ? "hot" : "");
+      kpi("projected month (ESTIMATE)", usd4(s.projected.month_usd), s.projected.over_budget ? "hot" : "est");
+      top.appendChild(k);
+      if (s.ai.budget_usd) {
+        const bar = el("div", "bar44"); const f = el("span", "", "");
+        f.style.width = `${Math.min(100, Math.round((s.ai.pct || 0) * 100))}%`; bar.appendChild(f); top.appendChild(bar);
+        top.appendChild(el("p", "meta", `${Math.round((s.ai.pct || 0) * 100)}% of the $${s.ai.budget_usd} monthly AI cap` +
+          (s.ai.guard_on ? " · non-essential agents are paused" : "")));
+      }
+      const as = el("ul", "assume44");
+      s.projected.assumptions.forEach((a) => as.appendChild(el("li", "", `ESTIMATE assumption: ${a}`)));
+      top.appendChild(as);
+      box.appendChild(top);
+      const chips = el("div", "chips44");
+      [["day", "Today"], ["month", "This month"]].forEach(([p, label]) => {
+        const b = el("button", `chip44${p === spendPeriod ? " on" : ""}`, label);
+        b.dataset.period = p;
+        b.addEventListener("click", () => { spendPeriod = p; loaders.spend(); });
+        chips.appendChild(b);
+      });
+      box.appendChild(chips);
+      const g = el("div", "chips44");
+      s.groups.forEach((x) => {
+        const b = el("button", `chip44${x === spendGroup ? " on" : ""}`, `By ${x}`);
+        b.dataset.group = x;
+        b.addEventListener("click", () => { spendGroup = x; loaders.spend(); });
+        g.appendChild(b);
+      });
+      box.appendChild(g);
+      const list = card("spend-lines", `${spendPeriod === "day" ? "Today" : "This month"}: ${usd4(s.total_usd)}`);
+      if (!s.lines.length) list.appendChild(el("p", "quiet", "Nothing spent in this period."));
+      s.lines.forEach((ln) => {
+        const row = el("details", "sline");
+        const sm = el("summary", "");
+        sm.appendChild(el("span", "", ln.name));
+        if (ln.mock) sm.appendChild(el("span", "chip est", "MOCK"));
+        sm.appendChild(el("b", "", usd4(ln.usd)));
+        row.appendChild(sm);
+        row.appendChild(el("p", "meta", `${ln.calls} charge(s)`));
+        ln.runs.forEach((r) => {
+          const a = el("a", "srun", `${usd4(r.usd)} · ${r.objective || r.id.slice(0, 8)}`);
+          a.href = `#ops/run/${r.id}`;
+          a.dataset.run = r.id;
+          row.appendChild(a);
+        });
+        if (ln.more_runs) row.appendChild(el("p", "meta", `+ ${ln.more_runs} more run(s)`));
+        list.appendChild(row);
+      });
+      box.appendChild(list);
+      box.appendChild(el("p", "quiet c44", s.mock_note));
+    } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load Spend (${e.message}).`)); }
+  };
+
+  loaders.ops = async function () {
+    const parts = location.hash.replace("#", "").split("/");
+    if (parts[1] === "launch" && parts[2]) return pipelineView(parts[2]);
+    if (parts[1] === "run" && parts[2] && loaders.opsList) return loaders.opsList(parts[2]);
+    if (loaders.opsList) return loaders.opsList();
+    const box = $("tab-ops"); clear(box); box.appendChild(card("", "Ops"));
+  };
+
+  window.app44 = { show, loaders, card, tabFromHash };
+  document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll("#tabs button").forEach((b) => b.addEventListener("click", () => {
+      location.hash = b.dataset.tab;
+    }));
+    window.addEventListener("hashchange", () => show(tabFromHash()));
+  });
+  // app.js calls this once the dashboard has loaded (signed in)
+  window.app44Ready = () => show(tabFromHash());
+})();

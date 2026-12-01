@@ -6,7 +6,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 
-import { beamMs, envelopeMs, type Beam, type Envelope } from "../lib/effects";
+import { beamMs, envelopeMs, type Beam, type Envelope, type Ring } from "../lib/effects";
 import { useCity } from "../lib/store";
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -78,7 +78,7 @@ export function EnvelopeFlight({ e, light }: { e: Envelope; light: boolean }) {
   const trail = useMemo(() => bright(e.color, 2), [e.color]);
   const body = (
     <group ref={ref} position={e.from} name="envelope"
-      onClick={(ev) => { ev.stopPropagation(); if (e.runId) useCity.getState().setFocus({ kind: "trace", runId: e.runId }); }}>
+      onClick={(ev) => { ev.stopPropagation(); useCity.getState().setFocus({ kind: "letter", eventId: e.eventId }); }}>
       <group scale={2.6}><Drone color={e.color} sealed={e.sealed} /></group>
     </group>
   );
@@ -163,5 +163,24 @@ export function CoinBurst({ b }: { b: Beam }) {
           emissive="#f0b040" emissiveIntensity={0.9} toneMapped={false} />
       </instancedMesh>
     </group>
+  );
+}
+
+/** ADR-121: a real decision or join: a ring that rolls out across the plaza and fades. */
+export function RingPulse({ r }: { r: Ring }) {
+  const ref = useRef<THREE.Mesh>(null);
+  const mat = useRef<THREE.MeshBasicMaterial>(null);
+  const c = useMemo(() => bright(r.color, 2.5), [r.color]);
+  useFrame(() => {
+    const t = Math.min((performance.now() - r.start) / beamMs(), 1);
+    if (ref.current) ref.current.scale.setScalar(1 + t * 9);
+    if (mat.current) mat.current.opacity = 0.9 * (1 - t);
+  });
+  return (
+    <mesh ref={ref} position={r.at} rotation-x={-Math.PI / 2} name="ring-pulse">
+      <ringGeometry args={[1.6, 2.0, 64]} />
+      <meshBasicMaterial ref={mat} color={c} transparent opacity={0.9} toneMapped={false}
+        depthWrite={false} side={THREE.DoubleSide} />
+    </mesh>
   );
 }

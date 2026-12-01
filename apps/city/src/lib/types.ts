@@ -29,6 +29,8 @@ export interface CurrentTask {
   command: string | null;
 }
 
+export interface Meeting { run_id: string; topic: string; status: string; agents: string[]; last_at: string }
+
 export interface Agent {
   id: string; name: string; role: string; key: string;
   department_id: string | null; floor_id: string | null;
@@ -51,6 +53,7 @@ export interface Snapshot {
   jaxon: { events_per_minute: number; agents: string[] };
   departments: Department[];
   agents: Agent[];
+  meetings?: Meeting[]; // ADR-118: runs two or more department agents worked on (last 15 min)
   connected?: { id: string; name: string }[]; // LIVE outside services (owner view, ADR-077)
   ai_spend?: { today_usd: number; month_usd: number; budget_usd: number | null;
                 pct: number | null; guard_on: boolean }; // ADR-087

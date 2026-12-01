@@ -1,0 +1,51 @@
+/* HUD style (ADR-111): Orbitron for titles, Oxanium for labels and numbers (both OFL,
+   self-hosted: CSP font-src 'self'). Cyan = normal, amber = attention, green = good,
+   red only for failures. Clipped corners, edge telemetry, three brightness tiers. */
+@font-face {
+  font-family: "Orbitron"; font-style: normal; font-display: swap; font-weight: 400 900;
+  src: url("./fonts/Orbitron.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Oxanium"; font-style: normal; font-display: swap; font-weight: 200 800;
+  src: url("./fonts/Oxanium.woff2") format("woff2");
+}
+:root {
+  --hud-title: "Orbitron", "Oxanium", ui-monospace, monospace;
+  --hud-num: "Oxanium", "Montserrat", ui-monospace, monospace;
+  --hud-cyan: #38e8ff; --hud-amber: #ffb020; --hud-green: #40e0a0; --hud-red: #ff4d5e;
+  --tier-1: 1; --tier-2: 0.72; --tier-3: 0.45;
+  --clip: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px);
+}
+.tier-1 { opacity: var(--tier-1); } .tier-2 { opacity: var(--tier-2); } .tier-3 { opacity: var(--tier-3); }
+
+/* titles and numbers */
+.hud-title, .panel-side header h2, .replay-tag, .replay-banner, .jc-label, .jv-read > b {
+  font-family: var(--hud-title); letter-spacing: 0.18em; }
+.hud .stat .v, .eg-txt b, .replay-bar time { font-family: var(--hud-num);
+  font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+.hud .stat .k, .eg-txt small { font-family: var(--hud-num); opacity: var(--tier-2); }
+
+/* clipped corners on the glass panels */
+.panel-side, .replay-bar, .replay-desks, .hud .stat { clip-path: var(--clip); border-radius: 0; }
+
+/* edge telemetry */
+.edge-gauges { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.eg { position: absolute; display: flex; gap: 6px; align-items: flex-end; }
+.eg-l { left: 6px; } .eg-r { right: 6px; flex-direction: row-reverse; text-align: right; }
+.eg-bar { position: relative; width: 3px; height: 70px; background: rgba(56, 232, 255, 0.12); }
+.eg-bar span { position: absolute; left: 0; bottom: 0; width: 100%; background: var(--hud-cyan);
+  box-shadow: 0 0 6px var(--hud-cyan); transition: height 0.8s ease; }
+.eg-txt { display: flex; flex-direction: column; line-height: 1.1; }
+.eg-txt b { font-size: 12px; color: var(--hud-cyan); }
+.eg-txt small { font-size: 8px; letter-spacing: 0.16em; color: #9eefff; }
+.eg.tone-amber .eg-bar span { background: var(--hud-amber); box-shadow: 0 0 6px var(--hud-amber); }
+.eg.tone-amber b { color: var(--hud-amber); }
+.eg.tone-green .eg-bar span { background: var(--hud-green); box-shadow: 0 0 6px var(--hud-green); }
+.eg.tone-green b { color: var(--hud-green); }
+.eg.tone-red .eg-bar span { background: var(--hud-red); box-shadow: 0 0 6px var(--hud-red); }
+.eg.tone-red b { color: var(--hud-red); }
+@media (max-width: 599px) { .eg-txt { display: none; } .eg-bar { height: 44px; } }
+@media (prefers-reduced-motion: reduce) { .eg-bar span { transition: none; } }
+
+/* red only for failures: a zero failure count is not red */
+.hud .stat.failed.zero .v { color: var(--hud-cyan); }

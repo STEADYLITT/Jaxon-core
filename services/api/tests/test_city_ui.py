@@ -275,6 +275,7 @@ def test_orb_shows_routing_and_phone_list_opens_panels(client, world, make_token
         assert "Jaxon → Jaxon Planner" in page.text_content("[data-panel=jaxon]")
     with city(client, world, make_token(world.alice), device="iPhone 15") as (page, problems):
         page.click("#list-toggle")
+        page.fill(".list-tools input", "content writer")  # ADR-119: departments fold on phones
         page.click(".list .agent-link:has-text('Content Writer')")
         page.wait_for_selector("[data-panel=agent] h2:has-text('Content Writer')")
         page.click("[data-panel=agent] .close")
@@ -284,6 +285,11 @@ def test_orb_shows_routing_and_phone_list_opens_panels(client, world, make_token
 
 
 # --- Phase 5: command bar -> Jaxon routing, end to end -----------------------------------------
+
+# The live stream polls and React re-renders the ticker; CI runs about 5x slower than a dev
+# machine (41 min vs 8), so stream-driven waits get 30 s there (they pass in ~1 s locally).
+STREAM_WAIT = 30_000
+
 
 def test_typing_a_command_flies_to_jaxon_and_a_real_agent_starts(client, world, make_token,
                                                                  maker, owner_db, drain):
@@ -296,6 +302,7 @@ def test_typing_a_command_flies_to_jaxon_and_a_real_agent_starts(client, world, 
     text = "Write an Instagram post about the magnetic grip"
     with city(client, world, make_token(world.alice)) as (page, problems):
         page.wait_for_selector(".label.ceo", state="attached", timeout=20_000)
+        page.click("#jarvis-core")  # ADR-103: the orb opens Jarvis
         page.fill("#command", text)
         page.click(".command-bar button.send")
         page.wait_for_selector(".cmd-msg:has-text('Sent to Jaxon')")
@@ -307,7 +314,7 @@ def test_typing_a_command_flies_to_jaxon_and_a_real_agent_starts(client, world, 
         until(page, "window.__city.flown > 0")  # the letter flew (it lasts 2.6 s on screen)
         page.wait_for_selector(f".ticker li:has-text('Steady → Jaxon: {text}')")
         w.run_once()  # Jaxon plans and routes
-        page.wait_for_selector(".ticker li:has-text('Jaxon → Content Writer')", timeout=15_000)
+        page.wait_for_selector(".ticker li:has-text('Jaxon → Content Writer')", timeout=STREAM_WAIT)
         w.run_once()  # the Content Writer starts the routed task
         owner_db.expire_all()
         routed = owner_db.scalar(select(Task).where(Task.run_id == run.id,
@@ -315,7 +322,7 @@ def test_typing_a_command_flies_to_jaxon_and_a_real_agent_starts(client, world, 
         assert routed is not None and routed.started_at is not None
         assert owner_db.scalar(select(Event.id).where(Event.task_id == routed.id,
                                                       Event.type == "task.started"))
-        page.wait_for_selector(".ticker li:has-text('Done: Draft content')", timeout=15_000)
+        page.wait_for_selector(".ticker li:has-text('Done: Draft content')", timeout=STREAM_WAIT)
         assert problems == [], problems
 
 
@@ -396,11 +403,13 @@ def test_replay_trace_and_red_letters(client, world, make_token, maker, owner_db
         # replay the last 24h from the event log
         page.click("#replay")
         page.wait_for_selector(".replay-banner")
-        page.select_option(".replay-bar select", "3600")
+        page.click(".replay-bar [data-speed='60']")
         page.wait_for_selector(".ticker li:has-text('Steady → Jaxon: Replay me later')",
                                timeout=20_000)
         assert page.locator(".command-bar").count() == 0  # no commands while replaying
+        assert page.locator("#jarvis-core").count() == 0
         page.click(".replay-bar button:has-text('Live')")
+        page.click("#jarvis-core")
         page.wait_for_selector(".command-bar")
         assert problems == [], problems
 
@@ -469,13 +478,14 @@ def test_glass_hud_renders_with_its_fonts_and_adaptive_resolution(client, world,
     Worker(maker).city_heartbeat()
     with city(client, world, make_token(world.alice)) as (page, problems):
         page.wait_for_selector("[data-stat=online]")
-        until(page, "document.fonts.check('600 16px Montserrat') && "
+        # ADR-111: HUD numbers are Oxanium, titles Orbitron, words Space Grotesk
+        until(page, "document.fonts.check('600 16px Oxanium') && "
                     "document.fonts.check('16px \"Space Grotesk\"')")
-        page.evaluate("document.fonts.load('600 16px Montserrat')")
-        until(page, "[...document.fonts].some(f => f.family.includes('Montserrat') "
+        page.evaluate("document.fonts.load('600 16px Oxanium')")
+        until(page, "[...document.fonts].some(f => f.family.includes('Oxanium') "
                     "&& f.status === 'loaded')")
         font = page.evaluate("getComputedStyle(document.querySelector('.stat .v')).fontFamily")
-        assert font.startswith('"Montserrat"') or font.startswith("Montserrat"), font
+        assert font.startswith('"Oxanium"') or font.startswith("Oxanium"), font
         until(page, "document.documentElement.dataset.cityDpr")
         dpr = float(page.evaluate("document.documentElement.dataset.cityDpr"))
         assert 0.75 <= dpr <= 2
@@ -573,6 +583,7 @@ def test_jarvis_answers_in_the_city_and_flies_there(client, world, make_token, m
     with city(client, world, make_token(world.alice)) as (page, problems):
         page.wait_for_selector(".label.ceo", state="attached", timeout=20_000)
         assert page.is_visible("[data-stat=yes]")  # the yes counter is always on screen
+        page.click("#jarvis-core")
         page.fill("#command", "how is revenue?")
         page.click(".command-bar button.ask")
         page.wait_for_selector("[data-jarvis=answer]:has-text('No sales recorded')")
