@@ -3,6 +3,7 @@ built only from real rows. Estimates say ESTIMATE and list their assumptions; MO
 MOCK. Nothing here sends, spends or publishes; Execute goes through the Launch approval.
 """
 
+import uuid
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
@@ -335,7 +336,8 @@ OPS_FILTERS = {"working": ("queued", "running"), "waiting": ("waiting_approval",
                "done": ("succeeded",), "failed": ("failed", "canceled")}
 
 
-def ops(db, tenant_id, status: str | None = None, q: str = "", limit: int = 60) -> dict:
+def ops(db, tenant_id, status: str | None = None, q: str = "", limit: int = 60,
+        run: uuid.UUID | None = None) -> dict:
     """Every command and run that went out, from real rows: what it was, its state, its
     tasks (done/failed), the agents on it, what it built, when it started and finished."""
     from .models import Artifact, ContentItem, Event, ShopProduct, WorkflowRun
@@ -343,6 +345,8 @@ def ops(db, tenant_id, status: str | None = None, q: str = "", limit: int = 60) 
     qy = select(WorkflowRun).where(WorkflowRun.tenant_id == tenant_id)
     if status in OPS_FILTERS:
         qy = qy.where(WorkflowRun.status.in_(OPS_FILTERS[status]))
+    if run is not None:
+        qy = qy.where(WorkflowRun.id == run)
     if q.strip():
         qy = qy.where(WorkflowRun.objective.ilike(f"%{q.strip()[:80]}%"))
     runs = list(db.scalars(qy.order_by(WorkflowRun.created_at.desc()).limit(limit)))
@@ -393,3 +397,97 @@ def ops(db, tenant_id, status: str | None = None, q: str = "", limit: int = 60) 
     return {"rows": rows, "counts": {k: sum(int(counts.get(s, 0)) for s in v)
                                      for k, v in OPS_FILTERS.items()}
             | {"all": sum(int(v) for v in counts.values())}}
+
+
+# --- Spend (ADR-108) -------------------------------------------------------------------
+SPEND_GROUPS = ("task", "agent", "department", "model", "tool")
+
+
+def spend(db, tenant_id, period: str = "month", group: str = "task") -> dict:
+    """What Jackson spent, from real rows only: AI calls (ModelUsage, micro-dollars) and
+    committed money (LedgerEntry commits). Grouped by task, agent, department, model or
+    tool; every line lists the runs it came from so each is clickable to its run.
+    Projected month spend is an ESTIMATE (straight line from the days so far)."""
+    import calendar
+
+    from . import cost_guard
+    from .models import Department, LedgerEntry, ModelUsage, WorkflowRun
+
+    group = group if group in SPEND_GROUPS else "task"
+    now = datetime.now(UTC)
+    day = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    since = day if period == "day" else day.replace(day=1)
+    agents = list(db.scalars(select(Agent).where(Agent.tenant_id == tenant_id)))
+    by_kind = {a.task_kind: a for a in agents}
+    depts = {d.id: d.name for d in db.scalars(select(Department).where(
+        Department.tenant_id == tenant_id))}
+    tasks = {}
+    items: list[dict] = []
+    for u in db.scalars(select(ModelUsage).where(ModelUsage.tenant_id == tenant_id,
+                                                 ModelUsage.created_at >= since)):
+        items.append({"run": u.run_id, "task": u.task_id, "usd": u.cost_usd_micros / 1e6,
+                      "model": f"{u.provider}/{u.model}", "tool": "AI model",
+                      "mock": u.mode == "mock"})
+    for e in db.scalars(select(LedgerEntry).where(LedgerEntry.tenant_id == tenant_id,
+                                                  LedgerEntry.kind == "commit",
+                                                  LedgerEntry.created_at >= since)):
+        items.append({"run": e.run_id, "task": e.task_id, "usd": e.amount_cents / 100,
+                      "model": None, "tool": e.description.split(":")[0][:60] or "money",
+                      "mock": False})
+    tids = {i["task"] for i in items if i["task"]}
+    if tids:
+        tasks = {t.id: t for t in db.scalars(select(Task).where(Task.id.in_(tids)))}
+    runs = {i["run"] for i in items}
+    objectives = {r.id: r.objective for r in db.scalars(select(WorkflowRun).where(
+        WorkflowRun.id.in_(runs)))} if runs else {}
+
+    def key(i):
+        t = tasks.get(i["task"])
+        kind = t.kind if t else None
+        a = by_kind.get(kind) if kind else None
+        if group == "task":
+            return t.title if t else (objectives.get(i["run"]) or "run")[:120]
+        if group == "agent":
+            return a.name if a else "No agent (Steady's command)"
+        if group == "department":
+            return depts.get(a.department_id) if a and a.department_id else "Unassigned"
+        if group == "model":
+            return i["model"] or "Not an AI call"
+        return i["tool"]
+
+    lines: dict = {}
+    for i in items:
+        k = key(i)
+        ln = lines.setdefault(k, {"name": k, "usd": 0.0, "calls": 0, "mock": 0, "runs": {}})
+        ln["usd"] += i["usd"]
+        ln["calls"] += 1
+        ln["mock"] += i["mock"]
+        r = ln["runs"].setdefault(str(i["run"]), 0.0)
+        ln["runs"][str(i["run"])] = r + i["usd"]
+    out = []
+    for ln in sorted(lines.values(), key=lambda x: -x["usd"]):
+        top = sorted(ln["runs"].items(), key=lambda x: -x[1])[:5]
+        out.append({"name": ln["name"], "usd": round(ln["usd"], 4), "calls": ln["calls"],
+                    "mock": ln["mock"] == ln["calls"],
+                    "runs": [{"id": rid, "usd": round(v, 4),
+                              "objective": (objectives.get(uuid.UUID(rid)) or "")[:120]}
+                             for rid, v in top],
+                    "more_runs": max(0, len(ln["runs"]) - len(top))})
+    total = round(sum(i["usd"] for i in items), 4)
+    ai = cost_guard.spend(db, tenant_id)
+    b = ai["budget_usd"]
+    days = calendar.monthrange(now.year, now.month)[1]
+    elapsed = max(1.0, (now - day.replace(day=1)).total_seconds() / 86400)
+    projected = round(ai["month_usd"] / elapsed * days, 2)
+    return {"period": period, "group": group, "groups": list(SPEND_GROUPS),
+            "total_usd": total, "lines": out,
+            "ai": {"today_usd": ai["today_usd"], "month_usd": ai["month_usd"],
+                   "budget_usd": b, "pct": ai["pct"], "guard_on": ai["guard_on"],
+                   "remaining_usd": round(max(0.0, b - ai["month_usd"]), 2) if b else None},
+            "projected": {"label": "ESTIMATE", "month_usd": projected,
+                          "assumptions": [f"straight line: ${ai['month_usd']:.2f} over "
+                                          f"{elapsed:.1f} day(s) so far, times {days} days "
+                                          "in the month",
+                                          "AI spend only; no new launches or price changes"],
+                          "over_budget": bool(b and projected > b)},
+            "mock_note": "MOCK lines are test calls that cost nothing real."}

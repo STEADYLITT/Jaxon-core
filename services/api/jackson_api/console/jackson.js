@@ -279,11 +279,16 @@
   // --- Ops list (ADR-107) ---------------------------------------------------------------
   let opsFilter = "all";
   let opsQuery = "";
-  loaders.opsList = async function () {
+  loaders.opsList = async function (runId) {
     const box = $("tab-ops");
     try {
-      const r = await api(`/app/ops?${opsFilter !== "all" ? `status=${opsFilter}&` : ""}q=${encodeURIComponent(opsQuery)}`);
+      const r = await api(`/app/ops?${runId ? `run=${runId}&` : ""}${opsFilter !== "all" && !runId ? `status=${opsFilter}&` : ""}q=${encodeURIComponent(runId ? "" : opsQuery)}`);
       clear(box);
+      if (runId) {
+        const back = el("button", "btn44 ghost", "← All of Ops");
+        back.addEventListener("click", () => { location.hash = "ops"; });
+        box.appendChild(back);
+      }
       const chips = el("div", "chips44");
       [["all", "All"], ["working", "Working"], ["waiting", "Waiting on you"], ["done", "Done"],
         ["failed", "Failed"]].forEach(([k, label]) => {
@@ -320,9 +325,80 @@
     } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load Ops (${e.message}).`)); }
   };
 
+  // --- Spend (ADR-108) ------------------------------------------------------------------
+  let spendPeriod = "month";
+  let spendGroup = "task";
+  const usd4 = (n) => (n > 0 && n < 0.01 ? `$${n.toFixed(4)}` : `$${Number(n).toFixed(2)}`);
+  loaders.spend = async function () {
+    const box = $("tab-spend");
+    try {
+      const s = await api(`/app/spend?period=${spendPeriod}&group=${spendGroup}`);
+      clear(box);
+      const top = card("spend-top", "AI spend");
+      const k = el("div", "kpis44");
+      const kpi = (label, v, cls = "") => {
+        const d = el("div", `kpi44 ${cls}`); d.appendChild(el("b", "", v)); d.appendChild(el("span", "", label)); k.appendChild(d);
+      };
+      kpi("today", usd4(s.ai.today_usd));
+      kpi("this month", usd4(s.ai.month_usd));
+      kpi("cap left", s.ai.remaining_usd != null ? usd4(s.ai.remaining_usd) : "no cap set",
+        s.ai.guard_on ? "hot" : "");
+      kpi("projected month (ESTIMATE)", usd4(s.projected.month_usd), s.projected.over_budget ? "hot" : "est");
+      top.appendChild(k);
+      if (s.ai.budget_usd) {
+        const bar = el("div", "bar44"); const f = el("span", "", "");
+        f.style.width = `${Math.min(100, Math.round((s.ai.pct || 0) * 100))}%`; bar.appendChild(f); top.appendChild(bar);
+        top.appendChild(el("p", "meta", `${Math.round((s.ai.pct || 0) * 100)}% of the $${s.ai.budget_usd} monthly AI cap` +
+          (s.ai.guard_on ? " · non-essential agents are paused" : "")));
+      }
+      const as = el("ul", "assume44");
+      s.projected.assumptions.forEach((a) => as.appendChild(el("li", "", `ESTIMATE assumption: ${a}`)));
+      top.appendChild(as);
+      box.appendChild(top);
+      const chips = el("div", "chips44");
+      [["day", "Today"], ["month", "This month"]].forEach(([p, label]) => {
+        const b = el("button", `chip44${p === spendPeriod ? " on" : ""}`, label);
+        b.dataset.period = p;
+        b.addEventListener("click", () => { spendPeriod = p; loaders.spend(); });
+        chips.appendChild(b);
+      });
+      box.appendChild(chips);
+      const g = el("div", "chips44");
+      s.groups.forEach((x) => {
+        const b = el("button", `chip44${x === spendGroup ? " on" : ""}`, `By ${x}`);
+        b.dataset.group = x;
+        b.addEventListener("click", () => { spendGroup = x; loaders.spend(); });
+        g.appendChild(b);
+      });
+      box.appendChild(g);
+      const list = card("spend-lines", `${spendPeriod === "day" ? "Today" : "This month"}: ${usd4(s.total_usd)}`);
+      if (!s.lines.length) list.appendChild(el("p", "quiet", "Nothing spent in this period."));
+      s.lines.forEach((ln) => {
+        const row = el("details", "sline");
+        const sm = el("summary", "");
+        sm.appendChild(el("span", "", ln.name));
+        if (ln.mock) sm.appendChild(el("span", "chip est", "MOCK"));
+        sm.appendChild(el("b", "", usd4(ln.usd)));
+        row.appendChild(sm);
+        row.appendChild(el("p", "meta", `${ln.calls} charge(s)`));
+        ln.runs.forEach((r) => {
+          const a = el("a", "srun", `${usd4(r.usd)} · ${r.objective || r.id.slice(0, 8)}`);
+          a.href = `#ops/run/${r.id}`;
+          a.dataset.run = r.id;
+          row.appendChild(a);
+        });
+        if (ln.more_runs) row.appendChild(el("p", "meta", `+ ${ln.more_runs} more run(s)`));
+        list.appendChild(row);
+      });
+      box.appendChild(list);
+      box.appendChild(el("p", "quiet c44", s.mock_note));
+    } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load Spend (${e.message}).`)); }
+  };
+
   loaders.ops = async function () {
     const parts = location.hash.replace("#", "").split("/");
     if (parts[1] === "launch" && parts[2]) return pipelineView(parts[2]);
+    if (parts[1] === "run" && parts[2] && loaders.opsList) return loaders.opsList(parts[2]);
     if (loaders.opsList) return loaders.opsList();
     const box = $("tab-ops"); clear(box); box.appendChild(card("", "Ops"));
   };

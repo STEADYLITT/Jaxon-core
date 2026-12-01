@@ -525,3 +525,16 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .badge44.s-waiting_approval { border-color: #ffd24a; color: #ffd24a; margin-left: 0; }
 .badge44.s-failed, .badge44.s-canceled { border-color: #ff6b6b; color: #ff9a9a; margin-left: 0; }
 .built44 { margin: .3rem 0 0; font-size: .8rem !important; color: #b8c6d8; }
+/* ADR-108: Spend */
+.kpis44 { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .5rem; }
+.kpis44 .kpi44 { display: grid; gap: .1rem; padding: .6rem .7rem; border-radius: 12px; background: #0d1524; }
+.kpis44 .kpi44 b { font-size: 1.2rem; color: #f2f8ff; }
+.kpis44 .kpi44 span { font-size: .75rem; color: #8a97ab; }
+.kpis44 .kpi44.est b { color: #ffd24a; }
+.kpis44 .kpi44.hot b { color: #ff9a9a; }
+.assume44 { margin: .5rem 0 0; font-size: .78rem !important; color: #8a97ab !important; }
+.sline { border-top: 1px solid rgba(143, 216, 255, .07); padding: .5rem 0; }
+.sline summary { display: flex; gap: .5rem; align-items: baseline; cursor: pointer; color: #f2f8ff; }
+.sline summary span:first-child { flex: 1; overflow-wrap: anywhere; }
+.sline summary b { color: #38e8ff; }
+.srun { display: block; padding: .3rem 0 .3rem .8rem; color: #38e8ff; font-size: .85rem; overflow-wrap: anywhere; }

@@ -1580,3 +1580,51 @@ def test_app_ops_shots(client, world, make_token, maker, owner_db, drain, where)
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-ops-waiting.png"), full_page=where == "phone")
         assert not errors, errors
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_app_spend_shots(client, world, make_token, maker, owner_db, drain, where,
+                         monkeypatch):
+    """ADR-108: Spend: line items by task/agent/department/model/tool, each clickable to
+    its run, cap left, projected month (ESTIMATE); the City's AI cost links here."""
+    import uuid as _uuid
+
+    from conftest import new_run
+    from test_console_ui import console
+
+    from jackson_api.db import bind_tenant
+    from jackson_api.models import LedgerEntry, ModelUsage
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("MODEL_MONTHLY_BUDGET_USD", "20")
+    seed(owner_db, world, maker)
+    rid = _uuid.UUID(new_run(client, world, make_token, objective="Find a trades course niche"))
+    Worker(maker, retry_base_seconds=0).run_once()
+    bind_tenant(owner_db, world.tenant_a)
+    owner_db.add_all([
+        ModelUsage(tenant_id=world.tenant_a, run_id=rid, provider="anthropic", model="big",
+                   mode="live", profile="standard", input_tokens=1, output_tokens=1,
+                   cost_usd_micros=1_520_000),
+        LedgerEntry(tenant_id=world.tenant_a, run_id=rid, kind="commit", amount_cents=300,
+                    description="fal.ai: image", idempotency_key=f"x-{_uuid.uuid4()}")])
+    owner_db.commit()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        sel = "#ai-spend-link" if where == "phone" else "#hud-spend-link"
+        page.wait_for_selector(sel)
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-city-link.png"))
+        assert page.get_attribute(sel, "href") == "/console#spend"
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.evaluate("location.hash = 'spend'")
+        page.wait_for_selector("#tab-spend .sline")
+        page.click("#tab-spend .sline summary")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-spend.png"), full_page=where == "phone")
+        page.click("#tab-spend .srun")
+        page.wait_for_selector(f"#tab-ops .op44[data-run='{rid}']")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-spend-run.png"))
+        assert not errors, errors

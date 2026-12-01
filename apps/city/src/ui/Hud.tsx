@@ -22,6 +22,9 @@ export function Hud() {
       {items.map(([k, label, v]) => (
         <div key={k} className={`stat ${k}${k === "ai" && ai?.guard_on ? " hot" : ""}`} data-stat={k}>
           <span className="v">{v}</span><span className="k">{label}</span>
+          {k === "ai" && (
+            <a className="spend-link" id="hud-spend-link" href="/console#spend">What did I spend on? →</a>
+          )}
         </div>
       ))}
     </header>

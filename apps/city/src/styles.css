@@ -635,3 +635,7 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 /* ADR-099: Whop webhook log in Live data */
 .panel-side .wh-log { margin: 4px 0 0; padding-left: 16px; font-size: 0.7rem; }
 .panel-side .wh-log li.warn { color: #ffb020; }
+/* ADR-108: AI cost → the console's Spend page */
+.hud .stat .spend-link { display: block; margin-top: 2px; font-size: 10px; color: #38e8ff;
+  text-decoration: none; pointer-events: auto; }
+.hud .stat .spend-link:hover { text-decoration: underline; }

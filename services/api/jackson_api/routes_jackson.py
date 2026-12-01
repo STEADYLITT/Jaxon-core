@@ -172,11 +172,20 @@ def app_retry_step(tenant_id: uuid.UUID, lid: uuid.UUID, sid: uuid.UUID,
 
 @router.get("/tenants/{tenant_id}/app/ops")
 def app_ops(tenant_id: uuid.UUID, member: TenantMember, db: DB, status: str | None = None,
-            q: str = "") -> dict:
+            q: str = "", run: uuid.UUID | None = None) -> dict:
     """ADR-107: every command that went out, its state, tasks, agents, builds and times."""
     from .app44 import ops
 
-    return ops(db, tenant_id, status, q)
+    return ops(db, tenant_id, status, q, run=run)
+
+
+@router.get("/tenants/{tenant_id}/app/spend")
+def app_spend(tenant_id: uuid.UUID, member: TenantMember, db: DB, period: str = "month",
+              group: str = "task") -> dict:
+    """ADR-108: what Jackson spent, line by line, each line clickable to its runs."""
+    from .app44 import spend
+
+    return spend(db, tenant_id, "day" if period == "day" else "month", group)
 
 
 @router.get("/tenants/{tenant_id}/jackson/home")
