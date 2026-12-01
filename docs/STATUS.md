@@ -1,6 +1,6 @@
 # Jackson OS: status
 
-_Last updated: 1 December 2026, overnight: "make Jackson DO real things with what is LIVE"._
+_Last updated: 1 December 2026, evening: Whop people, the webhook log, tile warnings, the quality gate and customers. The overnight list is below it._
 
 Rules held throughout:
 - No Railway changes.
@@ -8,6 +8,20 @@ Rules held throughout:
 - Nothing published, posted, sent or charged without an approval.
 - Real data only (Rule Zero); MOCK is labelled.
 - Every change went in as its own PR, with tests and desktop and phone screenshots, and merged only when CI was green.
+
+## What changed this evening
+
+| PR | What Steady gets |
+|---|---|
+| #103 | **Whop names and purchase history.** The week plan and contact drafts say who each member is (name or @username exactly as Whop sends it) and what they bought: count, total and last purchase. Only you see names; anyone else sees ids. A member Whop sent no name for shows as "member <id> (no name from Whop)". Nothing is invented. |
+| #104 | **Whop webhook log and Test event.** Every call to the webhook is logged with "signature OK" or the exact reason it was refused: secret not set, missing headers, stale timestamp, or a secret that doesn't match (re-copy it). A verified sale or join lights up the City and console in the same moment. "Send a test event" proves the secret works and changes nothing. In the console under Live data, and in the City under "Live data →". |
+| #105 | **Tile warnings fixed.** They were partly stale. The YouTube tile named the API key even when it was set, and MOCK or ERROR tiles were cached for 10 minutes. Now each tile names only what is actually missing and re-checks on every load. |
+| #106 | **Draft quality gate** (a proposal, built as rules at no model cost). Every number and link in a Claude draft must come from the real facts. No shouting, and emails keep the opt-out. A draft that fails falls back to the template, and the card says why. |
+| #107 | **Customers (owner only).** Top spenders, the most recent buyers, and lapsed members who spent the most, from real Whop history, on the Money page. |
+
+Design notes: `docs/adr/0098` to `0102`. Screenshots: `docs/city-shots/44-whop-people` to `48-customers`.
+
+**The webhook, once WHOP_WEBHOOK_SECRET is set:** open Live data and press "Send a test event". It should say "signature OK". Then real Whop calls appear in the same list. If one is refused, the line says why.
 
 ## What changed overnight
 
@@ -36,13 +50,16 @@ Nothing is blocked; these only move when you act.
    - today's week-plan actions;
    - the Shopify draft batch (one yes);
    - the Apify search step of each scan (capped).
-2. **Live tiles need two variables to fill in:** `YOUTUBE_CHANNEL_IDS` (your channel ids) for YouTube stats, and `RESEND_API_KEY` for delivery stats. Live data shows which tiles are MOCK and why.
-3. **Key ages:** the Safety section lists any key at 90+ days to rotate.
-4. **Morning email:** switch "Morning scan + email" on if you want the brief emailed. It replaces the automatic email-less daily scan.
+2. **Live tiles:** each MOCK tile now names exactly the variable it is missing. If `YOUTUBE_CHANNEL_IDS` and `RESEND_API_KEY` are already set in Railway, the tiles turn LIVE on the next load after this deploy.
+3. **Whop webhook:** set `WHOP_WEBHOOK_SECRET`, then press "Send a test event" under Live data.
+4. **Key ages:** the Safety section lists any key at 90+ days to rotate.
+5. **Morning email:** switch "Morning scan + email" on if you want the brief emailed. It replaces the automatic email-less daily scan.
 
 ## Proposed next (not built; nothing here sends, spends or publishes)
 1. **Approval expiry and a daily digest.** On hold, as you asked.
 2. **External uptime ping.** A third-party monitor of `/health` that texts you when the app is down. It needs a monitor account.
-3. **Draft quality gate.** A second Claude check for claims and brand voice before a draft reaches Approvals. It adds a small cost per draft.
-4. **Whop promo-code usage.** Read how often BLACKFRIDAY and REPLAY1 were used, if Whop exposes it. You skipped this for now.
-5. **Real-time Whop member names in the week plan.** Show names instead of ids if Whop returns them, so contact drafts can be addressed personally.
+3. **Whop promo-code usage.** Read how often BLACKFRIDAY and REPLAY1 were used, if Whop exposes it. You skipped this for now.
+4. **Backfill purchase history.** A one-off owner-approved Whop sync that fills every member's history from all past payments. Read-only on Whop; it only reads.
+5. **Brand-voice check with Claude.** A second, model-based check on top of the rules gate. It adds a small cost per draft.
+
+Built from the earlier list: the draft quality gate (#106, as rules) and Whop member names (#103).
