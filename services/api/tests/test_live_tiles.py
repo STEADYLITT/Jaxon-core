@@ -102,3 +102,31 @@ def test_not_configured_is_mock_and_failures_are_errors(client, world, alice, mo
     assert "Resend HTTP 401" in t["resend"]["note"]
     other = client.get(f"/tenants/{world.tenant_b}/tiles", headers=alice)
     assert other.status_code in (403, 404)
+
+
+def test_warnings_name_only_what_is_missing_and_never_go_stale(client, world, alice,
+                                                               monkeypatch):
+    """ADR-100: the YouTube warning names only the missing variable; MOCK and ERROR tiles
+    aren't cached, so setting a variable or a recovered API shows on the next load."""
+    monkeypatch.setenv("YOUTUBE_API_KEY", "yt-key")
+    t = by(client.get(f"/tenants/{world.tenant_a}/tiles", headers=alice).json()["tiles"])
+    assert t["youtube"]["note"].startswith("set YOUTUBE_CHANNEL_IDS (your channel ids")
+    assert "YOUTUBE_API_KEY" not in t["youtube"]["note"]
+    assert t["resend"]["note"] == "set RESEND_API_KEY"
+    monkeypatch.setenv("YOUTUBE_CHANNEL_IDS", "UC1")
+    monkeypatch.setattr(analytics, "_new_client",
+                        lambda: httpx.Client(transport=httpx.MockTransport(yt)))
+    t = by(client.get(f"/tenants/{world.tenant_a}/tiles", headers=alice).json()["tiles"])
+    assert t["youtube"]["state"] == "LIVE" and not t["youtube"]["cached"]  # not stale
+    monkeypatch.setenv("RESEND_API_KEY", "re_key")
+    calls = []
+
+    def flaky(req):
+        calls.append(1)
+        return httpx.Response(503) if len(calls) == 1 else resend(req)
+    monkeypatch.setattr(L, "_http", lambda: httpx.Client(
+        base_url="https://api.resend.com", transport=httpx.MockTransport(flaky)))
+    t = by(client.get(f"/tenants/{world.tenant_a}/tiles", headers=alice).json()["tiles"])
+    assert t["resend"]["state"] == "ERROR"
+    t = by(client.get(f"/tenants/{world.tenant_a}/tiles", headers=alice).json()["tiles"])
+    assert t["resend"]["state"] == "LIVE"  # the error wasn't kept for 10 minutes
