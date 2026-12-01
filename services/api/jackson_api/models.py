@@ -1199,6 +1199,26 @@ class WhopMember(Base):
     updated_at: Mapped[datetime] = _updated()
 
 
+class WebhookReceipt(Base):
+    """ADR-099: every call to a Jackson webhook, signature OK or failed, and why."""
+
+    __tablename__ = "webhook_receipts"
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id"), nullable=False, index=True
+    )
+    source: Mapped[str] = mapped_column(String(16), nullable=False)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True),
+                                                  server_default=func.now(), nullable=False)
+    event_type: Mapped[str | None] = mapped_column(String(64))
+    event_id: Mapped[str | None] = mapped_column(String(128))
+    signature_ok: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    status_code: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[str | None] = mapped_column(String(300))
+    result: Mapped[str | None] = mapped_column(String(300))
+    test: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+
+
 PAYOUT_LINES = ("clips", "creators")
 
 

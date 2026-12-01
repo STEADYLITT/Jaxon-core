@@ -136,18 +136,36 @@ def _key(secret: str) -> bytes:
     return secret.encode()
 
 
-def verify_webhook(secret: str, headers: dict, body: bytes, tolerance_s: int = 300) -> bool:
+def check_webhook(secret: str, headers: dict, body: bytes,
+                  tolerance_s: int = 300) -> tuple[bool, str]:
+    """(ok, reason): ADR-099 says exactly why a call was refused (never the secret)."""
     msg_id = headers.get("webhook-id") or ""
     ts = headers.get("webhook-timestamp") or ""
     sigs = headers.get("webhook-signature") or ""
-    if not (msg_id and ts.isdigit() and sigs and secret):
-        return False
+    if not secret:
+        return False, "WHOP_WEBHOOK_SECRET is not set"
+    if not (msg_id and sigs):
+        return False, "no Standard Webhooks signature headers (webhook-id / webhook-signature)"
+    if not ts.isdigit():
+        return False, "missing or bad webhook-timestamp header"
     if abs(time.time() - int(ts)) > tolerance_s:
-        return False  # stale or replayed
+        return False, f"timestamp is {abs(int(time.time()) - int(ts))} s off (stale or " \
+                      "replayed; the server clock or a resend)"
+    try:
+        key = _key(secret)
+    except (ValueError, TypeError):
+        return False, "WHOP_WEBHOOK_SECRET isn't a valid whsec_ secret (re-copy it from Whop)"
     expected = base64.b64encode(hmac.new(
-        _key(secret), f"{msg_id}.{ts}.".encode() + body, hashlib.sha256).digest()).decode()
-    return any(hmac.compare_digest(expected, part.split(",", 1)[1])
-               for part in sigs.split() if part.startswith("v1,"))
+        key, f"{msg_id}.{ts}.".encode() + body, hashlib.sha256).digest()).decode()
+    if any(hmac.compare_digest(expected, part.split(",", 1)[1])
+           for part in sigs.split() if part.startswith("v1,")):
+        return True, "signature OK"
+    return False, "signature doesn't match: WHOP_WEBHOOK_SECRET isn't this webhook's secret " \
+                  "(re-copy it from Whop → Developer → Webhooks)"
+
+
+def verify_webhook(secret: str, headers: dict, body: bytes, tolerance_s: int = 300) -> bool:
+    return check_webhook(secret, headers, body, tolerance_s)[0]
 
 
 def sign(secret: str, msg_id: str, ts: int, body: bytes) -> str:

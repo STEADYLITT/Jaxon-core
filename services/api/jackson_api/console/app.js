@@ -766,6 +766,7 @@ function renderHome(h) {
   loadMoney();
   loadScans();
   loadTiles(false);
+  loadWebhook();
   loadWork();
   loadSafety();
 }
@@ -899,6 +900,23 @@ async function loadSafety() {
   } catch (e) { $("sf-sum").textContent = `Couldn't load safety (${e.message}).`; }
 }
 
+// ADR-099: the Whop webhook: is the secret set, and the last calls (signature, reason).
+async function loadWebhook() {
+  try {
+    const r = await api("/webhooks/whop");
+    const last = r.receipts[0];
+    $("wh-sum").textContent = (r.secret_set ? "WHOP_WEBHOOK_SECRET is set." :
+      "WHOP_WEBHOOK_SECRET is not set: Whop's calls are refused until it is.") +
+      (last ? ` Last call ${ago(last.at)}: ${last.signature_ok ? "signature OK" : "REFUSED"}.` :
+        " No call received yet.");
+    const ol = $("wh-log"); clear(ol);
+    r.receipts.forEach((x) => li(ol, `${ago(x.at)} · ${x.test ? "TEST · " : ""}` +
+      `${x.event_type || "(no event type)"} · ${x.signature_ok ? "signature OK" : "refused"}` +
+      ` (${x.status_code})` + (x.signature_ok ? (x.result ? ` · ${x.result}` : "") : ` · ${x.reason}`),
+      x.signature_ok ? "" : "warn"));
+  } catch (e) { $("wh-sum").textContent = `Couldn't load the webhook log (${e.message}).`; }
+}
+
 async function loadHome() {
   try { renderHome(await api("/jackson/home")); } catch (e) {
     $("jk-directive").textContent = `Couldn't load Jackson's home (${e.message}).`;
@@ -955,6 +973,14 @@ function wireHome() {
     } catch (e) { $("jk-msg").textContent = `Couldn't build the preview (${e.message}).`; }
   });
   $("lt-refresh").addEventListener("click", () => loadTiles(true));
+  $("wh-test").addEventListener("click", async () => {  // ADR-099: changes nothing
+    try {
+      const r = await api("/webhooks/whop/test", { method: "POST" });
+      $("jk-msg").textContent = r.ok ? "Test event: signature OK. Nothing was changed."
+        : `Test event refused: ${r.reason}`;
+    } catch (e) { $("jk-msg").textContent = `Couldn't run the test (${e.message}).`; }
+    loadWebhook();
+  });
   $("jk-scan").addEventListener("click", async () => {
     $("jk-msg").textContent = "Scanning...";
     try {

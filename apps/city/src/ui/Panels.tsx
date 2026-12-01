@@ -712,6 +712,40 @@ interface LiveTile {
 }
 
 /** Live data (ADR-092): real reads from every LIVE connector, each with when it was read. */
+interface WebhookLog {
+  secret_set: boolean;
+  receipts: { at: string; event_type: string | null; signature_ok: boolean; status_code: number;
+    reason: string | null; result: string | null; test: boolean }[];
+}
+
+/** ADR-099: the Whop webhook's last calls (signature OK or refused, and why). */
+function WebhookBlock() {
+  const [w, setW] = useState<WebhookLog | null>(null);
+  const [msg, setMsg] = useState("");
+  const load = () => api<WebhookLog>("/webhooks/whop").then(setW).catch(() => undefined);
+  useEffect(() => { load(); const i = window.setInterval(load, 5000); return () => window.clearInterval(i); }, []);
+  async function test() {
+    try {
+      const r = await post<{ ok: boolean; reason: string }>("/webhooks/whop/test", {});
+      setMsg(r.ok ? "Test event: signature OK. Nothing changed." : `Refused: ${r.reason}`);
+    } catch (e) { setMsg((e as Error).message); }
+    load();
+  }
+  if (!w) return null;
+  const last = w.receipts[0];
+  return (
+    <div className="lt-card wh" data-webhook>
+      <div className="lt-top"><b>Whop webhook</b>
+        <span className={`badge ${w.secret_set ? "live" : "mock"}`}>{w.secret_set ? "SECRET SET" : "NO SECRET"}</span></div>
+      <p className="muted note">{last ? `Last call ${timeAgo(last.at)}: ${last.signature_ok ? "signature OK" : "refused"}` : "No call received yet."}
+        <button className="mini" onClick={test}>Send a test event</button></p>
+      <ol className="wh-log">{w.receipts.slice(0, 5).map((x, i) => (
+        <li key={i} className={x.signature_ok ? "" : "warn"}>{timeAgo(x.at)} · {x.test ? "TEST · " : ""}{x.event_type ?? "(no type)"} · {x.signature_ok ? (x.result ?? "OK") : x.reason}</li>))}</ol>
+      {msg && <p className="msg">{msg}</p>}
+    </div>
+  );
+}
+
 function LiveDataPanel() {
   const setFocus = useCity((st) => st.setFocus);
   const [t, setT] = useState<LiveTile[] | null>(null);
@@ -731,6 +765,7 @@ function LiveDataPanel() {
       {err && <p className="msg">{err}</p>}
       {t === null && !err && <p className="muted">Reading…</p>}
       <div className="lt-grid">
+        <WebhookBlock />
         {(t ?? []).map((x) => (
           <div key={x.key} className={`lt-card ${x.state.toLowerCase()}`} data-tile={x.key}>
             <div className="lt-top"><b>{x.label}</b><span className={`badge ${x.state.toLowerCase()}`}>{x.state}</span></div>
