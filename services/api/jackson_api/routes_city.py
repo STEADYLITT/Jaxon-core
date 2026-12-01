@@ -365,6 +365,31 @@ def city_state(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     return out
 
 
+@router.post("/tenants/{tenant_id}/city/agents/{agent_id}/cancel-request", status_code=201)
+def cancel_request(tenant_id: uuid.UUID, agent_id: uuid.UUID, writer: TenantWriter,
+                   db: DB) -> dict:
+    """ADR-117: "Cancel this task" on an agent's monitor files an approval; it never cancels
+    by itself. Approving it in the inbox stops the run."""
+    from .monitor_cancel import request
+    from .runs import CommandError
+
+    _admin(writer)
+    a = _get_agent(db, tenant_id, agent_id)
+    task = db.get(Task, a.current_task_id) if a.current_task_id else None
+    if task is None:
+        raise HTTPException(409, "this agent has no task to cancel")
+    target = db.get(WorkflowRun, task.run_id)
+    try:
+        run, ap = request(db, tenant_id, writer.user_id, target)
+    except CommandError as e:
+        db.rollback()
+        raise HTTPException(e.status, {"code": e.code, "message": e.message}) from None
+    out = {"approval_id": str(ap.id), "run_id": str(run.id), "target_run": str(target.id),
+           "status": "waiting for your yes"}
+    db.commit()
+    return out
+
+
 @router.get("/tenants/{tenant_id}/city/brain")
 def city_brain(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     """ADR-110: the Second Brain graph (memories, businesses, customers; names owner only)."""

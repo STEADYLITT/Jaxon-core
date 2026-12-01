@@ -170,8 +170,12 @@ export function AgentPanel({ id }: { id: string }) {
     <Shell title={d.name} label="agent" onClose={() => setFocus(back)}>
       <p className="role">{d.role}</p>
       {!useCity.getState().shareToken && (
-        <button type="button" className="follow-btn" id="follow-agent"
-          onClick={() => setFocus({ kind: "follow", id })}>Follow {d.name} →</button>
+        <span className="agent-links">
+          <button type="button" className="follow-btn" id="follow-agent"
+            onClick={() => setFocus({ kind: "follow", id })}>Follow {d.name} →</button>
+          <button type="button" className="follow-btn" id="open-monitor"
+            onClick={() => setFocus({ kind: "monitor", id, from: focus })}>Monitor →</button>
+        </span>
       )}
       <p data-state={st} className="state"><span className="dot" />{STATE[st]}{d.model ? ` · ${d.model}` : ""}</p>
       <dl className="stats">
@@ -880,6 +884,45 @@ function SafetyPanel() {
   );
 }
 
+/** ADR-117: an agent's monitor, big. Cancel never cancels: it files an approval. */
+function MonitorPanel({ id }: { id: string }) {
+  const setFocus = useCity((st) => st.setFocus);
+  const focus = useCity((st) => st.focus);
+  const [d] = useEvery(() => api<AgentDetail>(`/city/agents/${id}`), [id], 3000);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const back = focus && focus.kind === "monitor" ? (focus.from ?? null) : null;
+  async function cancel() {
+    if (!d?.current_task) return;
+    if (!window.confirm(`Ask to cancel "${d.current_task.title}"?\n\nThis files an approval in your ` +
+      "inbox. Nothing stops until you approve it there.")) return;
+    setBusy(true); setMsg("");
+    try {
+      await post(`/city/agents/${id}/cancel-request`, {});
+      setMsg("Filed. It's in your inbox, waiting for your yes; nothing has stopped yet.");
+    } catch (e) { setMsg((e as Error).message); }
+    setBusy(false);
+  }
+  if (!d) return <Shell title="Monitor" label="monitor" onClose={() => setFocus(back)}><p className="muted">Loading…</p></Shell>;
+  const log = d.log.slice(0, 12).reverse();
+  return (
+    <Shell title={`${d.name} · monitor`} label="monitor" onClose={() => setFocus(back)}>
+      <div className="big-screen" data-monitor={id}>
+        <div className="task">{d.current_task ? d.current_task.title : "no task right now"}
+          {d.time_on_task_s != null ? <small> · {d.time_on_task_s}s on it</small> : null}</div>
+        <ol className="lines">{log.length ? log.map((e) => <li key={e.id}>{String(e.payload["line"] ?? describe(e))}</li>)
+          : <li className="muted">No log lines yet.</li>}</ol>
+        {d.tools.length > 0 && <p className="tools">{d.tools.slice(0, 5).map((e) => describe(e)).join(" · ")}</p>}
+      </div>
+      {d.current_task && (
+        <button type="button" className="cancel-ask" id="monitor-cancel" disabled={busy} onClick={cancel}>
+          Cancel this task (asks your approval)</button>
+      )}
+      {msg && <p className="muted" role="status" id="monitor-msg">{msg}</p>}
+    </Shell>
+  );
+}
+
 /** ADR-115: an envelope, opened: the real event as a letter. */
 function LetterPanel({ eventId }: { eventId: number }) {
   const setFocus = useCity((st) => st.setFocus);
@@ -943,6 +986,7 @@ export function Panels() {
     case "safety": return <SafetyPanel />;
     case "brain": return <SecondBrain />;
     case "letter": return <LetterPanel eventId={focus.eventId} />;
+    case "monitor": return <MonitorPanel id={focus.id} />;
     case "company": return focus.agent
       ? <DeskPanel id={focus.id} agent={focus.agent} chief={focus.chief} />
       : <CompanyPanel id={focus.id} chief={focus.chief} />;

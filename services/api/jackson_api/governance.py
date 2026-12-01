@@ -198,7 +198,11 @@ def decide_approval(db: Session, approval: Approval, user_id: uuid.UUID, approve
     approval.decided_by = user_id
     approval.decided_at = func.now()
     approval.decision_note = note
-    if approve:
+    from .monitor_cancel import on_approved
+
+    if approve and on_approved(db, approval, task, run, user_id):  # ADR-117
+        pass
+    elif approve:
         if task.status == TaskState.WAITING_APPROVAL.value:
             task.status = TaskState.QUEUED.value
             task.next_attempt_at = None

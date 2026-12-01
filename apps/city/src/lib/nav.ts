@@ -59,7 +59,7 @@ export function crumbs(f: Focus, s: Snapshot | null): Crumb[] {
     out.push({ label: a?.name ?? "Agent", focus: f });
   } else {
     const names: Record<string, string> = { ceo: "CEO tower", jaxon: "Jaxon", board: "Idea board",
-      factory: "Agent Factory", farm: "Agent Farm", letter: "Letter", follow: "Following", readiness: "Launch readiness", livedata: "Live data",
+      factory: "Agent Factory", farm: "Agent Farm", letter: "Letter", follow: "Following", monitor: "Monitor", readiness: "Launch readiness", livedata: "Live data",
       activity: "Work timeline", safety: "Safety", brain: "Second Brain", trace: "Trace",
       venture: "Venture", company: "Company" };
     out.push({ label: names[f.kind] ?? f.kind, focus: f });
@@ -69,7 +69,7 @@ export function crumbs(f: Focus, s: Snapshot | null): Crumb[] {
 
 /** One level up from the current focus (Back). */
 export function back(f: Focus, s: Snapshot | null): Focus {
-  if (f && f.kind === "agent" && f.from) return f.from;
+  if (f && (f.kind === "agent" || f.kind === "monitor") && f.from) return f.from;
   const c = crumbs(f, s);
   return c.length >= 2 ? c[c.length - 2]!.focus : null;
 }

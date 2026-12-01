@@ -1866,3 +1866,33 @@ def test_follow_cam_shots(client, world, make_token, maker, owner_db, drain, whe
         page.click("#follow-stop")
         page.wait_for_selector("#follow-bar", state="detached")
         assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_monitor_cancel_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-117: an agent's monitor, big; "Cancel this task" files an approval and stops
+    nothing until Steady says yes in the inbox."""
+    from test_monitor_cancel import busy_agent
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    h = auth(make_token, world.alice)
+    a = busy_agent(client, world, h, maker, owner_db)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.on("dialog", lambda d: d.accept())
+        page.wait_for_selector("#jarvis-core")
+        page.click("#jarvis-core")
+        page.fill("#command", f"take me to {a.name}")
+        page.press("#command", "Enter")
+        page.wait_for_selector("#open-monitor")
+        page.click("#open-monitor")
+        page.wait_for_selector("[data-panel=monitor] [data-monitor]")
+        page.wait_for_timeout(800)
+        page.screenshot(path=str(OUT / f"{where}-monitor.png"))
+        page.click("#monitor-cancel")
+        page.wait_for_selector("#monitor-msg:has-text('waiting for your yes')")
+        page.wait_for_timeout(800)
+        page.screenshot(path=str(OUT / f"{where}-monitor-cancel-asked.png"))
+        assert problems == [], problems

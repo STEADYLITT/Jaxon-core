@@ -792,3 +792,13 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 .follow-bar .what { color: #b8c6d8; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .follow-bar button { min-height: 30px; padding: 0 10px; background: none; border: 1px solid rgba(56, 232, 255, 0.5); color: #e6faff; cursor: pointer; }
 @media (max-width: 599px) { .follow-bar { top: 96px; } .follow-bar .what { max-width: 220px; } }
+
+/* ADR-117: the monitor, big */
+.agent-links { display: flex; flex-wrap: wrap; gap: 6px; }
+.big-screen { padding: 10px 12px; background: #05030f; border: 1px solid rgba(56, 232, 255, 0.5);
+  font-family: var(--hud-num, ui-monospace), ui-monospace, monospace; font-size: 12px; }
+.big-screen .task { color: #e6faff; font-weight: 700; margin-bottom: 6px; }
+.big-screen .lines { margin: 0; padding-left: 16px; color: #9eefff; display: grid; gap: 2px; }
+.big-screen .tools { margin: 6px 0 0; color: #f0b040; }
+.cancel-ask { margin-top: 10px; min-height: 38px; padding: 0 12px; background: rgba(255, 176, 32, 0.08);
+  border: 1px solid rgba(255, 176, 32, 0.6); color: #ffd28a; cursor: pointer; }
