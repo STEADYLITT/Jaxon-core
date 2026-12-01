@@ -104,7 +104,7 @@ def test_claude_dropping_a_code_keeps_the_template(client, world, alice, maker, 
         w.run_once()
     countdown = next(a for a in pending(owner_db, world) if "(countdown)" in a.description)
     assert "BLACKFRIDAY / REPLAY1 ends" in countdown.description  # the template
-    assert "Template draft: Claude's version failed QA (dropped 'BLACKFRIDAY'" in \
+    assert "Template draft: Claude's version failed the quality gate (dropped 'BLACKFRIDAY'" in \
         countdown.description
 
 
@@ -121,3 +121,21 @@ def test_mock_model_says_so(client, world, alice, maker, owner_db, drain, monkey
     assert len(ev) == 3 and {e.data["by"] for e in ev} == {"template"}
     s = client.get(f"/tenants/{world.tenant_a}/system", headers=alice).json()["claude"]
     assert "not set" in s["problem"] and s["drafts_by_template_24h"] == 3
+
+
+def test_quality_gate_rules():
+    """ADR-101: numbers and links must come from the real facts; no shouting; emails keep
+    the opt-out."""
+    from jackson_api.drafting import quality
+
+    facts = {"brand": "STU", "members_active": 12, "codes_end": "Dec 02"}
+    ok = "STU has 12 members. BLACKFRIDAY ends Dec 02."
+    assert quality(ok, facts, "BLACKFRIDAY ends Dec 02") == []
+    bad = "Join 500 happy members at https://made-up.example! ACT NOW TODAY FOLKS!!!"
+    issues = quality(bad, facts, "Join STU")
+    assert "number '500' isn't in the real facts" in issues
+    assert any(i.startswith("link 'https://made-up.example") for i in issues)
+    assert "shouting (several words in capitals)" in issues
+    assert "more than two exclamation marks" in issues
+    assert quality("Come back to STU.", facts, "Reply STOP to stop.", email=True) == [
+        "the opt-out (reply STOP) was dropped"]
