@@ -2,9 +2,10 @@
 real money coming in? Two tracks, real rows only.
 
 Track A, Steady Trades University: a week of real post drafts, the Post button, and lead /
-sale counters that count only verified events. STU is NOT sold on Whop and Steady hasn't
-said where people buy, so every STU post carries a clearly marked checkout PLACEHOLDER and
-can't be posted until Steady sets the real link.
+sale counters that count only verified events. STU is sold on Whop: the checkout link is
+the real purchase link of STU's Whop plan, read from the Whop plans API (never invented).
+If Whop gives none, the posts carry a clearly marked PLACEHOLDER and can't be posted until
+Steady sets the link.
 
 Track B, one NEW business Jackson picks himself from the sourced ideas on the Opportunity
 Board: the one best suited to be found, built and sold end to end with the hands that are
@@ -310,6 +311,41 @@ def shopify_handler(ctx):
     return TaskResult({**d, "summary": f"Shopify DRAFT product ready: {title}"})
 
 
+def whop_checkout(db, tenant_id, business_id) -> dict:
+    """ADR-127: the real checkout for a business on Whop: a visible plan of its Whop product
+    with a purchase link, read from the Whop API. The cheapest paid one when there are
+    several. Never invented: {"error": why} when there is none."""
+    from .connectors import whop as W
+    from .whop_sync import _id, product_map
+
+    if not W.configured():
+        return {"error": "Whop isn't connected (WHOP_API_KEY)"}
+    try:
+        api = W.client()
+        pmap = product_map(db, tenant_id, list(api.products()))
+        mine = {pid for pid, bid in pmap.items() if bid == business_id}
+        if not mine:
+            return {"error": "no Whop product is named like this business"}
+        plans = []
+        for p in api.plans():
+            url = str(p.get("purchase_url") or "")
+            if (_id(p, "product") in mine and url.startswith("https://")
+                    and str(p.get("visibility") or "visible") == "visible"):
+                plans.append(p)
+    except NonRetryableError as e:
+        return {"error": str(e)}
+    if not plans:
+        return {"error": "Whop lists no visible plan with a purchase link for it"}
+
+    def price(p):
+        v = p.get("initial_price")
+        return float(v) if isinstance(v, int | float) and v > 0 else float("inf")
+    best = sorted(plans, key=price)[0]
+    return {"url": best["purchase_url"], "plan_id": best.get("id"),
+            "price": best.get("initial_price"), "currency": best.get("currency"),
+            "source": "Whop plans API"}
+
+
 def stu_week_handler(ctx):
     """Track A: a week of STU posts (one a day), each ending with the marked checkout
     placeholder, waiting for Post. Nothing is posted here."""
@@ -324,7 +360,9 @@ def stu_week_handler(ctx):
         if b is None:
             raise NonRetryableError(f"{STU} isn't set up as a company")
         about = b.description or ""
+        checkout = whop_checkout(db, ctx.tenant_id, b.id)
         db.rollback()
+    link = checkout.get("url") or PLACEHOLDER
     resp = ctx.call_model("standard", ModelRequest(
         system=RULES.replace("small digital product", "trades education business"),
         effort="low", max_tokens=4000, json_schema=COPY_SCHEMA,
@@ -345,7 +383,7 @@ def stu_week_handler(ctx):
         for i, text in enumerate(posts[:7]):
             day = start + timedelta(days=i)
             item = {"channel": TEXT_CHANNEL, "title": f"{STU}: {day:%a %b %d}"[:300],
-                    "body": f"{text}\n\n{PLACEHOLDER}", "hashtags": [], "sponsored": False,
+                    "body": f"{text}\n\n{link}", "hashtags": [], "sponsored": False,
                     "assets": []}
             rv = review(item, None)
             c = ContentItem(tenant_id=ctx.tenant_id, business_id=ctx.business_id,
@@ -355,7 +393,7 @@ def stu_week_handler(ctx):
             db.flush()
             made.append(str(c.id))
         db.add(RunEvent(tenant_id=ctx.tenant_id, run_id=ctx.run_id, type="reality.stu_week",
-                        data={"content_ids": made, "mode": resp.mode}))
+                        data={"content_ids": made, "mode": resp.mode, "checkout": checkout}))
         db.commit()
     return TaskResult({"posts": made, "mock": resp.mode == "mock",
                        "summary": f"{len(made)} {STU} post drafts for the week (not posted)"})
@@ -450,16 +488,22 @@ def _money_out(db, tenant_id, bid) -> int:
     return spend + round(micros / 10_000)
 
 
-def _money_in(db, tenant_id, bid) -> tuple[int, int]:
-    """(verified sales, cents in) from webhook/API-verified revenue rows (never manual)."""
+def _money_in(db, tenant_id, bid, since=None, before=None) -> tuple[int, int]:
+    """(verified sales, cents in) from webhook/API-verified revenue rows (never manual),
+    recorded after `since` (the test's start) or before `before` (history)."""
     from .models import RevenueEntry
 
     def q(kind):
+        w = [RevenueEntry.tenant_id == tenant_id, RevenueEntry.business_id == bid,
+             RevenueEntry.kind == kind,
+             RevenueEntry.source.in_(("whop", "shopify", "stripe")),
+             RevenueEntry.reference != ""]
+        if since is not None:
+            w.append(RevenueEntry.created_at >= since)
+        if before is not None:
+            w.append(RevenueEntry.created_at < before)
         return db.execute(select(func.count(), func.coalesce(func.sum(
-            RevenueEntry.amount_cents), 0)).where(
-            RevenueEntry.tenant_id == tenant_id, RevenueEntry.business_id == bid,
-            RevenueEntry.kind == kind, RevenueEntry.source.in_(("whop", "shopify", "stripe")),
-            RevenueEntry.reference != "")).one()
+            RevenueEntry.amount_cents), 0)).where(*w)).one()
     n, cents = q("actual")
     _, refunds = q("refund")
     return int(n), int(cents) - int(refunds)
@@ -493,10 +537,10 @@ def board(db, tenant_id) -> dict:
     """Both tracks for the Home card: steps done, posted, leads, real sales, $ in, $ out."""
     from .models import RunEvent, ShopProduct, Task, WorkflowRun
 
-    def track(bid, steps):
+    def track(bid, steps, since=None):
         p = _posts(db, tenant_id, bid) if bid else {"posted": 0, "drafts": 0,
                                                      "approved_not_posted": 0}
-        sales, cents_in = _money_in(db, tenant_id, bid) if bid else (0, 0)
+        sales, cents_in = _money_in(db, tenant_id, bid, since) if bid else (0, 0)
         return {"steps": steps, "done": sum(1 for s in steps if s["done"]),
                 "posted": p["posted"], "drafts": p["drafts"] + p["approved_not_posted"],
                 "leads": _leads(db, tenant_id, bid) if bid else 0,
@@ -506,26 +550,42 @@ def board(db, tenant_id) -> dict:
     s = stu(db, tenant_id)
     a = None
     if s is not None:
-        link = checkout_link(db, tenant_id, s.id)
+        start_at = db.scalar(select(WorkflowRun.created_at).where(
+            WorkflowRun.tenant_id == tenant_id, WorkflowRun.idempotency_key == f"reality-a-{s.id}"))
+        # the Whop backfill brings in old sales after the test starts: the test counts only
+        # rows recorded after the first full sync finished (new payments, webhook or daily)
+        backfilled = db.scalar(select(func.min(Task.finished_at)).where(
+            Task.tenant_id == tenant_id, Task.kind == "whop_sync", Task.status == "succeeded"))
+        if start_at and backfilled and backfilled > start_at:
+            start_at = backfilled
         week = db.scalar(select(RunEvent.data).where(
             RunEvent.tenant_id == tenant_id, RunEvent.type == "reality.stu_week",
             RunEvent.run_id.in_(select(WorkflowRun.id).where(
                 WorkflowRun.business_id == s.id))).order_by(RunEvent.created_at.desc())
             .limit(1))
-        t = track(s.id, [])
+        found = (week or {}).get("checkout") or {}
+        link = checkout_link(db, tenant_id, s.id) or found.get("url")
+        t = track(s.id, [], since=start_at)
+        past_sales, past_cents = _money_in(db, tenant_id, s.id, before=start_at) \
+            if start_at else _money_in(db, tenant_id, s.id)
         t["steps"] = [
             {"key": "posts", "label": "A week of posts drafted", "done": bool(week),
              "note": f"{len((week or {}).get('content_ids') or [])} drafts" if week else
              "queued"},
-            {"key": "checkout", "label": "Checkout link set by Steady", "done": bool(link),
-             "note": link or "PLACEHOLDER: tell Jackson where people buy"},
+            {"key": "checkout", "label": "Real Whop checkout link in the posts",
+             "done": bool(link),
+             "note": link or ("PLACEHOLDER: " + (found.get("error") or "not read yet") +
+                              ". Tell Jackson where people buy")},
             {"key": "posted", "label": "First post really posted", "done": t["posted"] > 0},
             {"key": "lead", "label": "First verified lead", "done": t["leads"] > 0},
             {"key": "sale", "label": "First verified sale", "done": t["sales"] > 0}]
         t["done"] = sum(1 for x in t["steps"] if x["done"])
-        a = {"name": STU, "business_id": str(s.id), "checkout_link": link, **t,
-             "note": "STU is not sold on Whop. Sales count only from a verified source "
-                     "(Whop/Shopify/Stripe webhook rows); leads only from inbound sources."}
+        a = {"name": STU, "business_id": str(s.id), "checkout_link": link,
+             "checkout_source": "set by Steady" if checkout_link(db, tenant_id, s.id) else
+             found.get("source"), "past_sales": past_sales, "past_cents_in": past_cents, **t,
+             "note": "Sales and $ in count verified Whop/Shopify/Stripe rows since the test "
+                     "started; sales from before it are shown apart. Leads count only "
+                     "inbound sources."}
     b = track_b_business(db, tenant_id)
     bt = None
     if b is not None:

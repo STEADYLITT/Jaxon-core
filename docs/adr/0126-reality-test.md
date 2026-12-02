@@ -13,10 +13,16 @@ Two tracks, both from real rows. Starting is idempotent: on deploy (`REALITY_TES
 it off) and from Home ("Start the reality test").
 
 **Track A, Steady Trades University.**
-- STU is not sold on Whop and Steady hasn't said where people buy, so each of the week's 7
-  post drafts ends with `[CHECKOUT LINK: PLACEHOLDER until Steady says where people buy]`.
-- Post refuses a draft that still carries the placeholder. Home asks for the link; setting
-  it replaces the placeholder in the unposted drafts, and each one is reviewed again.
+- STU is sold on Whop (Steady's second correction). Each of the week's 7 post drafts ends
+  with the purchase link of STU's visible Whop plan, read from the Whop plans API. If there
+  are several plans, the cheapest paid one is used; the link is never invented (ADR-127).
+- If Whop gives no such link, the drafts end with `[CHECKOUT LINK: PLACEHOLDER ...]`. Post
+  refuses a draft that still carries the placeholder. Steady can set or override the link
+  on Home; setting it replaces the placeholder in the unposted drafts, and each one is
+  reviewed again.
+- The Whop backfill brings in STU's sales from before the test. The test counts only
+  verified sales recorded after the first full Whop sync. Earlier ones are shown apart as
+  "before the test".
 - Drafts are written for Facebook. Upload-Post posts text there, but Instagram needs an
   image or a video. A draft's channel can be changed before posting.
 

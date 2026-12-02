@@ -4,8 +4,16 @@ _Last updated: 2 December 2026, overnight: Approve/Execute fix, Console truth fi
 
 ## Morning brief (2 December)
 
+**Choices I made while you were away** (you said not to wait for answers):
+- **Whop company:** every Whop list call now names your company, `biz_TLS5MlVYAoxajF` from your message; a `WHOP_COMPANY_ID` variable would override it. That missing company id is the most likely reason the sync read nothing.
+- **Whop docs couldn't be checked:** docs.whop.com isn't reachable from my build machine, so the exact Whop parameter names are unverified. If Whop refuses anything, the Whop tile now shows Whop's exact message instead of $0.
+- **Whop backfill:** a full sync runs on deploy to import your past members and payments, then daily. Each payment is recorded once.
+- **Which Whop product is STU:** a Whop product whose name matches a company name (for example "Steady Trades University") is that company's. A product that matches nothing counts only in totals, never on the wrong company.
+- **STU checkout:** the purchase link of STU's visible Whop plan, read from the Whop API; the cheapest paid plan if there are several. If Whop gives none, the posts carry a marked PLACEHOLDER and Post refuses them until you set the link on Home.
+- **Reality Test counting:** Track A counts only sales after the backfill finished. STU's past sales show apart as "before the test".
+
 **Three things only you can do this morning:**
-1. **Tell Jackson where people buy Steady Trades University.** Home → REALITY TEST → Track A → paste the checkout link. Until then every STU post shows a marked PLACEHOLDER and Post refuses it.
+1. **Check the Whop tile and Track A.** You should see your real members and past STU sales, and the real Whop checkout link in the STU posts. If the tile shows an error, it quotes Whop's reason: usually a missing key permission (`member:basic:read`, `payment:basic:read`, `plan:basic:read`, `product:basic:read`).
 2. **Look at Jackson's Track B pick** (Ideas tab, top card: the top 3, the pick and why). Then approve the **Shopify DRAFT product** in Approvals. It stays a draft: nobody can buy it until you publish it.
 3. **Pick the channel for the posts.** Drafts are written for Facebook, because Upload-Post posts text there. Instagram needs an image or a video, so a text-only post can't go there.
 
@@ -15,14 +23,14 @@ _Last updated: 2 December 2026, overnight: Approve/Execute fix, Console truth fi
 |---|---|
 | #109 | Resend: the watchdog no longer fails every run. The "HTTP 401" most likely meant a **sending-only** Resend key, which can send mail but can't read delivery stats. It's now labelled that way, not as broken. |
 | #110 | **Approve and EXECUTE always respond.** They used to do nothing because embedded browsers silently block the browser's own confirm box, and failed Approves were hidden. Now an in-page confirm appears, then "Approving…" or "Executing…", then the result or the exact reason it failed. |
-| #111 | **Posted vs drafted.** Approving a draft never posted it: the post item didn't even exist. Now Post now / Schedule really posts through Upload-Post. Home shows posted per channel with links. Instagram text posts are refused with the reason. Other fixes: Apify $0.50 minimum cap; Whop says "no sales on Whop yet"; companies show their own numbers; EXECUTE auto-post is a checkbox per channel, off by default; metrics are honest medians. |
+| #111 | **Whop sync fixed** (your second correction): it never named your company, never ran by itself and never backfilled. Now it does all three (ADR-127). **Posted vs drafted.** Approving a draft never posted it: the post item didn't even exist. Now Post now / Schedule really posts through Upload-Post. Home shows posted per channel with links. Instagram text posts are refused with the reason. Other fixes: Apify $0.50 minimum cap; companies show their own numbers; EXECUTE auto-post is a checkbox per channel, off by default; metrics are honest medians. |
 | #112 | City polish: the LIVE list is a drawer, nothing overlaps, FOR LEASE only shows inside a neighborhood, a calm district map, and the Jarvis orb as the big hero with 4 coloured states. |
 | #113 | **REALITY TEST**: both tracks and the Home card. |
 
 ### REALITY TEST: what's set up (all drafts; nothing public, posted or charged)
 - **Track A, Steady Trades University:**
-  - a week of post drafts (one a day), each ending with the marked checkout placeholder;
-  - Post is refused until you set the real link;
+  - a week of post drafts (one a day), each ending with STU's real Whop checkout link, read from Whop (or a marked placeholder if Whop gives none);
+  - Post is refused while a placeholder is in a post;
   - the lead and sale counters count only verified events: webhook or API rows from Whop, Shopify or Stripe, and inbound leads with a source. Manual and estimate rows don't count.
 - **Track B, a new business Jackson picked himself** from the sourced ideas. The scoring: a digital product or simple offer, a price, fits a $20 cap, no ads, the hands it needs are LIVE, sources, odds. Prepared as drafts:
   - a landing page **preview** (a Netlify draft deploy: an unlisted link, nothing published);

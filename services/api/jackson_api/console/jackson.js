@@ -125,10 +125,13 @@
       }
       if (r.track_a) {
         const a = trackBox(r.track_a, "Track A", "a");
+        a.appendChild(el("p", "meta", `Before the test: ${r.track_a.past_sales} verified sale(s), ` +
+          `${dollars(r.track_a.past_cents_in)} (Whop history).` +
+          (r.track_a.checkout_link ? ` Checkout: ${r.track_a.checkout_source || "Whop"}.` : "")));
         if (!r.track_a.checkout_link) {
           const f = el("div", "rt-checkout");
-          f.appendChild(el("p", "", "Where do people buy Steady Trades University? Until you say, every " +
-            "post shows a marked PLACEHOLDER and can't be posted."));
+          f.appendChild(el("p", "", "Jackson couldn't read STU's checkout from Whop (reason above). " +
+            "Until there is a real link, every post shows a marked PLACEHOLDER and can't be posted."));
           const inp = document.createElement("input");
           inp.type = "url"; inp.placeholder = "https://… your real checkout link"; inp.id = "rt-checkout-url";
           const save = el("button", "btn44", "Set checkout link");

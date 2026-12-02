@@ -11,7 +11,7 @@ import httpx
 import pytest
 from conftest import auth
 from sqlalchemy import select
-from test_whop import courses_biz
+from test_whop import courses_biz, whop  # noqa: F401
 
 from jackson_api import reality as R
 from jackson_api.connectors import hosting
@@ -192,3 +192,29 @@ def test_only_verified_sales_count(client, world, h, owner_db):
     owner_db.commit()
     a = client.get(f"/tenants/{world.tenant_a}/app/reality", headers=h).json()["track_a"]
     assert a["sales"] == 1 and a["cents_in"] == 2900  # the manual and estimate rows don't
+
+
+def test_track_a_uses_the_real_whop_checkout_and_keeps_past_sales_apart(
+        client, world, h, owner_db, maker, drain, whop, monkeypatch):  # noqa: F811
+    """ADR-127: STU is sold on Whop. The posts carry the purchase link of STU's visible Whop
+    plan, read from the plans API (the hidden plan is ignored); STU's past sales come in
+    with the backfill and are shown apart from sales made during the test."""
+    from jackson_api import whop_sync as WS
+
+    monkeypatch.delenv("NETLIFY_AUTH_TOKEN", raising=False)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    uid = owner_db.scalar(select(User.id).where(User.auth_subject == world.alice))
+    client.post(f"/tenants/{world.tenant_a}/app/reality/start", headers=h)
+    WS.ensure(owner_db, world.tenant_a, uid, {"WHOP_API_KEY": "k"})
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(3):
+        w.run_once()
+    posts = owner_db.scalars(select(ContentItem).where(ContentItem.business_id == stu)).all()
+    assert len(posts) == 7
+    assert all("https://whop.com/checkout/plan_49" in p.body for p in posts)
+    assert not any(R.PLACEHOLDER in p.body for p in posts)
+    a = client.get(f"/tenants/{world.tenant_a}/app/reality", headers=h).json()["track_a"]
+    assert a["checkout_link"] == "https://whop.com/checkout/plan_49"
+    assert a["checkout_source"] == "Whop plans API"
+    assert a["past_sales"] == 1 and a["past_cents_in"] == 4900  # pay_1, from the backfill
+    assert a["sales"] == 0 and a["cents_in"] == 0  # nothing sold since the test started
