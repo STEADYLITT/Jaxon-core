@@ -14,6 +14,12 @@ import { useCity, type JarvisState } from "../lib/store";
 
 const CYAN = new THREE.Color("#38e8ff");
 const AMBER = new THREE.Color("#ffb020");
+const GREEN = new THREE.Color("#40e0a0");
+const VIOLET = new THREE.Color("#a98bff");
+/** ADR-123: one colour per state, so the state reads at a glance. */
+export const STATE_COLOR: Record<JarvisState, THREE.Color> = {
+  idle: CYAN, listening: AMBER, thinking: VIOLET, speaking: GREEN,
+};
 
 function Ring({ r, seg, speed, tilt, tight }: {
   r: number; seg: number; speed: number; tilt: number; tight: number;
@@ -94,7 +100,7 @@ function Core() {
       : 1 + Math.sin(t * 1.2) * 0.05;  // idle: slow breathing
     core.current?.scale.setScalar(pulse);
     const m = core.current?.material as THREE.MeshBasicMaterial | undefined;
-    if (m) m.color.copy(state === "listening" ? AMBER : CYAN).multiplyScalar(1.4 + (pulse - 1) * 3);
+    if (m) m.color.copy(STATE_COLOR[state]).multiplyScalar(1.4 + (pulse - 1) * 3);
     if (glass.current) glass.current.rotation.y = t * 0.2;
   });
   return (
@@ -138,7 +144,7 @@ export function JarvisCore() {
       onClick={() => setJarvis({ open: !open })}>
       <span className="jc-stage">
         {perf ? <SvgOrb state={state} /> : (
-          <Canvas dpr={[1, 1.5]} camera={{ position: [0, 0, 4.2], fov: 45 }}
+          <Canvas dpr={[1, 1.5]} camera={{ position: [0, 0, 4.6], fov: 45 }}
             gl={{ alpha: true, antialias: true, powerPreference: "low-power" }}>
             <IdleGate />
             <ambientLight intensity={0.6} /><pointLight position={[2, 3, 4]} intensity={20} />
@@ -147,6 +153,11 @@ export function JarvisCore() {
         )}
       </span>
       <span className="jc-label">{LABEL[state]}</span>
+      <span className="jc-states" aria-hidden="true">
+        {(["idle", "listening", "thinking", "speaking"] as const).map((k) => (
+          <i key={k} className={`s-${k}${k === state ? " on" : ""}`} data-jstate={k}>{k}</i>
+        ))}
+      </span>
     </button>
   );
 }

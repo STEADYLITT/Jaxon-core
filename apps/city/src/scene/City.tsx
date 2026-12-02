@@ -57,7 +57,8 @@ function poseFor(focus: Focus, s: Snapshot, aspect: number, inOffice: boolean): 
   if (inOffice) return { pos: [0, 7 * far, 15 * far], target: [0, 2.2, 0], key: "office" };
   // low enough that the horizon (and the galaxy above it) is in the shot
   // the whole downtown from above the front avenue, horizon (and the galaxy) in shot
-  if (!focus) return { pos: [0, 92 * far, 168 * far], target: [0, 0, 8], key: "city" };
+  // ADR-123: aim a little nearer so the city sits higher and the hero orb has the bottom
+  if (!focus) return { pos: [0, 92 * far, 168 * far], target: [0, 0, 26], key: "city" };
   if (focus.kind === "building") {
     const d = s.departments.find((x) => x.id === focus.id);
     if (!d) return null;
@@ -351,6 +352,9 @@ function ScreenProbe() {
     // screenshots only: fly to a place a real click can't reach from the current view
     (window as unknown as { __cityFlyTo?: (f: Focus) => void }).__cityFlyTo =
       (f: Focus) => useCity.getState().setFocus(f);
+    // screenshots only: show one of the orb's four states (ADR-123 state legend shots)
+    (window as unknown as { __cityJarvisState?: (st: string) => void }).__cityJarvisState =
+      (st: string) => useCity.getState().setJarvis({ state: st as "idle" });
   });
   return null;
 }

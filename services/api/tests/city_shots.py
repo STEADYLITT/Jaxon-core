@@ -2061,3 +2061,29 @@ def test_declutter_shots(client, world, make_token, maker, owner_db, drain, wher
         page.wait_for_timeout(2500)
         page.screenshot(path=str(OUT / f"{where}-hood-lease.png"))
         assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_orb_hero_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-123: the Jarvis orb is the hero: bigger, clear of the ticker, one colour and a lit
+    legend chip per state. (The states are set directly for these shots; in use they come
+    from the mic, a request in flight and a spoken reply.)"""
+    from test_city_ui import until
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("#jarvis-core")
+        until(page, "window.__cityJarvisState !== undefined")
+        orb = page.query_selector("#jarvis-core").bounding_box()
+        tick = page.query_selector(".ticker").bounding_box()
+        assert orb["y"] + orb["height"] <= tick["y"] + 4, (orb, tick)  # not clipped
+        assert orb["width"] >= (160 if where == "phone" else 220)
+        for st in ("idle", "listening", "thinking", "speaking"):
+            page.evaluate(f"window.__cityJarvisState('{st}')")
+            page.wait_for_selector(f"#jarvis-core[data-state={st}] .jc-states .on.s-{st}")
+            page.wait_for_timeout(1200)
+            page.screenshot(path=str(OUT / f"{where}-orb-{st}.png"))
+        assert problems == [], problems
