@@ -38,36 +38,42 @@ export function JarvisHud() {
         </button>
       )}
       {!share && s.connected && (
-        <div className="jv-read jv-live" data-live={s.connected.map((c) => c.id).join(",")}
-          aria-label="Live connections">
-          <b>LIVE</b>{s.connected.length ? s.connected.map((c) => (
-            <span key={c.id}>{c.name}</span>)) : <span className="none">nothing connected yet</span>}
-          {!share && s.system && (
-          <span className={`jv-sys${!s.system.alive || s.system.unexpected ? " warn" : ""}`} data-sys="1">
-            {s.system.commit ? `deploy ${s.system.commit.slice(0, 7)} · ` : ""}
-            {s.system.alive ? "worker alive" : "worker offline"}
-            {s.system.unexpected ? " · restarted unexpectedly" : ""}
-          </span>
-          )}
-          {!share && s.ai_spend && (
-            <span className={`jv-ai${s.ai_spend.guard_on ? " hot" : ""}`} data-ai="1">
-              AI ${s.ai_spend.today_usd.toFixed(2)} today · ${s.ai_spend.month_usd.toFixed(2)}
-              {s.ai_spend.budget_usd ? ` of $${s.ai_spend.budget_usd.toFixed(0)}` : ""} this month
-              {s.ai_spend.guard_on ? " · non-essential paused" : ""}
-            </span>
-          )}
-          {!share && s.ai_spend && (
-            <a className="jv-ready" id="ai-spend-link" href="/console#spend">What did I spend on? →</a>
-          )}
-          <button type="button" className="jv-ready" id="activity-open"
-            onClick={() => useCity.getState().setFocus({ kind: "activity" })}>Work timeline →</button>
-          <button type="button" className="jv-ready" id="livedata-open"
-            onClick={() => useCity.getState().setFocus({ kind: "livedata" })}>Live data →</button>
-          <button type="button" className="jv-ready" id="safety-open"
-            onClick={() => useCity.getState().setFocus({ kind: "safety" })}>Safety →</button>
-          <button type="button" className="jv-ready" id="readiness-open"
-            onClick={() => useCity.getState().setFocus({ kind: "readiness" })}>Launch readiness →</button>
-        </div>
+        <details className="live-drawer" id="live-drawer" data-live={s.connected.map((c) => c.id).join(",")}>
+          <summary aria-label="Live connections and tools">
+            <i className={`dot${!s.system?.alive || s.system?.unexpected ? " warn" : ""}`} />
+            <b>LIVE</b> <span>{s.connected.length}</span>
+            {s.ai_spend?.guard_on ? <em className="hot">AI paused</em> : null}
+          </summary>
+          <div className="ld-body">
+            <p className="ld-row">{s.connected.length ? s.connected.map((c) => (
+              <span key={c.id} className="ld-chip">{c.name}</span>)) : <span className="none">nothing connected yet</span>}</p>
+            {s.system && (
+              <p className={`ld-row jv-sys${!s.system.alive || s.system.unexpected ? " warn" : ""}`} data-sys="1">
+                {s.system.commit ? `deploy ${s.system.commit.slice(0, 7)} · ` : ""}
+                {s.system.alive ? "worker alive" : "worker offline"}
+                {s.system.unexpected ? " · restarted unexpectedly" : ""}
+              </p>
+            )}
+            {s.ai_spend && (
+              <p className={`ld-row jv-ai${s.ai_spend.guard_on ? " hot" : ""}`} data-ai="1">
+                AI ${s.ai_spend.today_usd.toFixed(2)} today · ${s.ai_spend.month_usd.toFixed(2)}
+                {s.ai_spend.budget_usd ? ` of $${s.ai_spend.budget_usd.toFixed(0)}` : ""} this month
+                {s.ai_spend.guard_on ? " · non-essential paused" : ""}
+              </p>
+            )}
+            <nav className="ld-links">
+              {s.ai_spend && <a id="ai-spend-link" href="/console#spend">What did I spend on?</a>}
+              <button type="button" id="activity-open"
+                onClick={() => useCity.getState().setFocus({ kind: "activity" })}>Work timeline</button>
+              <button type="button" id="livedata-open"
+                onClick={() => useCity.getState().setFocus({ kind: "livedata" })}>Live data</button>
+              <button type="button" id="safety-open"
+                onClick={() => useCity.getState().setFocus({ kind: "safety" })}>Safety</button>
+              <button type="button" id="readiness-open"
+                onClick={() => useCity.getState().setFocus({ kind: "readiness" })}>Launch readiness</button>
+            </nav>
+          </div>
+        </details>
       )}
       <div className="jv-read br-read" aria-label="City time">
         {clock.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}

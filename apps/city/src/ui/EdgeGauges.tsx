@@ -37,9 +37,9 @@ export function EdgeGauges() {
     <div className="edge-gauges" aria-label="Telemetry">
       {g.map((x, i) => (
         <div key={x.key} className={`eg eg-${i % 2 ? "r" : "l"} tone-${x.tone}`} data-gauge={x.key}
-          style={{ top: `${32 + Math.floor(i / 2) * 18}%` }}>
+          title={`${x.label}: ${x.value}`} aria-label={`${x.label}: ${x.value}`}
+          style={{ top: `${44 + Math.floor(i / 2) * 14}%` }}>
           <span className="eg-bar"><span style={{ height: `${Math.round(x.pct * 100)}%` }} /></span>
-          <span className="eg-txt"><b>{x.value}</b><small>{x.label}</small></span>
         </div>
       ))}
     </div>

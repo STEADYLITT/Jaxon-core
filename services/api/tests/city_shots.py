@@ -887,6 +887,7 @@ def test_readiness_shots(client, world, make_token, maker, owner_db, drain, wher
     kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
                                                                          "height": 900}}
     with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.click("#live-drawer > summary")  # ADR-122: the LIVE list is a drawer
         page.click("#readiness-open")
         page.wait_for_selector("[data-panel=readiness] [data-step=research]")
         page.wait_for_timeout(2500)
@@ -957,6 +958,7 @@ def test_system_health_shots(client, world, make_token, maker, owner_db, drain, 
     kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
                                                                          "height": 900}}
     with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.click("#live-drawer > summary")  # ADR-122: the LIVE list is a drawer
         page.wait_for_selector("[data-sys]")
         page.wait_for_timeout(3000)
         page.screenshot(path=str(OUT / f"{where}-system-city.png"))
@@ -977,6 +979,8 @@ def test_cost_guard_shots(client, world, make_token, maker, owner_db, drain, whe
     kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
                                                                          "height": 900}}
     with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        if where == "phone":
+            page.click("#live-drawer > summary")
         page.wait_for_selector("[data-ai]" if where == "phone" else "[data-stat=ai]")
         page.wait_for_timeout(3000)
         page.screenshot(path=str(OUT / f"{where}-cost-city.png"))
@@ -1613,6 +1617,8 @@ def test_app_spend_shots(client, world, make_token, maker, owner_db, drain, wher
                                                                          "height": 900}}
     with city(client, world, make_token(world.alice), **kw) as (page, problems):
         sel = "#ai-spend-link" if where == "phone" else "#hud-spend-link"
+        if where == "phone":
+            page.click("#live-drawer > summary")
         page.wait_for_selector(sel)
         page.wait_for_timeout(2500)
         page.screenshot(path=str(OUT / f"{where}-city-link.png"))
@@ -2016,4 +2022,68 @@ def test_effects_shots(client, world, make_token, maker, owner_db, drain, where)
         assert page.evaluate("window.__city.rings") >= 1
         page.wait_for_timeout(2500)
         page.screenshot(path=str(OUT / f"{where}-ring.png"))
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_declutter_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-122: the world view is calm: the LIVE list is a small drawer, edge gauges are bars,
+    no FOR LEASE signs until you enter a neighborhood, one glowing name per district. Nothing
+    on the left overlaps (drawer, gauges, clock), even with the drawer open."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("[data-hood=front]", state="attached", timeout=30_000)
+        page.wait_for_timeout(2500)
+        assert page.locator("[data-lease]").count() == 0  # world view: no lease signs
+        page.screenshot(path=str(OUT / f"{where}-world.png"))
+        boxes = page.evaluate("""() => [...document.querySelectorAll(
+            '#live-drawer > summary, .eg, .br-read, .hud .stat, .jv-yes, .toggle, .walk-toggle')]
+            .map(e => { const r = e.getBoundingClientRect();
+                        return [e.className || e.tagName, r.left, r.top, r.right, r.bottom]; })
+            .filter(b => b[3] > b[1] && b[4] > b[2])""")
+        hits = [(a[0], b[0]) for i, a in enumerate(boxes) for b in boxes[i + 1:]
+                if a[1] < b[3] and b[1] < a[3] and a[2] < b[4] and b[2] < a[4]]
+        assert hits == [], hits
+        page.click("#live-drawer > summary")
+        page.wait_for_selector("#live-drawer .ld-links")
+        page.wait_for_timeout(500)
+        page.screenshot(path=str(OUT / f"{where}-live-drawer.png"))
+        page.click("#live-drawer > summary")
+        page.click("#jarvis-core")
+        page.fill("#command", "take me to west side")
+        page.press("#command", "Enter")
+        page.wait_for_selector("#crumbs:has-text('West Side')")
+        page.click("#jarvis-core")
+        page.wait_for_selector("[data-lease]", state="attached", timeout=15_000)
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-hood-lease.png"))
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_orb_hero_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-123: the Jarvis orb is the hero: bigger, clear of the ticker, one colour and a lit
+    legend chip per state. (The states are set directly for these shots; in use they come
+    from the mic, a request in flight and a spoken reply.)"""
+    from test_city_ui import until
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("#jarvis-core")
+        until(page, "window.__cityJarvisState !== undefined")
+        orb = page.query_selector("#jarvis-core").bounding_box()
+        tick = page.query_selector(".ticker").bounding_box()
+        assert orb["y"] + orb["height"] <= tick["y"] + 4, (orb, tick)  # not clipped
+        assert orb["width"] >= (160 if where == "phone" else 220)
+        for st in ("idle", "listening", "thinking", "speaking"):
+            page.evaluate(f"window.__cityJarvisState('{st}')")
+            page.wait_for_selector(f"#jarvis-core[data-state={st}] .jc-states .on.s-{st}")
+            page.wait_for_timeout(1200)
+            page.screenshot(path=str(OUT / f"{where}-orb-{st}.png"))
         assert problems == [], problems

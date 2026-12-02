@@ -5,7 +5,7 @@ import * as THREE from "three";
 
 import {
   BUILDING_W, FLOOR_H, LOBBY_H, ORB, ORB_Y, PITCH, STREET, TOWER_H, TOWER_W, buildingHeight,
-  buildingPos, cityHalf, companyLots, extraLots, facing, factoryPos, farmPos, ringsFor, ventureLots,
+  buildingPos, cityHalf, companyLots, extraLots, facing, factoryPos, farmPos, freeLots, ringsFor, ventureLots,
   windowColor, windows, type Vec3,
 } from "../lib/layout";
 import type { Mode } from "../lib/mode";
@@ -24,7 +24,8 @@ import { AgentFarm } from "./Farm";
 import { Meetings } from "./Meetings";
 import { IdleGate } from "./IdleGate";
 import { deskOf } from "../lib/follow";
-import { Neighborhoods, hoodsOf } from "./Neighborhoods";
+import { Neighborhoods } from "./Neighborhoods";
+import { hoodAt, hoodOf } from "../lib/nav";
 import { CeoTower, HoloLot, JaxonOrb, Tower as DeptTower, crownH } from "./Architecture";
 import { Office } from "./Office";
 import { HAZE, Post, World } from "./World";
@@ -56,7 +57,8 @@ function poseFor(focus: Focus, s: Snapshot, aspect: number, inOffice: boolean): 
   if (inOffice) return { pos: [0, 7 * far, 15 * far], target: [0, 2.2, 0], key: "office" };
   // low enough that the horizon (and the galaxy above it) is in the shot
   // the whole downtown from above the front avenue, horizon (and the galaxy) in shot
-  if (!focus) return { pos: [0, 92 * far, 168 * far], target: [0, 0, 8], key: "city" };
+  // ADR-123: aim a little nearer so the city sits higher and the hero orb has the bottom
+  if (!focus) return { pos: [0, 92 * far, 168 * far], target: [0, 0, 26], key: "city" };
   if (focus.kind === "building") {
     const d = s.departments.find((x) => x.id === focus.id);
     if (!d) return null;
@@ -67,18 +69,20 @@ function poseFor(focus: Focus, s: Snapshot, aspect: number, inOffice: boolean): 
     return { pos: [x + Math.sin(r) * back, h + 9 * far, z + Math.cos(r) * back],
       target: [x, h / 2, z], key: `b${d.id}` };
   }
-  if (focus.kind === "hood") { // ADR-112: above a neighborhood, all its blocks in view
-    const h = hoodsOf(s.departments).find((x) => x.hood.id === focus.id);
-    if (!h) return null;
-    const [x, , z] = h.centre;
+  if (focus.kind === "hood") { // ADR-112/122: above a neighborhood: its blocks and empty lots
     const n = s.departments.length;
-    const spread = Math.max(...h.depts.map((d) => {
-      const p = buildingPos(d, n); return Math.hypot(p[0] - x, p[2] - z);
-    }), 10);
-    const back = (spread * 2.2 + 50) * far;
-    const dir = Math.hypot(x, z) > 1 ? [x / Math.hypot(x, z), z / Math.hypot(x, z)] : [0, 1];
-    return { pos: [x + dir[0]! * back * 0.7, back * 0.75, z + dir[1]! * back * 0.7],
-      target: [x, 4, z], key: `h${focus.id}` };
+    const pts = [...s.departments.filter((d) => hoodOf(d, n).id === focus.id)
+      .map((d) => buildingPos(d, n)),
+      ...freeLots(n, extraLots(s)).slice(2 + extraLots(s)).filter((p) => hoodAt(p[0], p[2]).id === focus.id)];
+    if (!pts.length) return null;
+    const x = pts.reduce((a, p) => a + p[0], 0) / pts.length;
+    const z = pts.reduce((a, p) => a + p[2], 0) / pts.length;
+    const spread = Math.max(...pts.map((p) => Math.hypot(p[0] - x, p[2] - z)), 12);
+    const back = (spread * 1.9 + 40) * far;
+    const r = Math.hypot(x, z);
+    const dir = r > 1 ? [x / r, z / r] : [0, 1];
+    return { pos: [x + dir[0]! * back * 0.55, back * 0.95, z + dir[1]! * back * 0.55],
+      target: [x, 0, z], key: `h${focus.id}` };
   }
   if (focus.kind === "follow") { // ADR-116: with the agent; moves only on its real events
     const at = useCity.getState().followAt ?? deskOf(s, focus.id);
@@ -348,6 +352,9 @@ function ScreenProbe() {
     // screenshots only: fly to a place a real click can't reach from the current view
     (window as unknown as { __cityFlyTo?: (f: Focus) => void }).__cityFlyTo =
       (f: Focus) => useCity.getState().setFocus(f);
+    // screenshots only: show one of the orb's four states (ADR-123 state legend shots)
+    (window as unknown as { __cityJarvisState?: (st: string) => void }).__cityJarvisState =
+      (st: string) => useCity.getState().setJarvis({ state: st as "idle" });
   });
   return null;
 }

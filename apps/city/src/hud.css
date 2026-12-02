@@ -49,3 +49,61 @@
 
 /* red only for failures: a zero failure count is not red */
 .hud .stat.failed.zero .v { color: var(--hud-cyan); }
+
+/* ADR-122: declutter. The LIVE list is a small drawer; edge gauges are bars only. */
+.live-drawer { pointer-events: auto; position: absolute; z-index: 6; left: 16px; top: max(78px, calc(env(safe-area-inset-top) + 70px));
+  max-width: min(320px, calc(100vw - 32px)); color: #cfe9ff; font-size: 12px; }
+.live-drawer > summary { list-style: none; display: inline-flex; gap: 6px; align-items: center; cursor: pointer;
+  padding: 5px 10px; background: rgba(4, 12, 24, 0.72); border: 1px solid rgba(56, 232, 255, 0.35);
+  clip-path: var(--clip); font-family: var(--hud-num); letter-spacing: 0.12em; }
+.live-drawer > summary::-webkit-details-marker { display: none; }
+.live-drawer > summary b { color: #7dff9a; letter-spacing: 0.2em; font-weight: 600; }
+.live-drawer > summary .dot { width: 7px; height: 7px; border-radius: 50%; background: #7dff9a; box-shadow: 0 0 6px #7dff9a; }
+.live-drawer > summary .dot.warn { background: var(--hud-amber); box-shadow: 0 0 6px var(--hud-amber); }
+.live-drawer > summary .hot { font-style: normal; color: var(--hud-amber); }
+.live-drawer .ld-body { margin-top: 6px; padding: 10px 12px; background: rgba(4, 12, 24, 0.9);
+  border: 1px solid rgba(56, 232, 255, 0.3); clip-path: var(--clip); display: grid; gap: 6px; }
+.live-drawer .ld-row { margin: 0; line-height: 1.5; }
+.live-drawer .ld-chip { display: inline-block; margin: 0 4px 4px 0; padding: 1px 6px; border: 1px solid rgba(125, 255, 154, 0.4); color: #b9ffd0; }
+.live-drawer .jv-sys.warn, .live-drawer .jv-ai.hot { color: var(--hud-amber); }
+.live-drawer .ld-links { display: grid; gap: 4px; margin-top: 4px; }
+.live-drawer .ld-links a, .live-drawer .ld-links button { text-align: left; font: inherit; color: #38e8ff; background: none;
+  border: 0; border-top: 1px solid rgba(56, 232, 255, 0.12); padding: 6px 0; cursor: pointer; text-decoration: none; }
+.eg-txt { display: none !important; }
+.eg { pointer-events: auto; }
+.hood-label span { font-size: 13px !important; text-shadow: 0 0 10px currentColor, 0 0 22px currentColor, 0 0 3px #000 !important; }
+@media (max-width: 599px) { .live-drawer { left: 10px; top: max(64px, calc(env(safe-area-inset-top) + 58px)); } }
+
+/* ADR-123: the Jarvis orb as the hero: bigger, clear of the ticker, four readable states */
+.jarvis-core { width: 230px !important; height: auto !important; bottom: calc(56px + env(safe-area-inset-bottom)) !important; }
+.jarvis-core .jc-stage { width: 210px !important; height: 210px !important;
+  background: radial-gradient(circle, rgba(56, 232, 255, 0.22), rgba(56, 232, 255, 0.04) 55%, rgba(56, 232, 255, 0) 70%) !important; }
+.jarvis-core.listening .jc-stage { background: radial-gradient(circle, rgba(255, 176, 32, 0.28), rgba(255, 176, 32, 0) 68%) !important; }
+.jarvis-core.thinking .jc-stage { background: radial-gradient(circle, rgba(169, 139, 255, 0.3), rgba(169, 139, 255, 0) 68%) !important; }
+.jarvis-core.speaking .jc-stage { background: radial-gradient(circle, rgba(64, 224, 160, 0.3), rgba(64, 224, 160, 0) 68%) !important; }
+.jarvis-core .jc-label { margin-top: -4px !important; font-size: 0.72rem !important; opacity: 0.9 !important; }
+.jarvis-core.listening .jc-label { color: var(--hud-amber) !important; }
+.jarvis-core.thinking .jc-label { color: #a98bff !important; }
+.jarvis-core.speaking .jc-label { color: var(--hud-green) !important; }
+.jc-states { display: flex; gap: 6px; margin-top: 4px; }
+.jc-states i { font-style: normal; font-family: var(--hud-num); font-size: 9px; letter-spacing: 0.14em;
+  text-transform: uppercase; padding: 1px 5px; border: 1px solid rgba(158, 239, 255, 0.18); color: rgba(158, 239, 255, 0.35); }
+.jc-states i.on.s-idle { color: var(--hud-cyan); border-color: var(--hud-cyan); }
+.jc-states i.on.s-listening { color: var(--hud-amber); border-color: var(--hud-amber); }
+.jc-states i.on.s-thinking { color: #a98bff; border-color: #a98bff; }
+.jc-states i.on.s-speaking { color: var(--hud-green); border-color: var(--hud-green); }
+.jc-svg.thinking .jc-core { fill: rgba(169, 139, 255, 0.7) !important; }
+.jc-svg.speaking .jc-core { fill: rgba(64, 224, 160, 0.7) !important; }
+.jc-svg.listening .jc-core { fill: rgba(255, 176, 32, 0.7) !important; }
+.jarvis.hud-panel { bottom: calc(320px + env(safe-area-inset-bottom)) !important; }
+@media (max-width: 599px) {
+  .jarvis-core { width: 170px !important; bottom: calc(50px + env(safe-area-inset-bottom)) !important; }
+  .jarvis-core .jc-stage { width: 150px !important; height: 150px !important; }
+  .jc-states i { font-size: 8px; padding: 1px 3px; }
+  .jarvis.hud-panel { bottom: calc(255px + env(safe-area-inset-bottom)) !important; }
+}
+/* ADR-123: on phones the List/Walk toggles move up beside Replay so the hero orb has the bottom */
+@media (max-width: 599px) {
+  .toggle { top: max(112px, calc(env(safe-area-inset-top) + 104px)) !important; bottom: auto !important; right: 12px !important; }
+  .walk-toggle { top: max(112px, calc(env(safe-area-inset-top) + 104px)) !important; bottom: auto !important; right: 92px !important; }
+}
