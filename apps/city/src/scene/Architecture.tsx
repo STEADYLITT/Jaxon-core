@@ -73,13 +73,24 @@ export function Edges({ w, h, d, color, k = 2.2, y = 0 }: {
   return <lineSegments geometry={edges(w, h, d)} material={mat} position-y={y} />;
 }
 
-function Block({ w, h, y, color, gold }: { w: number; h: number; y: number; color: string; gold?: boolean }) {
+function Block({ w, h, y, color, gold, skin }: {
+  w: number; h: number; y: number; color: string; gold?: boolean; skin?: THREE.Material;
+}) {
   return (
     <group position-y={y}>
-      <mesh position-y={h / 2} geometry={box(w, h, w)} material={glassMaterial(color, gold)} />
-      <Edges w={w} h={h} d={w} color={color} y={h / 2} />
+      <mesh position-y={h / 2} geometry={box(w, h, w)} material={skin ?? glassMaterial(color, gold)} />
+      <Edges w={w} h={h} d={w} color={color} y={h / 2} k={skin ? 1.15 : 2.2} />
     </group>
   );
+}
+
+/** ADR-131: each kind of business gets its own roofline. */
+export function styleForKind(kind: string | undefined, slot: number): Style {
+  if (kind === "tower") return slot % 2 ? "spire" : "helipad";
+  if (kind === "campus") return "setback";
+  if (kind === "studio") return "crown";
+  if (kind === "warehouse") return "antenna";
+  return styleFor(slot);
 }
 
 function Spire({ y, h, color }: { y: number; h: number; color: string }) {
@@ -133,9 +144,11 @@ function Helipad({ y, w, color }: { y: number; w: number; color: string }) {
 
 /** A tower: the floors live in the square shaft (where the agent windows are); the
  *  silhouette above it is the department's own. */
-export function Tower({ h, color, slot }: { h: number; color: string; slot: number }) {
+export function Tower({ h, color, slot, kind, skin }: {
+  h: number; color: string; slot: number; kind?: string; skin?: THREE.Material;
+}) {
   const W = BUILDING_W;
-  const style = styleFor(slot);
+  const style = styleForKind(kind, slot);
   return (
     <group>
       <mesh position-y={0.15}>
@@ -143,7 +156,7 @@ export function Tower({ h, color, slot }: { h: number; color: string; slot: numb
         <meshStandardMaterial color="#0c0d1c" metalness={0.6} roughness={0.35} />
       </mesh>
       <Edges w={W + 1.2} h={0.3} d={W + 1.2} color={color} k={1.4} y={0.15} />
-      <Block w={W} h={h} y={0.3} color={color} />
+      <Block w={W} h={h} y={0.3} color={color} skin={skin} />
       {style === "setback" && <>
         <Block w={W * 0.74} h={2.6} y={h + 0.3} color={color} />
         <Block w={W * 0.5} h={2.0} y={h + 2.9} color={color} />
@@ -182,8 +195,9 @@ export function Tower({ h, color, slot }: { h: number; color: string; slot: numb
 }
 
 /** Height of the silhouette above the shaft (for signs and beams). */
-export function crownH(slot: number): number {
-  return { setback: 7.9, spire: 9.5, helipad: 1.8, twin: 7.2, crown: 4.4, antenna: 8.8 }[styleFor(slot)];
+export function crownH(slot: number, kind?: string): number {
+  return { setback: 7.9, spire: 9.5, helipad: 1.8, twin: 7.2, crown: 4.4, antenna: 8.8 }[
+    styleForKind(kind, slot)];
 }
 
 /** An empty lot: a holographic wireframe footprint with a slow scan line. */

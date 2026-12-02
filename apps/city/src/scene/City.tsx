@@ -11,6 +11,7 @@ import {
 import type { Mode } from "../lib/mode";
 import { seeded } from "../lib/rand";
 import { statusesAt, type PastStatus } from "../lib/replay";
+import { collide, doorAt, doors, obstacles, roamInput } from "../lib/roam";
 import { walkerPos } from "../lib/walk";
 import { useCity, type Focus } from "../lib/store";
 import { slowFactor } from "../lib/effects";
@@ -19,7 +20,7 @@ import { AgentFactory } from "./Factory";
 import { IdeaBoard } from "./IdeaBoard";
 import { Districts } from "./Districts";
 import { VentureSites } from "./Ventures";
-import { Streets } from "./Streets";
+import { Streets, Streetscape } from "./Streets";
 import { Cutaway } from "./Cutaway";
 import { AgentFarm } from "./Farm";
 import { Meetings } from "./Meetings";
@@ -28,6 +29,7 @@ import { deskOf } from "../lib/follow";
 import { Neighborhoods } from "./Neighborhoods";
 import { hoodAt, hoodOf } from "../lib/nav";
 import { CeoTower, HoloLot, JaxonOrb, Tower as DeptTower, crownH } from "./Architecture";
+import { Storefront, buildingKind, facadeMaterial } from "./Facade";
 import { Office } from "./Office";
 import { HAZE, Post, World } from "./World";
 import type { Department, Snapshot } from "../lib/types";
@@ -250,102 +252,120 @@ function CameraRig({ inOffice }: { inOffice: boolean }) {
   return null;
 }
 
-/** Street level (ADR-060): glide down an avenue or street at eye height. Up/down (or W/S,
- *  or a vertical swipe) walks; left/right (A/D, a sideways flick) turns at the next
- *  crossing. Scenery motion only; nothing it shows is invented. */
+/** ADR-132: free-roam walk mode, like a third-person game. W/S or ↑/↓ walk, A/D step
+ *  sideways, ←/→ or a drag turns, Shift runs; on a phone the joystick walks and a drag
+ *  looks. The camera follows behind. Buildings block the way; walk into a door to go
+ *  inside. Scenery motion only: nothing it shows is invented. */
 function WalkRig({ count }: { count: number }) {
-  const { camera } = useThree();
+  const { camera, gl, size } = useThree();
   const walk = useCity((st) => st.walk);
-  const half = cityHalf(count) - STREET / 2;
-  const lines = useMemo(() => {
-    const R = ringsFor(count);
-    return Array.from({ length: 2 * R + 2 }, (_, k) => (k - R - 0.5) * PITCH);
-  }, [count]);  // count here = departments + extra lots (the whole grid)
-  // start at the front of the avenue just right of the plaza, looking up it toward the CEO
-  const st = useRef({ axis: "z" as "x" | "z", line: PITCH / 2, s: half - 4, dir: -1, turn: 0,
-    yaw: 0, move: 0 });
+  const s = useCity((st) => st.snapshot);
+  const half = cityHalf(count) - 2;
+  const boxes = useMemo(() => (s ? obstacles(s) : []), [s]);
+  const ds = useMemo(() => (s ? doors(s) : []), [s]);
+  // start on the avenue just right of the plaza, looking up it toward the CEO tower
+  const st = useRef({ x: PITCH / 2, z: half - 6, yaw: 0, pitch: 0, run: false, moving: false });
   const keys = useRef(new Set<string>());
-  const touch = useRef<{ x: number; y: number; t: number } | null>(null);
+  const avatar = useRef<THREE.Group>(null);
+  const drag = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (!walk) return;
-    st.current = { ...st.current, axis: "z", line: PITCH / 2, s: half - 4, dir: -1, turn: 0,
-      yaw: 0 };
+    st.current = { ...st.current, x: PITCH / 2, z: half - 6, yaw: 0, pitch: 0 };
     const map: Record<string, string> = { ArrowUp: "f", w: "f", W: "f", ArrowDown: "b", s: "b",
-      S: "b", ArrowLeft: "l", a: "l", A: "l", ArrowRight: "r", d: "r", D: "r" };
+      S: "b", a: "sl", A: "sl", d: "sr", D: "sr", ArrowLeft: "tl", ArrowRight: "tr" };
     const down = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+      if (e.key === "Shift") { st.current.run = true; return; }
       const k = map[e.key];
-      if (!k || (e.target as HTMLElement)?.tagName === "INPUT") return;
+      if (!k) return;
       e.preventDefault();
-      if (k === "l" || k === "r") st.current.turn = k === "l" ? 1 : -1;
-      else keys.current.add(k);
+      keys.current.add(k);
     };
-    const up = (e: KeyboardEvent) => { const k = map[e.key]; if (k) keys.current.delete(k); };
-    const ts = (e: TouchEvent) => {
-      const t = e.touches[0];
-      if (t) touch.current = { x: t.clientX, y: t.clientY, t: performance.now() };
+    const up = (e: KeyboardEvent) => {
+      if (e.key === "Shift") st.current.run = false;
+      const k = map[e.key];
+      if (k) keys.current.delete(k);
     };
-    const tm = (e: TouchEvent) => {
-      const t = e.touches[0], o = touch.current;
-      if (!t || !o) return;
-      st.current.move = Math.max(-1, Math.min(1, (o.y - t.clientY) / 80)); // drag up: forward
+    const el = gl.domElement;
+    const pd = (e: PointerEvent) => { drag.current = { x: e.clientX, y: e.clientY }; };
+    const pm = (e: PointerEvent) => { // drag to look (mouse or a finger off the joystick)
+      const o = drag.current;
+      if (!o) return;
+      st.current.yaw -= (e.clientX - o.x) * 0.006;
+      st.current.pitch = Math.max(-0.5, Math.min(0.6, st.current.pitch - (e.clientY - o.y) * 0.004));
+      drag.current = { x: e.clientX, y: e.clientY };
     };
-    const te = (e: TouchEvent) => {
-      const t = e.changedTouches[0], o = touch.current;
-      if (t && o && Math.abs(t.clientX - o.x) > 60 && Math.abs(t.clientX - o.x) > Math.abs(t.clientY - o.y)) {
-        st.current.turn = t.clientX < o.x ? -1 : 1; // flick left: turn right, like a page
-      }
-      st.current.move = 0;
-      touch.current = null;
-    };
+    const pu = () => { drag.current = null; };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
-    window.addEventListener("touchstart", ts, { passive: true });
-    window.addEventListener("touchmove", tm, { passive: true });
-    window.addEventListener("touchend", te, { passive: true });
+    el.addEventListener("pointerdown", pd);
+    window.addEventListener("pointermove", pm);
+    window.addEventListener("pointerup", pu);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
-      window.removeEventListener("touchstart", ts);
-      window.removeEventListener("touchmove", tm);
-      window.removeEventListener("touchend", te);
+      el.removeEventListener("pointerdown", pd);
+      window.removeEventListener("pointermove", pm);
+      window.removeEventListener("pointerup", pu);
       keys.current.clear();
     };
-  }, [walk, half]);
-  useFrame((_, dt) => {
+  }, [walk, half, gl]);
+  useFrame((_, dt0) => {
     (window as unknown as { __cityWalk?: () => object }).__cityWalk = () => ({ ...st.current });
+    (window as unknown as { __cityRoamTo?: (x: number, z: number, yaw: number) => void })
+      .__cityRoamTo = (x, z, yaw) => { st.current.x = x; st.current.z = z; st.current.yaw = yaw; };
+    (window as unknown as { __cityDoors?: () => object }).__cityDoors = () => ds;
+    if (avatar.current) avatar.current.visible = walk;
     if (!walk) return;
+    const dt = Math.min(dt0, 0.3); // a slow frame still moves the right distance
     const w = st.current;
-    const step = Math.min(dt, 0.1) * 16 * ((keys.current.has("f") ? 1 : 0) -
-      (keys.current.has("b") ? 1 : 0) + w.move);
-    const before = w.s;
-    w.s = Math.max(-half, Math.min(half, w.s + step * w.dir));
-    if (w.turn) { // turn at the crossing being passed (or the one we stand on)
-      const cross = lines.find((l) => Math.abs(l - w.s) < 2.5 ||
-        (before - l) * (w.s - l) < 0);
-      if (cross !== undefined) {
-        const fx = w.axis === "x" ? w.dir : 0, fz = w.axis === "z" ? w.dir : 0;
-        const [nx, nz] = w.turn > 0 ? [fz, -fx] : [-fz, fx]; // left / right of forward
-        const px = w.axis === "x" ? cross : w.line, pz = w.axis === "z" ? cross : w.line;
-        w.axis = nx !== 0 ? "x" : "z";
-        w.dir = (nx || nz) > 0 ? 1 : -1;
-        w.line = w.axis === "x" ? pz : px;
-        w.s = w.axis === "x" ? px : pz;
-        w.turn = 0;
-      } else if (!keys.current.has("f") && !keys.current.has("b") && !w.move) {
-        w.turn = 0; // not near a crossing and standing still: forget it
+    const k = keys.current;
+    w.yaw += ((k.has("tl") ? 1 : 0) - (k.has("tr") ? 1 : 0)) * dt * 2.2 - roamInput.look * dt * 2.5;
+    const fwd = (k.has("f") ? 1 : 0) - (k.has("b") ? 1 : 0) + roamInput.moveY;
+    const side = (k.has("sr") ? 1 : 0) - (k.has("sl") ? 1 : 0) + roamInput.moveX;
+    const speed = (w.run || roamInput.run ? 20 : 10) * dt;
+    const fx = -Math.sin(w.yaw), fz = -Math.cos(w.yaw); // forward
+    const rx = Math.cos(w.yaw), rz = -Math.sin(w.yaw);  // right
+    const mx = (fx * fwd + rx * side) * speed, mz = (fz * fwd + rz * side) * speed;
+    w.moving = Math.abs(mx) + Math.abs(mz) > 1e-4;
+    if (w.moving) {
+      const door = doorAt(w.x, w.z, mx, mz, ds);
+      if (door && door.floorId) { // walk through the door: inside that building's floor
+        useCity.getState().setWalk(false);
+        useCity.getState().setFocus({ kind: "floor", deptId: door.deptId, floorId: door.floorId });
+        return;
+      }
+      // small steps, so a long (slow-frame or running) move can't tunnel through a wall
+      const n = Math.max(1, Math.ceil(Math.hypot(mx, mz) / 0.4));
+      for (let i = 0; i < n; i++) {
+        const [nx, nz] = collide(w.x + mx / n, w.z + mz / n, boxes);
+        w.x = Math.max(-half, Math.min(half, nx));
+        w.z = Math.max(-half, Math.min(half, nz));
       }
     }
-    const fx = w.axis === "x" ? w.dir : 0, fz = w.axis === "z" ? w.dir : 0;
-    const target = Math.atan2(-fx, -fz);
-    let d = target - w.yaw;
-    d = Math.atan2(Math.sin(d), Math.cos(d));
-    w.yaw += d * (1 - Math.exp(-dt * 6));
-    const x = w.axis === "x" ? w.s : w.line, z = w.axis === "z" ? w.s : w.line;
-    camera.position.lerp(new THREE.Vector3(x, 3.2, z), 1 - Math.exp(-dt * 8));
-    camera.lookAt(camera.position.x - Math.sin(w.yaw) * 30, 7,
-      camera.position.z - Math.cos(w.yaw) * 30);
+    const a = avatar.current;
+    if (a) {
+      a.position.set(w.x, w.moving ? Math.abs(Math.sin(performance.now() / (w.run ? 70 : 110))) * 0.12 : 0, w.z);
+      a.rotation.y = w.yaw;
+    }
+    // the camera follows behind and a little above
+    const tall = size.height > size.width; // phones: further back, so the view isn't all you
+    const back = tall ? 10 : 7, up = tall ? 4.8 : 3.4;
+    const goal = new THREE.Vector3(w.x - fx * back, up, w.z - fz * back);
+    camera.position.lerp(goal, 1 - Math.exp(-dt * 7));
+    camera.lookAt(w.x + fx * 10, 1.9 + w.pitch * 10, w.z + fz * 10);
   });
-  return null;
+  return (
+    <group ref={avatar} name="walker-you" visible={false}>
+      <mesh position-y={1.45}><capsuleGeometry args={[0.42, 1, 4, 12]} />
+        <meshStandardMaterial color="#1d2a44" emissive="#38e8ff" emissiveIntensity={0.45} /></mesh>
+      <mesh position-y={2.55}><sphereGeometry args={[0.34, 16, 12]} />
+        <meshStandardMaterial color="#f0f6ff" emissive="#38e8ff" emissiveIntensity={0.2} /></mesh>
+      <mesh position-y={0.03} rotation-x={-Math.PI / 2}><ringGeometry args={[0.7, 0.95, 28]} />
+        <meshBasicMaterial color={new THREE.Color("#38e8ff").multiplyScalar(2)} toneMapped={false}
+          transparent opacity={0.6} /></mesh>
+    </group>
+  );
 }
 
 /** For the acceptance tests: where a named object is on screen, so a test can click it
@@ -454,6 +474,8 @@ function Building({ d, n }: { d: Department; n: number }) {
     );
   }
   const h = buildingHeight(d);
+  const kind = buildingKind(d.key);
+  const skin = facadeMaterial(kind, h, d.color); // ADR-131: steel, glass and window rows
   if (open) {  // ADR-113: the cutaway replaces the tower while you're looking at it
     return (
       <group position={[x, 0, z]} rotation-y={rot} name={`building-${d.key}`}>
@@ -467,9 +489,11 @@ function Building({ d, n }: { d: Department; n: number }) {
     <group position={[x, 0, z]} rotation-y={rot} name={`building-${d.key}`}
       onClick={(e) => { e.stopPropagation(); useCity.getState().setFocus({ kind: "building", id: d.id }); }}
       {...hoverProps(`b:${d.id}`)}>
-      <DeptTower h={h} color={d.color} slot={d.slot} />
+      <DeptTower h={h} color={d.color} slot={d.slot} kind={kind} skin={skin} />
+      <Storefront name={d.name} kind={kind} h={h} color={d.color} slot={d.slot}
+        crown={crownH(d.slot, kind)} />
       <Siren id={d.id} h={h} />
-      <Label position={[0, h + crownH(d.slot) + 1.6, 0]} className="label holo" owner={`b:${d.id}`}>{d.name}
+      <Label position={[0, h + crownH(d.slot, kind) + 3.6, 0]} className="label holo" owner={`b:${d.id}`}>{d.name}
         <small className="floors">{floorsLine(d)}</small></Label>
       {d.floors.map((f, i) => ( // a light band where each agent floor starts (above the lobby)
         <mesh key={f.id} position-y={LOBBY_H + i * FLOOR_H + 0.3}>
@@ -609,6 +633,7 @@ export default function City({ mode }: { mode: Mode }) {
       {floor ? <Office deptId={floor.deptId} floorId={floor.floorId} layer={layer} light={light} /> : (
         <group name="city" onPointerMissed={() => useCity.getState().setFocus(null)}>
           <Streets count={n} light={light} extra={extra} />
+          <Streetscape count={n} light={light} extra={extra} />
           <Neighborhoods count={n} extra={extra} />
           <IdeaBoard />
           <AgentFactory count={n} extra={extra} />

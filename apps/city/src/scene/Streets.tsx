@@ -9,6 +9,7 @@ import * as THREE from "three";
 
 import { AVENUES, BLOCK, PITCH, STREET, STREETS, cityHalf, ringsFor } from "../lib/layout";
 import { collapse, describeItem } from "../lib/effects";
+import { seeded } from "../lib/rand";
 import { useCity } from "../lib/store";
 import { Label } from "./labels";
 
@@ -164,5 +165,89 @@ function WallStTicker() {
           {describeItem(it).slice(0, 40)}</Label>
       ))}
     </group>
+  );
+}
+
+/** ADR-131: street life that doesn't move: trees on the block corners and cars parked
+ *  along the kerbs (fixed, seeded places: scenery only, never data, never animated). */
+export function Streetscape({ count, light, extra = 0 }: { count: number; light: boolean; extra?: number }) {
+  const R = ringsFor(count + extra);
+  const { trees, cars, carColors } = useMemo(() => {
+    const rnd = seeded(7300 + R);
+    const t: { p: [number, number, number]; s: [number, number, number]; r?: number }[] = [];
+    const c: { p: [number, number, number]; s: [number, number, number]; r?: number }[] = [];
+    const colors: THREE.Color[] = [];
+    const palette = ["#b8c2cc", "#2c3e66", "#7a1f2b", "#d9d4c7", "#1d2028", "#3d5c4a"];
+    const corner = BLOCK / 2 - 1.1;
+    for (let i = -R; i <= R; i++) for (let j = -R; j <= R; j++) {
+      if (i === 0 && j === 0) continue; // the plaza
+      for (const [sx, sz] of [[1, 1], [1, -1], [-1, 1], [-1, -1]] as const) {
+        if (light && (i + j + sx) % 2) continue;
+        const k = 0.85 + rnd() * 0.4;
+        t.push({ p: [i * PITCH + sx * corner, 0, j * PITCH + sz * corner], s: [k, k, k] });
+      }
+    }
+    const lines = Array.from({ length: 2 * R + 2 }, (_, k) => (k - R - 0.5) * PITCH);
+    for (const line of lines) for (let k = -R; k <= R; k++) {
+      for (const side of [1, -1]) {
+        if (rnd() < (light ? 0.75 : 0.45)) continue;
+        const off = side * (STREET / 2 - 1.7);
+        const along = k * PITCH + (rnd() - 0.5) * 6;
+        const across = rnd() < 0.5;
+        c.push(across ? { p: [line + off, 0, along], s: [1, 1, 1], r: 0 }
+          : { p: [along, 0, line + off], s: [1, 1, 1], r: Math.PI / 2 });
+        colors.push(new THREE.Color(palette[Math.floor(rnd() * palette.length)]!));
+      }
+    }
+    return { trees: t, cars: c, carColors: colors };
+  }, [R, light]);
+  const carRef = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const m = carRef.current;
+    if (!m) return;
+    carColors.forEach((col, i) => m.setColorAt(i, col));
+    if (m.instanceColor) m.instanceColor.needsUpdate = true;
+  });
+  return (
+    <group name="streetscape">
+      <Instanced items={trees.map((x) => ({ ...x, p: [x.p[0], 1.1 * x.s[1], x.p[2]] as [number, number, number] }))}>
+        <cylinderGeometry args={[0.18, 0.26, 2.2, 6]} />
+        <meshStandardMaterial color="#5a4030" roughness={0.9} />
+      </Instanced>
+      <Instanced items={trees.map((x) => ({ ...x, p: [x.p[0], 2.9 * x.s[1], x.p[2]] as [number, number, number] }))}>
+        <icosahedronGeometry args={[1.35, 0]} />
+        <meshStandardMaterial color="#2f7a52" emissive="#0f2a1c" roughness={0.8} flatShading />
+      </Instanced>
+      <CarBodies items={cars} innerRef={carRef} />
+      <Instanced items={cars.map((x) => ({ ...x, p: [x.p[0], 1.15, x.p[2]] as [number, number, number] }))}>
+        <boxGeometry args={[1.45, 0.55, 2]} />
+        <meshStandardMaterial color="#0c111c" metalness={0.8} roughness={0.15} />
+      </Instanced>
+    </group>
+  );
+}
+
+function CarBodies({ items, innerRef }: {
+  items: { p: [number, number, number]; s: [number, number, number]; r?: number }[];
+  innerRef: React.RefObject<THREE.InstancedMesh | null>;
+}) {
+  useLayoutEffect(() => {
+    const m = innerRef.current;
+    if (!m) return;
+    const o = new THREE.Object3D();
+    items.forEach((it, i) => {
+      o.position.set(it.p[0], 0.55, it.p[2]);
+      o.rotation.set(0, it.r ?? 0, 0);
+      o.updateMatrix();
+      m.setMatrixAt(i, o.matrix);
+    });
+    m.instanceMatrix.needsUpdate = true;
+    m.computeBoundingSphere();
+  }, [items, innerRef]);
+  return (
+    <instancedMesh ref={innerRef} args={[undefined, undefined, items.length]}>
+      <boxGeometry args={[1.8, 0.8, 4]} />
+      <meshStandardMaterial metalness={0.7} roughness={0.3} />
+    </instancedMesh>
   );
 }
