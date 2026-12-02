@@ -194,11 +194,11 @@ def test_only_verified_sales_count(client, world, h, owner_db):
     assert a["sales"] == 1 and a["cents_in"] == 2900  # the manual and estimate rows don't
 
 
-def test_track_a_uses_the_real_whop_checkout_and_keeps_past_sales_apart(
+def test_track_a_uses_the_real_whop_checkout_and_has_no_whop_history(
         client, world, h, owner_db, maker, drain, whop, monkeypatch):  # noqa: F811
-    """ADR-127: STU is sold on Whop. The posts carry the purchase link of STU's visible Whop
-    plan, read from the plans API (the hidden plan is ignored); STU's past sales come in
-    with the backfill and are shown apart from sales made during the test."""
+    """ADR-127/128: STU starts selling on Whop now. The posts carry the purchase link of
+    STU's visible Whop plan, read from the plans API (the hidden plan is ignored). No Whop
+    history is implied, and the webhook is the first-run step."""
     from jackson_api import whop_sync as WS
 
     monkeypatch.delenv("NETLIFY_AUTH_TOKEN", raising=False)
@@ -216,5 +216,6 @@ def test_track_a_uses_the_real_whop_checkout_and_keeps_past_sales_apart(
     a = client.get(f"/tenants/{world.tenant_a}/app/reality", headers=h).json()["track_a"]
     assert a["checkout_link"] == "https://whop.com/checkout/plan_49"
     assert a["checkout_source"] == "Whop plans API"
-    assert a["past_sales"] == 1 and a["past_cents_in"] == 4900  # pay_1, from the backfill
-    assert a["sales"] == 0 and a["cents_in"] == 0  # nothing sold since the test started
+    assert "past_sales" not in a  # ADR-128: no Whop history is implied
+    steps = {x["key"]: x for x in a["steps"]}
+    assert not steps["webhook"]["done"] and "WHOP_WEBHOOK_SECRET" in steps["webhook"]["note"]

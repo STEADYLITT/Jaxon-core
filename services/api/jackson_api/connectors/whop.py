@@ -20,8 +20,9 @@ Checked against docs.whop.com (2026-11-27, "Current API" = REST v1):
 Key permissions to tick: member:basic:read, payment:basic:read, plan:basic:read,
 product:basic:read, checkout_configuration:create.
 
-ADR-127: a company API key lists nothing unless each list call names the company
-(`company_id=biz_...`). The sync sent none, so it read no members and no payments. The
+ADR-127/129: a company API key lists nothing unless each list call names the account.
+Whop's live answer to `company_id` was "Use account_id instead of company_id", so every
+list call sends `account_id=biz_...`. The sync used to send neither. The
 company comes from WHOP_COMPANY_ID, else Steady's company (biz_TLS5MlVYAoxajF, which Steady
 gave in the brief; it is an id, not a secret).
 Without WHOP_API_KEY nothing is synced and no checkout link exists: the course pages say so.
@@ -104,7 +105,7 @@ class Whop:
         so an unsupported one can never make Whop refuse the whole list."""
         after = None
         for _ in range(MAX_PAGES):
-            params = {"company_id": company_id(), "first": 100}
+            params = {"account_id": company_id(), "first": 100}
             if after:
                 params["after"] = after
             body = _check(self._client.get(f"{API}{path}", params=params,

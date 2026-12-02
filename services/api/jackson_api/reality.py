@@ -533,6 +533,27 @@ def checkout_link(db, tenant_id, bid) -> str | None:
         KnowledgeDoc.folder == "offer", KnowledgeDoc.title == "Checkout link")) or None
 
 
+def whop_webhook_state(db, tenant_id) -> dict:
+    """The first-run step for selling on Whop: WHOP_WEBHOOK_SECRET set and one verified call
+    (the "Send a test event" button counts) so the first real sale shows within seconds."""
+    from .models import WebhookReceipt
+
+    secret = bool(os.environ.get("WHOP_WEBHOOK_SECRET"))
+    ok = db.scalar(select(func.max(WebhookReceipt.received_at)).where(
+        WebhookReceipt.tenant_id == tenant_id, WebhookReceipt.source == "whop",
+        WebhookReceipt.signature_ok.is_(True)))
+    if not secret:
+        note = ("Step 1: in Whop, add a webhook to this app's Whop URL (Connections shows it), "
+                "copy its secret, and set WHOP_WEBHOOK_SECRET in Railway. Then press "
+                "\"Send a test event\" under Live data.")
+    elif ok is None:
+        note = ("WHOP_WEBHOOK_SECRET is set. Press \"Send a test event\" under Live data to "
+                "prove it works.")
+    else:
+        note = f"verified call received {ok:%b %d %H:%M} UTC"
+    return {"secret_set": secret, "verified": bool(secret and ok is not None), "note": note}
+
+
 def board(db, tenant_id) -> dict:
     """Both tracks for the Home card: steps done, posted, leads, real sales, $ in, $ out."""
     from .models import RunEvent, ShopProduct, Task, WorkflowRun
@@ -552,12 +573,6 @@ def board(db, tenant_id) -> dict:
     if s is not None:
         start_at = db.scalar(select(WorkflowRun.created_at).where(
             WorkflowRun.tenant_id == tenant_id, WorkflowRun.idempotency_key == f"reality-a-{s.id}"))
-        # the Whop backfill brings in old sales after the test starts: the test counts only
-        # rows recorded after the first full sync finished (new payments, webhook or daily)
-        backfilled = db.scalar(select(func.min(Task.finished_at)).where(
-            Task.tenant_id == tenant_id, Task.kind == "whop_sync", Task.status == "succeeded"))
-        if start_at and backfilled and backfilled > start_at:
-            start_at = backfilled
         week = db.scalar(select(RunEvent.data).where(
             RunEvent.tenant_id == tenant_id, RunEvent.type == "reality.stu_week",
             RunEvent.run_id.in_(select(WorkflowRun.id).where(
@@ -566,9 +581,10 @@ def board(db, tenant_id) -> dict:
         found = (week or {}).get("checkout") or {}
         link = checkout_link(db, tenant_id, s.id) or found.get("url")
         t = track(s.id, [], since=start_at)
-        past_sales, past_cents = _money_in(db, tenant_id, s.id, before=start_at) \
-            if start_at else _money_in(db, tenant_id, s.id)
+        hook = whop_webhook_state(db, tenant_id)
         t["steps"] = [
+            {"key": "webhook", "label": "Whop webhook ready (first sale shows in seconds)",
+             "done": hook["verified"], "note": hook["note"]},
             {"key": "posts", "label": "A week of posts drafted", "done": bool(week),
              "note": f"{len((week or {}).get('content_ids') or [])} drafts" if week else
              "queued"},
@@ -582,10 +598,10 @@ def board(db, tenant_id) -> dict:
         t["done"] = sum(1 for x in t["steps"] if x["done"])
         a = {"name": STU, "business_id": str(s.id), "checkout_link": link,
              "checkout_source": "set by Steady" if checkout_link(db, tenant_id, s.id) else
-             found.get("source"), "past_sales": past_sales, "past_cents_in": past_cents, **t,
-             "note": "Sales and $ in count verified Whop/Shopify/Stripe rows since the test "
-                     "started; sales from before it are shown apart. Leads count only "
-                     "inbound sources."}
+             found.get("source"), "webhook": hook, **t,
+             "note": "STU is starting to sell on Whop now: no sales before the test. Sales and "
+                     "$ in count verified Whop/Shopify/Stripe rows since the test started; "
+                     "leads count only inbound sources."}
     b = track_b_business(db, tenant_id)
     bt = None
     if b is not None:

@@ -298,6 +298,14 @@ function render(d) {
   d.approvals.items.forEach((a) => {
     const el = li(ap, `${a.category}: ${a.description}` +
       (a.amount_cents ? ` (${money(a.amount_cents)})` : "") + " ");
+    // ADR-129: an Apify card made before the fix asks for less than Apify's $0.50 minimum
+    if (/via Apify/.test(a.description) && a.amount_cents > 0 && a.amount_cents < 50) {
+      const n = document.createElement("div"); n.className = "ap-note";
+      n.textContent = `Apify's smallest allowed cap is $0.50, so this ${money(a.amount_cents)} cap ` +
+        "would be refused. If you approve, Jackson asks once more at $0.50 (still capped; nothing " +
+        "else is spent). Reject it if you don't want the search.";
+      el.appendChild(n);
+    }
     [["Approve", "approve", ""], ["Reject", "reject", "secondary"]].forEach(([label, dec, cls]) => {
       const b = document.createElement("button");
       b.textContent = label; b.className = cls;

@@ -143,7 +143,9 @@ def by_rules(text: str, ln: Line | None = None) -> dict | None:
                 "input": {"brief": text[:2000], "channel": _channel(text), "count": _count(text)},
                 "title": f"Draft content: {text[:200]}",
                 "why": f"it asks for {', '.join(repr(h) for h in _hits(text, POST_WORDS)[:2])}"}
-    urls = URL_RE.findall(text)
+    from .urls import find
+
+    urls = find(text)
     if urls and _hits(text, RESEARCH_WORDS):
         return {"kind": "opportunity_research", "input": {"query": text[:500], "urls": urls[:10]},
                 "title": f"Research: {text[:200]}", "why": "it asks for research with sources"}

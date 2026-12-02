@@ -33,6 +33,7 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from dataclasses import dataclass, field, replace
 from datetime import timedelta
+from urllib.parse import urlparse
 
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select
@@ -707,6 +708,18 @@ class Worker:
             return {"memory_id": str(rec.id), "status": rec.status}
 
     @staticmethod
+    def _owner_link(task: Task, name: str, parsed) -> str | None:
+        """ADR-129: web.fetch may read exactly a page the owner linked in this command
+        (the task's `urls`, from the owner's own text): read-only, that host only, no
+        redirects. Any other page still needs a grant with an allowlist."""
+        if name != "web.fetch":
+            return None
+        from .urls import clean_all
+
+        url = getattr(parsed, "url", "")
+        return url if url in clean_all((task.input or {}).get("urls")) else None
+
+    @staticmethod
     def _grant(db: Session, task: Task, run: WorkflowRun, name: str) -> ToolGrant | None:
         return db.scalar(select(ToolGrant).where(
             ToolGrant.tenant_id == task.tenant_id, ToolGrant.tool_name == name,
@@ -771,11 +784,17 @@ class Worker:
                 db.commit()
                 raise ToolNotGranted(f"tool '{name}' is outside this agent's tool scope")
             grant = self._grant(db, task, run, name)
-            if grant is None:
+            owner_link = self._owner_link(task, name, parsed)
+            if grant is None and owner_link is None:
                 _event(db, task, "tool.denied", tool=name, reason="no active grant")
                 db.commit()
                 raise ToolNotGranted(f"tool '{name}' is not granted for this business")
-            config = dict(grant.config or {})
+            if grant is None:  # ADR-129: reading a page the owner linked in the command
+                _event(db, task, "tool.allowed", tool=name, reason="a link the owner gave",
+                       url=owner_link)
+                config = {"allowed_domains": [urlparse(owner_link).hostname or ""]}
+            else:
+                config = dict(grant.config or {})
             try:
                 if spec.cost_cents > 0:
                     reserve(db, task, spec.cost_cents, f"tool {name}", f"{key}:reserve")

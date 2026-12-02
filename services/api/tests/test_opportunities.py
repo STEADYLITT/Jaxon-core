@@ -225,8 +225,29 @@ def test_research_without_model_creates_nothing_and_says_mock(client, world, ali
     assert out["mode"] == "mock" and out["opportunities"] == []
 
 
-def test_research_only_uses_permitted_sources(client, world, alice, maker, owner_db, drain, site):
-    run_id = research(client, world, alice, [f"{site}/grips"], grant_web=False)
+def test_the_owners_own_links_are_read_without_a_grant(client, world, alice, maker, owner_db,
+                                                       drain, site):
+    """ADR-129: on the live site every source failed with "tool 'web.fetch' is not granted"
+    and the links carried a trailing comma. A link the owner gave in the command is read
+    (that page only, read-only), with sentence punctuation stripped."""
+    run_id = research(client, world, alice, [f"{site}/grips,"], grant_web=False)
     Worker(maker, retry_base_seconds=0).run_once()
     out = run_state(owner_db, run_id)[1][0].output
-    assert out["opportunities"] == [] and "not granted" in out["skipped"][0]["reason"]
+    assert out["skipped"] == [] and out["mode"] == "mock"  # fetched; MOCK model extracts none
+
+
+def test_other_pages_still_need_a_grant():
+    from types import SimpleNamespace
+
+    from jackson_api.urls import clean, find
+
+    task = SimpleNamespace(input={"urls": ["https://a.example/p"]})
+    page = lambda u: SimpleNamespace(url=u)  # noqa: E731
+    assert Worker._owner_link(task, "web.fetch", page("https://a.example/p")) == \
+        "https://a.example/p"
+    assert Worker._owner_link(task, "web.fetch", page("https://a.example/other")) is None
+    assert Worker._owner_link(task, "browser.session", page("https://a.example/p")) is None
+    assert find("see https://a.example/p, and (https://b.example/q). ok") == [
+        "https://a.example/p", "https://b.example/q"]
+    assert clean("https://en.wikipedia.org/wiki/Foo_(bar)") == \
+        "https://en.wikipedia.org/wiki/Foo_(bar)"

@@ -14,6 +14,7 @@ from .governance import audit
 from .models import Business, Opportunity
 from .opportunities import upsert
 from .runs import CommandError, create_run
+from .urls import clean_all
 
 router = APIRouter()
 
@@ -131,7 +132,7 @@ def research(tenant_id: uuid.UUID, body: ResearchIn, writer: TenantWriter, db: D
     try:
         run, created = create_run(db, tenant_id, writer.user_id, payload, first_task={
             "kind": "opportunity_research", "title": f"Research: {body.query[:250]}",
-            "input": {"query": body.query, "urls": body.urls}})
+            "input": {"query": body.query, "urls": clean_all(body.urls)}})
     except CommandError as e:
         db.rollback()
         raise HTTPException(e.status, {"code": e.code, "message": e.message}) from None

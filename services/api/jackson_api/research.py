@@ -52,7 +52,9 @@ def research_handler(ctx):
 
     inp = ctx.input or {}
     query = inp.get("query") or ctx.objective
-    urls = list(dict.fromkeys(inp.get("urls") or []))[:10]
+    from .urls import clean_all
+
+    urls = clean_all(inp.get("urls"))[:10]
     if not urls:
         raise NonRetryableError("research needs at least one permitted source URL")
     pages, skipped = [], []

@@ -608,3 +608,5 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .pick44 .pick-row { border-top: 1px solid rgba(143, 216, 255, .1); padding: .6rem 0; }
 .pick44 .pick-row.picked h4 { color: #ffd24a; }
 .pick44 .why li { color: #b8c6d8; font-size: .85rem; } .pick44 .blockers li { color: #ff8b8b; font-size: .85rem; }
+
+#approvals .ap-note { flex-basis: 100%; margin: .35rem 0; color: #ffd24a; font-size: .85rem; }
