@@ -249,7 +249,7 @@ describe("street grid (ADR-060)", () => {
 });
 
 describe("agent factory (ADR-062)", () => {
-  it("stands on the first empty lot and a hire flies from it to the agent's floor", async () => {
+  it("stands on the first empty lot and a hire walks from it to its building (ADR-130)", async () => {
     const L = await import("../src/lib/layout");
     const E = await import("../src/lib/effects");
     const s = snapshot();
@@ -259,10 +259,19 @@ describe("agent factory (ADR-062)", () => {
       from: { kind: "factory", id: "factory" }, to: { kind: "department", id: "d-mkt" },
       payload: { name: "scout", floor: "Content" } }), s, 0);
     expect(hire).toHaveLength(1);
-    expect(hire[0]).toMatchObject({ kind: "envelope", color: "#f0b040" });
-    const env = hire[0] as { from: number[]; to: number[] };
-    expect([env.from[0], env.from[2]]).toEqual([fp[0], fp[2]]);
-    expect(env.to).toEqual(L.anchor(s, "department", "d-mkt", "a1"));
+    expect(hire[0]).toMatchObject({ kind: "walker", color: "#f0b040", agentId: "a1", name: "scout" });
+    const w = hire[0] as { path: number[][] };
+    expect([w.path[0]![0], w.path[0]![2]]).toEqual([fp[0], fp[2] + 6]); // out of the Factory door
+    const dep = s.departments.find((d) => d.id === "d-mkt")!;
+    const [bx, , bz] = L.buildingPos(dep, s.departments.length);
+    const end = w.path[w.path.length - 1]!; // ...to its own building's front door
+    expect(Math.hypot(end[0]! - bx, end[2]! - bz)).toBeCloseTo(L.BUILDING_W / 2 + 0.8, 5);
+    for (let i = 1; i < w.path.length; i++) { // along the streets: straight legs only
+      const a = w.path[i - 1]!, b = w.path[i]!;
+      expect(a[0] === b[0] || a[2] === b[2]).toBe(true);
+    }
+    expect(E.effectsFor(ev(42, "task.created", {}), s, 0).some((e) => e.kind === "walker"))
+      .toBe(false); // nobody walks without a hire
     expect(E.describe(ev(41, "agent.hired", { payload: { name: "scout", floor: "Content" } })))
       .toBe("New agent: scout → Content");
   });
