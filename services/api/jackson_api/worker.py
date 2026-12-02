@@ -168,6 +168,9 @@ def default_handlers() -> dict[str, Handler]:
     from .planner import plan_handler  # lazy: planner imports TaskResult from here
     from .realestate import comps_handler as property_comps
     from .realestate import skip_trace_handler as skip_trace
+    from .reality import prepare_handler as reality_prepare
+    from .reality import shopify_handler as reality_shopify
+    from .reality import stu_week_handler as reality_stu_week
     from .research import research_handler
     from .rhythm import weekly_handler as weekly_plan
     from .routes_launches import propose_handler as launch_propose
@@ -190,6 +193,8 @@ def default_handlers() -> dict[str, Handler]:
     return {"plan": plan_handler, "agent": agent_handler, "agent_eval": eval_handler,
             "agent_factory": factory_handler, "opportunity_research": research_handler,
             "store_build": store_build_handler, "shopify_publish": publish_handler,
+            "reality_prepare": reality_prepare, "reality_shopify": reality_shopify,
+            "reality_stu_week": reality_stu_week,
             "content_generate": content_generate, "content_publish": content_publish,
             "content_video": content_video,
             "site_build": site_build, "site_launch": site_launch,

@@ -1,0 +1,576 @@
+"""The Reality Test (ADR-126): can Jackson find an opportunity, build it and sell it, with
+real money coming in? Two tracks, real rows only.
+
+Track A, Steady Trades University: a week of real post drafts, the Post button, and lead /
+sale counters that count only verified events. STU is NOT sold on Whop and Steady hasn't
+said where people buy, so every STU post carries a clearly marked checkout PLACEHOLDER and
+can't be posted until Steady sets the real link.
+
+Track B, one NEW business Jackson picks himself from the sourced ideas on the Opportunity
+Board: the one best suited to be found, built and sold end to end with the hands that are
+LIVE now, as a digital product or simple offer, under a $20 cap and no ad spend. Jackson
+prepares everything as drafts: a Shopify DRAFT product, an unpublished (draft deploy)
+Netlify landing page preview, 3 post drafts, the checkout path and a one-page plan with how
+we know it worked (1 real sale in 14 days) and the stop rule. Nothing goes public, is
+posted or charges anyone until Steady presses Approve / Post.
+"""
+
+import json
+import os
+import uuid
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import func, select
+
+from .worker_errors import NonRetryableError
+
+STU = "Steady Trades University"
+PLACEHOLDER = "[CHECKOUT LINK: PLACEHOLDER until Steady says where people buy]"
+CAP_CENTS = 2000  # Track B: under $20 in total
+DAYS = 14  # Track B: how long the test runs
+GOAL = "1 real sale in 14 days"
+STOP = ("Stop if there is no real sale after 14 days, or if real spend reaches $20 first: "
+        "pause the posts, leave the Shopify product as a draft (unpublish it if it was "
+        "published) and take the landing page down. Then pick the next idea.")
+# The hands Track B builds and sells with (LIVE ones only count)
+HANDS = {"shopify": "Shopify (the product and its checkout)",
+         "hosting": "Netlify (the landing page)", "social": "Upload-Post (the posts)",
+         "models": "Claude (the writing)"}
+EXTRA_HANDS = {"video": "fal.ai (a short clip, if approved)",
+               "voice": "ElevenLabs (a voice-over, if approved)",
+               "youtube": "YouTube (finding the audience)"}
+DIGITAL_LINES = {"courses": 3, "factory": 2, "clips": 1, "creators": 1, "influencers": 1,
+                 "ecommerce": 1, "community": 1, "marketing": 1}
+TEXT_CHANNEL = "facebook"  # Upload-Post posts text here; Instagram needs an image or video
+
+
+def _live(cids) -> dict:
+    from . import connections as C
+
+    return {c: not C.missing(C.BY_ID[c]) for c in cids if c in C.BY_ID}
+
+
+# --- Track B: pick the idea -------------------------------------------------------------
+
+def rank(db, tenant_id) -> dict:
+    """The sourced ideas, best suited first, each with the reasons and any blockers."""
+    from .models import Opportunity
+
+    live = _live([*HANDS, *EXTRA_HANDS])
+    rows = db.scalars(select(Opportunity).where(
+        Opportunity.tenant_id == tenant_id, Opportunity.dedupe_key.like("idea:%"),
+        Opportunity.status.not_in(("rejected",)))
+        .order_by(Opportunity.score.desc()).limit(50)).all()
+    out = []
+    for o in rows:
+        sources = [s for s in (o.sources or []) if isinstance(s, dict) and s.get("url")]
+        if not sources or o.category == "realestate":
+            continue  # only sourced ideas that can be sold
+        sc = o.scores or {}
+        plan = sc.get("plan") or {}
+        steps = plan.get("steps") or []
+        econ = o.economics or {}
+        price = econ.get("price_usd")
+        budget = plan.get("budget_usd")
+        why, blockers, points = [], [], 0.0
+        d = DIGITAL_LINES.get(o.category or "", 0)
+        points += d
+        if d >= 2:
+            why.append(f"a digital product ({o.category}): nothing to ship, sells through a "
+                       "checkout")
+        elif d:
+            why.append(f"can be sold as a simple digital offer ({o.category})")
+        else:
+            blockers.append(f"{o.category or 'this line'} isn't a digital product or simple "
+                            "offer")
+        if isinstance(price, int | float) and price > 0:
+            points += 2
+            why.append(f"a price to sell at: ${price:g} (from its economics)")
+        else:
+            blockers.append("no price in its economics yet")
+        if budget is None or (isinstance(budget, int | float) and budget <= CAP_CENTS / 100):
+            points += 1
+            why.append(f"fits the $20 cap (plan budget ${budget or 0:g})")
+        else:
+            points += 0.25
+            why.append(f"its plan asks ${budget:g}; the test caps it at $20")
+        if any(s.get("kind") == "ad_draft" for s in steps):
+            why.append("its ad steps are left out (no ad spend in this test)")
+        else:
+            points += 0.5
+        ready = [h for h in HANDS if live.get(h)]
+        points += 3 * len(ready) / len(HANDS)
+        missing = [HANDS[h] for h in HANDS if not live.get(h)]
+        if missing:
+            blockers.append("not LIVE yet: " + ", ".join(missing))
+        else:
+            why.append("every hand it needs is LIVE: " + ", ".join(HANDS.values()))
+        p = float(sc.get("probability") or 0)
+        points += 2 * p + min(len(sources), 3) / 3
+        why.append(f"{len(sources)} cited source(s), Jackson's odds {round(p * 100)}%")
+        out.append({"id": str(o.id), "title": o.title, "line": o.category,
+                    "summary": (o.summary or "")[:400], "price_usd": price,
+                    "plan_budget_usd": budget, "probability": p,
+                    "sources": sources[:3], "fit": round(points, 2), "why": why,
+                    "blockers": blockers})
+    out.sort(key=lambda x: (len(x["blockers"]) > 0, -x["fit"]))
+    pick = out[0] if out else None
+    return {"considered": len(out), "top3": out[:3], "pick": pick,
+            "hands": [{"id": h, "name": n, "live": bool(live.get(h))}
+                      for h, n in {**HANDS, **EXTRA_HANDS}.items()],
+            "how": "Scored on: a digital product or simple offer, a price to sell at, fits "
+                   "the $20 cap, no ad spend, the hands it needs are LIVE, cited sources "
+                   "and Jackson's odds. An idea with a blocker ranks below every idea "
+                   "without one."}
+
+
+# --- the drafts --------------------------------------------------------------------------
+
+COPY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "headline": {"type": "string"}, "subhead": {"type": "string"},
+        "bullets": {"type": "array", "items": {"type": "string"}},
+        "offer": {"type": "string"},
+        "posts": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["headline", "subhead", "bullets", "offer", "posts"],
+    "additionalProperties": False,
+}
+RULES = """You write launch copy for a small digital product. Use only the facts given.
+No income claims, guarantees, ratings, review counts, "best", medical or financial-results
+claims, no fake scarcity, no invented features. Plain and specific. Each post is a short
+social post (under 400 characters) that says what it is and who it is for, and ends with
+the exact checkout text given."""
+
+
+def _esc(s) -> str:
+    import html
+
+    return html.escape(str(s or ""), quote=True)
+
+
+def landing_html(title: str, copy: dict, price, checkout: str | None, mock: bool) -> str:
+    bullets = "".join(f"<li>{_esc(b)}</li>" for b in (copy.get("bullets") or [])[:6])
+    buy = (f'<a class="buy" href="{_esc(checkout)}">Buy now{f" · ${price:g}" if price else ""}</a>'
+           if checkout else
+           '<p class="buy placeholder">CHECKOUT: PLACEHOLDER. The buy button goes live when '
+           'Steady publishes the Shopify product.</p>')
+    banner = ('<p class="banner">PREVIEW (draft, unpublished)' +
+              (' · MOCK copy: connect Claude to write it' if mock else '') + '</p>')
+    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>{_esc(title)}</title>
+<style>body{{margin:0;font:17px/1.5 system-ui,sans-serif;background:#0b1220;color:#e8eef8}}
+main{{max-width:680px;margin:0 auto;padding:32px 20px}}h1{{font-size:2rem;line-height:1.2}}
+.banner{{background:#ffd24a;color:#1a1300;padding:8px 12px;border-radius:8px;font-weight:700}}
+.buy{{display:inline-block;margin-top:16px;padding:14px 22px;border-radius:12px;background:#38e8ff;
+color:#04121c;font-weight:800;text-decoration:none}}.placeholder{{background:#2a1015;color:#ffd0d4;
+border:2px dashed #ff8b8b}}li{{margin:6px 0}}</style></head><body><main>
+{banner}<h1>{_esc(copy.get("headline") or title)}</h1><p>{_esc(copy.get("subhead"))}</p>
+<ul>{bullets}</ul><p><b>{_esc(copy.get("offer"))}</b></p>{buy}
+</main></body></html>"""
+
+
+def plan_text(pick: dict, price, preview: str | None, product: dict | None,
+              channel: str) -> str:
+    p = f"${price:g}" if isinstance(price, int | float) else "no price yet"
+    shop = (product or {}).get("admin_url") or "waiting for your approval to create the draft"
+    prev = preview or "not made yet"
+    return f"""# Reality test, Track B: {pick['title']}
+
+**What:** {pick.get('summary') or pick['title']}
+**Line:** {pick.get('line')} · **Price:** {p} · **Cap:** $20 in total, no ad spend.
+
+## Why this one
+{chr(10).join('- ' + w for w in pick['why'])}
+
+## What's ready (all drafts, nothing public)
+- Shopify DRAFT product: {shop}
+- Landing page preview (Netlify draft deploy, unlisted, not the live site): {prev}
+- 3 post drafts ({channel}), each waiting for your Post press
+- This plan
+
+## Checkout path
+Post → landing page → Buy button → the Shopify product's checkout. Until you publish the
+Shopify product, the Buy button is a marked PLACEHOLDER and nobody can pay.
+
+## What you press, in order
+1. Approve the Shopify draft product (if it is still waiting) and check it in Shopify.
+2. Publish the product (its own approval) so checkout works.
+3. Publish the landing page (its own approval), then press Post on each post.
+
+## How we'll know it worked
+{GOAL}: a paid Shopify order for this product, read from Shopify itself. Leads and sales
+on the Home card count only verified events.
+
+## Stop rule
+{STOP}
+"""
+
+
+def prepare_handler(ctx):
+    """Track B: copy, the landing page preview, 3 post drafts and the plan. The Shopify
+    draft product is its own task (it waits for Steady's approval at autonomy 1)."""
+    from .connectors import hosting
+    from .connectors.claims import check_claims
+    from .content import review
+    from .models import Artifact, ContentItem, Opportunity, RunEvent
+    from .models_ai import ModelRequest
+    from .policy import Action, Category
+    from .worker import TaskResult
+
+    oid = uuid.UUID(str((ctx.input or {})["opportunity_id"]))
+    with ctx.db_session() as db:
+        o = db.get(Opportunity, oid)
+        if o is None or o.tenant_id != ctx.tenant_id:
+            raise NonRetryableError("idea not found")
+        pick = next((x for x in rank(db, ctx.tenant_id)["top3"] if x["id"] == str(oid)),
+                    None) or {"id": str(oid), "title": o.title, "line": o.category,
+                              "summary": o.summary, "why": ["picked earlier"]}
+        price = (o.economics or {}).get("price_usd")
+        db.rollback()
+    resp = ctx.call_model("standard", ModelRequest(
+        system=RULES, effort="low", max_tokens=3000, json_schema=COPY_SCHEMA,
+        user=json.dumps({"product": pick["title"], "summary": pick.get("summary"),
+                         "price_usd": price, "posts_wanted": 3,
+                         "checkout_text": "Link in the page."})))
+    mock = resp.mode == "mock"
+    copy = json.loads(resp.text)
+    if mock:
+        copy = {"headline": f"[MOCK] {pick['title']}", "subhead": "[MOCK] placeholder copy",
+                "bullets": ["[MOCK] connect ANTHROPIC_API_KEY so Jackson writes this"],
+                "offer": "[MOCK]", "posts": [f"[MOCK] post {i + 1}: {pick['title']}"
+                                             for i in range(3)]}
+    problems = check_claims(" ".join([copy["headline"], copy["subhead"], copy["offer"],
+                                      *copy["bullets"], *copy["posts"]]))
+    if problems:
+        raise NonRetryableError("QA rejected the copy: " + "; ".join(problems))
+    # an unpublished preview: a Netlify DRAFT deploy (unlisted URL, the live site is untouched)
+    ctx.authorize(Action(Category.DRAFT, f"Netlify draft preview for {pick['title']}",
+                         channel="site_preview"))
+    files = {"index.html": landing_html(pick["title"], copy, price, None, mock)}
+    h = hosting.host()
+    prev = h.preview(hosting.site_name(f"rt-{str(oid)[:8]}"), files)
+    made = []
+    with ctx.db_session() as db:
+        for text in (copy["posts"] or [])[:3]:
+            body = f"{text}\n\n{PLACEHOLDER}"
+            item = {"channel": TEXT_CHANNEL, "title": f"{pick['title']}"[:300], "body": body,
+                    "hashtags": [], "sponsored": False, "assets": []}
+            rv = review(item, None)
+            c = ContentItem(tenant_id=ctx.tenant_id, business_id=ctx.business_id,
+                            run_id=ctx.run_id, kind="post",
+                            status="in_review" if rv["passed"] else "draft", review=rv, **item)
+            db.add(c)
+            db.flush()
+            made.append(str(c.id))
+        text = plan_text(pick, price, prev["url"], None, TEXT_CHANNEL)
+        key, sha, size = ctx.artifacts.put(ctx.tenant_id, text.encode())
+        art = Artifact(tenant_id=ctx.tenant_id, run_id=ctx.run_id, task_id=ctx.task_id,
+                       kind="report", content_type="text/markdown", size_bytes=size,
+                       sha256=sha, storage_key=key, meta={"type": "reality_plan"})
+        db.add(art)
+        db.flush()
+        db.add(RunEvent(tenant_id=ctx.tenant_id, run_id=ctx.run_id, type="reality.prepared",
+                        data={"opportunity_id": str(oid), "title": pick["title"],
+                              "preview_url": prev["url"], "preview_backend": prev["backend"],
+                              "content_ids": made, "plan_artifact_id": str(art.id),
+                              "plan": text, "copy_mode": resp.mode, "price_usd": price}))
+        db.commit()
+    return TaskResult({"opportunity_id": str(oid), "preview_url": prev["url"],
+                       "posts": made, "plan_artifact_id": str(art.id), "mock": mock,
+                       "summary": f"Reality test drafts ready for {pick['title']}: preview, "
+                                  "3 posts, plan (nothing public)"},
+                      follow_ups=[("reality_shopify", "Shopify DRAFT product for the test",
+                                   {"opportunity_id": str(oid)},
+                                   {"tool_scope": ["shopify.drafts"]})])
+
+
+def shopify_handler(ctx):
+    """Track B: the product as a Shopify DRAFT (never published from here)."""
+    from .models import Opportunity
+    from .worker import TaskResult
+
+    oid = uuid.UUID(str((ctx.input or {})["opportunity_id"]))
+    with ctx.db_session() as db:
+        o = db.get(Opportunity, oid)
+        title, summary = o.title, o.summary or ""
+        price = (o.economics or {}).get("price_usd")
+        db.rollback()
+    if not isinstance(price, int | float) or price <= 0:
+        raise NonRetryableError("the idea has no price: set one before the Shopify draft")
+    d = ctx.shopify().create_draft(
+        _action_desc=f"Create a Shopify DRAFT product for the reality test: {title} "
+                     f"(${price:g}). It stays a draft: nobody can buy it until you publish it.",
+        title=title[:255], price=price, product_type="Digital product",
+        description_html=f"<p>{_esc(summary[:1500])}</p>", tags=["jackson-reality-test"],
+        opportunity_id=str(oid))
+    return TaskResult({**d, "summary": f"Shopify DRAFT product ready: {title}"})
+
+
+def stu_week_handler(ctx):
+    """Track A: a week of STU posts (one a day), each ending with the marked checkout
+    placeholder, waiting for Post. Nothing is posted here."""
+    from .connectors.claims import check_claims
+    from .content import review
+    from .models import Business, ContentItem, RunEvent
+    from .models_ai import ModelRequest
+    from .worker import TaskResult
+
+    with ctx.db_session() as db:
+        b = db.get(Business, ctx.business_id) if ctx.business_id else None
+        if b is None:
+            raise NonRetryableError(f"{STU} isn't set up as a company")
+        about = b.description or ""
+        db.rollback()
+    resp = ctx.call_model("standard", ModelRequest(
+        system=RULES.replace("small digital product", "trades education business"),
+        effort="low", max_tokens=4000, json_schema=COPY_SCHEMA,
+        user=json.dumps({"business": STU, "about": about, "posts_wanted": 7,
+                         "posts_are": "one a day for a week: useful trade tips, who it is "
+                                      "for, and an invitation to learn more",
+                         "checkout_text": "Link below."})))
+    posts = json.loads(resp.text).get("posts") or []
+    if resp.mode == "mock":
+        posts = [f"[MOCK] {STU} post for day {i + 1}: connect ANTHROPIC_API_KEY so Jackson "
+                 "writes it" for i in range(7)]
+    problems = check_claims(" ".join(posts))
+    if problems:
+        raise NonRetryableError("QA rejected the posts: " + "; ".join(problems))
+    start = datetime.now(UTC).date() + timedelta(days=1)
+    made = []
+    with ctx.db_session() as db:
+        for i, text in enumerate(posts[:7]):
+            day = start + timedelta(days=i)
+            item = {"channel": TEXT_CHANNEL, "title": f"{STU}: {day:%a %b %d}"[:300],
+                    "body": f"{text}\n\n{PLACEHOLDER}", "hashtags": [], "sponsored": False,
+                    "assets": []}
+            rv = review(item, None)
+            c = ContentItem(tenant_id=ctx.tenant_id, business_id=ctx.business_id,
+                            run_id=ctx.run_id, kind="post",
+                            status="in_review" if rv["passed"] else "draft", review=rv, **item)
+            db.add(c)
+            db.flush()
+            made.append(str(c.id))
+        db.add(RunEvent(tenant_id=ctx.tenant_id, run_id=ctx.run_id, type="reality.stu_week",
+                        data={"content_ids": made, "mode": resp.mode}))
+        db.commit()
+    return TaskResult({"posts": made, "mock": resp.mode == "mock",
+                       "summary": f"{len(made)} {STU} post drafts for the week (not posted)"})
+
+
+# --- starting it -------------------------------------------------------------------------
+
+def stu(db, tenant_id):
+    from .models import Business
+
+    return db.scalar(select(Business).where(Business.tenant_id == tenant_id,
+                                            func.lower(Business.name) == STU.lower(),
+                                            Business.status == "active"))
+
+
+def track_b_business(db, tenant_id):
+    from .models import Business
+
+    return db.scalar(select(Business).where(Business.tenant_id == tenant_id,
+                                            Business.source_system == "reality_test")
+                     .order_by(Business.created_at.desc()).limit(1))
+
+
+def start(db, tenant_id, user_id) -> list[str]:
+    """Queue what isn't done yet (idempotent). Drafts only; nothing public."""
+    from .models import Business, WorkflowRun
+    from .runs import create_run
+
+    done = []
+    s = stu(db, tenant_id)
+    if s is not None and db.scalar(select(WorkflowRun.id).where(
+            WorkflowRun.tenant_id == tenant_id,
+            WorkflowRun.idempotency_key == f"reality-a-{s.id}")) is None:
+        create_run(db, tenant_id, user_id, {
+            "type": "EXECUTE", "objective": f"Reality test A: a week of {STU} post drafts",
+            "idempotency_key": f"reality-a-{s.id}", "business_id": s.id},
+            first_task={"kind": "reality_stu_week", "title": f"Draft a week of {STU} posts",
+                        "tool_scope": [], "input": {}})
+        done.append("Track A: a week of STU post drafts queued")
+    b = track_b_business(db, tenant_id)
+    if b is None:
+        r = rank(db, tenant_id)
+        pick = r["pick"]
+        if pick is None:
+            done.append("Track B: no sourced idea to pick yet (run a scan)")
+            return done
+        b = Business(tenant_id=tenant_id, name=pick["title"][:200], kind="digital_product",
+                     description=pick["summary"], line=pick["line"]
+                     if pick["line"] in DIGITAL_LINES else None, autonomy_level=1,
+                     source_system="reality_test", source_id=pick["id"])
+        db.add(b)
+        db.flush()
+        done.append(f"Track B: picked '{pick['title']}'")
+    if db.scalar(select(WorkflowRun.id).where(
+            WorkflowRun.tenant_id == tenant_id,
+            WorkflowRun.idempotency_key == f"reality-b-{b.source_id}")) is None:
+        create_run(db, tenant_id, user_id, {
+            "type": "EXECUTE", "objective": f"Reality test B: drafts for {b.name}",
+            "idempotency_key": f"reality-b-{b.source_id}", "business_id": b.id},
+            first_task={"kind": "reality_prepare", "title": f"Prepare the drafts for {b.name}",
+                        "tool_scope": [], "input": {"opportunity_id": b.source_id}})
+        done.append("Track B: drafts queued (preview, 3 posts, plan, Shopify draft)")
+    return done
+
+
+def ensure(session, tenant_id, user_id, env=os.environ) -> list[str]:
+    """On deploy: start the Reality Test once (REALITY_TEST=0 turns it off)."""
+    from .db import bind_tenant
+
+    if env.get("REALITY_TEST", "1") == "0":
+        return []
+    bind_tenant(session, tenant_id)
+    out = start(session, tenant_id, user_id)
+    session.commit()
+    return out
+
+
+# --- the scoreboard ----------------------------------------------------------------------
+
+def _money_out(db, tenant_id, bid) -> int:
+    """Real money out for this business: committed spend plus live model cost (cents)."""
+    from .models import LedgerEntry, ModelUsage, WorkflowRun
+
+    runs = select(WorkflowRun.id).where(WorkflowRun.tenant_id == tenant_id,
+                                        WorkflowRun.business_id == bid)
+    spend = int(db.scalar(select(func.coalesce(func.sum(LedgerEntry.amount_cents), 0)).where(
+        LedgerEntry.tenant_id == tenant_id, LedgerEntry.kind == "commit",
+        LedgerEntry.run_id.in_(runs))) or 0)
+    micros = int(db.scalar(select(func.coalesce(func.sum(ModelUsage.cost_usd_micros), 0)).where(
+        ModelUsage.tenant_id == tenant_id, ModelUsage.mode == "live",
+        ModelUsage.run_id.in_(runs))) or 0)
+    return spend + round(micros / 10_000)
+
+
+def _money_in(db, tenant_id, bid) -> tuple[int, int]:
+    """(verified sales, cents in) from webhook/API-verified revenue rows (never manual)."""
+    from .models import RevenueEntry
+
+    def q(kind):
+        return db.execute(select(func.count(), func.coalesce(func.sum(
+            RevenueEntry.amount_cents), 0)).where(
+            RevenueEntry.tenant_id == tenant_id, RevenueEntry.business_id == bid,
+            RevenueEntry.kind == kind, RevenueEntry.source.in_(("whop", "shopify", "stripe")),
+            RevenueEntry.reference != "")).one()
+    n, cents = q("actual")
+    _, refunds = q("refund")
+    return int(n), int(cents) - int(refunds)
+
+
+def _leads(db, tenant_id, bid) -> int:
+    """Verified leads only: inbound contacts with a source reference."""
+    from .models import Contact
+
+    return int(db.scalar(select(func.count()).select_from(Contact).where(
+        Contact.tenant_id == tenant_id, Contact.business_id == bid,
+        Contact.source_type == "inbound", Contact.source_ref != "")) or 0)
+
+
+def _posts(db, tenant_id, bid) -> dict:
+    from .connectors import social
+    from .posts import summary
+
+    return summary(db, tenant_id, social.configured(), business_id=bid)["total"]
+
+
+def checkout_link(db, tenant_id, bid) -> str | None:
+    from .models import KnowledgeDoc
+
+    return db.scalar(select(KnowledgeDoc.body).where(
+        KnowledgeDoc.tenant_id == tenant_id, KnowledgeDoc.business_id == bid,
+        KnowledgeDoc.folder == "offer", KnowledgeDoc.title == "Checkout link")) or None
+
+
+def board(db, tenant_id) -> dict:
+    """Both tracks for the Home card: steps done, posted, leads, real sales, $ in, $ out."""
+    from .models import RunEvent, ShopProduct, Task, WorkflowRun
+
+    def track(bid, steps):
+        p = _posts(db, tenant_id, bid) if bid else {"posted": 0, "drafts": 0,
+                                                     "approved_not_posted": 0}
+        sales, cents_in = _money_in(db, tenant_id, bid) if bid else (0, 0)
+        return {"steps": steps, "done": sum(1 for s in steps if s["done"]),
+                "posted": p["posted"], "drafts": p["drafts"] + p["approved_not_posted"],
+                "leads": _leads(db, tenant_id, bid) if bid else 0,
+                "sales": sales, "cents_in": cents_in,
+                "cents_out": _money_out(db, tenant_id, bid) if bid else 0}
+
+    s = stu(db, tenant_id)
+    a = None
+    if s is not None:
+        link = checkout_link(db, tenant_id, s.id)
+        week = db.scalar(select(RunEvent.data).where(
+            RunEvent.tenant_id == tenant_id, RunEvent.type == "reality.stu_week",
+            RunEvent.run_id.in_(select(WorkflowRun.id).where(
+                WorkflowRun.business_id == s.id))).order_by(RunEvent.created_at.desc())
+            .limit(1))
+        t = track(s.id, [])
+        t["steps"] = [
+            {"key": "posts", "label": "A week of posts drafted", "done": bool(week),
+             "note": f"{len((week or {}).get('content_ids') or [])} drafts" if week else
+             "queued"},
+            {"key": "checkout", "label": "Checkout link set by Steady", "done": bool(link),
+             "note": link or "PLACEHOLDER: tell Jackson where people buy"},
+            {"key": "posted", "label": "First post really posted", "done": t["posted"] > 0},
+            {"key": "lead", "label": "First verified lead", "done": t["leads"] > 0},
+            {"key": "sale", "label": "First verified sale", "done": t["sales"] > 0}]
+        t["done"] = sum(1 for x in t["steps"] if x["done"])
+        a = {"name": STU, "business_id": str(s.id), "checkout_link": link, **t,
+             "note": "STU is not sold on Whop. Sales count only from a verified source "
+                     "(Whop/Shopify/Stripe webhook rows); leads only from inbound sources."}
+    b = track_b_business(db, tenant_id)
+    bt = None
+    if b is not None:
+        prep = db.scalar(select(RunEvent.data).where(
+            RunEvent.tenant_id == tenant_id, RunEvent.type == "reality.prepared",
+            RunEvent.data["opportunity_id"].as_string() == b.source_id)
+            .order_by(RunEvent.created_at.desc()).limit(1)) or {}
+        prod = db.scalar(select(ShopProduct).where(
+            ShopProduct.tenant_id == tenant_id,
+            ShopProduct.opportunity_id == uuid.UUID(b.source_id))
+            .order_by(ShopProduct.created_at.desc()).limit(1))
+        st = db.execute(select(Task.status, Task.error).where(
+            Task.tenant_id == tenant_id, Task.kind == "reality_shopify",
+            Task.run_id.in_(select(WorkflowRun.id).where(WorkflowRun.business_id == b.id)))
+            .order_by(Task.created_at.desc()).limit(1)).first()
+        shop_note = (prod.admin_url if prod else
+                     f"couldn't create it: {st.error}" if st and st.status == "failed" else
+                     "waiting for your approval in Approvals" if st and
+                     st.status == "waiting_approval" else "queued")
+        t = track(b.id, [])
+        day = (datetime.now(UTC) - b.created_at).days + 1 if b.created_at else 1
+        t["steps"] = [
+            {"key": "pick", "label": "Idea picked", "done": True, "note": b.name},
+            {"key": "preview", "label": "Landing page preview (unpublished)",
+             "done": bool(prep.get("preview_url")), "note": prep.get("preview_url"),
+             "mock": prep.get("preview_backend") == "mock"},
+            {"key": "posts", "label": "3 posts drafted",
+             "done": len(prep.get("content_ids") or []) >= 3},
+            {"key": "plan", "label": "One-page plan + stop rule", "done": bool(prep.get("plan"))},
+            {"key": "shopify", "label": "Shopify DRAFT product",
+             "done": bool(prod and prod.verified),
+             "note": shop_note},
+            {"key": "published", "label": "You published the product (checkout live)",
+             "done": bool(prod and prod.status == "ACTIVE")},
+            {"key": "posted", "label": "First post really posted", "done": t["posted"] > 0},
+            {"key": "sale", "label": "First real sale", "done": t["sales"] > 0}]
+        t["done"] = sum(1 for x in t["steps"] if x["done"])
+        over = t["cents_out"] >= CAP_CENTS
+        bt = {"name": b.name, "business_id": str(b.id), "opportunity_id": b.source_id,
+              "preview_url": prep.get("preview_url"), "plan": prep.get("plan"),
+              "content_ids": prep.get("content_ids") or [],
+              "day": min(day, DAYS), "days": DAYS, "cap_cents": CAP_CENTS, "goal": GOAL,
+              "stop_rule": STOP,
+              "stop_now": bool(t["sales"] == 0 and (day > DAYS or over)),
+              "note": "Sales count only from a verified source (a Shopify/Whop/Stripe row); "
+                      "Jackson doesn't read Shopify orders yet, so a Shopify sale needs its "
+                      "order webhook or Steady's word.", **t}
+    return {"track_a": a, "track_b": bt}

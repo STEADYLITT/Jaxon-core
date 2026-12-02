@@ -12,9 +12,11 @@ from .models import ContentItem, RunEvent, Task
 WAITING = ("draft", "in_review", "approved")
 
 
-def summary(db, tenant_id, live: bool) -> dict:
-    items = db.scalars(select(ContentItem).where(ContentItem.tenant_id == tenant_id)
-                       .order_by(ContentItem.updated_at.desc()).limit(500)).all()
+def summary(db, tenant_id, live: bool, business_id=None) -> dict:
+    q = select(ContentItem).where(ContentItem.tenant_id == tenant_id)
+    if business_id is not None:
+        q = q.where(ContentItem.business_id == business_id)
+    items = db.scalars(q.order_by(ContentItem.updated_at.desc()).limit(500)).all()
     pub = {}
     for data, at in db.execute(select(RunEvent.data, RunEvent.created_at).where(
             RunEvent.tenant_id == tenant_id, RunEvent.type == "content.published")
@@ -49,12 +51,17 @@ def summary(db, tenant_id, live: bool) -> dict:
         state = ("posted" if real else "mock_posted" if c.status == "published" else
                  "failed" if c.status == "scheduled" and str(c.id) in failed else
                  "approved_not_posted" if c.status == "approved" else c.status)
+        from .reality import PLACEHOLDER
+
+        blocked = (missing_media(c.channel, c.assets or []) if c.status in WAITING else None)
+        if c.status in WAITING and PLACEHOLDER in (c.body or ""):
+            blocked = ("the checkout link is still a PLACEHOLDER: tell Jackson where people "
+                       "buy (Home, Reality test) before posting")
         rows.append({"id": str(c.id), "channel": c.channel, "title": c.title,
                      "state": state, "url": ev.get("url") if real else None,
                      "scheduled_for": c.scheduled_for.isoformat() if c.scheduled_for else None,
                      "error": failed.get(str(c.id)) if c.status == "scheduled" else None,
-                     "blocked": missing_media(c.channel, c.assets or [])
-                     if c.status in WAITING else None,
+                     "blocked": blocked, "body": (c.body or "")[:600],
                      "can_post": c.status in WAITING})
     for k in ch.values():
         k["links"] = k["links"][-5:][::-1]
