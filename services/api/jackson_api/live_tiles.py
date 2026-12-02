@@ -131,27 +131,24 @@ def whop(db, tenant_id) -> dict:
         if x is not None], default=None)
     ever = int(db.scalar(select(func.count()).select_from(RevenueEntry).where(
         RevenueEntry.tenant_id == tenant_id, RevenueEntry.source == "whop")) or 0)
-    if not ever:  # ADR-127: no rows means the sync hasn't read them, not "$0.00"
+    if not ever:  # ADR-128: no Whop sales yet is the truth today; an error only if Whop errs
         from .models import Task
 
         last = db.execute(select(Task.status, Task.error, Task.output).where(
             Task.tenant_id == tenant_id, Task.kind == "whop_sync")
             .order_by(Task.created_at.desc()).limit(1)).first()
-        if last is None:
-            why = "no Whop sync has run yet; it runs on deploy and daily"
-        elif last.status == "failed":
-            why = f"the last Whop sync failed: {last.error}"
-        elif last.status == "succeeded":
-            o = last.output or {}
-            why = (f"the last sync read {o.get('payments_seen', 0)} payments and "
-                   f"{o.get('members_seen', 0)} memberships for {o.get('company_id')}")
+        if last is not None and last.status == "failed":
+            note = f"the last Whop sync failed: {last.error}"
         else:
-            why = f"a Whop sync is {last.status}"
+            o = (last.output or {}) if last is not None else {}
+            checked = (f" (last sync checked {o.get('company_id')}: "
+                       f"{o.get('payments_seen', 0)} payments)" if o else "")
+            note = f"No sales on Whop yet: selling starts now{checked}"
         return _tile("whop", "Whop", "ERROR" if last is not None and last.status == "failed"
                      else "LIVE",
                      [_v("active members", int(m.get(True, 0))),
                       _v("lapsed", int(m.get(False, 0)))],
-                     note=f"no Whop sales synced yet: {why}",
+                     note=note,
                      source="Whop rows", updated_at=newest.isoformat() if newest else None)
     return _tile("whop", "Whop", "LIVE",
                  [_v("active members", int(m.get(True, 0))),

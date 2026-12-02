@@ -53,10 +53,11 @@ class FakeWhop:
         assert req.headers["api-version-date"] == W.VERSION_DATE
         p = req.url.path
         if p in ("/api/v1/memberships", "/api/v1/payments", "/api/v1/products",
-                 "/api/v1/plans") and req.url.params.get("company_id") != W.STEADY_COMPANY:
+                 "/api/v1/plans") and req.url.params.get("account_id") != W.STEADY_COMPANY:
             # a company key lists nothing without naming the company (ADR-127)
             return httpx.Response(400, json={"error": {"type": "invalid_request",
-                                                       "message": "company_id is required"}})
+                                                       "message": "Use account_id instead "
+                                                                  "of company_id"}})
         if p == "/api/v1/products":
             return httpx.Response(200, json={"data": [
                 {"id": "prod_COURSE", "title": "Steady Trades University"},
@@ -278,7 +279,7 @@ def test_backfill_finds_stu_by_product_name_with_nested_shapes(client, world, ma
     Worker(maker, retry_base_seconds=0).run_once()
     owner_db.expire_all()
     lists = [c for c in whop.calls if c.url.path != "/api/v1/accounts/me"]
-    assert lists and all(c.url.params.get("company_id") == "biz_TLS5MlVYAoxajF" for c in lists)
+    assert lists and all(c.url.params.get("account_id") == "biz_TLS5MlVYAoxajF" for c in lists)
     rev = {e.reference: e for e in owner_db.scalars(select(RevenueEntry).where(
         RevenueEntry.tenant_id == world.tenant_a, RevenueEntry.source == "whop"))}
     assert rev["whop:pay_1"].business_id == stu and rev["whop:pay_old"].business_id == stu
@@ -306,4 +307,4 @@ def test_without_company_the_list_is_refused_and_the_tile_says_why(client, world
     Worker(maker, retry_base_seconds=0).run_once()
     t = {x["key"]: x for x in client.get(f"/tenants/{world.tenant_a}/tiles",
                                          headers=h).json()["tiles"]}["whop"]
-    assert t["state"] == "ERROR" and "company_id is required" in t["note"]
+    assert t["state"] == "ERROR" and "Use account_id" in t["note"]

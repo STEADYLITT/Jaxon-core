@@ -288,7 +288,9 @@ def gather(ctx, inp: dict) -> tuple[list[dict], list[str]]:
     from .models import Opportunity
 
     items, notes = [], []
-    for url in list(dict.fromkeys(inp.get("urls") or []))[:8]:
+    from .urls import clean_all
+
+    for url in clean_all(inp.get("urls"))[:8]:
         try:
             r = ctx.use_tool("web.fetch", {"url": url})
             items.append({"kind": "page", "url": url, "title": url,
@@ -370,8 +372,10 @@ def _apify(ctx) -> list[dict]:
     if True:
         terms = [LINE_QUERIES[k] for k in LINE_QUERIES][:10]  # Apify: 10 queries per run
         cap = R.estimate_cents("search", 10 * len(terms))
-        desc = f"Daily idea scan: Google search via Apify for {len(terms)} lines, capped at " \
-               f"${cap / 100:.2f}"
+        desc = (f"Daily idea scan: Google search via Apify for {len(terms)} lines, capped at "
+                f"${cap / 100:.2f}. In plain words: Apify may charge at most ${cap / 100:.2f} "
+                f"for this search (${R.MIN_CHARGE_CENTS / 100:.2f} is Apify's smallest allowed "
+                "cap), usually less; nothing else is spent and nothing is posted.")
         ctx.authorize(Action(Category.SPEND, desc, cap, channel="web_research"))
         reservation = ctx.reserve_budget(cap, desc)
         raw = R.client().run("search", R.build_input("search", terms, items=10 * len(terms)),

@@ -139,14 +139,13 @@ def test_warnings_name_only_what_is_missing_and_never_go_stale(client, world, al
     assert t["resend"]["state"] == "LIVE"  # the error wasn't kept for 10 minutes
 
 
-def test_whop_with_no_rows_says_why_instead_of_zero_dollars(client, world, alice, owner_db,
+def test_whop_with_no_sales_says_selling_starts_now(client, world, alice, owner_db,
                                                            monkeypatch):
-    """ADR-127: no Whop rows means the sync hasn't read them yet (Steady has real past
-    sales), never $0.00 shown as if it were a measured number."""
+    """ADR-128: STU has never sold on Whop; selling starts now. A working sync with no
+    rows says so (never $0.00 as if measured); only a Whop error is an ERROR."""
     monkeypatch.setenv("WHOP_API_KEY", "whop")
     courses_biz(owner_db, world, name="Steady Trades University")
     t = by(client.get(f"/tenants/{world.tenant_a}/tiles", headers=alice).json()["tiles"])
     w = t["whop"]
-    assert w["state"] == "LIVE" and "no Whop sales synced yet" in w["note"]
-    assert "no Whop sync has run yet" in w["note"]
+    assert w["state"] == "LIVE" and "No sales on Whop yet: selling starts now" in w["note"]
     assert all(v["unit"] != "cents" for v in w["values"])  # no $0.00 anywhere

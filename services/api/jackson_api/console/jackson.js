@@ -44,6 +44,7 @@
       }
       box.appendChild(m);
       box.appendChild(realityCard());
+      listenForSales();
       const k = el("div", "kpi44");
       h.kpis.forEach((x) => {
         const t = el("div", `kpi ${x.key}`); t.dataset.kpi = x.key;
@@ -74,6 +75,45 @@
       box.appendChild(a);
     } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load Home (${e.message}).`)); }
   };
+
+  // --- Live sales (ADR-128): a real Whop sale shows on Home within seconds -------------------
+  let salesListening = false;
+  async function listenForSales() {
+    if (salesListening) return;
+    salesListening = true;
+    let after = null;  // the stream says where it starts; reconnects resume from there
+    for (;;) {
+      try {
+        const qs = after === null ? "from_now=true" : `after=${after}`;
+        const r = await fetch(`/tenants/${encodeURIComponent(state.tenant)}/city/stream?${qs}&timeout=${Math.min(state.eventsTimeout || 25, 55)}`,
+          { headers: { Authorization: `Bearer ${await bearer()}` } });
+        if (!r.ok || !r.body) throw new Error(String(r.status));
+        const reader = r.body.getReader(); const dec = new TextDecoder(); let buf = "";
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          let i;
+          while ((i = buf.indexOf("\n\n")) >= 0) {
+            const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+            const id = /^id: (\d+)/m.exec(chunk); const data = /^data: (.*)$/m.exec(chunk);
+            if (id) after = Number(id[1]);
+            if (!data) continue;
+            const ev = JSON.parse(data[1]);
+            if (ev.type === "revenue.recorded" || ev.type === "member.joined") {
+              const p = ev.payload || {};
+              window.toast44(ev.type === "revenue.recorded"
+                ? `New sale: $${(Number(p.amount_cents || 0) / 100).toFixed(2)} (${p.source || "verified"})`
+                : "New member joined (Whop)");
+              document.body.dataset.lastSale = String(ev.id);
+              if (document.body.dataset.tab === "home" && loaders.home) loaders.home();
+            }
+          }
+        }
+      } catch (_) { /* reconnect below */ }
+      await new Promise((res) => { setTimeout(res, 2000); });
+    }
+  }
 
   // --- REALITY TEST (ADR-126): both tracks, real numbers only --------------------------------
   const dollars = (c) => `$${(Number(c || 0) / 100).toFixed(2)}`;
@@ -125,9 +165,9 @@
       }
       if (r.track_a) {
         const a = trackBox(r.track_a, "Track A", "a");
-        a.appendChild(el("p", "meta", `Before the test: ${r.track_a.past_sales} verified sale(s), ` +
-          `${dollars(r.track_a.past_cents_in)} (Whop history).` +
-          (r.track_a.checkout_link ? ` Checkout: ${r.track_a.checkout_source || "Whop"}.` : "")));
+        if (r.track_a.checkout_link) {
+          a.appendChild(el("p", "meta", `Checkout: ${r.track_a.checkout_source || "Whop"}.`));
+        }
         if (!r.track_a.checkout_link) {
           const f = el("div", "rt-checkout");
           f.appendChild(el("p", "", "Jackson couldn't read STU's checkout from Whop (reason above). " +

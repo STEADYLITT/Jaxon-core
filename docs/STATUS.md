@@ -5,15 +5,32 @@ _Last updated: 2 December 2026, overnight: Approve/Execute fix, Console truth fi
 ## Morning brief (2 December)
 
 **Choices I made while you were away** (you said not to wait for answers):
-- **Whop company:** every Whop list call now names your company, `biz_TLS5MlVYAoxajF` from your message; a `WHOP_COMPANY_ID` variable would override it. That missing company id is the most likely reason the sync read nothing.
+- **Whop, final word (your third message):** STU has never sold on Whop. Selling starts now, so **0 members and $0 is correct today**. The Whop tile says "No sales on Whop yet: selling starts now" and shows an error only when Whop itself errors. No "past sales" or "before the test" line is shown anywhere.
+- **Whop company:** every Whop list call names your company, `biz_TLS5MlVYAoxajF`; a `WHOP_COMPANY_ID` variable would override it.
 - **Whop docs couldn't be checked:** docs.whop.com isn't reachable from my build machine, so the exact Whop parameter names are unverified. If Whop refuses anything, the Whop tile now shows Whop's exact message instead of $0.
-- **Whop backfill:** a full sync runs on deploy to import your past members and payments, then daily. Each payment is recorded once.
+- **Whop sync:** it runs on deploy and then daily, and the webhook adds each sale the moment it happens. Each payment is recorded once.
 - **Which Whop product is STU:** a Whop product whose name matches a company name (for example "Steady Trades University") is that company's. A product that matches nothing counts only in totals, never on the wrong company.
 - **STU checkout:** the purchase link of STU's visible Whop plan, read from the Whop API; the cheapest paid plan if there are several. If Whop gives none, the posts carry a marked PLACEHOLDER and Post refuses them until you set the link on Home.
-- **Reality Test counting:** Track A counts only sales after the backfill finished. STU's past sales show apart as "before the test".
+- **Reality Test counting:** Track A counts verified sales from when the test started. There's no Whop history to keep apart.
+- **First real sale:** Home now listens live. The first verified Whop sale pops up as "New sale: $…" and refreshes Home within seconds, and the City lights up from the same event.
+
+**Live check (2 Dec, 18:00 UTC, after #113 deployed):** I opened the live site in a real browser, desktop and phone.
+- `/health` says ok, commit `492b5ba` (#113), branch main.
+- `/console` and `/city` load. The live Console serves the new code (the REALITY TEST card and Posts card are in its scripts), and the live City bundle has the same files as the build on main.
+- **What I couldn't check:** anything behind sign-in. My build machine's network blocks Clerk's servers (`clerk.accounts.dev`), so sign-in can't start from here. It shows "Sign-in couldn't start", which is my machine's network, not your site. The signed-in Home, Reality card and Whop tile need your eyes, or Claude in your browser.
+
+**Fixes from Claude's look at the live Console (2 Dec, evening), ADR-129:**
+- **Whop sync:** Whop's own error said "Use account_id instead of company_id", so every Whop call now sends `account_id=biz_TLS5MlVYAoxajF`. After this deploys, the Whop tile shows whether the next sync works. If it reads nothing, it says "No sales on Whop yet: selling starts now".
+- **Research Scout:** it now reads any page you link in your command, without a separate permission, but only that exact page, read-only. The trailing comma is stripped from links. Other pages still need a permission.
+- **REALITY TEST card:** #113 is deployed. The live `/health` showed commit `492b5ba` since 17:49 UTC, and the live Console's scripts contain the card. The look that didn't show it was most likely taken before that deploy.
+- **Apify card:** new cards say in plain words that Apify may charge at most $0.50 for that one search (its smallest allowed cap), usually less, and nothing else is spent. The older card asking for less than $0.50 now explains that if you approve it, Jackson asks once more at $0.50.
 
 **Three things only you can do this morning:**
-1. **Check the Whop tile and Track A.** You should see your real members and past STU sales, and the real Whop checkout link in the STU posts. If the tile shows an error, it quotes Whop's reason: usually a missing key permission (`member:basic:read`, `payment:basic:read`, `plan:basic:read`, `product:basic:read`).
+1. **First-run step: connect the Whop webhook** so the first sale shows in seconds:
+   1. In Whop, add a webhook pointing to the Whop URL shown under Connections.
+   2. Copy its secret into `WHOP_WEBHOOK_SECRET` in Railway.
+   3. Press "Send a test event" under Live data. Track A's first step turns green when that test call is verified.
+   4. Then check that the STU posts carry the real Whop checkout link. If the Whop tile shows an error, it quotes Whop's reason (usually a missing key permission: `member:basic:read`, `payment:basic:read`, `plan:basic:read`, `product:basic:read`).
 2. **Look at Jackson's Track B pick** (Ideas tab, top card: the top 3, the pick and why). Then approve the **Shopify DRAFT product** in Approvals. It stays a draft: nobody can buy it until you publish it.
 3. **Pick the channel for the posts.** Drafts are written for Facebook, because Upload-Post posts text there. Instagram needs an image or a video, so a text-only post can't go there.
 
@@ -23,7 +40,7 @@ _Last updated: 2 December 2026, overnight: Approve/Execute fix, Console truth fi
 |---|---|
 | #109 | Resend: the watchdog no longer fails every run. The "HTTP 401" most likely meant a **sending-only** Resend key, which can send mail but can't read delivery stats. It's now labelled that way, not as broken. |
 | #110 | **Approve and EXECUTE always respond.** They used to do nothing because embedded browsers silently block the browser's own confirm box, and failed Approves were hidden. Now an in-page confirm appears, then "Approving…" or "Executing…", then the result or the exact reason it failed. |
-| #111 | **Whop sync fixed** (your second correction): it never named your company, never ran by itself and never backfilled. Now it does all three (ADR-127). **Posted vs drafted.** Approving a draft never posted it: the post item didn't even exist. Now Post now / Schedule really posts through Upload-Post. Home shows posted per channel with links. Instagram text posts are refused with the reason. Other fixes: Apify $0.50 minimum cap; companies show their own numbers; EXECUTE auto-post is a checkbox per channel, off by default; metrics are honest medians. |
+| #111 | **Whop sync fixed:** it never named your company and never ran by itself. Now it does both, on deploy and daily (ADR-127). **Posted vs drafted.** Approving a draft never posted it: the post item didn't even exist. Now Post now / Schedule really posts through Upload-Post. Home shows posted per channel with links. Instagram text posts are refused with the reason. Other fixes: Apify $0.50 minimum cap; companies show their own numbers; EXECUTE auto-post is a checkbox per channel, off by default; metrics are honest medians. |
 | #112 | City polish: the LIVE list is a drawer, nothing overlaps, FOR LEASE only shows inside a neighborhood, a calm district map, and the Jarvis orb as the big hero with 4 coloured states. |
 | #113 | **REALITY TEST**: both tracks and the Home card. |
 

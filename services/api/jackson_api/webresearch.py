@@ -33,7 +33,10 @@ def research_handler(ctx):
     cap = R.estimate_cents(kind, min(items, R.MAX_ITEMS))
     desc = (f"Web research ({kind}) via Apify for {', '.join(terms)[:120]}"
             f"{' in ' + str(inp.get('location'))[:60] if inp.get('location') else ''}: up to "
-            f"{min(items, R.MAX_ITEMS)} {R.ACTORS[kind][2]}, capped at ${cap / 100:.2f}")
+            f"{min(items, R.MAX_ITEMS)} {R.ACTORS[kind][2]}, capped at ${cap / 100:.2f}. "
+            f"In plain words: Apify may charge at most ${cap / 100:.2f} for this one search "
+            f"(${R.MIN_CHARGE_CENTS / 100:.2f} is Apify's smallest allowed cap), usually less; "
+            "nothing else is spent and nothing is posted.")
     ctx.authorize(Action(Category.SPEND, desc, cap, channel="web_research", always_ask=True))
     reservation = ctx.reserve_budget(cap, desc)
     raw = api.run(kind, actor_input, cap)

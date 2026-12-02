@@ -451,13 +451,15 @@ def city_events(tenant_id: uuid.UUID, member: TenantMember, db: DB,
 
 
 def _stream(tenant_id: uuid.UUID, after: int, timeout: float, poll: float = 0.25,
-            keepalive: float = 15.0) -> Iterator[str]:
+            keepalive: float = 15.0, announce: bool = False) -> Iterator[str]:
     """Stream events as they commit. While anyone is watching, the stream also runs the
     offline sweep every HEARTBEAT_S, so a dead worker turns gray with no UI action."""
     maker = make_sessionmaker(load_settings().database_url)
     deadline = time.monotonic() + timeout
     last_sent = last_sweep = time.monotonic()
     yield "retry: 2000\n\n"
+    if announce:  # `from_now`: say where this stream starts, so a reconnect resumes here
+        yield f"id: {after}\n\n"
     while time.monotonic() < deadline:
         with maker() as s:
             bind_tenant(s, tenant_id)
@@ -482,14 +484,22 @@ def _stream(tenant_id: uuid.UUID, after: int, timeout: float, poll: float = 0.25
 
 
 @router.get("/tenants/{tenant_id}/city/stream")
-def city_stream(tenant_id: uuid.UUID, member: TenantMember,
+def city_stream(tenant_id: uuid.UUID, member: TenantMember, db: DB,
                 after: Annotated[int, Query(ge=0)] = 0,
                 timeout: Annotated[float, Query(gt=0, le=60)] = 25,
-                last_event_id: Annotated[str | None, Header()] = None) -> StreamingResponse:
-    """Server-Sent Events of the City. Reconnect with Last-Event-ID (or ?after=)."""
+                last_event_id: Annotated[str | None, Header()] = None,
+                from_now: bool = False) -> StreamingResponse:
+    """Server-Sent Events of the City. Reconnect with Last-Event-ID (or ?after=).
+    `from_now`: only events after this moment (the console's live sales listener)."""
     if last_event_id and last_event_id.isdigit():
         after = max(after, int(last_event_id))
-    return StreamingResponse(_stream(tenant_id, after, timeout), media_type="text/event-stream",
+    if from_now and not after:
+        bind_tenant(db, tenant_id)
+        after = int(db.scalar(select(func.coalesce(func.max(Event.id), 0)).where(
+            Event.tenant_id == tenant_id)) or 0)
+        db.rollback()
+    return StreamingResponse(_stream(tenant_id, after, timeout, announce=from_now),
+                             media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
