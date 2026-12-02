@@ -33,9 +33,79 @@ async function api(path, opts = {}) {
     ...opts,
     headers: { Authorization: `Bearer ${await bearer()}`, "Content-Type": "application/json" },
   });
-  if (!r.ok) throw new Error(`${r.status}: ${(await r.text()).slice(0, 200)}`);
+  if (!r.ok) throw new Error(await reasonOf(r));
   return r.json();
 }
+
+/** The server's own reason, readable ("409: approval is already approved"). */
+async function reasonOf(r) {
+  const raw = (await r.text()).slice(0, 400);
+  let why = raw;
+  try {
+    const j = JSON.parse(raw);
+    const d = j.detail ?? j;
+    why = typeof d === "string" ? d : d.message || d.code || raw;
+  } catch (_) { /* not JSON: show it as is */ }
+  if (r.status === 401) why = `you're signed out (${why}): sign in again`;
+  return `${r.status}: ${why}`;
+}
+
+// ADR-124: never the browser's confirm()/prompt()/alert(). Embedded and automated browsers
+// suppress them (confirm() returns false at once), so a click looked like it did nothing.
+// An in-page dialog and a toast always show, on every screen size.
+function ask44(title, body, { ok = "Confirm", input = null } = {}) {
+  let d = $("ask44");
+  if (!d) {
+    d = document.createElement("dialog");
+    d.id = "ask44";
+    d.setAttribute("aria-modal", "true");
+    document.body.appendChild(d);
+  }
+  clear(d);
+  const h = document.createElement("h3"); h.textContent = title; d.appendChild(h);
+  const p = document.createElement("p"); p.className = "ask-body"; p.textContent = body; d.appendChild(p);
+  let field = null;
+  if (input) {
+    field = document.createElement("input");
+    field.type = "text"; field.placeholder = input; field.className = "ask-input";
+    d.appendChild(field);
+  }
+  const row = document.createElement("div"); row.className = "ask-row";
+  const no = document.createElement("button"); no.type = "button"; no.className = "cancel secondary";
+  no.textContent = "Cancel";
+  const yes = document.createElement("button"); yes.type = "button"; yes.className = "ok";
+  yes.textContent = ok;
+  row.appendChild(no); row.appendChild(yes); d.appendChild(row);
+  return new Promise((resolve) => {
+    const done = (v) => { d.close(); resolve(v); };
+    no.addEventListener("click", () => done(input ? null : false));
+    yes.addEventListener("click", () => {
+      if (input && !field.value.trim()) { field.focus(); return; }
+      done(input ? field.value.trim() : true);
+    });
+    d.addEventListener("cancel", () => resolve(input ? null : false), { once: true });
+    if (typeof d.showModal === "function") d.showModal(); else d.setAttribute("open", "");
+    (field || yes).focus();
+  });
+}
+
+function toast44(text, kind = "ok") {
+  let t = $("toast44");
+  if (!t) {
+    t = document.createElement("div");
+    t.id = "toast44"; t.setAttribute("role", "status"); t.setAttribute("aria-live", "assertive");
+    document.body.appendChild(t);
+  }
+  t.className = kind; t.textContent = text; t.hidden = false;
+  clearTimeout(toast44.timer);
+  toast44.timer = setTimeout(() => { t.hidden = true; }, kind === "err" ? 12000 : 5000);
+}
+window.ask44 = ask44;
+window.toast44 = toast44;
+// any click whose request fails without its own handler still says why
+window.addEventListener("unhandledrejection", (e) => {
+  toast44(`Something failed: ${(e.reason && e.reason.message) || e.reason}`, "err");
+});
 
 // Content: ask for a short UGC clip. The button shows the cost; the request then waits in
 // Approvals for that amount (or runs inside an active Launch approval's budget).
@@ -232,8 +302,23 @@ function render(d) {
       const b = document.createElement("button");
       b.textContent = label; b.className = cls;
       b.addEventListener("click", async () => {
-        await api(`/approvals/${a.id}/decision`, { method: "POST",
-          body: JSON.stringify({ decision: dec }) });
+        const sure = await ask44(dec === "approve" ? "Approve this?" : "Reject this?",
+          `${a.category}: ${a.description}` + (a.amount_cents ? ` (${money(a.amount_cents)})` : ""),
+          { ok: label });
+        if (!sure) return;
+        el.querySelectorAll("button").forEach((x) => { x.disabled = true; });
+        b.textContent = dec === "approve" ? "Approving…" : "Rejecting…";
+        try {
+          await api(`/approvals/${a.id}/decision`, { method: "POST",
+            body: JSON.stringify({ decision: dec }) });
+          toast44(dec === "approve" ? "Approved: the agent continues." : "Rejected: the run stops.");
+          el.classList.add(dec === "approve" ? "decided-ok" : "decided-no");
+        } catch (e) {
+          toast44(`Couldn't ${dec}: ${e.message}`, "err");
+          el.querySelectorAll("button").forEach((x) => { x.disabled = false; });
+          b.textContent = label;
+          return;
+        }
         load();
       });
       el.appendChild(b);
@@ -1114,16 +1199,19 @@ document.addEventListener("DOMContentLoaded", async () => {
   $("launchform").addEventListener("submit", submitLaunch);
   $("ad-close").addEventListener("click", () => { $("agentdetail").hidden = true; });
   $("stop").addEventListener("click", async () => {
-    const reason = window.prompt("GLOBAL STOP: all running work is cancelled and nothing new " +
-      "starts until you resume. Why are you stopping?");
+    const reason = await ask44("GLOBAL STOP", "All running work is cancelled and nothing new " +
+      "starts until you resume. Why are you stopping?", { ok: "Stop everything", input: "reason" });
     if (!reason) return;
-    const out = await api("/stop", { method: "POST", body: JSON.stringify({ reason }) });
-    window.alert(`Stopped. ${out.runs_canceled.length} run(s) cancelled. ` +
-      "Check the reconcile list in the audit log.");
+    try {
+      const out = await api("/stop", { method: "POST", body: JSON.stringify({ reason }) });
+      toast44(`Stopped. ${out.runs_canceled.length} run(s) cancelled. Check the reconcile list ` +
+        "in the audit log.", "err");
+    } catch (e) { toast44(`Couldn't stop: ${e.message}`, "err"); }
     load();
   });
   $("resume").addEventListener("click", async () => {
-    await api("/resume", { method: "POST" });
+    try { await api("/resume", { method: "POST" }); toast44("Resumed: work can start again."); }
+    catch (e) { toast44(`Couldn't resume: ${e.message}`, "err"); }
     load();
   });
   $("go").addEventListener("click", () => {

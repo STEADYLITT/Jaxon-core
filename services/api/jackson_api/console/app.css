@@ -541,3 +541,23 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .sline summary span:first-child { flex: 1; overflow-wrap: anywhere; }
 .sline summary b { color: #38e8ff; }
 .srun { display: block; padding: .3rem 0 .3rem .8rem; color: #38e8ff; font-size: .85rem; overflow-wrap: anywhere; }
+
+/* ADR-124: in-page confirm + toast (never the browser's native dialogs) */
+#ask44 { max-width: min(460px, calc(100vw - 32px)); padding: 18px 18px 14px; border-radius: 16px;
+  border: 1px solid rgba(143, 216, 255, .35); background: #0b1322; color: #e6f1ff; z-index: 1000; }
+#ask44::backdrop { background: rgba(2, 6, 14, .72); }
+#ask44 h3 { margin: 0 0 8px; font-size: 1.05rem; }
+#ask44 .ask-body { margin: 0 0 12px; white-space: pre-line; color: #b8c6d8; font-size: .92rem; overflow-wrap: anywhere; }
+#ask44 .ask-input { width: 100%; box-sizing: border-box; margin: 0 0 12px; padding: .6rem .7rem; border-radius: 10px;
+  border: 1px solid rgba(143, 216, 255, .3); background: #0d1524; color: #f2f8ff; font: inherit; }
+#ask44 .ask-row { display: flex; gap: 8px; justify-content: flex-end; }
+#ask44 button { min-height: 40px; padding: 0 16px; border-radius: 10px; font: inherit; cursor: pointer; }
+#ask44 button.ok { background: #38e8ff; color: #04121c; border: 0; font-weight: 700; }
+#ask44 button.cancel { background: transparent; color: #cfe3f5; border: 1px solid rgba(143, 216, 255, .3); }
+#toast44 { position: fixed; z-index: 1001; left: 50%; transform: translateX(-50%); bottom: max(20px, env(safe-area-inset-bottom));
+  max-width: min(520px, calc(100vw - 24px)); padding: 12px 16px; border-radius: 12px; font-size: .92rem;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, .5); overflow-wrap: anywhere; }
+#toast44.ok { background: #0f2a22; color: #b9ffd9; border: 1px solid rgba(64, 224, 160, .6); }
+#toast44.err { background: #2a1015; color: #ffd0d4; border: 1px solid rgba(255, 107, 107, .7); }
+#approvals li.decided-ok { opacity: .55; }
+#approvals li button:disabled { opacity: .6; cursor: progress; }

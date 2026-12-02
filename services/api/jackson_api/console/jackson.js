@@ -186,14 +186,21 @@
           const cap = d.cost.plan_budget_usd != null ? usd(d.cost.plan_budget_usd) : "$0";
           const covers = (d.covers || []).length
             ? `\n\nThis approval also covers:\n- ${d.covers.join("\n- ")}` : "";
-          if (!confirm(`Execute "${d.title}"?\n\nThis is your one Launch approval: Jackson runs ` +
-            `its ${d.steps.length} step(s) inside a ${cap} cap.${covers}\n\nAnything outside ` +
-            `this (other channels, going live, spending beyond the cap) still asks you.`)) return;
-          ex.disabled = true; msg.textContent = "Starting…";
+          const sure = await window.ask44(`Execute "${d.title}"?`, `This is your one Launch ` +
+            `approval: Jackson runs its ${d.steps.length} step(s) inside a ${cap} cap.${covers}\n\n` +
+            "Anything outside this (other channels, going live, spending beyond the cap) still " +
+            "asks you.", { ok: "Execute" });
+          if (!sure) return;
+          ex.disabled = true; ex.textContent = "Executing…"; msg.textContent = "Starting…";
           try {
             const r2 = await api(`/app/ideas/${id}/execute`, { method: "POST", body: "{}" });
+            window.toast44("Executing: the pipeline is open in Ops.");
             location.hash = `ops/launch/${r2.id}`;
-          } catch (e) { ex.disabled = false; msg.textContent = `Couldn't execute (${e.message}).`; }
+          } catch (e) {
+            ex.disabled = false; ex.textContent = "EXECUTE";
+            msg.textContent = `Couldn't execute (${e.message}).`;
+            window.toast44(`Couldn't execute: ${e.message}`, "err");
+          }
         });
         act.appendChild(ex);
       }
@@ -201,11 +208,17 @@
         const rj = el("button", "btn44 ghost", "Reject");
         rj.id = "idea-reject";
         rj.addEventListener("click", async () => {
+          if (!(await window.ask44(`Reject "${d.title}"?`, "It moves to Rejected; nothing runs.",
+            { ok: "Reject" }))) return;
           try {
             await api(`/opportunities/${id}/status`, { method: "POST",
               body: JSON.stringify({ status: "rejected", note: "rejected in the Jackson app" }) });
+            window.toast44("Rejected.");
             location.hash = "ideas";
-          } catch (e) { msg.textContent = `Couldn't reject (${e.message}).`; }
+          } catch (e) {
+            msg.textContent = `Couldn't reject (${e.message}).`;
+            window.toast44(`Couldn't reject: ${e.message}`, "err");
+          }
         });
         act.appendChild(rj);
       }
