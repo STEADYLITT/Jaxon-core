@@ -1,6 +1,42 @@
 # Jackson OS: status
 
-_Last updated: 1 December 2026, night: the Jackson app in the console (Home, Ideas, Execute pipeline, Ops, Spend, replay any day) and City V3 (the Jarvis core, the Second Brain, HUD style, neighborhoods and navigation). The evening and overnight lists are below it._
+_Last updated: 2 December 2026, overnight: Approve/Execute fix, Console truth fixes, City polish, and the REALITY TEST. Earlier lists are below._
+
+## Morning brief (2 December)
+
+**Three things only you can do this morning:**
+1. **Tell Jackson where people buy Steady Trades University.** Home → REALITY TEST → Track A → paste the checkout link. Until then every STU post shows a marked PLACEHOLDER and Post refuses it.
+2. **Look at Jackson's Track B pick** (Ideas tab, top card: the top 3, the pick and why). Then approve the **Shopify DRAFT product** in Approvals. It stays a draft: nobody can buy it until you publish it.
+3. **Pick the channel for the posts.** Drafts are written for Facebook, because Upload-Post posts text there. Instagram needs an image or a video, so a text-only post can't go there.
+
+**What shipped overnight** (each its own PR, merged when CI was green):
+
+| PR | What |
+|---|---|
+| #109 | Resend: the watchdog no longer fails every run. The "HTTP 401" most likely meant a **sending-only** Resend key, which can send mail but can't read delivery stats. It's now labelled that way, not as broken. |
+| #110 | **Approve and EXECUTE always respond.** They used to do nothing because embedded browsers silently block the browser's own confirm box, and failed Approves were hidden. Now an in-page confirm appears, then "Approving…" or "Executing…", then the result or the exact reason it failed. |
+| #111 | **Posted vs drafted.** Approving a draft never posted it: the post item didn't even exist. Now Post now / Schedule really posts through Upload-Post. Home shows posted per channel with links. Instagram text posts are refused with the reason. Other fixes: Apify $0.50 minimum cap; Whop says "no sales on Whop yet"; companies show their own numbers; EXECUTE auto-post is a checkbox per channel, off by default; metrics are honest medians. |
+| #112 | City polish: the LIVE list is a drawer, nothing overlaps, FOR LEASE only shows inside a neighborhood, a calm district map, and the Jarvis orb as the big hero with 4 coloured states. |
+| #113 | **REALITY TEST**: both tracks and the Home card. |
+
+### REALITY TEST: what's set up (all drafts; nothing public, posted or charged)
+- **Track A, Steady Trades University:**
+  - a week of post drafts (one a day), each ending with the marked checkout placeholder;
+  - Post is refused until you set the real link;
+  - the lead and sale counters count only verified events: webhook or API rows from Whop, Shopify or Stripe, and inbound leads with a source. Manual and estimate rows don't count.
+- **Track B, a new business Jackson picked himself** from the sourced ideas. The scoring: a digital product or simple offer, a price, fits a $20 cap, no ads, the hands it needs are LIVE, sources, odds. Prepared as drafts:
+  - a landing page **preview** (a Netlify draft deploy: an unlisted link, nothing published);
+  - 3 post drafts;
+  - a one-page plan with the checkout path;
+  - a Shopify DRAFT product, waiting for your approval.
+- **Goal and stop rule:** 1 real sale in 14 days, $20 cap, no ad spend. Stop if no sale after 14 days or $20 is really spent. The card shows the day count and the spend against the cap.
+- **Home → REALITY TEST card:** steps done, posted, leads, real sales, real $ in, real $ out, per track.
+
+**Not done, honestly:**
+- Jackson doesn't read Shopify orders yet. A Shopify sale shows only through its order webhook or your word.
+- Jackson can't make post images for free. An image or a short clip for Instagram is a paid fal.ai call that asks you first.
+
+**Paused at your request** ("do not add more features outside this"): City item 6 (walk, letters, follow cam, meetings) and the new City design (realistic buildings, signs, free-roam walk).
 
 Rules held throughout:
 - No Railway changes.
