@@ -61,7 +61,8 @@ def test_a_failed_approve_says_why(client, world, make_token, maker, owner_db, d
         # the server refuses (e.g. it was already decided elsewhere): the reason must show
         page.route("**/decision", lambda route: route.fulfill(
             status=409, content_type="application/json",
-            body='{"detail": {"code": "already_decided", "message": "approval is already approved"}}'))
+            body='{"detail": {"code": "already_decided", '
+                 '"message": "approval is already approved"}}'))
         page.locator("#approvals li button:has-text('Approve')").first.click()
         page.click("#ask44 button.ok")
         page.wait_for_selector("#toast44.err:has-text('already approved')", timeout=10_000)
