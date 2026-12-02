@@ -7,6 +7,8 @@ failed request (an async handler with no catch). These tests run the real consol
 browser that dismisses native dialogs, on desktop and phone sizes, and assert a visible
 in-page confirm, then a visible result or a visible error with its reason."""
 
+from pathlib import Path
+
 import pytest
 from conftest import auth
 from test_app_ideas import idea
@@ -17,6 +19,7 @@ from test_whop import courses_biz
 
 from jackson_api.worker import Worker
 
+OUT = Path(__file__).resolve().parents[3] / "docs" / "console-shots" / "124-click-feedback"
 SIZES = {"desktop": {"width": 1440, "height": 900}, "phone": {"width": 390, "height": 844}}
 
 
@@ -40,8 +43,11 @@ def test_approve_shows_a_confirm_then_approved(client, world, make_token, maker,
         before = page.locator("#approvals li").count()
         page.locator("#approvals li button:has-text('Approve')").first.click()
         page.wait_for_selector("#ask44[open] button.ok", timeout=5000)  # a visible confirm
+        OUT.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(OUT / f"{where}-approve-confirm.png"))
         page.click("#ask44 button.ok")
         page.wait_for_selector("#toast44.ok:has-text('Approved')", timeout=15_000)
+        page.screenshot(path=str(OUT / f"{where}-approved-toast.png"))
         page.wait_for_timeout(1500)
         assert page.locator("#approvals li").count() == before - 1
         assert errors == [], errors
@@ -59,6 +65,8 @@ def test_a_failed_approve_says_why(client, world, make_token, maker, owner_db, d
         page.locator("#approvals li button:has-text('Approve')").first.click()
         page.click("#ask44 button.ok")
         page.wait_for_selector("#toast44.err:has-text('already approved')", timeout=10_000)
+        OUT.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(OUT / f"{where}-approve-error.png"))
         assert errors == [], errors
 
 
@@ -73,6 +81,8 @@ def test_execute_shows_a_confirm_then_executing(client, world, make_token, owner
         page.wait_for_selector("#idea-execute")
         page.click("#idea-execute")
         page.wait_for_selector("#ask44[open]:has-text('Execute')", timeout=5000)
+        OUT.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(OUT / f"{where}-execute-confirm.png"))
         page.click("#ask44 button.ok")
         page.wait_for_selector("#tab-ops .pipe-head", timeout=20_000)  # the pipeline opens
         assert "#ops/launch/" in page.evaluate("location.hash")
