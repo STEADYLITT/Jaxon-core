@@ -54,6 +54,7 @@
         k.appendChild(t);
       });
       box.appendChild(k);
+      box.appendChild(postsCard(h.posts));
       const a = card("act", "Recent activity");
       const ol = el("ol", "act44");
       if (!h.activity.length) ol.appendChild(el("li", "quiet", "No work yet."));
@@ -72,6 +73,86 @@
       box.appendChild(a);
     } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load Home (${e.message}).`)); }
   };
+
+  // --- Posts: what really went out vs only drafted (ADR-125) ------------------------------
+  const STATE44 = { posted: "Posted", mock_posted: "MOCK (not really posted)",
+    approved_not_posted: "Approved, NOT posted", in_review: "Draft", draft: "Draft",
+    scheduled: "Scheduled", failed: "Failed", rejected: "Rejected" };
+  function postsCard(p) {
+    const c = card("posts44", "Posts");
+    c.id = "posts44";
+    c.appendChild(el("p", "posts-line", p.line));
+    if (!p.upload_post_connected) {
+      c.appendChild(el("p", "chip mock", "MOCK until UPLOADPOST_API_KEY and UPLOADPOST_USER are set: Post won't really go out"));
+    }
+    const grid = el("div", "posts-grid");
+    if (!p.channels.length) grid.appendChild(el("p", "quiet", "No posts or drafts yet."));
+    p.channels.forEach((x) => {
+      const t = el("div", "pch"); t.dataset.channel = x.channel;
+      t.appendChild(el("b", "", x.channel));
+      t.appendChild(el("span", "posted", `${x.posted} posted`));
+      const waiting = x.approved_not_posted + x.drafts;
+      t.appendChild(el("span", waiting ? "waiting" : "quiet", `${waiting} not posted`));
+      if (x.scheduled) t.appendChild(el("span", "", `${x.scheduled} scheduled`));
+      if (x.failed) t.appendChild(el("span", "bad", `${x.failed} failed`));
+      if (x.mock_posted) t.appendChild(el("span", "quiet", `${x.mock_posted} MOCK`));
+      x.links.forEach((l) => {
+        const a = el("a", "plink", l.title || l.url); a.href = l.url; a.target = "_blank"; a.rel = "noopener";
+        t.appendChild(a);
+      });
+      grid.appendChild(t);
+    });
+    c.appendChild(grid);
+    const list = el("ul", "posts-list");
+    c.appendChild(list);
+    api("/app/posts").then((d) => {
+      d.items.filter((x) => x.can_post || x.state === "failed").slice(0, 20).forEach((x) => {
+        const row = el("li", `post-${x.state}`); row.dataset.post = x.id;
+        row.appendChild(el("span", `pstate ${x.state}`, STATE44[x.state] || x.state));
+        row.appendChild(el("span", "ptitle", ` ${x.channel} · ${x.title || "(untitled)"}`));
+        if (x.error) row.appendChild(el("div", "pwhy", `Why: ${x.error}`));
+        if (x.blocked) row.appendChild(el("div", "pwhy", x.blocked));
+        if (x.can_post && !x.blocked) {
+          const now = el("button", "btn44 post-now", "Post now");
+          const later = el("button", "btn44 ghost post-later", "Schedule");
+          const go = async (when) => {
+            const ok = await window.ask44(when ? "Schedule this post?" : "Post this now?",
+              `${x.channel}: ${x.title}
+
+This is your posting approval. ` +
+              (d.upload_post_connected ? "It goes out through Upload-Post." :
+                "MOCK: Upload-Post isn't connected, so nothing really goes out."),
+              { ok: when ? "Schedule" : "Post now" });
+            if (!ok) return;
+            now.disabled = later.disabled = true; now.textContent = when ? "Scheduling…" : "Posting…";
+            try {
+              await api(`/content/${x.id}/post`, { method: "POST",
+                body: JSON.stringify(when ? { when } : {}) });
+              window.toast44(when ? `Scheduled for ${new Date(when).toLocaleString()}.`
+                : d.upload_post_connected ? "Posting: it shows as Posted with its link once it's out."
+                  : "MOCK post queued: nothing really goes out until Upload-Post is connected.");
+              loaders.home();
+            } catch (e) {
+              now.disabled = later.disabled = false; now.textContent = "Post now";
+              window.toast44(`Couldn't post: ${e.message}`, "err");
+            }
+          };
+          now.addEventListener("click", () => go(null));
+          later.addEventListener("click", async () => {
+            const v = await window.ask44("Schedule for when?", "Date and time, e.g. 2026-12-05 09:30",
+              { ok: "Next", input: "YYYY-MM-DD HH:MM" });
+            if (!v) return;
+            const t = new Date(v.replace(" ", "T"));
+            if (Number.isNaN(t.getTime())) { window.toast44(`"${v}" isn't a date and time.`, "err"); return; }
+            go(t.toISOString());
+          });
+          row.append(now, later);
+        }
+        list.appendChild(row);
+      });
+    }).catch((e) => list.appendChild(el("li", "quiet", `Couldn't load posts (${e.message}).`)));
+    return c;
+  }
 
   // --- Ideas (ADR-105) -------------------------------------------------------------------
   const BUCKETS = [["pending", "Pending"], ["executing", "Executing"], ["completed", "Completed"],
@@ -163,6 +244,20 @@
         const ul2 = el("ul", ""); d.covers.forEach((x) => ul2.appendChild(el("li", "", x))); cv.appendChild(ul2);
         box.appendChild(cv);
       }
+      const auto = [];
+      if ((d.auto_post_channels || []).length) {  // ADR-125: opt-in per channel, default OFF
+        const ap = card("autopost44", "Post without asking again?");
+        ap.appendChild(el("p", "meta", "Off: every post is written and waits as a draft for your Post press. " +
+          "Tick a channel only if Jackson may post there inside this Launch without asking."));
+        d.auto_post_channels.forEach((chn) => {
+          const lab = el("label", "ap-row");
+          const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = false;
+          cb.dataset.channel = chn; cb.className = "auto-post";
+          lab.append(cb, ` ${chn}: post without asking`);
+          ap.appendChild(lab); auto.push(cb);
+        });
+        box.appendChild(ap);
+      }
       const dp = card("depts", "Departments");
       d.steps.forEach((s) => {
         const row = el("div", "step44");
@@ -184,16 +279,22 @@
         ex.id = "idea-execute";
         ex.addEventListener("click", async () => {
           const cap = d.cost.plan_budget_usd != null ? usd(d.cost.plan_budget_usd) : "$0";
-          const covers = (d.covers || []).length
-            ? `\n\nThis approval also covers:\n- ${d.covers.join("\n- ")}` : "";
+          const ticked = auto.filter((x) => x.checked).map((x) => x.dataset.channel);
+          const allCovers = [...(d.covers || []),
+            ...ticked.map((x) => `posts to ${x} without asking again (you ticked it)`)];
+          const covers = allCovers.length
+            ? `\n\nThis approval also covers:\n- ${allCovers.join("\n- ")}` : "";
+          const untick = (d.auto_post_channels || []).filter((x) => !ticked.includes(x));
           const sure = await window.ask44(`Execute "${d.title}"?`, `This is your one Launch ` +
             `approval: Jackson runs its ${d.steps.length} step(s) inside a ${cap} cap.${covers}\n\n` +
             "Anything outside this (other channels, going live, spending beyond the cap) still " +
-            "asks you.", { ok: "Execute" });
+            "asks you." + (untick.length ? `\n\nPosts to ${untick.join(", ")} wait as drafts ` +
+              "until you press Post." : ""), { ok: "Execute" });
           if (!sure) return;
           ex.disabled = true; ex.textContent = "Executing…"; msg.textContent = "Starting…";
           try {
-            const r2 = await api(`/app/ideas/${id}/execute`, { method: "POST", body: "{}" });
+            const r2 = await api(`/app/ideas/${id}/execute`, { method: "POST",
+              body: JSON.stringify({ auto_post: ticked }) });
             window.toast44("Executing: the pipeline is open in Ops.");
             location.hash = `ops/launch/${r2.id}`;
           } catch (e) {

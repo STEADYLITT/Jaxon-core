@@ -27,6 +27,7 @@ def test_home_shows_posted_vs_drafted_and_post_now(client, world, make_token, ma
         ContentItem.tenant_id == world.tenant_a)).first()
     as_x(owner_db, first.id)
     with console(client, world, make_token(world.alice), viewport=SIZES[where]) as (page, errors):
+        page.evaluate("location.hash = 'home'")
         page.wait_for_selector("#posts44 .posts-line")
         line = page.text_content("#posts44 .posts-line")
         assert "Nothing has been posted yet" in line and "does NOT post it" in line
