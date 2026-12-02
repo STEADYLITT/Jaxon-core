@@ -320,3 +320,51 @@ def request_video(tenant_id: uuid.UUID, cid: uuid.UUID, body: VideoIn, writer: T
     run_id = run.id
     db.commit()
     return {"run_id": str(run_id), **est}
+
+
+class PostIn(BaseModel):
+    when: datetime | None = None  # None: post now
+
+
+@router.post("/tenants/{tenant_id}/content/{cid}/post", status_code=202)
+def post_now(tenant_id: uuid.UUID, cid: uuid.UUID, body: PostIn, writer: TenantWriter,
+             db: DB) -> dict:
+    """ADR-125: Steady's Post (or Schedule) press. Approving a draft never posts it; this
+    does: it approves the item if it isn't yet (the review must pass) and schedules the
+    publish task now or at `when`. Upload-Post does the posting; without it the post is
+    MOCK and nothing goes out."""
+    from .connectors import social
+
+    c = _item(db, tenant_id, cid)
+    if c.status in ("draft", "in_review", "approved"):
+        why = social.missing_media(c.channel, c.assets or [])
+        if why:  # refused now, with the reason, not a silent failure later
+            raise HTTPException(409, {"code": "needs_media", "message": why})
+    if c.status in ("draft", "in_review"):
+        rv = _review(db, c)
+        if not rv["passed"]:
+            c.review = rv
+            db.commit()
+            raise HTTPException(409, {"code": "review_failed", "message": "the post failed "
+                                      "its review: " + "; ".join(rv["problems"])[:300]})
+        c.review, c.status = {**(c.review or {}), **rv}, "approved"
+        c.approved_by, c.approved_at = writer.user_id, func.now()
+        audit(db, tenant_id, writer.user_id, "content.approved", "ContentItem", c.id)
+        db.flush()
+    elif c.status != "approved":
+        raise HTTPException(409, {"code": f"already_{c.status}",
+                                  "message": f"this post is already {c.status}"})
+    when = body.when or datetime.now(UTC)
+    out = schedule(tenant_id, cid, ScheduleIn(scheduled_for=when,
+                                              idempotency_key=f"post-{cid}"), writer, db)
+    return {**out, "mock": not social.configured(),
+            "note": "MOCK: Upload-Post isn't connected, so nothing really goes out"
+            if not social.configured() else None}
+
+
+@router.get("/tenants/{tenant_id}/app/posts")
+def posts(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    from .connectors import social
+    from .posts import summary
+
+    return summary(db, tenant_id, social.configured())

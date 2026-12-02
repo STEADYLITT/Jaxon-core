@@ -42,6 +42,19 @@ def _media(assets: list[dict]) -> tuple[list[str], list[str]]:
     return videos, images
 
 
+def missing_media(channel: str, assets: list[dict]) -> str | None:
+    """Why this post can't go out as it is (Instagram, TikTok, YouTube need media), or None."""
+    platform = PLATFORM.get(channel)
+    if platform is None:
+        return f"{channel} isn't a channel Upload-Post posts to"
+    videos, images = _media(assets)
+    if platform in NEEDS_MEDIA and not (videos or images):
+        name = {"youtube": "YouTube Shorts"}.get(platform, platform.title())
+        return (f"{name} needs an image or a video: a text-only post can't go out there. "
+                "Add one (e.g. Make 8s video) first")
+    return None
+
+
 def _new_client() -> httpx.Client:
     return httpx.Client(timeout=120)
 

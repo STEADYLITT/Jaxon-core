@@ -316,6 +316,11 @@ def step_handler(ctx):
                                           f"{done.count('failed')} failed"})
         sid, kind, params, title = step.id, step.kind, dict(step.params or {}), step.title
         miss = hands_missing(kind, params)
+        ticked = set(((la.channels or {}).get("social") or {}).get("accounts") or [])
+        if kind == "social_post" and str(params.get("channel") or "instagram").lower() \
+                not in ticked:  # ADR-125: not ticked on EXECUTE: a draft that waits for Post
+            miss = [*miss, f"your Post press (auto-posting to "
+                    f"{params.get('channel') or 'instagram'} is off)"]
         draft_only = bool(miss) and kind in DRAFT_FALLBACK  # ADR-083: draft, don't post
         if draft_only:
             params = {**params}

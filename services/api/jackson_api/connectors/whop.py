@@ -17,7 +17,13 @@ Checked against docs.whop.com (2026-11-27, "Current API" = REST v1):
   ("v1,<base64 HMAC-SHA256 of id.timestamp.body>"), 5 minute tolerance. Events used:
   payment.succeeded, refund.created, membership.activated, membership.updated.
 
-Key permissions to tick: member:basic:read, payment:basic:read, checkout_configuration:create.
+Key permissions to tick: member:basic:read, payment:basic:read, plan:basic:read,
+product:basic:read, checkout_configuration:create.
+
+ADR-127: a company API key lists nothing unless each list call names the company
+(`company_id=biz_...`). The sync sent none, so it read no members and no payments. The
+company comes from WHOP_COMPANY_ID, else Steady's company (biz_TLS5MlVYAoxajF, which Steady
+gave in the brief; it is an id, not a secret).
 Without WHOP_API_KEY nothing is synced and no checkout link exists: the course pages say so.
 Nothing here charges anyone: Whop runs the checkout, Jackson only links to it and records
 what Whop reports.
@@ -36,8 +42,13 @@ from ..worker_errors import NonRetryableError
 
 API = "https://api.whop.com/api/v1"
 VERSION_DATE = "2026-11-25"
-MAX_PAGES = 50  # 5,000 rows per sync, newest first; the webhook keeps it current after that
+MAX_PAGES = 50  # 5,000 rows per sync; the webhook keeps it current after that
 ACCESS = ("active", "trialing", "completed")  # statuses that grant access (Whop docs)
+STEADY_COMPANY = "biz_TLS5MlVYAoxajF"  # from Steady's brief (2 Dec 2026)
+
+
+def company_id() -> str:
+    return (os.environ.get("WHOP_COMPANY_ID") or STEADY_COMPANY).strip()
 
 
 def configured() -> bool:
@@ -89,9 +100,11 @@ class Whop:
         return _check(self._client.get(f"{API}/accounts/me", headers=self._headers), "key")
 
     def _pages(self, path: str, what: str):
+        """Every page (first/after cursors), company named; no optional sort parameters,
+        so an unsupported one can never make Whop refuse the whole list."""
         after = None
         for _ in range(MAX_PAGES):
-            params = {"first": 100, "order": "created_at", "direction": "desc"}
+            params = {"company_id": company_id(), "first": 100}
             if after:
                 params["after"] = after
             body = _check(self._client.get(f"{API}{path}", params=params,
@@ -107,6 +120,12 @@ class Whop:
 
     def payments(self):
         return self._pages("/payments", "payment list")
+
+    def products(self):
+        return self._pages("/products", "product list")
+
+    def plans(self):
+        return self._pages("/plans", "plan list")
 
     def payment(self, payment_id: str) -> dict:
         return _check(self._client.get(f"{API}/payments/{payment_id}", headers=self._headers),

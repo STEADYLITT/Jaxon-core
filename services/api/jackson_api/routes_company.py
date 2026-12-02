@@ -55,6 +55,25 @@ def _humans(db, tenant_id) -> int:
         Membership.tenant_id == tenant_id, Membership.status == "active")) or 0)
 
 
+def _activity(db, tenant_id, bid) -> dict:
+    """ADR-125: this company's own real numbers (last 7 days), so no two cards show the same
+    catalog filler."""
+    from datetime import timedelta
+
+    from .models import ContentItem, WorkflowRun
+
+    since = datetime.now(UTC) - timedelta(days=7)
+    runs = int(db.scalar(select(func.count()).select_from(WorkflowRun).where(
+        WorkflowRun.tenant_id == tenant_id, WorkflowRun.business_id == bid,
+        WorkflowRun.created_at >= since)) or 0)
+    posts = dict(db.execute(select(ContentItem.status, func.count()).where(
+        ContentItem.tenant_id == tenant_id, ContentItem.business_id == bid)
+        .group_by(ContentItem.status)).all())
+    return {"runs_7d": runs, "posted": int(posts.get("published", 0)),
+            "drafts": int(sum(n for s, n in posts.items()
+                              if s in ("draft", "in_review", "approved", "scheduled")))}
+
+
 def _summary(db, tenant_id, b) -> dict:
     ov = _overrides(db, b.id)
     states = [CO.agent_state(a, ov, b.autonomy_level) for a in (CO.BRAIN, *CO.AGENTS)]
@@ -64,7 +83,8 @@ def _summary(db, tenant_id, b) -> dict:
             "stats": {"revenue_30d": k, "humans": _humans(db, tenant_id),
                       "ai_agents": len(states),
                       "agents_ready": sum(s["status"] == "ready" for s in states),
-                      "waiting_on_yes": CO.waiting_on_yes(db, tenant_id, b.id)}}
+                      "waiting_on_yes": CO.waiting_on_yes(db, tenant_id, b.id),
+                      **_activity(db, tenant_id, b.id)}}
 
 
 @router.get("/tenants/{tenant_id}/companies")

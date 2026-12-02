@@ -125,3 +125,38 @@ def test_only_the_owner_proposes_and_real_estate_stays_research(client, world, a
     re_id = idea(owner_db, world, line="realestate")
     assert client.post(f"/tenants/{world.tenant_a}/ideas/{re_id}/propose", headers=alice,
                        json={}).status_code == 409
+
+
+def test_a_post_on_an_unticked_channel_is_kept_as_a_draft(client, world, alice, maker,
+                                                          owner_db, drain, monkeypatch):
+    """ADR-125: auto-posting is a per-channel tick on EXECUTE, default OFF. A post step on
+    an unticked channel is written and kept as a draft that waits for Post; Upload-Post is
+    never called."""
+    import httpx
+
+    from jackson_api.connectors import social
+    from jackson_api.models import ContentItem
+
+    calls = []
+    monkeypatch.setenv("UPLOADPOST_API_KEY", "up-" + "k" * 30)
+    monkeypatch.setenv("UPLOADPOST_USER", "steady")
+    monkeypatch.setattr(social, "_new_client", lambda: httpx.Client(transport=httpx.MockTransport(
+        lambda req: calls.append(req) or httpx.Response(500))))
+    oid = idea(owner_db, world, plan={"budget_usd": 0, "days": 7, "steps": [
+        {"kind": "social_post", "title": "Post the launch",
+         "params": {"channel": "x", "brief": "Replay Trainer is open"}}]})
+    la = client.post(f"/tenants/{world.tenant_a}/ideas/{oid}/propose", headers=alice,
+                     json={}).json()
+    scope = la["suggested_scope"]
+    scope["channels"]["social_accounts"] = []  # Steady ticked nothing
+    assert client.post(f"/tenants/{world.tenant_a}/launches/{la['id']}/approve", headers=alice,
+                       json=scope).status_code == 200
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(3):
+        w.run_once()
+    step = owner_db.scalar(select(LaunchStep).where(LaunchStep.launch_id == uuid.UUID(la["id"])))
+    assert step.status == "done" and step.result["drafted"] and not step.result["published"]
+    assert "your Post press" in " ".join(step.result["waiting_for"])
+    assert calls == []
+    c = owner_db.scalar(select(ContentItem).where(ContentItem.tenant_id == world.tenant_a))
+    assert c is not None and c.status in ("draft", "in_review")
