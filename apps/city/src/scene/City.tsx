@@ -11,9 +11,10 @@ import {
 import type { Mode } from "../lib/mode";
 import { seeded } from "../lib/rand";
 import { statusesAt, type PastStatus } from "../lib/replay";
+import { walkerPos } from "../lib/walk";
 import { useCity, type Focus } from "../lib/store";
 import { slowFactor } from "../lib/effects";
-import { BeamColumn, CoinBurst, EnvelopeFlight, RingPulse } from "./Life";
+import { BeamColumn, CoinBurst, EnvelopeFlight, RingPulse, WalkerFigure } from "./Life";
 import { AgentFactory } from "./Factory";
 import { IdeaBoard } from "./IdeaBoard";
 import { Districts } from "./Districts";
@@ -215,6 +216,18 @@ function CameraRig({ inOffice }: { inOffice: boolean }) {
       const idle = performance.now() - lastInput.current > IDLE_DRIFT_MS;
       c.autoRotate = drift && !t && !focus && !inOffice && idle;
       c.autoRotateSpeed = 0.25;
+    }
+    if (!t && focus?.kind === "follow") { // ADR-130: ride along while the agent walks
+      const w = walkerPos.get(focus.id);
+      if (w && c) {
+        const goal = new THREE.Vector3(...w);
+        c.target.lerp(goal, 0.12);
+        const r = Math.hypot(w[0], w[2]);
+        const out = r > 1 ? [w[0] / r, w[2] / r] : [0, 1];
+        camera.position.lerp(new THREE.Vector3(w[0] + out[0]! * 14, 9, w[2] + out[1]! * 14), 0.06);
+        c.update();
+        return;
+      }
     }
     if (!t) { if (c?.autoRotate) c.update(); return; }
     const k = Math.min((performance.now() - t.start) / t.ms, 1);
@@ -538,14 +551,16 @@ function Effects({ light }: { light: boolean }) {
     <group>
       {active.map((e) => e.kind === "envelope"
         ? <EnvelopeFlight key={`e${e.eventId}-${e.label}`} e={e} light={light || perf} />
-        : e.kind === "ring"
-          ? (perf ? null : <RingPulse key={`r${e.eventId}`} r={e} />)
-          : (
-            <group key={`b${e.eventId}`}>
-              <BeamColumn b={e} />
-              {e.color === "#ffd166" && !light && !perf && <CoinBurst b={e} />}
-            </group>
-          ))}
+        : e.kind === "walker"
+          ? <WalkerFigure key={`w${e.eventId}`} w={e} />
+          : e.kind === "ring"
+            ? (perf ? null : <RingPulse key={`r${e.eventId}`} r={e} />)
+            : (
+              <group key={`b${e.eventId}`}>
+                <BeamColumn b={e} />
+                {e.color === "#ffd166" && !light && !perf && <CoinBurst b={e} />}
+              </group>
+            ))}
     </group>
   );
 }

@@ -2087,3 +2087,36 @@ def test_orb_hero_shots(client, world, make_token, maker, owner_db, drain, where
             page.wait_for_timeout(1200)
             page.screenshot(path=str(OUT / f"{where}-orb-{st}.png"))
         assert problems == [], problems
+
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_city_motion_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-130: a real hire walks. Steady approves a Factory proposal; the new agent walks the
+    streets from the Factory to its building's door, and the follow cam rides along with it.
+    Nothing walks without the real agent.hired event."""
+    from test_agents import create, evaluate
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    alice = auth(make_token, world.alice)
+    s = create(client, world, alice, name="clip-hunter", role="clips: find clippable moments")
+    evaluate(client, world, alice, maker, s["id"])
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), query="?fxslow", **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        assert page.evaluate("window.__city.walkers") == 0  # no event, nobody walks
+        page.evaluate("window.__cityFlyTo({kind: 'factory'})")
+        page.wait_for_selector("[data-panel=factory] [data-draft=clip-hunter]")
+        page.click("[data-draft=clip-hunter] button:has-text('Approve')")
+        until(page, "window.__city.walkers > 0", timeout=30_000)
+        aid = page.evaluate("window.__city.walkerIds[0]")
+        page.evaluate(f"window.__cityFlyTo({{kind: 'follow', id: '{aid}'}})")
+        page.wait_for_selector("#follow-bar[data-following]")
+        a = page.evaluate(f"window.__cityScreenOf('walker-{aid}')")
+        page.wait_for_timeout(5000)
+        page.screenshot(path=str(OUT / f"{where}-walk-follow.png"))
+        b = page.evaluate(f"window.__cityScreenOf('walker-{aid}')")
+        assert a and b  # the walker stays on screen: the camera rides along
+        assert problems == [], problems

@@ -62,6 +62,8 @@ function useDebugHook(mode: Mode) {
       envelopes: st.active.filter((e) => e.kind === "envelope").length, flown: st.flown,
       queued: st.queue.length, beams: st.active.filter((e) => e.kind === "beam").length,
       rings: st.active.filter((e) => e.kind === "ring").length,
+      walkers: st.active.filter((e) => e.kind === "walker").length, // ADR-130
+      walkerIds: st.active.flatMap((e) => (e.kind === "walker" ? [e.agentId] : [])),
       staffed: s?.departments.filter((d) => d.staffed).map((d) => d.key) ?? [],
       inbox: s?.inbox.approvals.length ?? 0, demo: s?.demo ?? false,
     };
