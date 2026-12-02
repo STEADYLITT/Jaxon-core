@@ -9,6 +9,7 @@
 Nothing is estimated or invented: no key, no rows.
 """
 
+import os
 import uuid
 from datetime import UTC, datetime
 
@@ -25,7 +26,41 @@ def _period(ts) -> str:
     return s[:7] if len(s) >= 7 and s[4] == "-" else datetime.now(UTC).strftime("%Y-%m")
 
 
-def business_for(db: Session, tenant_id, obj: dict) -> uuid.UUID | None:
+def _id(obj: dict, key: str) -> str | None:
+    """`product_id` or a nested `product: {id}` (Whop sends both shapes)."""
+    v = obj.get(f"{key}_id")
+    if not v and isinstance(obj.get(key), dict):
+        v = obj[key].get("id")
+    return str(v) if v else None
+
+
+def _norm(s: str) -> str:
+    import re
+
+    return " ".join(re.findall(r"[a-z0-9]+", str(s or "").lower()))
+
+
+def product_map(db: Session, tenant_id, products: list[dict]) -> dict[str, uuid.UUID]:
+    """ADR-127: Whop product -> the business with the same name (either name contains the
+    other, ignoring case and punctuation). Unmatched products keep no business: their sales
+    count in totals, never on the wrong business."""
+    rows = db.execute(select(Business.id, Business.name).where(
+        Business.tenant_id == tenant_id, Business.status == "active")).all()
+    out = {}
+    for p in products:
+        pid, title = str(p.get("id") or ""), _norm(p.get("title") or p.get("name") or "")
+        if not pid or not title:
+            continue
+        for bid, name in rows:
+            n = _norm(name)
+            if n and (n in title or title in n):
+                out[pid] = bid
+                break
+    return out
+
+
+def business_for(db: Session, tenant_id, obj: dict,
+                 products: dict | None = None) -> uuid.UUID | None:
     meta = obj.get("metadata") or {}
     raw = meta.get("jackson_business_id") if isinstance(meta, dict) else None
     if raw:
@@ -36,15 +71,16 @@ def business_for(db: Session, tenant_id, obj: dict) -> uuid.UUID | None:
         if bid and db.scalar(select(Business.id).where(Business.id == bid,
                                                        Business.tenant_id == tenant_id)):
             return bid
-    for col, val in ((WhopLink.variant_id, obj.get("variant_id")),
-                     (WhopLink.product_id, obj.get("product_id"))):
+    for col, val in ((WhopLink.variant_id, obj.get("variant_id") or _id(obj, "plan")),
+                     (WhopLink.product_id, _id(obj, "product"))):
         if val:
             bid = db.scalar(select(WhopLink.business_id).where(
                 WhopLink.tenant_id == tenant_id, col == str(val))
                 .order_by(WhopLink.created_at.desc()).limit(1))
             if bid:
                 return bid
-    return None
+    pid = _id(obj, "product")
+    return (products or {}).get(pid) if pid else None
 
 
 def _external(m: dict, platform: str) -> str | None:
@@ -62,14 +98,15 @@ def _person(obj: dict) -> tuple[str | None, str | None]:
     return name, username
 
 
-def upsert_member(db: Session, tenant_id, m: dict) -> bool:
+def upsert_member(db: Session, tenant_id, m: dict, products: dict | None = None) -> bool:
     mid = str(m.get("id") or "")
     if not mid.startswith("mem_"):
         return False
     row = {"tenant_id": tenant_id, "membership_id": mid[:64],
-           "business_id": business_for(db, tenant_id, m),
-           "product_id": (m.get("product_id") or (m.get("product") or {}).get("id")),
-           "variant_id": m.get("variant_id"), "user_id": m.get("user_id"),
+           "business_id": business_for(db, tenant_id, m, products),
+           "product_id": _id(m, "product"),
+           "variant_id": m.get("variant_id") or _id(m, "plan"),
+           "user_id": _id(m, "user"),
            "status": str(m.get("status") or "unknown")[:24],
            "discord_id": _external(m, "discord"), "telegram_id": _external(m, "telegram"),
            "period_end": str(m.get("current_period_end") or "")[:40] or None,
@@ -136,7 +173,7 @@ def remember_purchase(db: Session, tenant_id, p: dict, cents: int, cur: str) -> 
     return True
 
 
-def record_payment(db: Session, tenant_id, p: dict) -> dict:
+def record_payment(db: Session, tenant_id, p: dict, products: dict | None = None) -> dict:
     """Returns what was newly recorded: {"sale": bool, "refund_cents": int}."""
     pid = str(p.get("id") or "")
     out = {"sale": False, "refund_cents": 0}
@@ -144,8 +181,8 @@ def record_payment(db: Session, tenant_id, p: dict) -> dict:
         return out
     total = W.money_cents(p.get("total"))
     cur = W.money_currency(p.get("total"), p.get("currency"))
-    biz = business_for(db, tenant_id, p)
-    period = _period(p.get("created_at"))
+    biz = business_for(db, tenant_id, p, products)
+    period = _period(p.get("paid_at") or p.get("created_at"))
     if total > 0:
         out["sale"] = _add(db, tenant_id, biz, "actual", total, cur, period, f"whop:{pid}")
         remember_purchase(db, tenant_id, p, total, cur)
@@ -165,14 +202,23 @@ def record_payment(db: Session, tenant_id, p: dict) -> dict:
 
 
 def sync(db: Session, tenant_id, api: W.Whop) -> dict:
-    members = sales = refunds = 0
+    """Every membership and payment Whop lists for the company (up to 5,000 each, newest
+    first): a full backfill the first time, then only new rows are added."""
+    members = sales = refunds = payments = 0
+    products = list(api.products())
+    pmap = product_map(db, tenant_id, products)
     for m in api.memberships():
-        members += upsert_member(db, tenant_id, m)
+        members += upsert_member(db, tenant_id, m, pmap)
     for p in api.payments():
-        r = record_payment(db, tenant_id, p)
+        payments += 1
+        r = record_payment(db, tenant_id, p, pmap)
         sales += r["sale"]
         refunds += r["refund_cents"]
-    return {"members_seen": members, "new_sales": sales, "new_refund_cents": refunds}
+    names = {str(p.get("id")): str(p.get("title") or p.get("name") or "") for p in products}
+    return {"company_id": W.company_id(), "products": len(products),
+            "matched": {names.get(k, k): str(v) for k, v in pmap.items()},
+            "members_seen": members, "payments_seen": payments, "new_sales": sales,
+            "new_refund_cents": refunds}
 
 
 def sync_handler(ctx):
@@ -189,9 +235,39 @@ def sync_handler(ctx):
             WhopMember.tenant_id == ctx.tenant_id, WhopMember.status.in_(W.ACCESS))) or 0)
         db.rollback()
     out["members_with_access"] = access
-    out["summary"] = (f"Whop sync: {out['members_seen']} memberships, {out['new_sales']} new "
-                      f"sales, {access} members with access")
+    out["summary"] = (f"Whop sync ({out['company_id']}): {out['members_seen']} memberships, "
+                      f"{out['payments_seen']} payments read, {out['new_sales']} new sales, "
+                      f"{access} members with access")
     from .connectors import community as K
     follow = ([("community_sync", "Sync Discord/Telegram access from Whop")]
               if K.discord_configured() or K.telegram_configured() else [])
+    if (ctx.input or {}).get("daily"):  # ADR-127: keep it current every day
+        from .ideas import next_morning
+
+        follow.append(("whop_sync", "Daily Whop sync", {"daily": True},
+                       {"next_attempt_at": next_morning(11)}))
     return TaskResult(output=out, follow_ups=follow)
+
+
+def ensure(session, tenant_id, user_id, env=os.environ) -> list[str]:
+    """ADR-127, on deploy: a full Whop sync now (the backfill of past members and payments)
+    and the daily sync, when WHOP_API_KEY is set and none is already queued or running."""
+    from .db import bind_tenant
+    from .models import Task
+    from .runs import create_run
+
+    if not env.get("WHOP_API_KEY"):
+        return []
+    bind_tenant(session, tenant_id)
+    open_ = session.scalar(select(Task.id).where(
+        Task.tenant_id == tenant_id, Task.kind == "whop_sync",
+        Task.status.in_(("queued", "running", "waiting_approval"))).limit(1))
+    if open_ is not None:
+        return []
+    create_run(session, tenant_id, user_id, {
+        "type": "REPORT", "objective": "Whop sync: backfill members and past sales, then daily",
+        "idempotency_key": f"whop-sync-auto-{uuid.uuid4().hex}"},
+        first_task={"kind": "whop_sync", "title": "Sync members and sales from Whop",
+                    "tool_scope": [], "input": {"daily": True}})
+    session.commit()
+    return ["Whop: backfill sync queued (then daily)"]

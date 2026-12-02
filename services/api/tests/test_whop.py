@@ -13,7 +13,7 @@ from sqlalchemy import select
 from jackson_api import connections as C
 from jackson_api.connectors import whop as W
 from jackson_api.lines import kpis
-from jackson_api.models import Business, Course, RevenueEntry, WhopMember
+from jackson_api.models import Business, Course, RevenueEntry, Task, User, WhopMember
 from jackson_api.whop_sync import record_payment
 from jackson_api.worker import Worker
 
@@ -52,6 +52,24 @@ class FakeWhop:
         assert req.headers["authorization"] == f"Bearer {KEY}"
         assert req.headers["api-version-date"] == W.VERSION_DATE
         p = req.url.path
+        if p in ("/api/v1/memberships", "/api/v1/payments", "/api/v1/products",
+                 "/api/v1/plans") and req.url.params.get("company_id") != W.STEADY_COMPANY:
+            # a company key lists nothing without naming the company (ADR-127)
+            return httpx.Response(400, json={"error": {"type": "invalid_request",
+                                                       "message": "company_id is required"}})
+        if p == "/api/v1/products":
+            return httpx.Response(200, json={"data": [
+                {"id": "prod_COURSE", "title": "Steady Trades University"},
+                {"id": "prod_OTHER", "title": "Something else"}], "page_info": {}})
+        if p == "/api/v1/plans":
+            return httpx.Response(200, json={"data": [
+                {"id": "plan_49", "product": {"id": "prod_COURSE",
+                                              "title": "Steady Trades University"},
+                 "visibility": "visible", "initial_price": 49, "currency": "usd",
+                 "purchase_url": "https://whop.com/checkout/plan_49"},
+                {"id": "plan_hidden", "product": {"id": "prod_COURSE"},
+                 "visibility": "hidden", "purchase_url": "https://whop.com/checkout/plan_h"}],
+                "page_info": {}})
         if p == "/api/v1/accounts/me":
             return httpx.Response(200, json={"id": "biz_steady", "title": "Steady Trades"})
         if p == "/api/v1/memberships":
@@ -236,3 +254,56 @@ def test_course_gets_a_real_checkout_link(client, world, make_token, owner_db, w
                     headers=auth(make_token, world.bob),
                     json={"business_id": str(biz), "product_id": "prod_COURSE"})
     assert r.status_code in (403, 404)
+
+
+def test_backfill_finds_stu_by_product_name_with_nested_shapes(client, world, make_token,
+                                                               maker, owner_db, drain, whop):
+    """ADR-127: STU's past Whop sales (made before Jackson existed, no Jackson metadata, no
+    manual link) land on STU because the Whop product is named after it. Every list call
+    names the company; the deploy queues the backfill; the tile shows the real numbers."""
+    from jackson_api import whop_sync as WS
+
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    whop.payments.append({  # the newer nested shape
+        "id": "pay_old", "status": "paid", "total": 99, "currency": "usd",
+        "paid_at": "2025-06-01T10:00:00Z", "created_at": "2025-06-01T09:59:00Z",
+        "product": {"id": "prod_COURSE", "title": "Steady Trades University"},
+        "plan": {"id": "plan_49"}, "user": {"id": "user_9", "name": "Pat"}})
+    whop.payments.append({"id": "pay_x", "status": "paid", "total": 10,
+                          "product": {"id": "prod_OTHER"}, "created_at": "2025-07-01"})
+    uid = owner_db.scalar(select(User.id).where(User.auth_subject == world.alice))
+    assert WS.ensure(owner_db, world.tenant_a, uid, {"WHOP_API_KEY": KEY}) == [
+        "Whop: backfill sync queued (then daily)"]
+    assert WS.ensure(owner_db, world.tenant_a, uid, {"WHOP_API_KEY": KEY}) == []  # once
+    Worker(maker, retry_base_seconds=0).run_once()
+    owner_db.expire_all()
+    lists = [c for c in whop.calls if c.url.path != "/api/v1/accounts/me"]
+    assert lists and all(c.url.params.get("company_id") == "biz_TLS5MlVYAoxajF" for c in lists)
+    rev = {e.reference: e for e in owner_db.scalars(select(RevenueEntry).where(
+        RevenueEntry.tenant_id == world.tenant_a, RevenueEntry.source == "whop"))}
+    assert rev["whop:pay_1"].business_id == stu and rev["whop:pay_old"].business_id == stu
+    assert rev["whop:pay_old"].amount_cents == 9900 and rev["whop:pay_old"].period == "2025-06"
+    assert rev["whop:pay_x"].business_id is None  # unmatched product: totals only
+    mem = owner_db.scalar(select(WhopMember).where(WhopMember.membership_id == "mem_A1",
+                                                   WhopMember.tenant_id == world.tenant_a))
+    assert mem.business_id == stu
+    t = owner_db.scalar(select(Task).where(Task.kind == "whop_sync", Task.status == "succeeded",
+                                           Task.tenant_id == world.tenant_a))
+    assert t.output["products"] == 2 and t.output["payments_seen"] == 4
+    nxt = owner_db.scalar(select(Task).where(Task.kind == "whop_sync", Task.status == "queued",
+                                             Task.tenant_id == world.tenant_a))
+    assert nxt is not None and nxt.input == {"daily": True}  # the daily sync is lined up
+
+
+def test_without_company_the_list_is_refused_and_the_tile_says_why(client, world, make_token,
+                                                                   maker, owner_db, drain,
+                                                                   whop, monkeypatch):
+    monkeypatch.setenv("WHOP_COMPANY_ID", "biz_wrong")
+    monkeypatch.setattr(W, "company_id", lambda: "biz_wrong")
+    h = auth(make_token, world.alice)
+    client.post(f"/tenants/{world.tenant_a}/whop/sync", headers=h,
+                json={"idempotency_key": uuid.uuid4().hex})
+    Worker(maker, retry_base_seconds=0).run_once()
+    t = {x["key"]: x for x in client.get(f"/tenants/{world.tenant_a}/tiles",
+                                         headers=h).json()["tiles"]}["whop"]
+    assert t["state"] == "ERROR" and "company_id is required" in t["note"]

@@ -13,9 +13,9 @@ or misleading. Steady added: "I see nothing posting and no Instagram posts creat
    $0.30 for small runs, so every run was refused. The minimum cap is now $0.50 and the
    Approvals card shows it ("capped at $0.50"). A refusal that mentions the charge says
    "Apify refused the $X cost cap (not retried)" and is never retried.
-2. **Whop.** Steady Trades University was never sold on Whop, so no sale rows is correct.
-   The tile says "no sales on Whop yet; the sales webhook is ready" and shows no $0.00
-   money values until a real sale row exists.
+2. **Whop.** See ADR-127: Steady Trades University IS sold on Whop (Steady's second
+   correction), so zero rows was a sync bug. The tile never shows $0.00 as if measured: with
+   no rows it says why (no sync yet, the last sync's counts, or Whop's own refusal).
 3. **Resend** (shipped with PR #109's follow-up). The "HTTP 401" came from Resend's
    list-emails call, which a valid Sending-access key may not use (`restricted_api_key`).
    That is now "sending-only key", not an error. Test no longer needs the signed-in user's
