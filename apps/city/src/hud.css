@@ -107,3 +107,25 @@
   .toggle { top: max(112px, calc(env(safe-area-inset-top) + 104px)) !important; bottom: auto !important; right: 12px !important; }
   .walk-toggle { top: max(112px, calc(env(safe-area-inset-top) + 104px)) !important; bottom: auto !important; right: 92px !important; }
 }
+
+/* ADR-132: the phone joystick for free-roam walking (touch screens and small windows) */
+.vstick { position: fixed; left: 22px; bottom: calc(96px + env(safe-area-inset-bottom)); z-index: 30;
+  width: 128px; height: 128px; border-radius: 50%; pointer-events: auto; touch-action: none;
+  background: radial-gradient(circle, rgba(56, 232, 255, 0.10), rgba(56, 232, 255, 0.03) 70%);
+  border: 1px solid rgba(56, 232, 255, 0.45); display: none; align-items: center; justify-content: center; }
+.vstick-knob { width: 52px; height: 52px; border-radius: 50%; background: rgba(56, 232, 255, 0.35);
+  border: 1px solid rgba(158, 239, 255, 0.9); box-shadow: 0 0 18px rgba(56, 232, 255, 0.5); }
+@media (pointer: coarse), (max-width: 899px) { .vstick { display: flex; } }
+
+/* ADR-132: walking on a phone: the street, the joystick and the Sky button; the orb, the
+   console link and the Jarvis panel step aside until you're back in the sky */
+@media (pointer: coarse), (max-width: 899px) {
+  html[data-walking="true"] .jarvis-core, html[data-walking="true"] .nav-console,
+  html[data-walking="true"] .jarvis.hud-panel { display: none !important; }
+  html[data-walking="true"] .walk-hint { top: max(168px, calc(env(safe-area-inset-top) + 160px)) !important;
+    bottom: auto !important; left: 12px !important; right: 12px !important; transform: none !important;
+    white-space: normal !important; text-align: center; }
+}
+@media (max-width: 599px) {
+  .toggle, .walk-toggle { top: max(124px, calc(env(safe-area-inset-top) + 116px)) !important; }
+}

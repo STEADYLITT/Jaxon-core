@@ -6,7 +6,8 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 
-import { beamMs, envelopeMs, type Beam, type Envelope, type Ring } from "../lib/effects";
+import { beamMs, envelopeMs, walkMs, type Beam, type Envelope, type Ring, type Walker } from "../lib/effects";
+import { pointAt, walkerPos } from "../lib/walk";
 import { useCity } from "../lib/store";
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
@@ -182,5 +183,49 @@ export function RingPulse({ r }: { r: Ring }) {
       <meshBasicMaterial ref={mat} color={c} transparent opacity={0.9} toneMapped={false}
         depthWrite={false} side={THREE.DoubleSide} />
     </mesh>
+  );
+}
+
+
+/** ADR-130: a real agent walking the streets to its building: a small figure with a lamp,
+ *  its name above. Moves only because a real event (agent.hired) happened. */
+export function WalkerFigure({ w }: { w: Walker }) {
+  const ref = useRef<THREE.Group>(null);
+  const legs = useRef<THREE.Group>(null);
+  const glow = useMemo(() => bright(w.color, 2.4), [w.color]);
+  useFrame(() => {
+    const g = ref.current;
+    if (!g) return;
+    const t = Math.min((performance.now() - w.start) / walkMs(), 1);
+    const { at, heading } = pointAt(w.path, t);
+    const step = Math.sin(performance.now() / 110);
+    g.position.set(at[0], Math.abs(step) * 0.12, at[2]);
+    g.rotation.y = heading;
+    if (legs.current) legs.current.rotation.x = step * 0.5;
+    walkerPos.set(w.agentId, [at[0], 1.6, at[2]]);
+    if (t >= 1) walkerPos.delete(w.agentId);
+  });
+  return (
+    <group ref={ref} name={`walker-${w.agentId}`} position={w.path[0]}
+      onClick={(ev) => { ev.stopPropagation(); useCity.getState().setFocus({ kind: "follow", id: w.agentId }); }}>
+      <mesh position-y={1.45}>
+        <capsuleGeometry args={[0.38, 0.9, 4, 10]} />
+        <meshStandardMaterial color="#1b2236" emissive={w.color} emissiveIntensity={0.55} />
+      </mesh>
+      <mesh position-y={2.45}>
+        <sphereGeometry args={[0.32, 14, 10]} />
+        <meshStandardMaterial color="#e8f6ff" emissive={glow} emissiveIntensity={0.35} />
+      </mesh>
+      <group ref={legs} position-y={0.75}>
+        <mesh position={[0.16, -0.35, 0]}><boxGeometry args={[0.16, 0.7, 0.16]} />
+          <meshStandardMaterial color="#141a2a" /></mesh>
+        <mesh position={[-0.16, -0.35, 0]}><boxGeometry args={[0.16, 0.7, 0.16]} />
+          <meshStandardMaterial color="#141a2a" /></mesh>
+      </group>
+      <mesh position-y={0.02} rotation-x={-Math.PI / 2}>
+        <circleGeometry args={[0.9, 20]} />
+        <meshBasicMaterial color={glow} transparent opacity={0.35} toneMapped={false} />
+      </mesh>
+    </group>
   );
 }

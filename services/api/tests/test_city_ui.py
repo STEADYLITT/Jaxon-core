@@ -528,31 +528,59 @@ def test_every_sign_is_readable_no_two_labels_overlap(client, world, make_token,
         assert problems == [], problems
 
 
-def test_walk_the_street_glides_and_turns_at_a_crossing(client, world, make_token, maker,
-                                                        owner_db, drain):
+def test_walk_mode_is_free_roam_with_collision_and_doors(client, world, make_token, maker,
+                                                         owner_db, drain):
+    """ADR-132: walk anywhere (W/S or arrows walk, ←/→ turn, drag to look, Shift runs), the
+    camera follows behind, buildings block the way, a door takes you inside, Sky goes back."""
     Worker(maker).city_heartbeat()
     with city(client, world, make_token(world.alice)) as (page, problems):
         page.wait_for_selector(".label.ceo", state="attached", timeout=20_000)
         page.click("#walk-toggle")
         page.wait_for_selector(".walk-hint")
-        until(page, "window.__cityWalk && window.__cityWalk().axis === 'z'")
-        start = page.evaluate("window.__cityWalk().s")
-        page.keyboard.down("ArrowUp")
-        until(page, f"window.__cityWalk().s < {start} - 12", 30_000)  # walked up the avenue
-        page.keyboard.press("ArrowLeft")  # turn at the next crossing
-        until(page, "window.__cityWalk().axis === 'x'", 30_000)
-        page.keyboard.up("ArrowUp")
+        assert page.text_content("#walk-toggle") == "Sky"
+        until(page, "window.__cityWalk && window.__city.walking")
+        start = page.evaluate("window.__cityWalk().z")
+        page.keyboard.down("w")
+        until(page, f"window.__cityWalk().z < {start} - 12", 60_000)  # walked up the avenue
+        page.keyboard.up("w")
+        yaw = page.evaluate("window.__cityWalk().yaw")
+        page.keyboard.down("ArrowLeft")
+        until(page, f"window.__cityWalk().yaw > {yaw} + 0.5", 30_000)
+        page.keyboard.up("ArrowLeft")
+        assert page.evaluate("window.__cityWalk().yaw") > yaw + 0.5  # turned left
         y = page.evaluate("window.__cityCamera()[1]")
-        assert 2 < y < 5  # eye height, on the street
-        page.click("#walk-toggle")  # back to the orbit view
+        assert 2 < y < 6  # behind and a little above the walker, on the street
+        # the CEO tower blocks the way
+        page.evaluate("window.__cityRoamTo(0, 16, 0)")
+        page.keyboard.down("Shift")
+        page.keyboard.down("w")
+        until(page, "window.__cityWalk().z < 9", 30_000)  # reaches the tower...
+        page.wait_for_timeout(3000)  # ...and keeps pushing into it
+        page.keyboard.up("w")
+        page.keyboard.up("Shift")
+        assert page.evaluate("window.__cityWalk().z") > 4.5  # stopped at the tower's wall
+        # walk into a door: inside that building
+        door = page.evaluate("window.__cityDoors()[0]")
+        ix, iz = door["inward"]
+        import math
+        yaw_in = math.atan2(-ix, -iz)  # forward = (-sin yaw, -cos yaw) = inward
+        page.evaluate(f"window.__cityRoamTo({door['at'][0] - ix * 3}, {door['at'][2] - iz * 3}, "
+                      f"{yaw_in})")
+        page.keyboard.down("w")
+        until(page, "window.__city.focus === 'floor'", 45_000)
+        page.keyboard.up("w")
+        assert page.evaluate("window.__city.walking") is False
+        page.click("#walk-toggle")  # walk again, then back to the sky view
+        until(page, "window.__city.walking")
+        page.click("#walk-toggle")
         until(page, "window.__cityCamera()[1] > 40", 30_000)
         assert problems == [], problems
 
 
 def test_agent_factory_approve_flies_the_new_agent_to_its_floor(client, world, make_token,
                                                                 maker, owner_db, drain):
-    """ADR-062: a proposed agent waits at the Factory; Steady evaluates and approves it in
-    the Factory panel; a real agent.hired event flies it to its department."""
+    """ADR-062/130: a proposed agent waits at the Factory; Steady evaluates and approves it in
+    the Factory panel; a real agent.hired event sends it walking to its department."""
     from test_agents import create, evaluate
 
     alice = auth(make_token, world.alice)
@@ -568,7 +596,7 @@ def test_agent_factory_approve_flies_the_new_agent_to_its_floor(client, world, m
         before = page.evaluate("window.__city.flown")
         page.click("[data-draft=clip-hunter] button:has-text('Approve')")
         page.wait_for_selector("[data-panel=factory] .msg:has-text('approved')")
-        until(page, f"window.__city.flown > {before}", 30_000)  # the hire is in the air
+        until(page, f"window.__city.flown > {before}", 30_000)  # the hire is on its way
         page.wait_for_selector(".ticker li:has-text('New agent: clip-hunter')", timeout=20_000)
         assert ", desk " in page.text_content(".ticker li:has-text('New agent: clip-hunter')")
         assert problems == [], problems

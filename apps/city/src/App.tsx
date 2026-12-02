@@ -4,6 +4,7 @@ import { follow, getSharedState, getState, manualSignIn, startAuth, type SignIn 
 import { windowState } from "./lib/layout";
 import { pickMode, type Mode } from "./lib/mode";
 import { visible } from "./lib/idle";
+import { roamInput } from "./lib/roam";
 import { useCity } from "./lib/store";
 import { Hud } from "./ui/Hud";
 import { ListView } from "./ui/ListView";
@@ -62,6 +63,9 @@ function useDebugHook(mode: Mode) {
       envelopes: st.active.filter((e) => e.kind === "envelope").length, flown: st.flown,
       queued: st.queue.length, beams: st.active.filter((e) => e.kind === "beam").length,
       rings: st.active.filter((e) => e.kind === "ring").length,
+      walkers: st.active.filter((e) => e.kind === "walker").length, // ADR-130
+      walkerIds: st.active.flatMap((e) => (e.kind === "walker" ? [e.agentId] : [])),
+      focus: st.focus?.kind ?? null, walking: st.walk,
       staffed: s?.departments.filter((d) => d.staffed).map((d) => d.key) ?? [],
       inbox: s?.inbox.approvals.length ?? 0, demo: s?.demo ?? false,
     };
@@ -154,12 +158,44 @@ export function App() {
 function WalkToggle() {
   const walk = useCity((st) => st.walk);
   const setWalk = useCity((st) => st.setWalk);
+  useEffect(() => { document.documentElement.dataset.walking = String(walk); }, [walk]);
   return (
     <>
       <button className="toggle walk-toggle" id="walk-toggle" aria-pressed={walk}
-        onClick={() => setWalk(!walk)}>{walk ? "Fly" : "Walk"}</button>
-      {walk && <p className="walk-hint" role="note">↑ ↓ walk · ← → turn at a crossing · swipe on a phone</p>}
+        onClick={() => setWalk(!walk)}>{walk ? "Sky" : "Walk"}</button>
+      {walk && <p className="walk-hint" role="note">
+        W A S D or arrows walk · drag to look · Shift runs · walk into a door to go inside
+      </p>}
+      {walk && <VirtualStick />}
     </>
+  );
+}
+
+/** ADR-132: the phone's joystick. Drag the knob to walk (push far to run). */
+function VirtualStick() {
+  const base = useRef<HTMLDivElement>(null);
+  const [knob, setKnob] = useState<[number, number]>([0, 0]);
+  const id = useRef<number | null>(null);
+  const R = 48;
+  const move = (e: React.PointerEvent) => {
+    const b = base.current?.getBoundingClientRect();
+    if (!b || id.current !== e.pointerId) return;
+    let dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2);
+    const d = Math.hypot(dx, dy);
+    if (d > R) { dx = (dx / d) * R; dy = (dy / d) * R; }
+    setKnob([dx, dy]);
+    roamInput.moveX = dx / R; roamInput.moveY = -dy / R; roamInput.run = d > R * 0.95;
+  };
+  const end = () => {
+    id.current = null; setKnob([0, 0]);
+    roamInput.moveX = 0; roamInput.moveY = 0; roamInput.run = false;
+  };
+  return (
+    <div className="vstick" id="vstick" ref={base} aria-label="joystick: drag to walk"
+      onPointerDown={(e) => { id.current = e.pointerId; (e.target as HTMLElement).setPointerCapture(e.pointerId); move(e); }}
+      onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
+      <div className="vstick-knob" style={{ transform: `translate(${knob[0]}px, ${knob[1]}px)` }} />
+    </div>
   );
 }
 

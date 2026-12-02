@@ -25,6 +25,14 @@ _Last updated: 2 December 2026, overnight: Approve/Execute fix, Console truth fi
 - **REALITY TEST card:** #113 is deployed. The live `/health` showed commit `492b5ba` since 17:49 UTC, and the live Console's scripts contain the card. The look that didn't show it was most likely taken before that deploy.
 - **Apify card:** new cards say in plain words that Apify may charge at most $0.50 for that one search (its smallest allowed cap), usually less, and nothing else is spent. The older card asking for less than $0.50 now explains that if you approve it, Jackson asks once more at $0.50.
 
+**Live check after #114 (2 Dec, 19:46 UTC):** `/health` shows commit `3cc085a` (#114) live since 19:45 UTC. The live Console scripts contain the first-sale listener and the plain-words Apify note, and the City stream refuses requests without sign-in (401), as it should. This deploy ran the Whop backfill sync with `account_id`. Its result is on the Whop tile (and in Home → Recent activity): "No sales on Whop yet: selling starts now" if it worked, or Whop's exact reason. I can't see behind sign-in from here.
+
+**City visuals (#115, merging when CI is green):**
+- **Motion:** agents walk the streets to their building when hired, the routed letter flies, the follow cam rides along, and meeting attendees walk in.
+- **Buildings:** steel-and-glass or brick facades with window rows, entrances with doors, awnings and plaques, rooftop units, a sign on every building (up close), trees and parked cars, and a style per business: campus, tower, studio, warehouse.
+- **Walk mode is free roam:** WASD, drag to look, Shift to run, a phone joystick, buildings block you, a door takes you inside, and a Walk/Sky toggle.
+- **Not done:** walking inside a floor up to a desk. Inside, you click the monitor instead.
+
 **Three things only you can do this morning:**
 1. **First-run step: connect the Whop webhook** so the first sale shows in seconds:
    1. In Whop, add a webhook pointing to the Whop URL shown under Connections.

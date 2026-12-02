@@ -78,7 +78,7 @@ export interface CityState {
   pulseAt: number;
   pulses: number[]; // event times in the last minute, for the orb's glow
   revenueTicks: number;
-  flown: number; // envelopes sent since the page opened (one per real event that has one)
+  flown: number; // envelopes sent and walks started since the page opened (real events only)
   listView: boolean;
   hover: string | null; // ADR-073: the label of what's under the cursor shows
   setHover(k: string | null): void;
@@ -145,7 +145,7 @@ export const useCity = create<CityState>((set, get) => ({
       pulseAt: now,
       pulses: [...st.pulses.filter((t) => now - t < 60_000), now],
       revenueTicks: st.revenueTicks + (e.type === "revenue.recorded" ? 1 : 0),
-      flown: st.flown + fx.filter((x) => x.kind === "envelope").length,
+      flown: st.flown + fx.filter((x) => x.kind === "envelope" || x.kind === "walker").length,
     });
   },
   step(now) {

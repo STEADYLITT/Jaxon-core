@@ -95,9 +95,9 @@ def test_walk_shots(client, world, make_token, maker, owner_db, drain, where):
     with city(client, world, make_token(world.alice), **kw) as (page, problems):
         page.wait_for_selector(".label.ceo", state="attached", timeout=30_000)
         page.click("#walk-toggle")
-        until(page, "window.__cityWalk && window.__cityWalk().axis === 'z'")
+        until(page, "window.__cityWalk && window.__city.walking")
         page.keyboard.down("ArrowUp")
-        until(page, "window.__cityWalk().s < 40", 60_000)
+        until(page, "window.__cityWalk().z < 40", 60_000)
         page.keyboard.up("ArrowUp")
         page.wait_for_timeout(4000)
         page.screenshot(path=str(OUT / f"{where}-walk.png"))
@@ -137,9 +137,9 @@ def test_ideas_shots(client, world, make_token, maker, owner_db, drain, where):
     with city(client, world, make_token(world.alice), **kw) as (page, problems):
         page.wait_for_selector(".label.board .row", state="attached", timeout=30_000)
         page.click("#walk-toggle")  # stand on the plaza's avenue, facing the board
-        until(page, "window.__cityWalk && window.__cityWalk().axis === 'z'")
+        until(page, "window.__cityWalk && window.__city.walking")
         page.keyboard.down("ArrowUp")
-        until(page, "window.__cityWalk().s < 26", 60_000)
+        until(page, "window.__cityWalk().z < 26", 60_000)
         page.keyboard.up("ArrowUp")
         page.wait_for_timeout(4000)
         page.screenshot(path=str(OUT / f"{where}-board.png"))
@@ -2086,4 +2086,67 @@ def test_orb_hero_shots(client, world, make_token, maker, owner_db, drain, where
             page.wait_for_selector(f"#jarvis-core[data-state={st}] .jc-states .on.s-{st}")
             page.wait_for_timeout(1200)
             page.screenshot(path=str(OUT / f"{where}-orb-{st}.png"))
+        assert problems == [], problems
+
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_city_motion_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-130: a real hire walks. Steady approves a Factory proposal; the new agent walks the
+    streets from the Factory to its building's door, and the follow cam rides along with it.
+    Nothing walks without the real agent.hired event."""
+    from test_agents import create, evaluate
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    alice = auth(make_token, world.alice)
+    s = create(client, world, alice, name="clip-hunter", role="clips: find clippable moments")
+    evaluate(client, world, alice, maker, s["id"])
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), query="?fxslow", **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        assert page.evaluate("window.__city.walkers") == 0  # no event, nobody walks
+        page.evaluate("window.__cityFlyTo({kind: 'factory'})")
+        page.wait_for_selector("[data-panel=factory] [data-draft=clip-hunter]")
+        page.click("[data-draft=clip-hunter] button:has-text('Approve')")
+        until(page, "window.__city.walkers > 0", timeout=30_000)
+        aid = page.evaluate("window.__city.walkerIds[0]")
+        page.evaluate(f"window.__cityFlyTo({{kind: 'follow', id: '{aid}'}})")
+        page.wait_for_selector("#follow-bar[data-following]")
+        a = page.evaluate(f"window.__cityScreenOf('walker-{aid}')")
+        page.wait_for_timeout(5000)
+        page.screenshot(path=str(OUT / f"{where}-walk-follow.png"))
+        b = page.evaluate(f"window.__cityScreenOf('walker-{aid}')")
+        assert a and b  # the walker stays on screen: the camera rides along
+        assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_buildings_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-131: believable buildings: steel-and-glass facades with window rows, an entrance
+    with door, awning and plaque, rooftop plant, a sign on every building (readable up close,
+    hidden at world view), trees and parked cars. Lit windows are still only real agents."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        until(page, "window.__cityFlyTo !== undefined")
+        page.wait_for_timeout(3000)
+        page.screenshot(path=str(OUT / f"{where}-world.png"))
+        page.click("#jarvis-core")
+        page.fill("#command", "take me to front street")
+        page.press("#command", "Enter")
+        page.wait_for_selector("#crumbs:has-text('Front')", timeout=15_000)
+        page.click("#jarvis-core")
+        page.wait_for_timeout(3500)
+        page.screenshot(path=str(OUT / f"{where}-street.png"))
+        page.click("#walk-toggle")  # street level: signs, doors and awnings read up close
+        page.wait_for_timeout(1500)
+        page.keyboard.down("ArrowUp")
+        page.wait_for_timeout(1800)
+        page.keyboard.up("ArrowUp")
+        page.wait_for_timeout(1200)
+        page.screenshot(path=str(OUT / f"{where}-street-level.png"))
         assert problems == [], problems
