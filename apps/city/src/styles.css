@@ -832,3 +832,14 @@ html[data-city-intro="playing"] .label-layer .label { opacity: 0; }
 /* ADR-120: idle costs nothing */
 .idle-note { display: none; color: rgba(158, 239, 255, 0.55); font-size: 9px; letter-spacing: 0.1em; }
 html[data-city-idle="1"] .idle-note { display: block; }
+
+/* ADR-124: in-page confirm (never window.confirm) */
+#ask44 { max-width: min(460px, calc(100vw - 32px)); padding: 18px 18px 14px; border: 1px solid rgba(56, 232, 255, 0.4);
+  background: #070d1a; color: #e6faff; z-index: 1000; }
+#ask44::backdrop { background: rgba(2, 4, 12, 0.7); }
+#ask44 h3 { margin: 0 0 8px; font-size: 1rem; }
+#ask44 .ask-body { margin: 0 0 12px; white-space: pre-line; color: #b8c6d8; font-size: 0.9rem; overflow-wrap: anywhere; }
+#ask44 .ask-row { display: flex; gap: 8px; justify-content: flex-end; }
+#ask44 button { min-height: 40px; padding: 0 16px; font: inherit; cursor: pointer; }
+#ask44 button.ok { background: #38e8ff; color: #04121c; border: 0; font-weight: 700; }
+#ask44 button.cancel { background: transparent; color: #cfe3f5; border: 1px solid rgba(56, 232, 255, 0.35); }

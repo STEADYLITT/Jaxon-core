@@ -221,7 +221,9 @@ def test_ceo_tower_inbox_approves_and_the_agent_continues(client, world, make_to
         click3d(page, "ceo-tower")
         page.wait_for_selector("[data-panel=inbox] li:has-text('Buy 2 grip samples')")
         assert "$18.00" in page.text_content("[data-panel=inbox]")
+        page.on("dialog", lambda d: d.dismiss())  # ADR-124: an in-page confirm, never native
         page.click("[data-panel=inbox] li:has-text('Buy 2 grip samples') >> text=Approve")
+        page.click("#ask44[open] button.ok")
         page.wait_for_selector("[data-panel=inbox] .msg:has-text('Approved')")
         assert problems == [], problems
     w.run_once()  # acceptance 5: the waiting agent continues

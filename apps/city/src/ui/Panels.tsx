@@ -9,6 +9,7 @@ import { visible } from "../lib/idle";
 import { windowState } from "../lib/layout";
 import { SecondBrain } from "./SecondBrain";
 import { letterOf } from "../lib/letter";
+import { ask } from "../lib/ask";
 import { useCity, type Focus } from "../lib/store";
 import type {
   AgentDesk, AgentDetail, BoardIdea, CityEvent, CompanyToday, CompanyView, CourseSummary, Fix, JaxonView,
@@ -157,7 +158,7 @@ export function AgentPanel({ id }: { id: string }) {
   const [to, setTo] = useState("");
   const back = focus && focus.kind === "agent" ? (focus.from ?? null) : null;
   async function act(action: string, body?: unknown) {
-    if (action === "kill" && !window.confirm("Kill this agent? Its running task is stopped now.")) return;
+    if (action === "kill" && !(await ask("Kill this agent?", "Its running task is stopped now.", "Kill"))) return;
     setBusy(action); setMsg("");
     try {
       const r = await post<{ status: string; pending_stop: boolean }>(`/city/agents/${id}/${action}`, body);
@@ -346,7 +347,10 @@ export function InboxPanel() {
   const setFocus = useCity((st) => st.setFocus);
   const [msg, setMsg] = useState("");
   async function decide(id: string, decision: "approve" | "reject") {
-    setMsg("");
+    const a = s?.inbox.approvals.find((x) => x.id === id);
+    if (!(await ask(decision === "approve" ? "Approve this?" : "Deny this?", a?.question ?? "",
+      decision === "approve" ? "Approve" : "Deny"))) return;
+    setMsg(decision === "approve" ? "Approving…" : "Denying…");
     try {
       await post(`/approvals/${id}/decision`, { decision });
       setMsg(decision === "approve" ? "Approved: the agent continues." : "Denied: the task stops.");
@@ -895,8 +899,8 @@ function MonitorPanel({ id }: { id: string }) {
   const back = focus && focus.kind === "monitor" ? (focus.from ?? null) : null;
   async function cancel() {
     if (!d?.current_task) return;
-    if (!window.confirm(`Ask to cancel "${d.current_task.title}"?\n\nThis files an approval in your ` +
-      "inbox. Nothing stops until you approve it there.")) return;
+    if (!(await ask(`Ask to cancel "${d.current_task.title}"?`, "This files an approval in your " +
+      "inbox. Nothing stops until you approve it there.", "File the request"))) return;
     setBusy(true); setMsg("");
     try {
       await post(`/city/agents/${id}/cancel-request`, {});

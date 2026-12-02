@@ -1881,7 +1881,7 @@ def test_monitor_cancel_shots(client, world, make_token, maker, owner_db, drain,
     kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
                                                                          "height": 900}}
     with city(client, world, make_token(world.alice), **kw) as (page, problems):
-        page.on("dialog", lambda d: d.accept())
+        page.on("dialog", lambda d: d.dismiss())  # ADR-124: native dialogs are never used
         page.wait_for_selector("#jarvis-core")
         page.click("#jarvis-core")
         page.fill("#command", f"take me to {a.name}")
@@ -1892,6 +1892,7 @@ def test_monitor_cancel_shots(client, world, make_token, maker, owner_db, drain,
         page.wait_for_timeout(800)
         page.screenshot(path=str(OUT / f"{where}-monitor.png"))
         page.click("#monitor-cancel")
+        page.click("#ask44[open] button.ok")
         page.wait_for_selector("#monitor-msg:has-text('waiting for your yes')")
         page.wait_for_timeout(800)
         page.screenshot(path=str(OUT / f"{where}-monitor-cancel-asked.png"))

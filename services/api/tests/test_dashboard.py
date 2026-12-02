@@ -286,9 +286,10 @@ def test_console_shows_the_dashboard_and_global_stop_works(client, world, alice,
         assert '<img src=x onerror="window.pwned=1">' in page.text_content("#runs")
         assert page.evaluate("window.pwned") is None  # shown as text, never executed
         assert "MOCK" in page.text_content("#connectors")
-        page.once("dialog", lambda d: d.accept("testing the stop button"))
-        page.on("dialog", lambda d: d.accept())
-        page.click("#stop")
+        page.click("#stop")  # ADR-124: an in-page dialog asks why (never window.prompt)
+        page.fill("#ask44 .ask-input", "testing the stop button")
+        page.click("#ask44 button.ok")
+        page.wait_for_selector("#toast44.err:has-text('Stopped')")
         page.wait_for_selector("#banner.critical")
         assert page.is_visible("#resume") and not page.is_visible("#stop")
         page.click("#resume")
