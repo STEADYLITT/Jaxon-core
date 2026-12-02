@@ -143,6 +143,7 @@ def get_content(tenant_id: uuid.UUID, cid: uuid.UUID, member: TenantMember, db: 
 
 
 class EditIn(BaseModel):
+    channel: Channel | None = None
     title: str | None = None
     body: str | None = None
     hashtags: list[str] | None = None
@@ -336,6 +337,12 @@ def post_now(tenant_id: uuid.UUID, cid: uuid.UUID, body: PostIn, writer: TenantW
     from .connectors import social
 
     c = _item(db, tenant_id, cid)
+    from .reality import PLACEHOLDER
+
+    if c.status in ("draft", "in_review", "approved") and PLACEHOLDER in (c.body or ""):
+        raise HTTPException(409, {"code": "checkout_placeholder", "message": "the checkout "
+                                  "link in this post is still a PLACEHOLDER: set where people "
+                                  "buy first (Home, Reality test)"})
     if c.status in ("draft", "in_review", "approved"):
         why = social.missing_media(c.channel, c.assets or [])
         if why:  # refused now, with the reason, not a silent failure later

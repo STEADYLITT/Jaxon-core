@@ -43,6 +43,7 @@
         m.appendChild(b);
       }
       box.appendChild(m);
+      box.appendChild(realityCard());
       const k = el("div", "kpi44");
       h.kpis.forEach((x) => {
         const t = el("div", `kpi ${x.key}`); t.dataset.kpi = x.key;
@@ -73,6 +74,95 @@
       box.appendChild(a);
     } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load Home (${e.message}).`)); }
   };
+
+  // --- REALITY TEST (ADR-126): both tracks, real numbers only --------------------------------
+  const dollars = (c) => `$${(Number(c || 0) / 100).toFixed(2)}`;
+  function trackBox(t, label, kind) {
+    const b = el("div", "rt-track"); b.dataset.track = kind;
+    b.appendChild(el("h4", "", `${label}: ${t.name}`));
+    const nums = el("div", "rt-nums");
+    [["Steps", `${t.done}/${t.steps.length}`], ["Posted", t.posted], ["Leads", t.leads],
+      ["Real sales", t.sales], ["Real $ in", dollars(t.cents_in)], ["Real $ out", dollars(t.cents_out)]]
+      .forEach(([k, v]) => {
+        const n = el("div", "rt-n"); n.dataset.num = k;
+        n.append(el("b", "", String(v)), el("span", "", k)); nums.appendChild(n);
+      });
+    b.appendChild(nums);
+    const ol = el("ol", "rt-steps");
+    t.steps.forEach((s) => {
+      const li2 = el("li", s.done ? "done" : "todo"); li2.dataset.step = s.key;
+      li2.appendChild(el("span", "", `${s.done ? "✓" : "○"} ${s.label}`));
+      if (s.note) {
+        if (/^https:\/\//.test(s.note)) {
+          const a = el("a", "rt-link", s.note); a.href = s.note; a.target = "_blank"; a.rel = "noopener";
+          li2.appendChild(a);
+        } else li2.appendChild(el("small", s.mock ? "mock" : "", ` ${s.mock ? "MOCK " : ""}${s.note}`));
+      }
+      ol.appendChild(li2);
+    });
+    b.appendChild(ol);
+    if (t.note) b.appendChild(el("p", "meta", t.note));
+    return b;
+  }
+  function realityCard() {
+    const c = card("reality44", "REALITY TEST");
+    c.id = "reality44";
+    c.appendChild(el("p", "meta", "Can Jackson find it, build it and sell it, with real money in? " +
+      "Nothing goes public, is posted or charges anyone until you press Approve or Post."));
+    const body = el("div", "rt-body"); c.appendChild(body);
+    api("/app/reality").then((r) => {
+      if (!r.track_a && !r.track_b) {
+        body.appendChild(el("p", "quiet", "Not started yet."));
+        const go = el("button", "btn44", "Start the reality test");
+        go.id = "rt-start";
+        go.addEventListener("click", async () => {
+          try { const s = await api("/app/reality/start", { method: "POST" });
+            window.toast44(s.queued.join(" · ") || "Already running."); loaders.home(); }
+          catch (e) { window.toast44(`Couldn't start: ${e.message}`, "err"); }
+        });
+        body.appendChild(go);
+        return;
+      }
+      if (r.track_a) {
+        const a = trackBox(r.track_a, "Track A", "a");
+        a.appendChild(el("p", "meta", `Before the test: ${r.track_a.past_sales} verified sale(s), ` +
+          `${dollars(r.track_a.past_cents_in)} (Whop history).` +
+          (r.track_a.checkout_link ? ` Checkout: ${r.track_a.checkout_source || "Whop"}.` : "")));
+        if (!r.track_a.checkout_link) {
+          const f = el("div", "rt-checkout");
+          f.appendChild(el("p", "", "Jackson couldn't read STU's checkout from Whop (reason above). " +
+            "Until there is a real link, every post shows a marked PLACEHOLDER and can't be posted."));
+          const inp = document.createElement("input");
+          inp.type = "url"; inp.placeholder = "https://… your real checkout link"; inp.id = "rt-checkout-url";
+          const save = el("button", "btn44", "Set checkout link");
+          save.addEventListener("click", async () => {
+            try {
+              const out = await api("/app/reality/checkout", { method: "POST", body: JSON.stringify({
+                business_id: r.track_a.business_id, url: inp.value.trim() }) });
+              window.toast44(`Checkout link set: ${out.drafts_updated} draft(s) updated.`);
+              loaders.home();
+            } catch (e) { window.toast44(`Couldn't set it: ${e.message}`, "err"); }
+          });
+          f.append(inp, save);
+          a.appendChild(f);
+        }
+        body.appendChild(a);
+      }
+      if (r.track_b) {
+        const t = r.track_b;
+        const b = trackBox(t, "Track B", "b");
+        b.appendChild(el("p", "rt-clock", `Day ${t.day} of ${t.days} · ${dollars(t.cents_out)} of ` +
+          `${dollars(t.cap_cents)} cap · goal: ${t.goal}`));
+        if (t.stop_now) b.appendChild(el("p", "rt-stop", `STOP RULE MET: ${t.stop_rule}`));
+        if (t.plan) {
+          const d = el("details", "rt-plan"); d.appendChild(el("summary", "", "The one-page plan"));
+          d.appendChild(el("pre", "", t.plan)); b.appendChild(d);
+        }
+        body.appendChild(b);
+      }
+    }).catch((e) => body.appendChild(el("p", "quiet", `Couldn't load the reality test (${e.message}).`)));
+    return c;
+  }
 
   // --- Posts: what really went out vs only drafted (ADR-125) ------------------------------
   const STATE44 = { posted: "Posted", mock_posted: "MOCK (not really posted)",
@@ -166,6 +256,34 @@ This is your posting approval. ` +
     return id ? ideaDetail(id) : ideaList();
   };
 
+  function pickCard() {
+    const c = card("pick44", "Reality test: Jackson's top 3");
+    c.id = "pick44";
+    api("/app/reality").then((r) => {
+      const rk = r.ranking;
+      if (!rk.top3.length) { c.appendChild(el("p", "quiet", "No sourced ideas to pick from yet.")); return; }
+      c.appendChild(el("p", "meta", `${rk.considered} sourced idea(s) considered. ${rk.how}`));
+      rk.top3.forEach((x, i) => {
+        const row = el("div", `pick-row${i === 0 ? " picked" : ""}`); row.dataset.pick = x.id;
+        row.appendChild(el("h4", "", `${i === 0 ? "PICK · " : `#${i + 1} · `}${x.title}`));
+        row.appendChild(el("p", "meta", `${x.line} · ${x.price_usd ? `$${x.price_usd}` : "no price"} · fit ${x.fit}`));
+        const ul = el("ul", "why"); x.why.forEach((w) => ul.appendChild(el("li", "", w))); row.appendChild(ul);
+        if (x.blockers.length) {
+          const ub = el("ul", "blockers"); x.blockers.forEach((w) => ub.appendChild(el("li", "", w))); row.appendChild(ub);
+        }
+        const open = el("button", "btn44 ghost", "Open the idea");
+        open.addEventListener("click", () => { location.hash = `ideas/${x.id}`; });
+        row.appendChild(open);
+        c.appendChild(row);
+      });
+      if (r.track_b && r.track_b.opportunity_id !== rk.top3[0].id) {
+        c.appendChild(el("p", "meta", `Track B is already running with "${r.track_b.name}" ` +
+          "(picked earlier); the ranking above is today's."));
+      }
+    }).catch((e) => c.appendChild(el("p", "quiet", `Couldn't rank (${e.message}).`)));
+    return c;
+  }
+
   async function ideaList() {
     const box = $("tab-ideas");
     try {
@@ -179,6 +297,7 @@ This is your posting approval. ` +
         chips.appendChild(b);
       });
       box.appendChild(chips);
+      if (bucketNow === "pending") box.appendChild(pickCard());
       const rows = r[bucketNow];
       if (!rows.length) box.appendChild(el("p", "quiet c44", `No ${bucketNow} ideas.`));
       rows.forEach((i) => {

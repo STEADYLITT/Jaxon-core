@@ -115,6 +115,35 @@ class NetlifyHost:
         return {"url": url, "site_id": s["id"], "deploy_id": d["id"],
                 "netlify_url": s.get("ssl_url") or d.get("ssl_url")}
 
+    def preview(self, name: str, files: dict[str, str], timeout_s: float = 120) -> dict:
+        """ADR-126: a Netlify DRAFT deploy. It gets its own unlisted preview URL and never
+        becomes the site's published (production) version."""
+        import hashlib
+
+        s = self.site(name, None)
+        digests = {f"/{p}": hashlib.sha1(b.encode()).hexdigest() for p, b in files.items()}
+        d = _check(self._client.post(f"{API}/sites/{s['id']}/deploys", headers=self._h,
+                                     json={"files": digests, "draft": True}), "draft deploy")
+        need = set(d.get("required") or [])
+        for p, body in files.items():
+            if digests[f"/{p}"] in need:
+                _check(self._client.put(
+                    f"{API}/deploys/{d['id']}/files/{p}",
+                    headers={**self._h, "Content-Type": "application/octet-stream"},
+                    content=body.encode()), "draft upload")
+        deadline = time.monotonic() + timeout_s
+        while d.get("state") not in ("ready", "error"):
+            if time.monotonic() >= deadline:
+                break  # the URL still works once Netlify finishes processing
+            self._sleep(2)
+            d = _check(self._client.get(f"{API}/deploys/{d['id']}", headers=self._h),
+                       "deploy")
+        if d.get("state") == "error":
+            raise NonRetryableError(f"Netlify draft deploy failed: {d.get('error_message')}")
+        url = d.get("deploy_ssl_url") or (d.get("links") or {}).get("permalink")
+        return {"url": url, "site_id": s["id"], "deploy_id": d["id"], "draft": True,
+                "backend": "netlify"}
+
     def deploy(self, domain: str, number: int, files: dict[str, str]) -> str:
         """The site factory's interface (sites.launch_handler)."""
         return self.publish(site_name(domain.replace(".", "-")), files, domain)["url"]
@@ -133,6 +162,11 @@ class MockHost:
 
     def deploy(self, domain: str, number: int, files: dict[str, str]) -> str:
         return f"mock://sites/{domain}/v{number}/"
+
+    def preview(self, name: str, files: dict[str, str], timeout_s: float = 0) -> dict:
+        zip_files(files)
+        return {"url": f"mock://previews/{name}/", "site_id": None, "deploy_id": None,
+                "draft": True, "backend": "mock"}
 
 
 def host():
