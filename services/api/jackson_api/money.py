@@ -168,6 +168,21 @@ def post_handler(ctx):
                          f"{f['members_active']} active and {f['members_lapsed']} lapsed "
                          f"members. Code uses: {f['code_uses_note']}.\n{label(d)}",
                          channel="social", target="weekend_posts", always_ask=True))
+    # ADR-125: the approved text becomes a real post item, so it can actually go out. It
+    # waits "in review" until Steady presses Post (the worker can never approve or post).
+    from .models import ContentItem
+
+    channel = inp.get("channel") or "instagram"
+    with ctx.db_session() as db:
+        c = ContentItem(tenant_id=ctx.tenant_id, business_id=bid, run_id=ctx.run_id,
+                        channel=channel, kind="post",
+                        title=f"{brand}: {day:%a %b %d} ({kind.replace('_', ' ')})"[:300],
+                        body=text, hashtags=[], assets=[], status="in_review",
+                        review={"text_approved_in_approvals": True})
+        db.add(c)
+        db.commit()
+        cid = str(c.id)
     return TaskResult({"approved": True, "posted": False, "day": day.isoformat(),
-                       "post": kind, "text": text, "written_by": d["by"],
-                       "reason": "approved as a draft: nothing is posted from here"})
+                       "post": kind, "text": text, "written_by": d["by"], "content_id": cid,
+                       "channel": channel,
+                       "reason": "approved as a draft: it is NOT posted until you press Post"})

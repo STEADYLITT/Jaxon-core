@@ -35,7 +35,7 @@ ACTORS = {
     "places": ("compass~crawler-google-places", 1.50, "places"),
 }
 MAX_ITEMS = 200  # per run
-MIN_CHARGE_CENTS = 5  # Actor start overhead, rounded up
+MIN_CHARGE_CENTS = 50  # Apify refuses a maxTotalChargeUsd below $0.50 (ADR-125)
 
 
 def configured() -> bool:
@@ -128,7 +128,11 @@ class Apify:
                 msg = (r.json().get("error") or {}).get("message")
             except ValueError:
                 msg = None
-            raise NonRetryableError(f"Apify refused the run: {str(msg or r.status_code)[:300]}")
+            msg = str(msg or r.status_code)[:300]
+            if "charge" in msg.lower():  # a cap problem never fixes itself: say so, no retry
+                raise NonRetryableError(f"Apify refused the ${cap_cents / 100:.2f} cost cap "
+                                        f"(not retried): {msg}")
+            raise NonRetryableError(f"Apify refused the run: {msg}")
         body = r.json()
         return body if isinstance(body, list) else []
 

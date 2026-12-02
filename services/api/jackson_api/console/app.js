@@ -327,14 +327,22 @@ function render(d) {
 
   const m = $("metrics"); clear(m);
   const pct = (x) => (x === null ? "no data" : `${Math.round(x * 1000) / 10}%`);
+  const dur = (s) => {
+    if (s === null || s === undefined) return "no data";
+    if (s < 60) return `${Math.round(s)}s`;
+    if (s < 3600) return `${Math.floor(s / 60)}m ${Math.round(s % 60)}s`;
+    return `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m`;
+  };
   [["Verified success rate", pct(d.metrics.verified_success_rate)],
     ["Failure rate", pct(d.metrics.failure_rate)],
     ["Cost per run", d.metrics.cost_per_run_cents === null ? "no data"
       : money(d.metrics.cost_per_run_cents)],
-    ["Average run time", d.metrics.avg_latency_seconds === null ? "no data"
-      : `${d.metrics.avg_latency_seconds}s`],
-    ["Average approval wait", d.metrics.avg_approval_wait_seconds === null ? "no data"
-      : `${d.metrics.avg_approval_wait_seconds}s`],
+    // ADR-125: medians in plain time, each saying what it includes
+    ["Typical task work time (median)", dur(d.metrics.median_task_work_seconds)],
+    ["Typical run, start to finish (median, includes waiting on you)",
+      dur(d.metrics.median_run_seconds)],
+    ["Typical wait for your yes (median, from ask to your decision)",
+      dur(d.metrics.median_approval_wait_seconds)],
     ["Gross margin", pct(d.metrics.gross_margin_pct)],
     ["Refund rate", pct(d.metrics.refund_rate)],
     ["Conversion / CAC", "not measured: " + d.metrics.not_measured_reason]].forEach(([k, v]) => {
@@ -391,7 +399,11 @@ function render(d) {
     st.className = `st st-${a.state}`; st.textContent = STATE_LABEL[a.state] || a.state;
     const name = document.createElement("strong"); name.textContent = `${a.name} v${a.version}`;
     const task = document.createElement("div");
-    task.textContent = a.current_task ? a.current_task : "No task yet";
+    // ADR-125: say what this agent has really done, not the same filler on every row
+    const done = (a.tasks || {}).succeeded || 0, failed = (a.tasks || {}).failed || 0;
+    task.textContent = a.current_task ? a.current_task
+      : done || failed ? `Idle · ${done} task(s) done${failed ? `, ${failed} failed` : ""}`
+        : "Idle · has not run yet";
     const cost = document.createElement("div");
     cost.textContent = `Cost today $${Number(a.cost_today_usd || 0).toFixed(4)}`;
     b.append(st, name, task, cost);

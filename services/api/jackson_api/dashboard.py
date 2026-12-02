@@ -121,14 +121,21 @@ def metrics(db: Session, tenant_id, days: int = 30) -> dict:
         LedgerEntry.created_at >= since))
     model_micros = _sum(db, select(func.sum(ModelUsage.cost_usd_micros)).where(
         ModelUsage.tenant_id == tenant_id, ModelUsage.created_at >= since))
-    latency = db.scalar(select(func.avg(func.extract(
-        "epoch", WorkflowRun.finished_at - WorkflowRun.started_at))).where(
+    # ADR-125: medians, not averages: one run left waiting overnight made the average
+    # "2207s". Run time is wall clock (it includes waiting on you); work time is only the
+    # time tasks were actually running.
+    med = lambda x: func.percentile_cont(0.5).within_group(x)  # noqa: E731
+    work = db.scalar(select(med(func.extract("epoch", Task.finished_at - Task.started_at))).where(
+        Task.tenant_id == tenant_id, Task.created_at >= since, Task.status == "succeeded",
+        Task.finished_at.is_not(None), Task.started_at.is_not(None)))
+    run_secs = func.extract("epoch", WorkflowRun.finished_at - WorkflowRun.started_at)
+    wait_secs = func.extract("epoch", Approval.decided_at - Approval.created_at)
+    latency, med_latency = db.execute(select(func.avg(run_secs), med(run_secs)).where(
         WorkflowRun.tenant_id == tenant_id, WorkflowRun.created_at >= since,
-        WorkflowRun.finished_at.is_not(None), WorkflowRun.started_at.is_not(None)))
-    wait = db.scalar(select(func.avg(func.extract(
-        "epoch", Approval.decided_at - Approval.created_at))).where(
+        WorkflowRun.finished_at.is_not(None), WorkflowRun.started_at.is_not(None))).one()
+    wait, med_wait = db.execute(select(func.avg(wait_secs), med(wait_secs)).where(
         Approval.tenant_id == tenant_id, Approval.created_at >= since,
-        Approval.decided_at.is_not(None)))
+        Approval.decided_at.is_not(None))).one()
     refunds = _sum(db, select(func.sum(RevenueEntry.amount_cents)).where(
         RevenueEntry.tenant_id == tenant_id, RevenueEntry.kind == "refund"))
     actual = _sum(db, select(func.sum(RevenueEntry.amount_cents)).where(
@@ -141,6 +148,10 @@ def metrics(db: Session, tenant_id, days: int = 30) -> dict:
         if finished else None,
         "avg_latency_seconds": round(float(latency), 1) if latency is not None else None,
         "avg_approval_wait_seconds": round(float(wait), 1) if wait is not None else None,
+        "median_run_seconds": round(float(med_latency), 1) if med_latency is not None else None,
+        "median_task_work_seconds": round(float(work), 1) if work is not None else None,
+        "median_approval_wait_seconds": round(float(med_wait), 1) if med_wait is not None
+        else None,
         "gross_margin_pct": round((actual - refunds - spend) / actual, 3) if actual else None,
         "refund_rate": round(refunds / actual, 3) if actual else None,
         "conversion_rate": None, "customer_acquisition_cost_cents": None,

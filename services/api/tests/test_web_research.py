@@ -81,7 +81,16 @@ def test_inputs_and_caps():
     assert R.build_input("places", ["roofer"], "Austin, TX", 30)["maxCrawledPlacesPerSearch"] == 30
     with pytest.raises(Exception, match="location"):
         R.build_input("places", ["roofer"])
-    assert R.estimate_cents("places", 200) == 30 and R.estimate_cents("search", 1) == 5
+    # ADR-125: Apify refuses a cap under $0.50, so no cap is ever proposed below it
+    assert R.estimate_cents("places", 200) == 50 and R.estimate_cents("search", 1) == 50
+    assert R.estimate_cents("places", 1000) == 150
+
+
+def test_a_refused_cap_says_so_and_is_not_retried():
+    api = R.Apify("t", client=httpx.Client(transport=httpx.MockTransport(lambda req: httpx.Response(
+        400, json={"error": {"message": "maxTotalChargeUsd must be at least 0.5"}}))))
+    with pytest.raises(R.NonRetryableError, match=r"refused the \$0.50 cost cap \(not retried\)"):
+        api.run("search", {"queries": "x"}, 50)
 
 
 def test_connection_test(client, world, alice, live):
@@ -97,11 +106,11 @@ def test_search_waits_for_the_cap_then_keeps_only_cited_results(client, world, a
     Worker(maker, retry_base_seconds=0).run_once()
     assert live.runs == []  # nothing runs before approval
     ap = approve_and_run(client, world, alice, maker, owner_db, run_id)
-    assert "capped at $0.05" in ap.description
+    assert "capped at $0.50" in ap.description
     run, tasks = run_state(owner_db, run_id)
     assert run.status == "succeeded", tasks[0].error
     path, params, body = live.runs[0]
-    assert params["maxTotalChargeUsd"] == "0.05" and body["queries"] == "ai trading course"
+    assert params["maxTotalChargeUsd"] == "0.50" and body["queries"] == "ai trading course"
     out = tasks[0].output
     assert out["results"] == 1
     art = owner_db.get(Artifact, uuid.UUID(out["artifact_id"]))

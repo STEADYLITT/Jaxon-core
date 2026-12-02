@@ -92,6 +92,9 @@ def app_idea(tenant_id: uuid.UUID, opp_id: uuid.UUID, member: TenantMember, db: 
 class ExecuteIn(BaseModel):
     total_budget_cents: int | None = Field(default=None, ge=0, le=100_000_000)
     duration_days: int | None = Field(default=None, ge=1, le=90)
+    # ADR-125: the channels Steady ticked to post on without asking again. Default none:
+    # every post on an unticked channel is kept as a draft that waits for Post.
+    auto_post: list[str] = Field(default_factory=list, max_length=20)
 
 
 @router.post("/tenants/{tenant_id}/app/ideas/{opp_id}/execute")
@@ -131,6 +134,11 @@ def app_execute(tenant_id: uuid.UUID, opp_id: uuid.UUID, body: ExecuteIn,
     if body.duration_days is not None:
         sc["duration_days"] = body.duration_days
     sc["daily_cap_cents"] = min(sc["daily_cap_cents"], sc["total_budget_cents"])
+    ticked = {c.lower() for c in body.auto_post}
+    sc["channels"]["social_accounts"] = [c for c in sc["channels"]["social_accounts"]
+                                         if c in ticked]
+    if sc["channels"].get("community_admin") and not ticked & {"discord", "telegram"}:
+        sc["channels"]["community_admin"] = False
     return approve_proposal(tenant_id, lid, Scope(**sc), writer, db)
 
 

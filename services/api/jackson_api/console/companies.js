@@ -33,8 +33,13 @@ async function loadCompanies() {
       card.dataset.company = c.id;
       card.appendChild(el("h4", "", c.name));
       const s = c.stats;
-      const rev = s.revenue_30d.value === null ? "—" : `$${Number(s.revenue_30d.value).toLocaleString()}`;
-      [["Revenue 30d", rev], ["Humans", s.humans], ["AI agents", `${s.agents_ready}/${s.ai_agents} ready`],
+      // ADR-125: only this company's own numbers; the same-for-all catalog counts
+      // (humans, agents ready) live on the company page, labelled as setup
+      const rev = s.revenue_30d.value === null ? "no sales yet"
+        : `$${Number(s.revenue_30d.value).toLocaleString()}`;
+      card.classList.toggle("co-quiet", !s.runs_7d && !s.posted && !s.drafts && !s.waiting_on_yes);
+      [["Revenue 30d", rev], ["Work runs (7 days)", s.runs_7d],
+        ["Posted / drafts", `${s.posted} / ${s.drafts}`],
         ["Waiting on your yes", s.waiting_on_yes]].forEach(([k, v]) => {
         const row = el("div", "co-stat"); row.append(el("span", "", k), el("b", "", v));
         card.appendChild(row);
@@ -213,7 +218,9 @@ async function openCompany(id) {
     $("co-name").textContent = c.name;
     const s = c.stats;
     $("co-top").textContent = `Revenue 30d ${s.revenue_30d.value === null ? "— (" + s.revenue_30d.note + ")" : "$" + Number(s.revenue_30d.value).toLocaleString()} · ` +
-      `${s.humans} human · ${s.ai_agents} AI agents (${s.agents_ready} ready) · ${s.waiting_on_yes} waiting on your yes`;
+      `${s.runs_7d} work run(s) in 7 days · ${s.posted} posted, ${s.drafts} draft(s) · ` +
+      `${s.waiting_on_yes} waiting on your yes · setup: ${s.ai_agents} agent roles ` +
+      `(${s.agents_ready} have their tools connected), ${s.humans} human(s) on the account`;
     const brain = $("co-brain"); clear(brain);
     brain.appendChild(agentRow(c, c.brain));
     const chiefs = $("co-chiefs"); clear(chiefs);

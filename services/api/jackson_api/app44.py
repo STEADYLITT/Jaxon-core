@@ -60,7 +60,14 @@ def home(db, tenant_id) -> dict:
         recommend = "Run a scan: there are no sourced ideas yet."
     rev = _money_month(db, tenant_id)
     work = timeline(db, tenant_id, 12)
+    from .connectors import social
+    from .posts import plain_line, summary
+
+    ps = summary(db, tenant_id, social.configured())
     return {
+        "posts": {"line": plain_line(ps["total"]), "total": ps["total"],
+                  "channels": ps["channels"],
+                  "upload_post_connected": ps["upload_post_connected"]},
         "message": {"found": found, "recommend": recommend,
                     "mock": missing_keys(), "top_idea_id": str(top.id) if top else None},
         "kpis": [
@@ -196,13 +203,12 @@ def idea_detail(db, tenant_id, opp_id) -> dict | None:
         risks.append("Real estate is research only: it can't be executed")
     budget = plan.get("budget_usd")
     ch = scope_for(steps, budget, plan.get("days"))["channels"] if steps else {}
-    covers = ([f"posts to {', '.join(ch['social_accounts'])} without asking again"]
-              if ch.get("social_accounts") else [])
+    covers = []  # ADR-125: posting without asking is a per-channel tick, default OFF
+    auto_post = list(ch.get("social_accounts") or [])
     covers += ["ad drafts (going live is still its own approval)"] if ch.get("ads") else []
-    covers += ["setting up and running your community (Discord/Telegram admin)"] \
-        if ch.get("community_admin") else []
     return {**i, "bucket": bucket(o, la), "range": profit_range(e or None),
             "covers": covers,  # ADR-105: what EXECUTE pre-approves, shown before the yes
+            "auto_post_channels": auto_post,
             "cost": {"plan_budget_usd": budget, "days": plan.get("days"),
                      "label": "ESTIMATE" if budget is not None else None,
                      "note": "Jackson's proposed cap; you confirm or change it on Execute. "

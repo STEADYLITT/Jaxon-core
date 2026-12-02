@@ -129,6 +129,15 @@ def whop(db, tenant_id) -> dict:
         db.scalar(select(func.max(RevenueEntry.created_at)).where(
             RevenueEntry.tenant_id == tenant_id, RevenueEntry.source == "whop")))
         if x is not None], default=None)
+    ever = int(db.scalar(select(func.count()).select_from(RevenueEntry).where(
+        RevenueEntry.tenant_id == tenant_id, RevenueEntry.source == "whop")) or 0)
+    if not ever:  # ADR-125: nothing sold on Whop yet is a fact, not "$0.00"
+        return _tile("whop", "Whop", "LIVE",
+                     [_v("active members", int(m.get(True, 0))),
+                      _v("lapsed", int(m.get(False, 0)))],
+                     note="no sales on Whop yet; the sales webhook is ready and each sale "
+                          "shows here when it lands",
+                     source="Whop rows", updated_at=newest.isoformat() if newest else None)
     return _tile("whop", "Whop", "LIVE",
                  [_v("active members", int(m.get(True, 0))),
                   _v("lapsed", int(m.get(False, 0))),

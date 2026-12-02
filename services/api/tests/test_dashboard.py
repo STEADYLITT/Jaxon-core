@@ -120,7 +120,8 @@ def test_metrics_and_alerts(client, world, alice, owner_db, make_token):
     d = dash(client, world, alice)
     m = d["metrics"]
     assert m["verified_success_rate"] == 0.5 and m["failure_rate"] == 0.5
-    assert m["avg_latency_seconds"] == 20.0
+    assert m["avg_latency_seconds"] == 20.0 and m["median_run_seconds"] == 20.0
+    assert m["median_approval_wait_seconds"] is None  # nothing decided yet: no number
     kinds = {a["kind"] for a in d["alerts"]}
     assert {"repeated_failures", "stale_approvals"} <= kinds
     assert d["approvals"]["pending"] == 1 and d["approvals"]["items"][0]["amount_cents"] == 500

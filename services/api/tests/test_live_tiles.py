@@ -137,3 +137,15 @@ def test_warnings_name_only_what_is_missing_and_never_go_stale(client, world, al
     assert t["resend"]["state"] == "ERROR"
     t = by(client.get(f"/tenants/{world.tenant_a}/tiles", headers=alice).json()["tiles"])
     assert t["resend"]["state"] == "LIVE"  # the error wasn't kept for 10 minutes
+
+
+def test_whop_with_no_sales_says_so_instead_of_zero_dollars(client, world, alice, owner_db,
+                                                           monkeypatch):
+    """ADR-125: Steady Trades University was never sold on Whop. No sale rows is a fact
+    ("no sales on Whop yet"), not $0.00 shown as if it were a measured number."""
+    monkeypatch.setenv("WHOP_API_KEY", "whop")
+    courses_biz(owner_db, world, name="Steady Trades University")
+    t = by(client.get(f"/tenants/{world.tenant_a}/tiles", headers=alice).json()["tiles"])
+    w = t["whop"]
+    assert w["state"] == "LIVE" and "no sales on Whop yet" in w["note"]
+    assert all(v["unit"] != "cents" for v in w["values"])  # no $0.00 anywhere

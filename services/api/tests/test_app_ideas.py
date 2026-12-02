@@ -6,11 +6,12 @@ import uuid
 
 import pytest
 from conftest import auth
+from sqlalchemy import select
 from test_whop import courses_biz
 
 from jackson_api.app44 import profit_range
 from jackson_api.db import bind_tenant
-from jackson_api.models import Opportunity
+from jackson_api.models import Launch, Opportunity
 
 SRC = "https://www.youtube.com/watch?v=real01"
 ECON = {"price_usd": 40, "unit_cost_usd": 10, "units_per_month": 20,
@@ -92,5 +93,13 @@ def test_execute_lists_every_channel_it_preapproves(client, world, alice, owner_
         {"kind": "community_post", "title": "Share it", "params": {}}]}}
     owner_db.commit()
     d = client.get(f"/tenants/{world.tenant_a}/app/ideas/{oid}", headers=alice).json()
-    assert any("instagram" in c and "reddit" in c and "without asking again" in c
-               for c in d["covers"]), d["covers"]
+    # ADR-125: posting without asking is opt-in per channel, default OFF
+    assert not any("without asking again" in c for c in d["covers"]), d["covers"]
+    assert d["auto_post_channels"] == ["instagram", "reddit"]
+    courses_biz(owner_db, world, name="Steady Trades University")
+    r = client.post(f"/tenants/{world.tenant_a}/app/ideas/{oid}/execute", headers=alice,
+                    json={"auto_post": ["reddit"]})
+    assert r.status_code == 200, r.text
+    la = owner_db.scalar(select(Launch).where(Launch.opportunity_id == uuid.UUID(oid)))
+    owner_db.refresh(la)
+    assert la.channels["social"]["accounts"] == ["reddit"]  # only what Steady ticked
