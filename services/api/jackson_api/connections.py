@@ -216,12 +216,52 @@ def test_uploadpost(ctx: dict) -> dict:
     return out
 
 
+def resend_reason(r) -> str:
+    try:
+        j = r.json() or {}
+        return str(j.get("message") or j.get("name") or r.text[:120])
+    except ValueError:
+        return r.text[:120]
+
+
+def resend_send_only(r) -> bool:
+    """Resend answers 401 `restricted_api_key` when a valid key only has Sending access."""
+    if r.status_code != 401:
+        return False
+    try:
+        return (r.json() or {}).get("name") == "restricted_api_key"
+    except ValueError:
+        return False
+
+
+def check_resend_readonly() -> dict:
+    """Is RESEND_API_KEY accepted and RESEND_FROM a real address? Reads only, sends nothing."""
+    from .live_tiles import RESEND
+
+    frm = os.environ.get("RESEND_FROM", "").strip()
+    if "@" not in frm:
+        raise TestFailed("RESEND_FROM is not an email address (e.g. Jackson <hi@yourdomain>)")
+    with _new_client() as c:
+        r = c.get(RESEND, params={"limit": 1}, headers={
+            "Authorization": f"Bearer {os.environ['RESEND_API_KEY'].strip()}"})
+    if resend_send_only(r):  # a valid "Sending access" key: it can send, not list emails
+        return {"key_accepted": True, "key_kind": "sending only", "from_set": True,
+                "sent": False, "note": "read-only check: nothing was sent"}
+    if r.status_code in (401, 403):
+        raise TestFailed(f"Resend rejected RESEND_API_KEY (HTTP {r.status_code}: "
+                         f"{resend_reason(r)}): replace it in Railway")
+    if r.status_code >= 400:
+        raise TestFailed(f"Resend answered HTTP {r.status_code}")
+    return {"key_accepted": True, "from_set": True, "sent": False,
+            "note": "read-only check: nothing was sent"}
+
+
 def test_resend(ctx: dict) -> dict:
     from .connectors.email import ResendSender
 
     to = ctx.get("owner_email")
-    if not to:
-        raise TestFailed("your user has no email address to send the test to")
+    if not to:  # the watchdog (no person): a read-only key check, nothing is sent
+        return check_resend_readonly()
     r = ResendSender(os.environ["RESEND_API_KEY"], os.environ["RESEND_FROM"],
                      client=_new_client())
     try:

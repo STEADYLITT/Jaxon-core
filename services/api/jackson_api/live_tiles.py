@@ -145,8 +145,14 @@ def resend() -> dict:
     with _http() as c:
         r = c.get(RESEND, params={"limit": 100}, headers={
             "Authorization": f"Bearer {os.environ['RESEND_API_KEY'].strip()}"})
+    from .connections import resend_reason, resend_send_only
+
+    if resend_send_only(r):  # valid key, Sending access only: it cannot read delivery stats
+        return _tile("resend", "Email (Resend)", "LIVE", [],
+                     note="sending-only key: it can send, but delivery stats need a "
+                          "Full access key", source="Resend API", updated_at=_now())
     if r.status_code >= 400:
-        raise RuntimeError(f"Resend HTTP {r.status_code}")
+        raise RuntimeError(f"Resend HTTP {r.status_code}: {resend_reason(r)}")
     rows = (r.json() or {}).get("data") or []
     by: dict[str, int] = {}
     for e in rows:

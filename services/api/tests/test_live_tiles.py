@@ -99,7 +99,14 @@ def test_not_configured_is_mock_and_failures_are_errors(client, world, alice, mo
         lambda req: httpx.Response(401, json={"message": "bad key"}))))
     t = by(client.get(f"/tenants/{world.tenant_a}/tiles", headers=alice).json()["tiles"])
     assert t["resend"]["state"] == "ERROR" and t["resend"]["values"] == []
-    assert "Resend HTTP 401" in t["resend"]["note"]
+    assert "Resend HTTP 401: bad key" in t["resend"]["note"]
+    # a valid Sending-access key gets 401 restricted_api_key on the list call: not an error
+    L._CACHE.clear()
+    monkeypatch.setattr(L, "_http", lambda: httpx.Client(transport=httpx.MockTransport(
+        lambda req: httpx.Response(401, json={"name": "restricted_api_key",
+                                              "message": "restricted to only send emails"}))))
+    t = by(client.get(f"/tenants/{world.tenant_a}/tiles", headers=alice).json()["tiles"])
+    assert t["resend"]["state"] == "LIVE" and "sending-only key" in t["resend"]["note"]
     other = client.get(f"/tenants/{world.tenant_b}/tiles", headers=alice)
     assert other.status_code in (403, 404)
 

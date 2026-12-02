@@ -73,8 +73,8 @@ def run(db, reason: str) -> dict:
                   summary=res.get("result") if res["ok"] else None, error=res.get("error"))
             if not res["ok"]:
                 emit(db, t, "alert.raised", payload={
-                    "message": f"{c.name} failed its check: check "
-                               f"{' + '.join(variables(c))} in Railway",
+                    "message": f"{c.name} failed its check: {res.get('error') or 'no reason given'}"
+                               f" (variables: {' + '.join(variables(c))})",
                     "kind": "connector_error", "connector": c.id})
             db.commit()
     failed = sorted(k for k, v in results.items() if not v["ok"])

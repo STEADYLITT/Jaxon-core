@@ -52,3 +52,37 @@ def test_a_live_connection_that_fails_turns_error_and_is_named(
     rows = {r["id"]: r for r in client.get(f"/tenants/{world.tenant_a}/admin/connectors",
                                            headers=alice).json()}
     assert rows["youtube"]["mode"] == "LIVE"
+
+
+def test_resend_watchdog_check_is_read_only_and_names_the_real_problem(monkeypatch):
+    """The watchdog has no person to email: it checks the key read-only and sends nothing.
+    Before, it always failed with "no email address" and blamed the variables."""
+    import httpx
+
+    monkeypatch.setenv("RESEND_API_KEY", "re_" + "x" * 30)
+    monkeypatch.setenv("RESEND_FROM", "Jackson <hi@example.com>")
+    seen = []
+
+    def handler(code):
+        def h(req):
+            seen.append((req.method, req.url.path))
+            return httpx.Response(code, json={"data": []})
+        return h
+    monkeypatch.setattr(C, "_new_client",
+                        lambda: httpx.Client(transport=httpx.MockTransport(handler(200))))
+    r = C.run_test(C.BY_ID["email"], {"owner_email": None})
+    assert r["ok"] and r["result"]["sent"] is False
+    assert seen == [("GET", "/emails")]  # read only: no POST, nothing sent
+    monkeypatch.setattr(C, "_new_client",
+                        lambda: httpx.Client(transport=httpx.MockTransport(handler(401))))
+    r = C.run_test(C.BY_ID["email"], {"owner_email": None})
+    assert not r["ok"] and "rejected RESEND_API_KEY" in r["error"]
+    # a valid key with Sending access only: Resend says 401 restricted_api_key. Not broken.
+    monkeypatch.setattr(C, "_new_client", lambda: httpx.Client(transport=httpx.MockTransport(
+        lambda req: httpx.Response(401, json={"name": "restricted_api_key", "message":
+                                              "This API key is restricted to only send emails"}))))
+    r = C.run_test(C.BY_ID["email"], {"owner_email": None})
+    assert r["ok"] and r["result"]["key_kind"] == "sending only" and r["result"]["sent"] is False
+    monkeypatch.setenv("RESEND_FROM", "not an address")
+    r = C.run_test(C.BY_ID["email"], {"owner_email": None})
+    assert not r["ok"] and "RESEND_FROM" in r["error"]
