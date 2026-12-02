@@ -58,6 +58,7 @@ def test_readiness_in_the_console_and_the_city(client, world, make_token, maker,
         assert errors == []
     Worker(maker).city_heartbeat()
     with city(client, world, make_token(world.alice)) as (page, problems):
+        page.click("#live-drawer > summary")  # ADR-122: the LIVE list is a drawer
         page.click("#readiness-open")
         page.wait_for_selector("[data-panel=readiness] [data-step=research]")
         assert "APIFY_TOKEN" in page.text_content("[data-panel=readiness] [data-step=research]")

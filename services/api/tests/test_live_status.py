@@ -78,7 +78,8 @@ def test_the_city_hud_shows_live_services(client, world, make_token, maker, owne
     from test_city_ui import city
 
     with city(client, world, make_token(world.alice)) as (page, problems):
-        el = page.wait_for_selector(".jv-live")
+        page.click("#live-drawer > summary")  # ADR-122: the LIVE list is a drawer
+        el = page.wait_for_selector("#live-drawer")
         assert {"shopify", "youtube", "analytics"} <= set(el.get_attribute("data-live").split(","))
         assert "Shopify store (drafts)" in el.text_content()
         assert problems == [], problems
