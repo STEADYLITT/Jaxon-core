@@ -15,8 +15,37 @@
     document.querySelectorAll("#tabs button").forEach((b) => {
       b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false");
     });
-    if (loaders[tab]) loaders[tab]();
+    const p = loaders[tab] ? loaders[tab]() : null;
     window.scrollTo(0, 0);
+    // ADR-140: "#home/posts44" or "#more/cx-h" opens the tab and scrolls to that section
+    const anchor = (location.hash.replace("#", "").split("/")[1] || "");
+    if (anchor && /^[a-z0-9-]+$/.test(anchor) && (tab === "home" || tab === "more")) {
+      // twice: sections above it can still grow as their rows load
+      const go = () => { const t = document.getElementById(anchor); if (t) t.scrollIntoView({ block: "start" }); };
+      Promise.resolve(p).then(() => { setTimeout(go, 80); setTimeout(go, 900); });
+    }
+  }
+
+  // ADR-140: the ONE next thing for Steady, in plain words, with where to do it
+  const NEXT_KIND = { steady: "DO THIS NEXT", jackson: "NOTHING FOR YOU YET", wait: "NOTHING TO DO" };
+  function nextBox(n) {
+    const c = el("div", `next44 who-${n.who}`);
+    c.id = "next44"; c.dataset.key = n.key;
+    c.appendChild(el("p", "nx-k", `${NEXT_KIND[n.who] || "NEXT"}${n.total ? ` · ${n.done} of ${n.total} steps done` : ""}`));
+    c.appendChild(el("p", "nx-t", n.text));
+    const row = el("div", "nx-go");
+    if (n.where) {
+      const a = el("a", "btn44", `Go: ${n.where.label}`);
+      a.href = `#${n.where.tab}/${n.where.anchor}`;
+      row.appendChild(a);
+    }
+    if (n.link) {
+      const l = el("a", "btn44 ghost", "Open it");
+      l.href = n.link; l.target = "_blank"; l.rel = "noopener";
+      row.appendChild(l);
+    }
+    if (row.childNodes.length) c.appendChild(row);
+    return c;
   }
 
   function card(cls, title) {
@@ -31,6 +60,7 @@
     try {
       const h = await api("/app/home");
       clear(box);
+      box.appendChild(realityCard(h.next));  // ADR-140: the next action comes first
       const m = card("msg", "Jackson");
       m.appendChild(el("p", "msg-found", h.message.found));
       m.appendChild(el("p", "msg-rec", h.message.recommend));
@@ -43,7 +73,6 @@
         m.appendChild(b);
       }
       box.appendChild(m);
-      box.appendChild(realityCard());
       listenForSales();
       const k = el("div", "kpi44");
       h.kpis.forEach((x) => {
@@ -145,9 +174,10 @@
     if (t.note) b.appendChild(el("p", "meta", t.note));
     return b;
   }
-  function realityCard() {
+  function realityCard(next) {
     const c = card("reality44", "REALITY TEST");
     c.id = "reality44";
+    if (next) c.appendChild(nextBox(next));
     c.appendChild(el("p", "meta", "Can Jackson find it, build it and sell it, with real money in? " +
       "Nothing goes public, is posted or charges anyone until you press Approve or Post."));
     const body = el("div", "rt-body"); c.appendChild(body);

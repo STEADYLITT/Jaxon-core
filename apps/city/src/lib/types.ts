@@ -59,6 +59,10 @@ export interface Snapshot {
                 pct: number | null; guard_on: boolean }; // ADR-087
   system?: { commit: string | null; alive: boolean; worker_started_at: string | null;
              unexpected: boolean; unexpected_7d: number; not_ready: number }; // ADR-086
+  // ADR-140: the ONE next thing for Steady (owner view), from the same rows as Home
+  next_action?: { text: string; who: "steady" | "jackson" | "wait"; key: string;
+                  track: string | null; done: number; total: number; url: string;
+                  where: string | null } | null;
   hud: {
     agents_online: number; agents_total: number; tasks_in_flight: number;
     done_today: number; failed_today: number; spend_today_usd: number;
