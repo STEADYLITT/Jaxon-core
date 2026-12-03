@@ -444,6 +444,18 @@ def city_brain(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     return graph(db, tenant_id, member.role == "owner")
 
 
+@router.get("/tenants/{tenant_id}/app/history")
+def run_history(tenant_id: uuid.UUID, member: TenantMember, db: DB,
+                q: Annotated[str, Query(max_length=200)] = "",
+                business_id: uuid.UUID | None = None,
+                limit: Annotated[int, Query(ge=1, le=50)] = 20) -> dict:
+    """ADR-143: search every run Jackson did (objective, company, steps, results, errors),
+    newest first, each with a summary built from its real rows."""
+    from .history import search
+
+    return search(db, tenant_id, q, business_id, limit)
+
+
 @router.get("/tenants/{tenant_id}/city/events")
 def city_events(tenant_id: uuid.UUID, member: TenantMember, db: DB,
                 since: Annotated[int, Query(ge=0)] = 0, agent: uuid.UUID | None = None,

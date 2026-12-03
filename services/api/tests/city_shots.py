@@ -2363,3 +2363,39 @@ def test_first_sale_check_shots(client, world, make_token, maker, owner_db, drai
             "Math.abs(document.getElementById('ready44').getBoundingClientRect().top) < 200")
         page.screenshot(path=str(out / f"{where}-first-sale-check.png"))
         assert not errors, errors
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_run_history_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-143: the Second Brain has a searchable run history; each run has a summary from
+    its real rows. Searching "netlify" finds the run whose deploy step failed."""
+    from test_history import run
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    run(owner_db, world, "Draft a week of Steady Trades University posts", "succeeded",
+        [("Draft posts", "succeeded", {"summary": "7 STU post drafts for the week"}, None)])
+    run(owner_db, world, "Publish the landing page preview", "failed",
+        [("Build the page", "succeeded", {"summary": "page built"}, None),
+         ("Deploy to Netlify", "failed", None, "Netlify refused: NETLIFY_AUTH_TOKEN not set")])
+    run(owner_db, world, "Buy 2 grip samples", "waiting_approval",
+        [("Buy samples", "waiting_approval", None, None)])
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector("#jarvis-core")
+        page.click("#jarvis-core")
+        page.wait_for_selector("#jarvis-console")
+        page.click("#brain-open")
+        page.wait_for_selector("[data-panel=brain] .rh-run")
+        assert page.locator("[data-panel=brain] .rh-run").count() >= 3
+        page.fill("[data-panel=brain] .rh-q", "netlify")
+        page.wait_for_selector("[data-panel=brain] .rh-count:has-text('1 run(s)')")
+        item = page.locator("[data-panel=brain] .rh-run")
+        assert "Problem: Netlify refused" in item.inner_text()
+        item.locator(".rh-head").click()
+        page.wait_for_selector("[data-panel=brain] .rh-steps")
+        page.locator("[data-panel=brain] .run-history").scroll_into_view_if_needed()
+        page.wait_for_timeout(800)
+        page.screenshot(path=str(OUT / f"{where}-run-history.png"))
+        assert problems == [], problems
