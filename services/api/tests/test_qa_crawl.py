@@ -18,7 +18,9 @@ from jackson_api.worker import Worker
 
 EXE = os.environ.get("BROWSER_EXECUTABLE") or None
 SHOTS = os.environ.get("QA_SHOTS")
-PANELS = ["jaxon", "ceo", "factory", "board", "readiness", "livedata", "activity", "safety"]
+PANELS = ["jaxon", "ceo", "factory", "board", "readiness", "livedata", "activity", "safety",
+          "brain"]
+TABS = ["home", "ideas", "ops", "spend", "more"]
 
 
 @contextmanager
@@ -77,6 +79,7 @@ def rich(client, world, make_token, maker, owner_db, drain):
                 json={"idempotency_key": uuid.uuid4().hex})
     client.post(f"/tenants/{world.tenant_a}/money/posts", headers=h,
                 json={"codes": ["BLACKFRIDAY"], "ends_at": "2030-01-01T00:00:00Z"})
+    client.post(f"/tenants/{world.tenant_a}/app/reality/start", headers=h)
     w = Worker(maker, retry_base_seconds=0)
     for _ in range(5):
         w.run_once()
@@ -92,9 +95,17 @@ def test_console_has_no_errors_or_sideways_scroll(client, rich, make_token, wher
         page.click("#go")
         page.wait_for_selector("#dash:not([hidden])")
         page.wait_for_selector("#wk-rows li")
+        page.wait_for_selector("#fs-steps li")  # ADR-142: the first-sale check
+        page.wait_for_selector("#payments li.pay-co")  # ADR-141: payments
         page.wait_for_timeout(1500)
         shot(page, f"{where}-console")
         assert overflow(page) <= 1, f"console scrolls sideways by {overflow(page)}px"
+        for tab in TABS:  # every Jackson tab, with the same real rows
+            page.evaluate(f"location.hash = '{tab}'")
+            page.wait_for_selector(f"body[data-tab={tab}]")
+            page.wait_for_timeout(1500)
+            shot(page, f"{where}-tab-{tab}")
+            assert overflow(page) <= 1, f"{tab} scrolls sideways by {overflow(page)}px"
     assert bad == [], bad
 
 

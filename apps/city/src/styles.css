@@ -879,3 +879,9 @@ html[data-city-idle="1"] .idle-note { display: block; }
 .rh-sum { margin: 4px 0 0; font-size: 0.8rem; line-height: 1.35; overflow-wrap: anywhere; }
 .rh-steps { margin: 6px 0 0; padding-left: 18px; font-size: 0.78rem; }
 .rh-err { color: #ff8a9c; overflow-wrap: anywhere; }
+/* QA (Dec 4): on a phone an open panel covers the lower screen; the Walk/List/Replay
+   buttons it would half-cover step aside until the panel closes */
+@media (max-width: 599px) {
+  .app[data-focus="1"] #list-toggle, .app[data-focus="1"] #walk-toggle,
+  .app[data-focus="1"] .replay-open { display: none; }
+}

@@ -55,8 +55,9 @@ def summary(db, tenant_id, live: bool, business_id=None) -> dict:
 
         blocked = (missing_media(c.channel, c.assets or []) if c.status in WAITING else None)
         if c.status in WAITING and PLACEHOLDER in (c.body or ""):
-            blocked = ("the checkout link is still a PLACEHOLDER: tell Jackson where people "
-                       "buy (Home, Reality test) before posting")
+            blocked = ("the checkout link is still a PLACEHOLDER: pick where this company "
+                       "sells (More → Payments) or set the link on the Reality Test card "
+                       "before posting")
         rows.append({"id": str(c.id), "channel": c.channel, "title": c.title,
                      "state": state, "url": ev.get("url") if real else None,
                      "scheduled_for": c.scheduled_for.isoformat() if c.scheduled_for else None,

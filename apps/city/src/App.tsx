@@ -95,6 +95,7 @@ export function App() {
   useLive(!share && auth?.kind === "ready");
   useDebugHook(mode);
   const showList = mode === "list" || listView;
+  const focused = useCity((st) => st.focus !== null);  // a side panel is open
 
   if (share && shareErr) {
     return <div className="signin"><h1>JAXON OS</h1><p className="err" role="alert">{shareErr}</p></div>;
@@ -121,7 +122,8 @@ export function App() {
     );
   }
   return (
-    <div className={`app mode-${mode}`} data-mode={mode} data-list={showList ? "1" : undefined}>
+    <div className={`app mode-${mode}`} data-mode={mode} data-list={showList ? "1" : undefined}
+      data-focus={focused ? "1" : undefined}>
       {demo && <div className="demo-banner" role="alert">DEMO DATA — not real activity</div>}
       {client && <div className="client-banner" role="note">CLIENT VIEW · {client.label || client.business} · read only</div>}
       {replaying && <div className="replay-banner" role="status">REPLAY · {replayDay ? new Date(`${replayDay}T12:00:00`).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }) : "past 24 hours"} from the event log</div>}
