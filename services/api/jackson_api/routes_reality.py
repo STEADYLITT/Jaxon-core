@@ -89,3 +89,50 @@ def refresh_checkout(tenant_id: uuid.UUID, w: TenantWriter, db: DB) -> dict:
           ok=out.get("ok"), url=out.get("url"))
     db.commit()
     return out
+
+
+# --- ADR-141: payments: where each business sells ----------------------------------------
+
+@router.get("/tenants/{tenant_id}/app/payments")
+def get_payments(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
+    """Whop / Shopify / Stripe states from real config, and each company's setting and the
+    checkout link its drafts carry (no outside calls here)."""
+    from .payments import payments
+
+    return payments(db, tenant_id)
+
+
+class SellsOnIn(BaseModel):
+    sells_on: str | None = Field(default=None, max_length=16)
+
+
+@router.put("/tenants/{tenant_id}/companies/{business_id}/sells-on")
+def put_sells_on(tenant_id: uuid.UUID, business_id: uuid.UUID, body: SellsOnIn,
+                 w: TenantWriter, db: DB) -> dict:
+    """Steady says where a company sells. Its unposted drafts then carry that checkout link
+    (or the marked PLACEHOLDER when there is none yet). Nothing is posted or charged."""
+    from . import payments as P
+    from .models import Business
+
+    if w.role != "owner":
+        raise HTTPException(403, "only the owner says where a company sells")
+    if body.sells_on == "stripe":
+        raise HTTPException(422, P.NO_STRIPE)
+    if body.sells_on is not None and body.sells_on not in P.CHOICES:
+        raise HTTPException(422, "pick whop or shopify")
+    b = db.get(Business, business_id)
+    if b is None or b.tenant_id != tenant_id:
+        raise HTTPException(404, "company not found")
+    before, was = b.sells_on, P.sells_on(b)[0]
+    b.sells_on = body.sells_on
+    db.flush()
+    found = P.checkout_for(db, tenant_id, b, live=True)
+    # a hiccup reading the same provider never strips a good link from the drafts
+    n = (P.set_link(db, tenant_id, b, found, w.user_id)
+         if found.get("url") or found["sells_on"] != was else 0)
+    audit(db, tenant_id, w.user_id, "payments.sells_on_set", "Business", b.id,
+          before=before, after=body.sells_on, checkout=found.get("url"), drafts_updated=n)
+    db.commit()
+    return {"business_id": str(b.id), "sells_on": found["sells_on"],
+            "inferred": found["inferred"], "checkout": found.get("url"),
+            "problem": found.get("error"), "drafts_updated": n}

@@ -47,10 +47,13 @@ def test_trading_rows_are_removed_and_history_stays():
             u = User(auth_subject="owner-x", email="o@x.example", display_name="O")
             db.add_all([t, u])
             db.flush()
-            apex = Business(tenant_id=t.id, name="APEX-7", kind="trading_research",
-                            line="trading")
-            keep = Business(tenant_id=t.id, name="Replay Trainer", kind="x", line="courses")
-            db.add_all([apex, keep])
+            # Core insert of only the columns 0032 had (businesses.sells_on came in 0037).
+            apex_id, keep_id = uuid.uuid4(), uuid.uuid4()
+            db.execute(insert(Business.__table__).values([
+                {"id": apex_id, "tenant_id": t.id, "name": "APEX-7", "kind": "trading_research",
+                 "line": "trading", "status": "active", "autonomy_level": 1},
+                {"id": keep_id, "tenant_id": t.id, "name": "Replay Trainer", "kind": "x",
+                 "line": "courses", "status": "active", "autonomy_level": 1}]))
             dep = Department(tenant_id=t.id, key="trading", name="Trading", color="#fff",
                              slot=11)
             fin = Department(tenant_id=t.id, key="finance", name="Finance", color="#fff",
@@ -66,7 +69,7 @@ def test_trading_rows_are_removed_and_history_stays():
             # Core insert of only the columns 0032 had (the ORM would also write newer ones).
             run_id = uuid.uuid4()
             db.execute(insert(WorkflowRun.__table__).values(
-                id=run_id, tenant_id=t.id, business_id=apex.id, requested_by=u.id,
+                id=run_id, tenant_id=t.id, business_id=apex_id, requested_by=u.id,
                 command_type="EXECUTE", objective="bt", idempotency_key="k1",
                 request_hash="h", status="running"))
             done = Task(tenant_id=t.id, run_id=run_id, sequence=0, kind="apex7_import",

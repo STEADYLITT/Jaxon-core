@@ -11,7 +11,9 @@ from pathlib import Path
 
 import pytest
 from conftest import auth
+from sqlalchemy import select
 from test_city_ui import city, until
+from test_whop import whop  # noqa: F401
 
 from jackson_api.models import Business
 from jackson_api.seed import propose_line_agents
@@ -2279,3 +2281,45 @@ def test_next_action_shots(client, world, make_token, maker, owner_db, drain, wh
         page.wait_for_timeout(5000)
         page.screenshot(path=str(out / f"{where}-city-next-action.png"))
         assert not [p for p in problems if "WebGL" not in p], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_payments_shots(client, world, make_token, maker, owner_db, drain, where, whop,  # noqa: F811
+                        monkeypatch):
+    """ADR-141: Payments on Connections: Whop LIVE, Shopify draft-only, Stripe not built,
+    and each company's "where it sells" setting. Steady picks Whop for STU: the drafts get
+    Whop's real plan link."""
+    from test_console_ui import console
+    from test_reality import track_b_with_product
+    from test_whop import courses_biz
+
+    out = OUT
+    out.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("SHOPIFY_STORE_DOMAIN", "s.myshopify.com")
+    monkeypatch.setenv("SHOPIFY_ADMIN_API_TOKEN", "t")
+    seed(owner_db, world, maker)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    b = track_b_with_product(owner_db, world)
+    from jackson_api.models import ShopProduct
+    p = owner_db.scalar(select(ShopProduct).where(ShopProduct.business_id == b.id))
+    p.status = "DRAFT"
+    owner_db.commit()
+    vp = {"width": 390, "height": 844} if where == "phone" else {"width": 1440, "height": 900}
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.evaluate("location.hash = 'more/pay-h'")
+        page.wait_for_selector("#payments li[data-provider=stripe]")
+        page.wait_for_selector(f"#payments li[data-company='{stu}']")
+        assert "NOT BUILT" in page.inner_text("#payments li[data-provider=stripe]")
+        assert "DRAFT ONLY" in page.inner_text("#payments li[data-provider=shopify]")
+        assert "LIVE" in page.inner_text("#payments li[data-provider=whop]")
+        page.wait_for_timeout(1500)
+        page.locator("#pay-h").scroll_into_view_if_needed()
+        page.screenshot(path=str(out / f"{where}-payments.png"))
+        page.select_option(f"#payments li[data-company='{stu}'] select", "whop")
+        page.wait_for_selector(f"#payments li[data-company='{stu}'] .pay-link a")
+        assert "whop.com/checkout/plan_49" in page.inner_text(
+            f"#payments li[data-company='{stu}']")
+        page.locator(f"#payments li[data-company='{stu}']").scroll_into_view_if_needed()
+        page.wait_for_timeout(400)
+        page.screenshot(path=str(out / f"{where}-payments-set.png"))
+        assert not errors, errors

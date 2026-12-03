@@ -403,10 +403,15 @@ def refresh_checkout(db, tenant_id, user_id=None) -> dict:
     import json as _json
 
     from .models import KnowledgeDoc
+    from .payments import NAMES, sells_on
 
     s = stu(db, tenant_id)
     if s is None:
         return {"ok": False, "note": f"{STU} isn't set up as a company"}
+    where = sells_on(s)[0]
+    if where != "whop":  # ADR-141: Steady said STU sells somewhere else
+        return {"ok": False, "note": f"{STU} is set to sell on {NAMES.get(where, 'nothing yet')}"
+                                     ", not Whop: change it on Connections → Payments"}
     found = whop_checkout(db, tenant_id, s.id)
     now = datetime.now(UTC).isoformat()
     out = {"at": now, **({"url": found["url"], "plan_id": found.get("plan_id"),
@@ -457,7 +462,10 @@ def stu_week_handler(ctx):
         if b is None:
             raise NonRetryableError(f"{STU} isn't set up as a company")
         about = b.description or ""
-        checkout = whop_checkout(db, ctx.tenant_id, b.id)
+        from .payments import checkout_for  # ADR-141: where STU sells decides the link
+        c = checkout_for(db, ctx.tenant_id, b, live=True)
+        checkout = ({k: c[k] for k in ("url", "plan_id", "price", "currency", "source")
+                     if c.get(k) is not None} if c.get("url") else {"note": c.get("error")})
         db.rollback()
     link = checkout.get("url") or PLACEHOLDER
     resp = ctx.call_model("standard", ModelRequest(
@@ -713,8 +721,9 @@ def board(db, tenant_id) -> dict:
             {"key": "sale", "label": "First verified sale", "done": t["sales"] > 0}]
         t["done"] = sum(1 for x in t["steps"] if x["done"])
         a = {"name": STU, "business_id": str(s.id), "checkout_link": link,
-             "checkout_source": ("set by Steady" if doc is not None and doc.written_by != "whop"
-                                 else "Whop plans API" if link else None),
+             "checkout_source": ("set by Steady" if doc is not None and doc.written_by == "steady"
+                                 else (found.get("source") or "Whop plans API") if link
+                                 else None),
              "checkout_checked_at": check.get("at"), "webhook": hook, **t,
              "note": "STU is starting to sell on Whop now: no sales before the test. Sales and "
                      "$ in count verified Whop/Shopify/Stripe rows since the test started; "

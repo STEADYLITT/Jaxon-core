@@ -111,6 +111,8 @@ class Business(Base):
         UniqueConstraint("tenant_id", "source_system", "source_id"),
         CheckConstraint("autonomy_level BETWEEN 0 AND 3", name="ck_business_autonomy"),
         CheckConstraint("line IS NULL OR line IN " + LINE_SQL, name="ck_business_line"),
+        CheckConstraint("sells_on IS NULL OR sells_on IN ('whop', 'shopify', 'stripe')",
+                        name="ck_business_sells_on"),
     )
     id: Mapped[uuid.UUID] = _pk()
     tenant_id: Mapped[uuid.UUID] = mapped_column(
@@ -126,6 +128,9 @@ class Business(Base):
     source_id: Mapped[str | None] = mapped_column(String(255))
     # ADR-039: which of Steady's business lines this belongs to (see lines.py).
     line: Mapped[str | None] = mapped_column(String(32))
+    # ADR-141: where this business takes the money (whop | shopify | stripe); NULL = not set,
+    # Jackson infers a default (see payments.py) and says so.
+    sells_on: Mapped[str | None] = mapped_column(String(16))
     created_at: Mapped[datetime] = _created()
     updated_at: Mapped[datetime] = _updated()
 

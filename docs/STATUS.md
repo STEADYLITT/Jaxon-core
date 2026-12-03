@@ -13,6 +13,16 @@ _Last updated: 4 December 2026, daytime: "Do this next" on Home and in the City.
   6. wait for the sale. Track B's steps come after these.
 
   The instruction changes as soon as a step is done. Screenshots: `docs/console-shots/140-next-action/`.
+- **Payments (ADR-141):** More → Connections now has a **Payments** block.
+  - It shows the three ways to get paid:
+    - Whop: LIVE (STU sells here).
+    - Shopify checkout: DRAFT ONLY. A link exists only after you publish the product.
+    - Stripe: NOT BUILT.
+  - Each company has a **Sells on** picker. Until you choose, Jackson guesses (STU = Whop, the test business = Shopify) and says it's a guess.
+  - The pick decides the checkout link in that company's post drafts. With no link, they carry the PLACEHOLDER and can't be posted.
+  - A link you typed yourself always wins.
+
+  Screenshots: `docs/console-shots/141-payments/`.
 
 ## Morning brief (4 December): what I built overnight
 
