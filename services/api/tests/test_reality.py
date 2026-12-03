@@ -120,7 +120,8 @@ def test_track_b_prepares_drafts_only(client, world, h, owner_db, maker, drain, 
     owner_db.commit()
     r = client.post(f"/tenants/{world.tenant_a}/app/reality/start", headers=h)
     assert r.status_code == 200 and any("picked" in x for x in r.json()["queued"])
-    b = owner_db.scalar(select(Business).where(Business.source_system == "reality_test"))
+    b = owner_db.scalar(select(Business).where(Business.tenant_id == world.tenant_a,
+                                               Business.source_system == "reality_test"))
     assert b.source_id == oid and b.autonomy_level == 1
     w = Worker(maker, retry_base_seconds=0)
     for _ in range(3):
