@@ -41,6 +41,14 @@ _Last updated: 2 December 2026, overnight: Approve/Execute fix, Console truth fi
 - **"Real $ out $0.02"** is what was really paid: Claude writing that track's drafts (live AI cost). Nothing was spent on tools or ads. Each track now shows that split on the card.
 - **Next real-data improvement:** Track B's real Shopify sales are now read every hour (read only), counted once each, and they light up Home and the City. If Shopify refuses (it needs the `read_orders` permission on the app), the card's "First real sale" step says why. (ADR-134)
 
+**Overnight 3→4 Dec, PR: connections audit (ADR-135).**
+- Every connector on Console > More > Connections shows LIVE/MOCK/ERROR, the exact Railway variable names it needs, and **what breaks without it**.
+- Every connector has a **Test** (Whop webhook, DNS and storage were missing one).
+- A new **Core settings** list shows sign-in, database, caps and secrets by name only.
+- **Jarvis voice** has its own row and a voice status line in the City, with a **Test voice** button.
+- **Resend** errors are in plain words.
+- **File storage** says honestly that it's on the Railway disk: S3 isn't built.
+
 **Three things only you can do this morning:**
 1. **First-run step: connect the Whop webhook** so the first sale shows in seconds:
    1. In Whop, add a webhook pointing to the Whop URL shown under Connections.

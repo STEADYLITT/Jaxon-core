@@ -64,6 +64,14 @@ def list_connectors(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> list[
             for c in C.CONNECTORS]
 
 
+@router.get("/tenants/{tenant_id}/admin/settings")
+def list_settings(tenant_id: uuid.UUID, writer: TenantWriter) -> list[dict]:
+    """ADR-135: the core settings by NAME, whether each is set, and what breaks without it.
+    Never a value."""
+    _admin(writer)
+    return C.core_settings()
+
+
 @router.post("/tenants/{tenant_id}/admin/connectors/{cid}/test")
 def test_connector(tenant_id: uuid.UUID, cid: str, writer: TenantWriter, db: DB) -> dict:
     """One real, harmless call to the service (see connections.py). Audited."""

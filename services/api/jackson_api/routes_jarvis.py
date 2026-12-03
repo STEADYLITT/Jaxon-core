@@ -140,6 +140,18 @@ def ask(tenant_id: uuid.UUID, body: AskIn, m: TenantMember, db: DB) -> dict:
     return out
 
 
+@router.get("/tenants/{tenant_id}/jarvis/voice")
+def voice_status(tenant_id: uuid.UUID, m: TenantMember) -> dict:
+    """ADR-135: is Jarvis's voice LIVE, and if not, exactly which Railway variable is
+    missing. Names only, never a value."""
+    import os
+
+    miss = [v for v in ("ELEVENLABS_API_KEY", "JARVIS_VOICE_ID") if not os.environ.get(v)]
+    return {"mode": "MOCK" if miss else "LIVE", "missing": miss,
+            "line": (f"Voice: MOCK (set {' + '.join(miss)} in Railway)" if miss else
+                     "Voice: LIVE (ElevenLabs); each spoken reply costs a few characters")}
+
+
 class SpeakIn(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
 
