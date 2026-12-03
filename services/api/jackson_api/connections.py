@@ -216,6 +216,23 @@ def test_uploadpost(ctx: dict) -> dict:
     return out
 
 
+def resend_words(err: str) -> str:
+    """ADR-135: what a Resend error means, in plain words."""
+    low = err.lower()
+    if "401" in err or "invalid api key" in low or "api key is invalid" in low:
+        return ("Resend rejected RESEND_API_KEY (HTTP 401): create a new key at "
+                "resend.com/api-keys and replace it in Railway")
+    if "restricted" in low:
+        return "RESEND_API_KEY is sending-only: it can send, it just can't read delivery stats"
+    if "domain" in low and ("verif" in low or "not" in low):
+        return ("RESEND_FROM's domain isn't verified in Resend: verify it at "
+                "resend.com/domains (or use an address on a verified domain)")
+    if "403" in err:
+        return "Resend refused (HTTP 403): the sender domain isn't verified or the key can't " \
+               f"send from it ({err[:160]})"
+    return err
+
+
 def resend_reason(r) -> str:
     try:
         j = r.json() or {}
@@ -272,9 +289,71 @@ def test_resend(ctx: dict) -> dict:
                           unsubscribe_url=f"{os.environ.get('PUBLIC_BASE_URL', '')}/console",
                           idempotency_key=f"conn-test-{int(time.time())}")
     except Exception as e:  # noqa: BLE001
-        raise TestFailed(str(e)) from None
+        raise TestFailed(resend_words(str(e))) from None
     return {"sent_to": to, "from": r.default_from, "resend_email_id": email_id,
             "webhook_secret_set": bool(os.environ.get("RESEND_WEBHOOK_SECRET"))}
+
+
+def test_whop_webhook(ctx: dict) -> dict:
+    """Read-only: is WHOP_WEBHOOK_SECRET a usable Standard Webhooks secret?"""
+    from .connectors import whop as W
+
+    secret = os.environ.get("WHOP_WEBHOOK_SECRET", "").strip()
+    try:
+        ok = secret.startswith("ws_") or (secret.startswith("whsec_") and W._key(secret))
+    except Exception:  # noqa: BLE001
+        ok = False
+    if not ok:
+        raise TestFailed("WHOP_WEBHOOK_SECRET doesn't look like a Whop webhook secret (ws_… or "
+                         "whsec_…): re-copy it from the webhook in Whop")
+    return {"secret_ok": True, "next": "press Send a test event under Live data to prove the "
+                                       "whole path"}
+
+
+def test_dns(ctx: dict) -> dict:
+    """One DNS-over-HTTPS lookup (no key): proves domain checks can run."""
+    with _new_client() as c:
+        r = c.get("https://cloudflare-dns.com/dns-query", params={"name": "example.com",
+                                                                   "type": "A"},
+                  headers={"accept": "application/dns-json"})
+    if r.status_code >= 400:
+        raise TestFailed(f"the DNS lookup service answered HTTP {r.status_code}")
+    return {"mode": os.environ.get("SITE_DOMAIN_VERIFY"), "lookup_ok": True}
+
+
+def test_artifacts(ctx: dict) -> dict:
+    """Files are kept on the Railway disk (an S3 store isn't built): write and read a probe."""
+    import uuid as _uuid
+
+    from .artifacts import LocalArtifactStore
+
+    st = LocalArtifactStore()
+    key, _, size = st.put(_uuid.UUID(int=0), b"jackson storage probe")
+    ok = st.get(key) == b"jackson storage probe"
+    if not ok:
+        raise TestFailed("the file store didn't give back what was written")
+    return {"store": "Railway disk", "probe_bytes": size,
+            "s3": "not built: S3_BUCKET isn't used yet"}
+
+
+def test_jarvis_voice(ctx: dict) -> dict:
+    """Read-only: the voice in JARVIS_VOICE_ID exists for this ElevenLabs key (nothing is
+    spoken, nothing is paid)."""
+    vid = os.environ["JARVIS_VOICE_ID"].strip()
+    with _new_client() as c:
+        r = c.get(f"https://api.elevenlabs.io/v1/voices/{vid}",
+                  headers={"xi-api-key": os.environ["ELEVENLABS_API_KEY"].strip()})
+    if r.status_code in (401, 403):
+        raise TestFailed(f"ElevenLabs refused ELEVENLABS_API_KEY (HTTP {r.status_code}): "
+                         "replace it in Railway")
+    if r.status_code in (400, 404, 422):
+        raise TestFailed("JARVIS_VOICE_ID isn't a voice on this ElevenLabs account: copy the "
+                         "voice ID from ElevenLabs > Voices")
+    if r.status_code >= 400:
+        raise TestFailed(f"ElevenLabs answered HTTP {r.status_code}")
+    b = _json(r)
+    return {"voice": b.get("name") or vid, "category": b.get("category"),
+            "spoken": False, "note": "read-only check: nothing was spoken or paid"}
 
 
 def test_fal(ctx: dict) -> dict:
@@ -587,81 +666,118 @@ class Connector:
     # ADR-077: a connector whose readiness is more than "these variables are set" returns
     # (variables still missing, a note on what is live right now)
     check: Callable[[], tuple[list[str], str]] | None = None
+    without: str = ""  # ADR-135: what stops working when this isn't connected
 
 
 CONNECTORS = [
-    Connector("models", "Claude (thinking)", ["ANTHROPIC_API_KEY"], test=test_models),
+    Connector("models", "Claude (thinking)", ["ANTHROPIC_API_KEY"], test=test_models,
+              without="Jackson can't think: no drafts, plans, scans or answers (all MOCK)"),
     Connector("local_model", "Cheap model lane (Ollama / Hermes, optional)",
               ["LOCAL_MODEL_BASE_URL", "LOCAL_MODEL_NAME"], optional=["LOCAL_MODEL_API_KEY"],
               test=test_local_model,
-              note="bulk work only; falls back to Claude when unset or unreachable"),
+              note="bulk work only; falls back to Claude when unset or unreachable",
+              without='nothing breaks: bulk work just uses Claude (a little more cost)'),
     Connector("shopify", "Shopify store (drafts)", ["SHOPIFY_STORE_DOMAIN"],
               any_of=[["SHOPIFY_CLIENT_ID", "SHOPIFY_CLIENT_SECRET"],
                       ["SHOPIFY_ADMIN_API_TOKEN"]], test=test_shopify,
-              note="drafts only: nothing is published without your approval"),
+              note="drafts only: nothing is published without your approval",
+              without='no Shopify draft products, no store numbers, no Track B sales'),
     Connector("social", "Social posting (Upload-Post)", ["UPLOADPOST_API_KEY", "UPLOADPOST_USER"],
-              test=test_uploadpost),
+              test=test_uploadpost,
+              without="Post now / Schedule can't post: posts stay drafts (MOCK)"),
     Connector("email", "Email (Resend)", ["RESEND_API_KEY", "RESEND_FROM"],
-              optional=["RESEND_WEBHOOK_SECRET"], test=test_resend),
+              optional=["RESEND_WEBHOOK_SECRET"], test=test_resend,
+              without='no emails (receipts, welcomes, the morning brief by email)'),
     Connector("video", "UGC video (fal.ai)", ["FAL_KEY"],
-              optional=["FAL_VIDEO_MODEL", "FAL_VIDEO_CENTS_PER_SECOND"], test=test_fal),
+              optional=["FAL_VIDEO_MODEL", "FAL_VIDEO_CENTS_PER_SECOND"], test=test_fal,
+              without='no short video clips for posts (Instagram/TikTok need an image or video)'),
     Connector("whop_loop", "Whop sales loop (webhook)", ["WHOP_WEBHOOK_SECRET"],
+              test=test_whop_webhook,
               note="verified payments and new members reach the City in seconds; CFO + CRO "
-                   "draft the receipt check, thank-you and welcome for your approval"),
+                   "draft the receipt check, thank-you and welcome for your approval",
+              without="a Whop sale doesn't show in seconds; it appears only at the daily sync"),
     Connector("whop", "Whop (checkout, members, sales)", ["WHOP_API_KEY"],
-              optional=["WHOP_WEBHOOK_SECRET"], test=test_whop),
+              optional=["WHOP_WEBHOOK_SECRET"], test=test_whop,
+              without="no Whop members, sales or real checkout links (STU posts keep a "
+                      "placeholder)"),
     Connector("voice", "AI voice (ElevenLabs)", ["ELEVENLABS_API_KEY"],
               optional=["ELEVENLABS_MODEL", "ELEVENLABS_CENTS_PER_1K_CHARS"],
-              test=test_elevenlabs),
-    Connector("research", "Web research (Apify)", ["APIFY_TOKEN"], test=test_apify),
+              test=test_elevenlabs,
+              without='no voice-overs for clips or courses'),
+    Connector("jarvis_voice", "Jarvis voice (ElevenLabs)",
+              ["ELEVENLABS_API_KEY", "JARVIS_VOICE_ID"], test=test_jarvis_voice,
+              note="spoken replies in the City; each costs a few ElevenLabs characters",
+              without='Jarvis answers in text only (no spoken replies in the City)'),
+    Connector("research", "Web research (Apify)", ["APIFY_TOKEN"], test=test_apify,
+              without='no Google search research (scans use YouTube and the pages you link)'),
     Connector("discord", "Discord (roles, announcements)",
               ["DISCORD_BOT_TOKEN", "DISCORD_GUILD_ID", "DISCORD_MEMBER_ROLE_ID"],
-              optional=["DISCORD_ANNOUNCE_CHANNEL_ID"], test=test_discord),
+              optional=["DISCORD_ANNOUNCE_CHANNEL_ID"], test=test_discord,
+              without='no Discord roles, announcements or community setup'),
     Connector("telegram", "Telegram (group access, announcements)",
               ["TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"], optional=["TELEGRAM_WEBHOOK_SECRET"],
-              test=test_telegram),
+              test=test_telegram,
+              without='no Telegram group access or announcements'),
     Connector("reddit", "Reddit (Steady's own account: read rules, post, track)",
               ["REDDIT_CLIENT_ID", "REDDIT_CLIENT_SECRET", "REDDIT_USERNAME",
-               "REDDIT_PASSWORD"], test=test_reddit),
+               "REDDIT_PASSWORD"], test=test_reddit,
+              without='no Reddit posts or rule reading'),
     Connector("realestate", "Real-estate data (BatchData)",
-              ["BATCHDATA_API_TOKEN", "BATCHDATA_CENTS_PER_RECORD"], test=test_batchdata),
+              ["BATCHDATA_API_TOKEN", "BATCHDATA_CENTS_PER_RECORD"], test=test_batchdata,
+              without='no real-estate records (that line stays research-only)'),
     Connector("meta_ads", "Ads: Meta (Facebook/Instagram)",
               ["META_ACCESS_TOKEN", "META_AD_ACCOUNT_ID"], optional=["META_PAGE_ID"],
-              test=test_meta_ads),
+              test=test_meta_ads,
+              without='no Meta ad drafts or ad numbers'),
     Connector("tiktok_ads", "Ads: TikTok", ["TIKTOK_ACCESS_TOKEN", "TIKTOK_ADVERTISER_ID"],
-              optional=["TIKTOK_IDENTITY_ID", "TIKTOK_IDENTITY_TYPE"], test=test_tiktok_ads),
+              optional=["TIKTOK_IDENTITY_ID", "TIKTOK_IDENTITY_TYPE"], test=test_tiktok_ads,
+              without='no TikTok ad drafts or ad numbers'),
     Connector("github", "GitHub repos (App Factory)", ["GITHUB_APP_TOKEN", "GITHUB_OWNER"],
-              optional=["GITHUB_REPO_PREFIX"], test=test_github),
+              optional=["GITHUB_REPO_PREFIX"], test=test_github,
+              without="the App Factory can't create code repos"),
     Connector("youtube", "YouTube (clip scouting)", ["YOUTUBE_API_KEY"],
-              optional=["CLIP_ALLOWED_CREATORS"], test=test_youtube),
+              optional=["CLIP_ALLOWED_CREATORS"], test=test_youtube,
+              without='no YouTube clip scouting, trends or subscriber numbers'),
     Connector("twitch", "Twitch (clip scouting)", ["TWITCH_CLIENT_ID", "TWITCH_CLIENT_SECRET"],
-              optional=["CLIP_ALLOWED_CREATORS"], test=test_twitch),
+              optional=["CLIP_ALLOWED_CREATORS"], test=test_twitch,
+              without='no Twitch clip scouting'),
     Connector("amazon", "Amazon (SP-API research)",
               ["AMAZON_SP_CLIENT_ID", "AMAZON_SP_CLIENT_SECRET", "AMAZON_SP_REFRESH_TOKEN"],
-              test=test_amazon),
+              test=test_amazon,
+              without='no Amazon product research'),
     Connector("ebay", "eBay (Browse research)", ["EBAY_CLIENT_ID", "EBAY_CLIENT_SECRET"],
-              test=test_ebay),
-    Connector("dns", "Domain checks (DNS)", ["SITE_DOMAIN_VERIFY"],
-              note="set to dns when you launch a site on your own domain; no key needed"),
+              test=test_ebay,
+              without='no eBay product research'),
+    Connector("dns", "Domain checks (DNS)", ["SITE_DOMAIN_VERIFY"], test=test_dns,
+              note="set to dns when you launch a site on your own domain; no key needed",
+              without="sites can't be launched on your own domain (domain checks are MOCK)"),
     Connector("hosting", "Website hosting (Netlify)", ["NETLIFY_AUTH_TOKEN"],
-              optional=["NETLIFY_SITE_PREFIX"], test=test_netlify),
+              optional=["NETLIFY_SITE_PREFIX"], test=test_netlify,
+              without='no website or landing-page previews on Netlify'),
     Connector("clip_payouts", "Clip views & payouts", ["CLIP_PAYOUTS_SOURCE"],
               optional=["CLIP_PAYOUTS_TOKEN"], test=test_clip_payouts,
-              note="an https feed, or import: upload a CSV at POST /payouts/clips/import"),
+              note="an https feed, or import: upload a CSV at POST /payouts/clips/import",
+              without='no clip view and payout numbers'),
     Connector("creator_earnings", "Creator earnings", ["CREATOR_EARNINGS_SOURCE"],
               optional=["CREATOR_EARNINGS_TOKEN"], test=test_creator_earnings,
-              note="an https feed, or import: upload a CSV at POST /payouts/creators/import"),
+              note="an https feed, or import: upload a CSV at POST /payouts/creators/import",
+              without='no creator earnings numbers'),
     Connector("analytics", "Follower analytics", ["PLATFORM_ANALYTICS"],
               optional=["YOUTUBE_CHANNEL_IDS", "INSTAGRAM_USER_IDS", "TIKTOK_DISPLAY_TOKEN"],
               test=test_analytics, check=lambda: _analytics_check(),
-              note="youtube uses YOUTUBE_API_KEY, instagram uses META_ACCESS_TOKEN"),
+              note="youtube uses YOUTUBE_API_KEY, instagram uses META_ACCESS_TOKEN",
+              without='no follower counts'),
     Connector("sms", "SMS and calls (Twilio)",
               ["TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER"],
               test=test_twilio,
               note="STOP replies: point the number's messaging webhook at "
-                   "/webhooks/twilio/<tenant id>"),
-    Connector("artifacts", "File storage (S3)", ["S3_BUCKET"],
-              note="optional: files live on the Railway disk until this is set"),
+                   "/webhooks/twilio/<tenant id>",
+              without='no SMS or calls (and no STOP handling)'),
+    Connector("artifacts", "File storage (Railway disk; S3 not built)", [],
+              optional=["S3_BUCKET"], test=test_artifacts,
+              note="files are kept on the Railway disk; an S3 store isn't built, so "
+                   "S3_BUCKET isn't used",
+              without='nothing breaks: files are kept on the Railway disk'),
 ]
 BY_ID = {c.id: c for c in CONNECTORS}
 
@@ -720,7 +836,8 @@ def status(c: Connector, last: dict | None) -> dict:
     return {"id": c.id, "name": c.name, "mode": mode, "built": built,
             "missing": miss, "optional_unset": [v for v in c.optional if not os.environ.get(v)],
             "variables": sorted(set(c.needs + [v for g in c.any_of for v in g] + c.optional)),
-            "testable": c.test is not None, "note": note, "last_test": last}
+            "testable": c.test is not None, "note": note, "last_test": last,
+            "without": c.without}
 
 
 def run_test(c: Connector, ctx: dict) -> dict:
@@ -740,3 +857,33 @@ def run_test(c: Connector, ctx: dict) -> dict:
     except Exception as e:  # noqa: BLE001 - every failure is shown, scrubbed and masked
         return {"ok": False, "error": mask_all(str(e)),
                 "ms": int((time.monotonic() - started) * 1000)}
+
+
+
+# --- Core settings (ADR-135): names and what breaks; values are never shown ------------------
+
+CORE = [
+    ("DATABASE_URL", True, "nothing works: the app can't reach its database"),
+    ("MIGRATION_DATABASE_URL", False, "only used to set up the database on deploy"),
+    ("WORKER_DATABASE_URL", False, "the worker falls back to DATABASE_URL"),
+    ("AUTH_ISSUER", True, "nobody can sign in (Clerk's issuer)"),
+    ("AUTH_JWKS_URL", True, "sign-in tokens can't be checked"),
+    ("AUTH_AUDIENCE", False, "sign-in works without it; set it to lock tokens to this app"),
+    ("AUTH_AUTHORIZED_PARTIES", False, "sign-in works without it; set it to your site's URL"),
+    ("CLERK_PUBLISHABLE_KEY", True, "the Clerk sign-in button doesn't load"),
+    ("PUBLIC_BASE_URL", True, "webhook URLs, links in emails and unsubscribe links are wrong"),
+    ("OWNER_EMAIL", True, "the owner's workspace isn't set up on deploy"),
+    ("OWNER_AUTH_SUBJECT", True, "the owner's workspace isn't set up on deploy"),
+    ("CITY_SHARE_SECRET", False, "City share links can't be made"),
+    ("UNSUBSCRIBE_SECRET", True, "emails can't carry a working unsubscribe link"),
+    ("MODEL_MONTHLY_BUDGET_USD", True, "no monthly AI spend cap (the cost guard has no limit)"),
+    ("REFUND_LIMIT_USD", False, "refunds above the default limit always ask you"),
+    ("CITY_AGENT_DAILY_LIMIT_USD", False, "agents use the default daily cost limit"),
+    ("OPENAI_API_KEY", False, "no OpenAI fallback model (Claude is used)"),
+    ("JACKSON_MODEL_PROVIDER", False, "the default model provider is used"),
+]
+
+
+def core_settings() -> list[dict]:
+    return [{"name": n, "set": bool(os.environ.get(n)), "required": req, "without": w}
+            for n, req, w in CORE]

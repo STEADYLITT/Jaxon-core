@@ -5,8 +5,9 @@
 // recognition; spoken replies use ElevenLabs only when Steady turns voice on.
 import { useEffect, useRef, useState } from "react";
 
-import { post, postAudio } from "../lib/api";
+import { api, post, postAudio } from "../lib/api";
 import { crumbs, goTo } from "../lib/nav";
+import { ask as ask44 } from "../lib/ask";
 import { useCity, type Focus } from "../lib/store";
 
 interface Answer {
@@ -59,6 +60,11 @@ export function JarvisPanel() {
   const perf = useCity((s) => s.perf);
   const setPerf = useCity((s) => s.setPerf);
   const input = useRef<HTMLInputElement>(null);
+  const [voiceLine, setVoiceLine] = useState<{ mode: string; line: string } | null>(null);
+  useEffect(() => { // ADR-135: a clear voice status line
+    if (!open) return;
+    api<{ mode: string; line: string }>("/jarvis/voice").then(setVoiceLine).catch(() => undefined);
+  }, [open]);
   useEffect(() => {  // ADR-103: the orb's state follows what is really happening
     setJarvis({ state: listening ? "listening" : busy ? "thinking"
       : useCity.getState().jarvis.state === "speaking" ? "speaking" : "idle" });
@@ -154,6 +160,18 @@ export function JarvisPanel() {
     setListening(true); r.start();
   }
 
+  async function testVoice() { // ADR-135: one short spoken line (a few ElevenLabs characters)
+    if (!(await ask44("Test Jarvis's voice?", "Jarvis says one short line. It costs a few " +
+      "ElevenLabs characters.", "Speak"))) return;
+    setMsg("Testing voice…");
+    try {
+      const blob = await postAudio("/jarvis/speak", { text: "Voice check. This is Jarvis." });
+      if (!blob.size) { setMsg("Voice is MOCK: nothing was spoken"); return; }
+      await new Audio(URL.createObjectURL(blob)).play().catch(() => undefined);
+      setMsg("Voice works.");
+    } catch (e) { setMsg(`Voice test failed: ${(e as Error).message}`); }
+  }
+
   function toggleVoice() {
     const on = !voice;
     setVoice(on);
@@ -201,6 +219,13 @@ export function JarvisPanel() {
           {perf ? "Performance on" : "Performance off"}</button>
         {msg && <span className="cmd-msg" role="status">{msg}</span>}
       </form>
+      {voiceLine && (
+        <p className={`jv-voice-line ${voiceLine.mode.toLowerCase()}`} id="jarvis-voice-line">
+          {voiceLine.line}
+          {voiceLine.mode === "LIVE" && (
+            <button type="button" id="jarvis-voice-test" onClick={() => void testVoice()}>Test voice</button>)}
+        </p>
+      )}
     </section>
   );
 }

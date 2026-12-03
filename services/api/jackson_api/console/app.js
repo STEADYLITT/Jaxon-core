@@ -241,8 +241,9 @@ async function renderConnections() {
     const info = document.createElement("div");
     info.className = "cx-info";
     const parts = [];
-    if (c.missing.length) parts.push(`needs ${c.missing.join(" + ")}`);
+    if (c.missing.length) parts.push(`needs ${c.missing.join(" + ")} in Railway`);
     if (c.note) parts.push(c.note);
+    if (c.mode !== "LIVE" && c.without) parts.push(`without it: ${c.without}`);
     if (c.testable && !c.missing.length) parts.push(describeResult(c.last_test));
     info.textContent = parts.join(" — ");
     el.appendChild(info);
@@ -266,6 +267,24 @@ async function renderConnections() {
       el.appendChild(b);
     }
   });
+  // ADR-135: the core settings, by name only (never a value), and what breaks without each
+  try {
+    const st = await api("/admin/settings");
+    const h = document.createElement("li"); h.className = "cx-core-h";
+    h.textContent = "Core settings (names only; values are never shown)";
+    ul.appendChild(h);
+    st.forEach((x) => {
+      const el = li(ul, "");
+      el.dataset.setting = x.name; el.className = "cx-core";
+      const badge = document.createElement("span");
+      badge.className = `badge ${x.set ? "live" : x.required ? "error" : "mock"}`;
+      badge.textContent = x.set ? "SET" : x.required ? "MISSING" : "NOT SET";
+      const name = document.createElement("strong"); name.textContent = ` ${x.name} `;
+      const info = document.createElement("div"); info.className = "cx-info";
+      info.textContent = x.set ? "" : `without it: ${x.without}`;
+      el.append(badge, name, info);
+    });
+  } catch (_) { /* settings are admin-only; the connectors above still show */ }
 }
 
 function render(d) {

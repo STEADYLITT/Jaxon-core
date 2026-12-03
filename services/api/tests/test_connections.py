@@ -229,3 +229,78 @@ def test_console_shows_the_webhook_url_with_a_copy_button(client, world, make_to
         assert f"https://jaxon.example.com/webhooks/whop/{world.tenant_a}" in row.text_content()
         assert row.query_selector("button.cx-copy") is not None
         assert errors == []
+
+
+def test_every_connector_has_a_test_and_says_what_breaks_without_it(client, world, make_token,
+                                                                     net):
+    """ADR-135: the audit. Every connector has a working Test and a plain line on what stops
+    working without it; core settings are listed by name only (never a value)."""
+    assert [c.id for c in C.CONNECTORS if c.test is None] == []
+    assert [c.id for c in C.CONNECTORS if not c.without] == []
+    h = auth(make_token, world.alice)
+    s = rows(client, world, h)
+    assert s["jarvis_voice"]["missing"] == ["ELEVENLABS_API_KEY", "JARVIS_VOICE_ID"]
+    assert "text only" in s["jarvis_voice"]["without"]
+    assert s["artifacts"]["mode"] == "MOCK" and "Railway disk" in s["artifacts"]["note"]
+
+
+def test_core_settings_are_names_never_values(client, world, make_token, net, monkeypatch):
+    monkeypatch.setenv("UNSUBSCRIBE_SECRET", "super-secret-value-123")
+    monkeypatch.delenv("MODEL_MONTHLY_BUDGET_USD", raising=False)
+    r = client.get(f"/tenants/{world.tenant_a}/admin/settings",
+                   headers=auth(make_token, world.alice))
+    assert r.status_code == 200 and "super-secret-value-123" not in r.text
+    by = {x["name"]: x for x in r.json()}
+    assert by["UNSUBSCRIBE_SECRET"]["set"] is True
+    assert by["MODEL_MONTHLY_BUDGET_USD"]["set"] is False
+    assert "no monthly AI spend cap" in by["MODEL_MONTHLY_BUDGET_USD"]["without"]
+
+
+def test_jarvis_voice_status_and_read_only_test(client, world, make_token, net, monkeypatch):
+    h = auth(make_token, world.alice)
+    st = client.get(f"/tenants/{world.tenant_a}/jarvis/voice", headers=h).json()
+    assert st["mode"] == "MOCK" and "JARVIS_VOICE_ID" in st["line"]
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "xi-" + "k" * 30)
+    monkeypatch.setenv("JARVIS_VOICE_ID", "voice123")
+    seen = []
+
+    def fake(req):
+        seen.append((req.method, req.url.path))
+        if req.url.path == "/v1/voices/voice123":
+            return httpx.Response(200, json={"name": "Jarvis", "category": "cloned"})
+        return httpx.Response(404, json={})
+    monkeypatch.setattr(C, "_new_client", lambda: httpx.Client(transport=httpx.MockTransport(fake)))
+    st = client.get(f"/tenants/{world.tenant_a}/jarvis/voice", headers=h).json()
+    assert st["mode"] == "LIVE"
+    r = client.post(f"/tenants/{world.tenant_a}/admin/connectors/jarvis_voice/test",
+                    headers=h).json()
+    assert r["ok"] and r["result"]["voice"] == "Jarvis" and r["result"]["spoken"] is False
+    assert seen == [("GET", "/v1/voices/voice123")]  # read only: nothing spoken or paid
+    monkeypatch.setenv("JARVIS_VOICE_ID", "nope")
+    r = client.post(f"/tenants/{world.tenant_a}/admin/connectors/jarvis_voice/test",
+                    headers=h).json()
+    assert not r["ok"] and "isn't a voice on this ElevenLabs account" in r["error"]
+
+
+def test_resend_errors_in_plain_words():
+    assert "replace it in Railway" in C.resend_words("Resend refused the email: 401 API key is "
+                                                     "invalid")
+    assert "resend.com/domains" in C.resend_words("The example.com domain is not verified")
+    assert "sending-only" in C.resend_words("restricted_api_key")
+
+
+def test_storage_and_dns_and_whop_webhook_tests(client, world, make_token, net, monkeypatch,
+                                                 tmp_path):
+    h = auth(make_token, world.alice)
+    monkeypatch.setenv("ARTIFACT_DIR", str(tmp_path))
+    r = client.post(f"/tenants/{world.tenant_a}/admin/connectors/artifacts/test",
+                    headers=h).json()
+    assert r["ok"] and r["result"]["store"] == "Railway disk"
+    monkeypatch.setenv("WHOP_WEBHOOK_SECRET", "not-a-secret")
+    r = client.post(f"/tenants/{world.tenant_a}/admin/connectors/whop_loop/test",
+                    headers=h).json()
+    assert not r["ok"] and "re-copy it from the webhook in Whop" in r["error"]
+    monkeypatch.setenv("WHOP_WEBHOOK_SECRET", "ws_" + "s" * 40)
+    r = client.post(f"/tenants/{world.tenant_a}/admin/connectors/whop_loop/test",
+                    headers=h).json()
+    assert r["ok"] and r["result"]["secret_ok"]

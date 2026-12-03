@@ -129,3 +129,10 @@
 @media (max-width: 599px) {
   .toggle, .walk-toggle { top: max(124px, calc(env(safe-area-inset-top) + 116px)) !important; }
 }
+
+/* ADR-135: Jarvis's voice status */
+.jv-voice-line { margin: 6px 0 0; font-size: 0.78rem; color: rgba(158, 239, 255, 0.75); display: flex;
+  gap: 8px; align-items: center; flex-wrap: wrap; pointer-events: auto; }
+.jv-voice-line.mock { color: #ffd24a; }
+.jv-voice-line button { font: inherit; padding: 2px 10px; background: transparent; color: #9eefff;
+  border: 1px solid rgba(56, 232, 255, 0.5); cursor: pointer; }
