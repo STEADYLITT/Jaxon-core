@@ -613,3 +613,7 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 
 .rt-recheck { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .5rem 0; }
 .rt-out { font-size: .78rem; }
+
+/* ADR-136: goal ancestry + playbook on Ops cards */
+.op-why { font-size: 12px; color: var(--muted, #8a93a6); margin: 2px 0 4px; }
+.op-playbook { font-size: 12px; color: var(--ok, #2fb67c); margin: 2px 0; }

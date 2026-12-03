@@ -2150,3 +2150,43 @@ def test_buildings_shots(client, world, make_token, maker, owner_db, drain, wher
         page.wait_for_timeout(1200)
         page.screenshot(path=str(OUT / f"{where}-street-level.png"))
         assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_operating_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-136: an Ops card shows why the run exists (mission > parent > run) and that the
+    approved run that worked was saved as a playbook."""
+    import uuid as _uuid
+
+    from test_console_ui import console
+    from test_operating import _approve
+
+    from jackson_api.models import Business
+
+    out = OUT
+    out.mkdir(parents=True, exist_ok=True)
+    biz = owner_db.get(Business, world.biz_a)
+    biz.name, biz.description = "Gadget Store", "Sells useful home gadgets online."
+    owner_db.commit()
+    h = auth(make_token, world.alice)
+    parent = client.post(f"/tenants/{world.tenant_a}/commands", headers=h, json={
+        "type": "PLAN", "objective": "Grow the store to 100 orders a month",
+        "business_id": str(world.biz_a), "idempotency_key": f"k-{_uuid.uuid4().hex}"}).json()
+    child = client.post(f"/tenants/{world.tenant_a}/commands", headers=h, json={
+        "type": "PLAN", "objective": "Write 3 product pages for the best sellers",
+        "parent_run_id": parent["id"], "idempotency_key": f"k-{_uuid.uuid4().hex}"}).json()
+    _approve(owner_db, child["id"])
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(4):
+        w.run_once()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.evaluate("location.hash = 'ops'")
+        page.wait_for_selector(f"#tab-ops .op44[data-run='{child['id']}'] .op-why")
+        page.wait_for_selector(f"#tab-ops .op44[data-run='{child['id']}'] .op-playbook")
+        why = page.inner_text(f"#tab-ops .op44[data-run='{child['id']}'] .op-why")
+        assert why.startswith("Why: Gadget Store: Sells useful home gadgets online.")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(out / f"{where}-ops-why-playbook.png"),
+                        full_page=where == "phone")
+        assert not errors, errors

@@ -189,6 +189,8 @@ class WorkflowRun(Base):
     # Set when the run works under an owner's Launch approval (phase 21). Fixed at insert.
     launch_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("launches.id", use_alter=True, name="fk_runs_launch"))
+    # ADR-136 goal ancestry: the run this one was started from (fixed at insert).
+    parent_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("workflow_runs.id"))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created()
@@ -343,7 +345,7 @@ class ModelUsage(Base):
 # --- Phase 09: memory with provenance --------------------------------------------------
 
 MEMORY_KINDS = ("preference", "business_fact", "decision", "project_state", "tool_result",
-                "lesson")
+                "lesson", "playbook")
 EPISTEMIC = ("fact", "inference", "hypothesis")
 MEMORY_SCOPES = ("tenant", "owner_only")
 MEMORY_STATUSES = ("active", "pending_confirmation", "superseded", "rejected")

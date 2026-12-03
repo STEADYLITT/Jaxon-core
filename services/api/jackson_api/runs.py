@@ -97,10 +97,20 @@ def request_hash(payload: dict) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+def _parent(db: Session, tenant_id, parent_run_id):
+    """ADR-136: a parent run must be in the same tenant."""
+    if parent_run_id is None:
+        return None
+    if db.scalar(select(WorkflowRun.id).where(WorkflowRun.id == parent_run_id,
+                                              WorkflowRun.tenant_id == tenant_id)) is None:
+        raise CommandError(422, "unknown_parent_run", "parent run not found in this tenant")
+    return parent_run_id
+
+
 def create_run(
     db: Session, tenant_id: uuid.UUID, user_id: uuid.UUID, payload: dict,
     first_task: dict | None = None, launch_id: uuid.UUID | None = None,
-    announce: bool = False,
+    announce: bool = False, parent_run_id: uuid.UUID | None = None,
 ) -> tuple[WorkflowRun, bool]:
     """Returns (run, created). created=False means an idempotent replay."""
     ctype = CommandType(payload["type"])
@@ -139,6 +149,7 @@ def create_run(
         constraints=payload.get("constraints") or [],
         success_criteria=payload.get("success_criteria") or [],
         idempotency_key=key, request_hash=digest, launch_id=launch_id,
+        parent_run_id=_parent(db, tenant_id, parent_run_id),
     )
     db.add(run)
     try:
