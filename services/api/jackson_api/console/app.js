@@ -222,7 +222,75 @@ async function renderReadiness() {
     c.instructions.length ? [{ variables: c.missing, instructions: c.instructions }] : []));
 }
 
+/** ADR-141: Whop / Shopify / Stripe states and each company's "where it sells" setting. */
+async function renderPayments() {
+  const ul = $("payments");
+  if (!ul) return;
+  let p;
+  try { p = await api("/app/payments"); } catch (e) {
+    clear(ul); li(ul, `Payments couldn't load (${e.message}).`); return;
+  }
+  clear(ul);
+  p.providers.forEach((x) => {
+    const row = li(ul, "", "pay-prov");
+    row.dataset.provider = x.id;
+    const badge = document.createElement("span");
+    badge.className = `badge ${x.state === "LIVE" ? "live" : x.state === "NOT BUILT" ? "error"
+      : x.state === "DRAFT ONLY" ? "drafts-only" : "mock"}`;
+    badge.textContent = x.state;
+    const name = document.createElement("strong"); name.textContent = ` ${x.name} `;
+    const info = document.createElement("div"); info.className = "cx-info";
+    info.textContent = x.what;
+    row.append(badge, name, info);
+  });
+  const names = { whop: "Whop", shopify: "Shopify", stripe: "Stripe" };
+  p.companies.forEach((c) => {
+    const row = li(ul, "", "pay-co");
+    row.dataset.company = c.business_id;
+    const name = document.createElement("strong"); name.textContent = c.name;
+    const lab = document.createElement("label"); lab.className = "pay-pick";
+    lab.textContent = "Sells on ";
+    const sel = document.createElement("select");
+    sel.setAttribute("aria-label", `Where ${c.name} sells`);
+    [["", c.set ? "Not set" : c.sells_on ? `${names[c.sells_on]} (Jackson's guess)` : "Not set"],
+      ["whop", "Whop"], ["shopify", "Shopify"], ["stripe", "Stripe (not built)"]]
+      .forEach(([v, t]) => {
+        const o = document.createElement("option"); o.value = v; o.textContent = t;
+        if (v === "stripe") o.disabled = true;
+        sel.appendChild(o);
+      });
+    sel.value = c.set ? c.sells_on : "";
+    lab.appendChild(sel);
+    const info = document.createElement("div"); info.className = "cx-info pay-link";
+    const say = (x) => {
+      clear(info);
+      if (x.checkout) {
+        info.append("Checkout in the drafts: ");
+        const a = document.createElement("a");
+        a.href = x.checkout; a.target = "_blank"; a.rel = "noopener"; a.textContent = x.checkout;
+        info.appendChild(a);
+      } else {
+        info.textContent = `No checkout link yet: ${x.problem || "unknown"}. Drafts carry the PLACEHOLDER.`;
+      }
+    };
+    say(c);
+    sel.addEventListener("change", async () => {
+      sel.disabled = true;
+      try {
+        const r = await api(`/companies/${c.business_id}/sells-on`, {
+          method: "PUT", body: JSON.stringify({ sells_on: sel.value || null }) });
+        say(r);
+        if (window.toast44) window.toast44(`${c.name} sells on ${names[r.sells_on] || "nothing yet"}`
+          + (r.drafts_updated ? ` · ${r.drafts_updated} drafts updated` : ""));
+      } catch (e) { info.textContent = `Couldn't save (${e.message}).`; }
+      sel.disabled = false;
+    });
+    row.append(name, lab, info);
+  });
+}
+
 async function renderConnections() {
+  renderPayments();
   const ul = $("connections");
   let rows;
   try { rows = await api("/admin/connectors"); } catch (e) {

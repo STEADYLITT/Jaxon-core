@@ -98,5 +98,13 @@ class ShopHandle:
             row = db.get(ShopProduct, row_id)
             row.status = res["status"]
             self._event(db, "shopify.published", product_id=ext)
+            if row.status == "ACTIVE":  # ADR-141: drafts of a Shopify-selling business
+                try:                    # now carry the real product link
+                    with db.begin_nested():
+                        from .payments import after_publish
+
+                        after_publish(db, self.tenant_id, row)
+                except Exception:  # noqa: BLE001 - the publish itself already happened
+                    pass
             db.commit()
         return {"product_id": ext, "status": res["status"], "backend": self.backend.backend}
