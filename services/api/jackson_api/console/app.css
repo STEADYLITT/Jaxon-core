@@ -633,3 +633,25 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .rows.pay li.pay-co .pay-link { flex-basis: 100%; overflow-wrap: anywhere; }
 .pay-pick select { margin-left: .3rem; padding: .25rem .4rem; background: var(--panel, #0d1726);
   color: inherit; border: 1px solid #2b4466; border-radius: 6px; }
+/* ADR-142: first-sale self-check */
+.fs44 .fs-sum { margin: .2rem 0 .6rem; font-weight: 600; }
+.fs-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+.fs-step { display: flex; gap: .7rem; align-items: flex-start; padding: .55rem .7rem;
+  border: 1px solid #1f3350; border-radius: 10px; background: rgba(10, 22, 40, .6); }
+.fs-step.done { opacity: .72; }
+.fs-step.is-next { border-color: #ffb020; box-shadow: 0 0 0 1px rgba(255, 176, 32, .35); }
+.fs-mark { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid;
+  place-items: center; font-weight: 800; }
+.fs-step.done .fs-mark { color: #39ff88; border: 1px solid #39ff88; }
+.fs-step.open .fs-mark { color: #ff6b81; border: 1px solid #ff6b81; }
+.fs-body { min-width: 0; flex: 1; }
+.fs-top { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.fs-tag, .fs-who { font-size: .66rem; letter-spacing: .08em; font-weight: 700; padding: .05rem .45rem;
+  border-radius: 999px; border: 1px solid #2b4466; color: #8fb4d8; }
+.fs-who.who-steady { color: #ffb020; border-color: #ffb020; }
+.fs-who.who-jackson, .fs-who.who-wait { color: #5ee7ff; border-color: #5ee7ff; }
+.fs-text { margin: .25rem 0; overflow-wrap: anywhere; }
+.fs-go { font-size: .85rem; }
+/* anchored sections (#more/cx-h, #more/ready44...) land below the sticky header */
+#dash section[id], #dash h2[id], #dash h3[id] { scroll-margin-top: 84px; }
+.fs-note { color: var(--muted, #8fa3bf); font-size: .85rem; }

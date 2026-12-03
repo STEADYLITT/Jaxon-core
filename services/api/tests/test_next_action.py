@@ -37,6 +37,11 @@ def test_the_road_to_the_first_sale_one_step_at_a_time(client, world, make_token
     w = Worker(maker, retry_base_seconds=0)
     for _ in range(2):
         w.run_once()
+    # 0) Claude: without it every draft is a marked MOCK (ADR-142)
+    n = _next(client, world, h)["next"]
+    assert n["key"] == "claude" and "ANTHROPIC_API_KEY" in n["text"]
+    real = R._live
+    monkeypatch.setattr(R, "_live", lambda cids: {**real(cids), "models": True})
     out = _next(client, world, h)
     n = out["next"]
     # 1) the Whop webhook secret: only Steady can do it, named by its Railway variable
@@ -44,7 +49,8 @@ def test_the_road_to_the_first_sale_one_step_at_a_time(client, world, make_token
     assert "WHOP_WEBHOOK_SECRET" in n["text"] and n["where"]["anchor"] == "cx-h"
     assert n["done"] < n["total"]
     keys = [s["key"] for s in out["steps"]]
-    assert keys.index("webhook_secret") < keys.index("plan") < keys.index("channel") \
+    assert keys.index("claude") < keys.index("webhook_secret") < keys.index("pay") \
+        < keys.index("plan") < keys.index("channel") \
         < keys.index("post") < keys.index("sale")
     # 2) secret set, not proven yet: press "Send a test event"
     monkeypatch.setenv("WHOP_WEBHOOK_SECRET", "whsec_test")
@@ -90,3 +96,31 @@ def test_home_and_city_carry_the_same_next_action(client, world, make_token):
     reality = client.get(f"/tenants/{world.tenant_a}/app/reality", headers=h).json()
     assert home["next"]["text"] == city["next_action"]["text"] == reality["next"]["text"]
     assert city["next_action"]["url"] == "/console#home/reality44"
+
+
+def test_first_sale_check_lists_every_blocker_with_its_real_state(client, world, make_token,
+                                                                  maker, owner_db, drain,
+                                                                  monkeypatch):
+    """ADR-142: one screen of every blocker to the first real sale, in order, each done or
+    not from real data, with a short name and where to fix it."""
+    h = auth(make_token, world.alice)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    client.post(f"/tenants/{world.tenant_a}/app/reality/start", headers=h)
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(2):
+        w.run_once()
+    steps = {s["key"]: s for s in _next(client, world, h)["steps"]}
+    for k in ("claude", "webhook_secret", "pay", "plan", "channel", "post", "sale"):
+        assert steps[k]["label"] and steps[k]["where"], k
+    assert not steps["webhook_secret"]["done"] and not steps["channel"]["done"]
+    assert steps["pay"]["done"] and "Jackson's guess" in steps["pay"]["text"]
+    assert steps["drafts"]["done"] and steps["stop"]["done"]
+    # Steady says STU sells on Shopify: the plan step now says to publish the product
+    client.put(f"/tenants/{world.tenant_a}/companies/{stu}/sells-on", headers=h,
+               json={"sells_on": "shopify"})
+    steps = {s["key"]: s for s in _next(client, world, h)["steps"]}
+    assert "Shopify" in steps["pay"]["text"] and "guess" not in steps["pay"]["text"]
+    assert "Publish STU's Shopify product" in steps["plan"]["text"]
+    monkeypatch.setenv("UPLOADPOST_API_KEY", "u")
+    monkeypatch.setenv("UPLOADPOST_USER", "steady")
+    assert {s["key"]: s for s in _next(client, world, h)["steps"]}["channel"]["done"]

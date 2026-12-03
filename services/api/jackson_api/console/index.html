@@ -55,6 +55,15 @@
     <div id="tab-spend" class="v44" data-view="spend"></div>
     <p id="banner" role="status"></p>
 
+    <!-- ADR-142: every blocker to the first real sale, in order, done or not from real data -->
+    <section id="ready44" class="panel fs44" aria-labelledby="fs-h">
+      <h2 id="fs-h">First real sale: what's left</h2>
+      <p class="hint">Every step between today and the first real sale, in order. Each one is
+        checked against real data (settings, Whop, Upload-Post, posts, sales), never guessed.</p>
+      <p id="fs-sum" class="fs-sum"></p>
+      <ol id="fs-steps" class="fs-steps"></ol>
+    </section>
+
     <!-- Jackson's home (ADR-061): his messages, today's focus, KPI tiles, quick links,
          sourced ideas and the activity feed. Real rows only; MOCK says so with the key. -->
     <section id="jackson" class="panel jk" aria-labelledby="jk-h">
