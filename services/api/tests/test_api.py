@@ -12,7 +12,14 @@ def test_health_ok_and_honest_about_integrations():
     body = r.json()
     assert body["status"] == "ok"
     assert body["phase"] == "21-launch-approvals"
-    assert "none" in body["integrations"]
+    assert "none" in body["integrations"]  # no connector variables in the test env
+
+
+def test_health_counts_configured_connectors_without_naming_them(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    body = client.get("/health").json()
+    assert body["integrations"].startswith("1 of ")
+    assert "ANTHROPIC" not in body["integrations"] and "Claude" not in body["integrations"]
 
 
 def test_contracts_match_spec_volume_02_and_04():
