@@ -182,7 +182,8 @@ def test_setup_registers_the_webhook_and_a_join_request_link(client, world, alic
     assert r.status_code == 201, r.text
     hook = live.tg("setWebhook")[0]
     assert hook["url"] == f"https://jackson.example.com/webhooks/telegram/{world.tenant_a}"
-    assert hook["secret_token"] == SECRET and hook["allowed_updates"] == ["chat_join_request"]
+    assert hook["secret_token"] == SECRET
+    assert hook["allowed_updates"] == ["chat_join_request", "message"]
     assert live.tg("createChatInviteLink")[0]["creates_join_request"] is True
     assert SECRET not in r.text
 

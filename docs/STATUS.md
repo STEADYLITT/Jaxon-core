@@ -66,6 +66,12 @@ _Last updated: 2 December 2026, overnight: Approve/Execute fix, Console truth fi
   - **Until `FIRECRAWL_API_KEY` is set:** it says MOCK and reads nothing.
   - **On Connections:** it has its own row and a Test button.
 
+**Overnight PR: talk to Jackson from your phone (ADR-138).**
+- **Telegram:** message your bot. Send a command in plain words, **status** (what's waiting, what's working, today's AI spend) or **stop** (Global Stop).
+- **Discord:** type `/jackson` in your server. Replies are visible only to you.
+- **Only you are listened to.** Approvals stay in the Console, and the reply links there.
+- **To turn it on:** set `OWNER_TELEGRAM_ID` (and/or `OWNER_DISCORD_ID`, `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY`) in Railway, then press **Connect** on Connections.
+
 **Three things only you can do this morning:**
 1. **First-run step: connect the Whop webhook** so the first sale shows in seconds:
    1. In Whop, add a webhook pointing to the Whop URL shown under Connections.

@@ -155,7 +155,11 @@ class Telegram:
 
     def set_webhook(self, url: str, secret: str) -> None:
         self._call("setWebhook", url=url, secret_token=secret,
-                   allowed_updates=["chat_join_request"], drop_pending_updates=False)
+                   allowed_updates=["chat_join_request", "message"],
+                   drop_pending_updates=False)
+
+    def webhook_info(self) -> dict:
+        return self._call("getWebhookInfo").get("result") or {}
 
     def approve(self, user_id: int) -> None:
         self._call("approveChatJoinRequest", chat_id=self.chat, user_id=int(user_id))

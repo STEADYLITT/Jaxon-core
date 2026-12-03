@@ -2213,3 +2213,23 @@ def test_agency_proposals_shots(client, world, make_token, maker, owner_db, drai
         page.wait_for_timeout(6000)
         page.screenshot(path=str(OUT / f"{where}-agency-proposals.png"))
         assert not [p for p in problems if "WebGL" not in p], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_gateway_shots(client, world, make_token, maker, owner_db, drain, where,
+                       monkeypatch):
+    """ADR-138: the two chat-gateway rows on Connections (Telegram set, Discord missing)."""
+    from test_console_ui import console
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    for k, v in {"TELEGRAM_BOT_TOKEN": "123:abc", "TELEGRAM_WEBHOOK_SECRET": "x" * 20,
+                 "OWNER_TELEGRAM_ID": "777"}.items():
+        monkeypatch.setenv(k, v)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        row = page.wait_for_selector("#connections li[data-connector=gateway_telegram]")
+        assert row.query_selector("button.cx-connect") is not None
+        row.scroll_into_view_if_needed()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"{where}-chat-gateway.png"))
+        assert not errors, errors

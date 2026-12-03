@@ -248,6 +248,23 @@ async function renderConnections() {
     info.textContent = parts.join(" — ");
     el.appendChild(info);
     if (c.webhook) el.appendChild(webhookRow(c.webhook));
+    if (c.id === "gateway_telegram" || c.id === "gateway_discord") {  // ADR-138
+      const g = document.createElement("button");
+      g.className = "secondary cx-connect";
+      g.textContent = "Connect";
+      g.disabled = c.missing.length > 0;
+      g.title = c.missing.length ? "Set its variables in Railway first" : "Point the chat at Jackson";
+      g.addEventListener("click", async () => {
+        g.disabled = true; g.textContent = "Connecting…";
+        try {
+          const which = c.id === "gateway_telegram" ? "telegram" : "discord";
+          const r = await api(`/gateway/${which}/setup`, { method: "POST" });
+          info.textContent = r.how + (r.interactions_url ? ` URL: ${r.interactions_url}` : "");
+        } catch (e) { info.textContent = `couldn't connect (${e.message})`; }
+        g.disabled = false; g.textContent = "Connect";
+      });
+      el.appendChild(g);
+    }
     if (c.testable) {
       const b = document.createElement("button");
       b.className = "secondary cx-test";

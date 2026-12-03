@@ -147,6 +147,9 @@ async def telegram_webhook(tenant_id: uuid.UUID, request: Request, db: DB):
         raise HTTPException(401, "bad secret")
     try:
         update = await request.json()
+        msg = update.get("message") or {}
+        if msg and (msg.get("chat") or {}).get("type") == "private":
+            return _gateway_telegram(db, tenant_id, msg)  # ADR-138
         req = update.get("chat_join_request") or {}
         user = req.get("from") or {}
         chat_id = str((req.get("chat") or {}).get("id") or "")
@@ -175,3 +178,123 @@ async def telegram_webhook(tenant_id: uuid.UUID, request: Request, db: DB):
           membership_id=m.membership_id)
     db.commit()
     return {"ok": True, "decision": "approved"}
+
+
+# --- Chat gateway (ADR-138): Steady talks to Jackson from Telegram or Discord ------------------
+
+def _gateway_telegram(db, tenant_id, msg: dict) -> dict:
+    import os
+
+    from . import gateway as G
+    from .db import bind_tenant
+
+    bind_tenant(db, tenant_id)
+    user = (msg.get("from") or {}).get("id")
+    out = G.handle(db, tenant_id, "telegram", user, msg.get("text") or "")
+    db.commit()
+    if out["action"] != "ignored" or G.owner_ids()["telegram"]:
+        try:
+            K.Telegram(os.environ["TELEGRAM_BOT_TOKEN"], os.environ.get("TELEGRAM_CHAT_ID", "")
+                       ).tell(msg["chat"]["id"], out["reply"])
+        except Exception:  # noqa: BLE001 - the command is saved; the reply is best effort
+            pass
+    return {"ok": True, "gateway": out["action"]}
+
+
+@router.post("/tenants/{tenant_id}/gateway/telegram/setup", status_code=201)
+def gateway_telegram_setup(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """Point the bot's webhook at Jackson for private messages (and join requests)."""
+    import os
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner can connect the chat gateway")
+    secret = os.environ.get("TELEGRAM_WEBHOOK_SECRET", "")
+    base = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+    missing = [v for v in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET", "OWNER_TELEGRAM_ID")
+               if not os.environ.get(v)]
+    if missing:
+        raise HTTPException(409, f"set {' and '.join(missing)} in Railway")
+    if len(secret) < 16 or not secret.replace("-", "").replace("_", "").isalnum():
+        raise HTTPException(409, "TELEGRAM_WEBHOOK_SECRET must be 16+ letters, digits, - or _")
+    if not base.startswith("https://"):
+        raise HTTPException(409, "PUBLIC_BASE_URL must be the app's https address")
+    try:
+        K.Telegram(os.environ["TELEGRAM_BOT_TOKEN"], os.environ.get("TELEGRAM_CHAT_ID", "")
+                   ).set_webhook(f"{base}/webhooks/telegram/{tenant_id}", secret)
+    except Exception as e:  # noqa: BLE001
+        from .connections import scrub
+        raise HTTPException(502, scrub(str(e))) from None
+    audit(db, tenant_id, writer.user_id, "gateway.telegram_connected", "tenant", tenant_id)
+    db.commit()
+    return {"ok": True, "how": "Message your bot on Telegram: a command in plain words, "
+                               "'status' or 'stop'. Only your Telegram account is listened to."}
+
+
+DISCORD_API = "https://discord.com/api/v10"
+
+
+@router.post("/tenants/{tenant_id}/gateway/discord/setup", status_code=201)
+def gateway_discord_setup(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """Register the /jackson slash command in Steady's server and give the URL to paste in
+    the Discord Developer Portal (Interactions Endpoint URL)."""
+    import os
+
+    from . import gateway as G
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner can connect the chat gateway")
+    need = ("DISCORD_BOT_TOKEN", "DISCORD_APPLICATION_ID", "DISCORD_PUBLIC_KEY",
+            "DISCORD_GUILD_ID", "OWNER_DISCORD_ID")
+    missing = [v for v in need if not os.environ.get(v)]
+    if missing:
+        raise HTTPException(409, f"set {' and '.join(missing)} in Railway")
+    base = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
+    if not base.startswith("https://"):
+        raise HTTPException(409, "PUBLIC_BASE_URL must be the app's https address")
+    app_id, guild = os.environ["DISCORD_APPLICATION_ID"], os.environ["DISCORD_GUILD_ID"]
+    with K._new_client() as c:
+        r = c.put(f"{DISCORD_API}/applications/{app_id}/guilds/{guild}/commands",
+                  json=[G.SLASH_COMMAND],
+                  headers={"Authorization": f"Bot {os.environ['DISCORD_BOT_TOKEN']}"})
+    if r.status_code >= 400:
+        raise HTTPException(502, f"Discord refused the /jackson command (HTTP {r.status_code}): "
+                                 "check DISCORD_APPLICATION_ID, DISCORD_GUILD_ID and that the "
+                                 "bot was invited with the applications.commands scope")
+    audit(db, tenant_id, writer.user_id, "gateway.discord_connected", "tenant", tenant_id)
+    db.commit()
+    return {"ok": True, "interactions_url": f"{base}/webhooks/discord/{tenant_id}",
+            "how": "Paste interactions_url into Discord Developer Portal > your app > General "
+                   "Information > Interactions Endpoint URL, then type /jackson in your server. "
+                   "Only your Discord account is listened to."}
+
+
+@router.post("/webhooks/discord/{tenant_id}", include_in_schema=False)
+async def discord_interactions(tenant_id: uuid.UUID, request: Request, db: DB):
+    """Discord interactions: signature checked (Ed25519, DISCORD_PUBLIC_KEY), PING answered,
+    /jackson handled by the gateway. The reply is only visible to the person who typed it."""
+    import os
+
+    from . import gateway as G
+    from .db import bind_tenant
+
+    key = os.environ.get("DISCORD_PUBLIC_KEY", "")
+    body = await request.body()
+    sig = request.headers.get("x-signature-ed25519", "")
+    ts = request.headers.get("x-signature-timestamp", "")
+    if not key or not G.discord_verify(key, sig, ts, body):
+        raise HTTPException(401, "invalid request signature")
+    try:
+        it = __import__("json").loads(body)
+    except ValueError:
+        raise HTTPException(400, "not JSON") from None
+    if it.get("type") == 1:
+        return {"type": 1}
+    if it.get("type") != 2 or (it.get("data") or {}).get("name") != "jackson":
+        return {"type": 4, "data": {"content": "Unknown command.", "flags": 64}}
+    user = ((it.get("member") or {}).get("user") or it.get("user") or {}).get("id")
+    text = next((o.get("value") for o in (it.get("data") or {}).get("options") or []
+                 if o.get("name") == "text"), "")
+    bind_tenant(db, tenant_id)
+    out = G.handle(db, tenant_id, "discord", user, str(text or ""))
+    db.commit()
+    return {"type": 4, "data": {"content": out["reply"][:1900], "flags": 64}}
