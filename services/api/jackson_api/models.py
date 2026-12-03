@@ -165,6 +165,7 @@ class WorkflowRun(Base):
         UniqueConstraint("tenant_id", "idempotency_key"),
         CheckConstraint(TASK_STATE_CHECK, name="ck_workflow_run_status"),
         CheckConstraint("budget_cents IS NULL OR budget_cents >= 0", name="ck_run_budget"),
+        Index("ix_workflow_runs_parent", "parent_run_id"),
     )
     id: Mapped[uuid.UUID] = _pk()
     tenant_id: Mapped[uuid.UUID] = mapped_column(
@@ -189,6 +190,8 @@ class WorkflowRun(Base):
     # Set when the run works under an owner's Launch approval (phase 21). Fixed at insert.
     launch_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("launches.id", use_alter=True, name="fk_runs_launch"))
+    # ADR-136 goal ancestry: the run this one was started from (fixed at insert).
+    parent_run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("workflow_runs.id"))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created()
@@ -343,7 +346,7 @@ class ModelUsage(Base):
 # --- Phase 09: memory with provenance --------------------------------------------------
 
 MEMORY_KINDS = ("preference", "business_fact", "decision", "project_state", "tool_result",
-                "lesson")
+                "lesson", "playbook")
 EPISTEMIC = ("fact", "inference", "hypothesis")
 MEMORY_SCOPES = ("tenant", "owner_only")
 MEMORY_STATUSES = ("active", "pending_confirmation", "superseded", "rejected")

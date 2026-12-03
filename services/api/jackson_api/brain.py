@@ -13,7 +13,8 @@ from .models import Business, MemoryRecord, WhopMember
 
 KIND_LABEL = {"preference": "Preferences", "business_fact": "Business facts",
               "decision": "Decisions", "project_state": "Projects",
-              "tool_result": "Tool results", "lesson": "Lessons"}
+              "tool_result": "Tool results", "lesson": "Lessons",
+              "playbook": "Playbooks (what worked, saved after approved runs)"}
 MAX_MEMORIES = 300
 MAX_CUSTOMERS = 40
 

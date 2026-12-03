@@ -227,6 +227,41 @@ def rollback(tenant_id: uuid.UUID, spec_id: uuid.UUID, writer: TenantWriter, db:
     return out
 
 
+@router.get("/tenants/{tenant_id}/agents/{spec_id}/history")
+def agent_history(tenant_id: uuid.UUID, spec_id: uuid.UUID, member: TenantMember,
+                  db: DB) -> dict:
+    """ADR-136: every version of this agent's config, newest first, with what changed."""
+    from .operating import history
+
+    spec = _spec(db, tenant_id, spec_id)
+    return {"name": spec.name, "versions": history(db, tenant_id, spec.name)}
+
+
+@router.post("/tenants/{tenant_id}/agents/{spec_id}/restore", response_model=SpecOut)
+def restore(tenant_id: uuid.UUID, spec_id: uuid.UUID, writer: TenantWriter, db: DB) -> SpecOut:
+    """ADR-136: roll back to ANY earlier version (not only the one before). The version
+    must have passed its evaluation; the active one is retired. Owner only."""
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner can roll back agents")
+    target = _spec(db, tenant_id, spec_id)
+    if target.status == "active":
+        raise HTTPException(409, "this version is already active")
+    ev = _latest_eval(db, target)
+    if not ev or not ev.get("passed"):
+        raise HTTPException(409, "that version has no passing evaluation")
+    current = None
+    for other in db.scalars(select(AgentSpec).where(
+            AgentSpec.tenant_id == tenant_id, AgentSpec.name == target.name,
+            AgentSpec.status == "active")):
+        other.status, current = "retired", other
+    target.status = "active"
+    audit(db, tenant_id, writer.user_id, "agent.rolled_back", "AgentSpec", target.id,
+          from_version=current.version if current else None, to_version=target.version)
+    out = _out(db, target)
+    db.commit()
+    return out
+
+
 @router.get("/tenants/{tenant_id}/agents/{spec_id}/stats")
 def stats(tenant_id: uuid.UUID, spec_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     spec = _spec(db, tenant_id, spec_id)

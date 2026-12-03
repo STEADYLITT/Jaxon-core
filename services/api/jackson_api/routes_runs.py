@@ -40,6 +40,8 @@ class CommandIn(BaseModel):
     # Phase 23: from the City's command bar. After planning, Jaxon routes the command to the
     # department agent that can do it and records why (command.routed).
     route: bool = False
+    # ADR-136 goal ancestry: the run this command continues (same tenant).
+    parent_run_id: uuid.UUID | None = None
 
 
 class TaskOut(BaseModel):
@@ -66,6 +68,7 @@ class RunOut(BaseModel):
     idempotency_key: str
     status: str
     paused: bool
+    parent_run_id: uuid.UUID | None = None
     started_at: datetime | None
     finished_at: datetime | None
     created_at: datetime
@@ -102,9 +105,10 @@ def post_command(tenant_id: uuid.UUID, body: CommandIn, writer: TenantWriter, db
                               writer.user_id)
             status = 200
         else:
-            payload = body.model_dump(exclude={"target_run_id"} | (
+            payload = body.model_dump(exclude={"target_run_id", "parent_run_id"} | (
                 set() if body.route else {"route"}))  # unchanged idempotency hashes
-            run, created = create_run(db, tenant_id, writer.user_id, payload, announce=True)
+            run, created = create_run(db, tenant_id, writer.user_id, payload, announce=True,
+                                      parent_run_id=body.parent_run_id)
             status = 201 if created else 200
     except CommandError as e:
         db.rollback()
@@ -128,6 +132,15 @@ def list_runs(tenant_id: uuid.UUID, member: TenantMember, db: DB,
 @router.get("/tenants/{tenant_id}/runs/{run_id}", response_model=RunOut)
 def get_run(tenant_id: uuid.UUID, run_id: uuid.UUID, member: TenantMember, db: DB) -> RunOut:
     return _run_out(db, _get_run(db, tenant_id, run_id))
+
+
+@router.get("/tenants/{tenant_id}/runs/{run_id}/ancestry")
+def run_ancestry(tenant_id: uuid.UUID, run_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-136: why this run exists, mission first."""
+    from .operating import ancestry, why_line
+
+    chain = ancestry(db, _get_run(db, tenant_id, run_id))
+    return {"chain": chain, "why": why_line(chain)}
 
 
 @router.post("/tenants/{tenant_id}/runs/{run_id}/cancel", response_model=RunOut)

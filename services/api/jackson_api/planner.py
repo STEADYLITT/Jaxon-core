@@ -66,7 +66,8 @@ def persona() -> str:
     return (Path(__file__).parent / "persona" / "jackson.md").read_text()
 
 
-def build_request(ctx, memories: list[dict] | None = None) -> ModelRequest:
+def build_request(ctx, memories: list[dict] | None = None,
+                  why: list[str] | None = None) -> ModelRequest:
     memories = [{"memory_id": m["memory_id"], "kind": m["kind"], "epistemic": m["epistemic"],
                  "content": m["content"]} for m in (memories or [])]
     data = {
@@ -78,8 +79,27 @@ def build_request(ctx, memories: list[dict] | None = None) -> ModelRequest:
         "success_criteria": ctx.success_criteria,
         "memory": memories,
     }
+    if why:  # ADR-136 goal ancestry: mission > launch > parent run > this command
+        data["why"] = why
     user = f"{INSTRUCTIONS}\n<command_data>\n{json.dumps(data, indent=2)}\n</command_data>"
     return ModelRequest(system=persona(), user=user, max_tokens=16000, json_schema=PLAN_SCHEMA)
+
+
+def _why(ctx) -> list[str]:
+    """The run's goal ancestry, read-only (empty if the context has no DB session)."""
+    if getattr(ctx, "db_session", None) is None:
+        return []
+    try:
+        from .models import WorkflowRun
+        from .operating import ancestry
+
+        with ctx.db_session() as db:
+            run = db.get(WorkflowRun, ctx.run_id)
+            chain = [c["text"] for c in ancestry(db, run)] if run is not None else []
+            db.rollback()
+        return chain
+    except Exception:  # noqa: BLE001 - the plan still works without the chain
+        return []
 
 
 def plan_handler(ctx):
@@ -100,7 +120,7 @@ def plan_handler(ctx):
                                       "mode": "refused", "plan": None})
 
     memories = ctx.recall(ctx.objective, limit=8)
-    resp = ctx.call_model("planning", build_request(ctx, memories))
+    resp = ctx.call_model("planning", build_request(ctx, memories, _why(ctx)))
     plan = json.loads(resp.text)
     # Spec acceptance "memory cites source": keep only ids we actually supplied, and
     # attach each one's provenance.

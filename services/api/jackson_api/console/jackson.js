@@ -603,6 +603,8 @@ This is your posting approval. ` +
         top.appendChild(el("time", "", ago(x.created_at)));
         c.appendChild(top);
         c.appendChild(el("p", "op-obj", x.objective));
+        if (x.why && x.why.length) c.appendChild(el("p", "op-why", "Why: " + x.why.join(" › ")));
+        if (x.playbook) c.appendChild(el("p", "op-playbook", "Playbook saved: this worked and you approved it, so Jackson reuses it next time"));
         c.appendChild(el("p", "meta", `${x.type} · ${x.done}/${x.tasks} tasks done` +
           (x.failed ? ` · ${x.failed} failed` : "") +
           (x.agents.length ? ` · ${x.agents.join(", ")}` : "") +

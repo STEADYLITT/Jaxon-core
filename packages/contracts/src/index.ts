@@ -89,6 +89,7 @@ export interface Command {
   constraints?: string[];
   success_criteria?: string[];
   target_run_id?: string;
+  parent_run_id?: string; // ADR-136: the run this command was started from
   route?: boolean; // from the City command bar: Jaxon routes it to a department agent
 }
 
@@ -114,6 +115,7 @@ export interface WorkflowRun {
   idempotency_key: string;
   status: TaskState;
   paused: boolean;
+  parent_run_id: string | null; // ADR-136 goal ancestry: the run this one came from
   started_at: string | null;
   finished_at: string | null;
   created_at: string;

@@ -390,6 +390,17 @@ def ops(db, tenant_id, status: str | None = None, q: str = "", limit: int = 60,
                                                 ShopProduct.status).where(
                 ShopProduct.run_id.in_(ids))).all():
             built[rid].append(f"Shopify {st}: {title}")
+    from .models import MemoryRecord
+    from .operating import ancestry
+
+    playbooks = {}
+    if ids:
+        for ref, content in db.execute(select(MemoryRecord.source_ref, MemoryRecord.content)
+                                       .where(MemoryRecord.tenant_id == tenant_id,
+                                              MemoryRecord.kind == "playbook",
+                                              MemoryRecord.source_ref.in_(
+                                                  [str(i) for i in ids]))).all():
+            playbooks[ref] = content[:300]
     rows = []
     for r in runs:
         ts = tasks[r.id]
@@ -397,7 +408,10 @@ def ops(db, tenant_id, status: str | None = None, q: str = "", limit: int = 60,
         finished = max((t.finished_at for t in ts if t.finished_at), default=None) \
             if r.status in ("succeeded", "failed", "canceled") else None
         err = next((t.error for t in ts if t.status == "failed" and t.error), None)
-        rows.append({"id": str(r.id), "objective": r.objective[:300], "type": r.command_type,
+        chain = ancestry(db, r)
+        rows.append({"why": [c["text"] for c in chain] if len(chain) > 1 else [],
+                     "playbook": playbooks.get(str(r.id)),
+                     "id": str(r.id), "objective": r.objective[:300], "type": r.command_type,
                      "status": r.status, "created_at": r.created_at.isoformat(),
                      "started_at": started.isoformat() if started else None,
                      "finished_at": finished.isoformat() if finished else None,

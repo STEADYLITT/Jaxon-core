@@ -49,6 +49,16 @@ _Last updated: 2 December 2026, overnight: Approve/Execute fix, Console truth fi
 - **Resend** errors are in plain words.
 - **File storage** says honestly that it's on the Railway disk: S3 isn't built.
 
+**Overnight PR: hands-off operating patterns (ADR-136).**
+- **Why each run exists:** every Ops card shows "Why: company mission › parent command › this command", and the planner gets that same chain. A command can name the run it continues.
+- **Playbooks:** when a run you approved finishes well, Jackson saves its steps as a **playbook** memory and reuses it next time a similar command comes in. Ops marks the run "Playbook saved", and the Brain lists playbooks. Runs you didn't approve never become playbooks.
+- **Wakeups every 15 min:** read-only, no AI cost, nothing sent.
+  - Each business with work waiting gets a wakeup event.
+  - A run left open with no work in it is closed.
+  - An approval that has waited over a day gets one reminder a day on Home and in the City.
+- **Agent versions:** each agent now has a version history, and you can roll back to **any** earlier version that passed its test (owner only).
+- **Already there:** the safe task checkout, where two workers can never take the same task.
+
 **Three things only you can do this morning:**
 1. **First-run step: connect the Whop webhook** so the first sale shows in seconds:
    1. In Whop, add a webhook pointing to the Whop URL shown under Connections.

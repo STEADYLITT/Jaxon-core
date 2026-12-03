@@ -921,6 +921,13 @@ class Worker:
                 Task.status.not_in([s.value for s in TERMINAL_TASK_STATES])))
             if remaining == 0:
                 transition(db, run, TaskState.SUCCEEDED)
+                try:  # ADR-136 (Hermes): an approved run that worked becomes a playbook
+                    from .operating import save_playbook
+
+                    with db.begin_nested():
+                        save_playbook(db, run)
+                except Exception:  # noqa: BLE001 - a playbook must never fail the run
+                    log.exception("couldn't save the playbook for run %s", run.id)
             db.commit()
 
     def _record_failure(self, task_id: uuid.UUID, exc: Exception) -> None:
@@ -1015,6 +1022,16 @@ class Worker:
             log.warning("launch %s -> %s", lid, status)
         return changed
 
+    def wake(self) -> dict:
+        """ADR-136 heartbeat wakeup: read what's waiting, repair stuck runs, nudge Steady
+        about day-old approvals. No model calls, no spend, nothing sent."""
+        from .operating import wake_all
+
+        with self.maker() as db:
+            out = wake_all(db)
+            db.commit()
+        return out
+
     def city_heartbeat(self) -> int:
         """Tell the City this worker is alive (every city.HEARTBEAT_S)."""
         with self.maker() as db:
@@ -1086,6 +1103,10 @@ class Worker:
                              daemon=True).start()
         every = float(os.environ.get("LAUNCH_SWEEP_SECONDS", "60"))
         last_sweep = 0.0
+        from .operating import WAKE_EVERY
+
+        wake_every = float(os.environ.get("WAKE_SECONDS", WAKE_EVERY.total_seconds()))
+        last_wake = 0.0
         while not self._stop.is_set():
             if time.monotonic() - last_sweep >= every:
                 last_sweep = time.monotonic()
@@ -1097,6 +1118,12 @@ class Worker:
                     self.cost_guard()
                 except Exception:  # noqa: BLE001
                     log.exception("cost guard error")
+            if time.monotonic() - last_wake >= wake_every:
+                last_wake = time.monotonic()
+                try:
+                    self.wake()
+                except Exception:  # noqa: BLE001 - a missed wakeup just waits for the next
+                    log.exception("heartbeat wakeup error")
             try:
                 worked = self.run_once()
             except Exception:  # noqa: BLE001 - keep serving; the DB holds the truth
