@@ -145,6 +145,42 @@ class ShopifyAdmin:
             raise NonRetryableError(f"Shopify HTTP {r.status_code}")
         return r.json()
 
+    def paid_orders_for(self, product_id: str, since_iso: str, max_pages: int = 10) -> list[dict]:
+        """ADR-134, read only: paid orders since `since_iso` that include this product, with
+        the amount paid for it. Needs the read_orders scope (Shopify says so if missing)."""
+        q = ("query($q: String!, $after: String) { orders(first: 50, after: $after, query: $q) "
+             "{ edges { node { id name createdAt displayFinancialStatus lineItems(first: 50) { "
+             "edges { node { quantity product { id } originalTotalSet { shopMoney { amount "
+             "currencyCode } } } } } } } pageInfo { hasNextPage endCursor } } }")
+        out, after = [], None
+        for _ in range(max_pages):
+            body = self._gql(q, {"q": f"financial_status:paid created_at:>={since_iso[:10]}",
+                                 "after": after})
+            _gql_errors(body, "orders")
+            data = (body.get("data") or {}).get("orders") or {}
+            for e in data.get("edges") or []:
+                n = e.get("node") or {}
+                cents, cur = 0, "USD"
+                for li in ((n.get("lineItems") or {}).get("edges") or []):
+                    item = li.get("node") or {}
+                    if ((item.get("product") or {}).get("id")) != product_id:
+                        continue
+                    money = ((item.get("originalTotalSet") or {}).get("shopMoney") or {})
+                    try:
+                        cents += round(float(money.get("amount") or 0) * 100)
+                    except ValueError:
+                        pass
+                    cur = str(money.get("currencyCode") or cur)[:3]
+                if cents > 0:
+                    out.append({"order_id": n.get("id"), "name": n.get("name"),
+                                "created_at": n.get("createdAt"), "cents": cents,
+                                "currency": cur})
+            info = data.get("pageInfo") or {}
+            if not info.get("hasNextPage"):
+                break
+            after = info.get("endCursor")
+        return out
+
     def find_by_handle(self, handle: str) -> dict | None:
         q = ("query($q: String!) { products(first: 1, query: $q) "
              "{ nodes { id handle status title } } }")

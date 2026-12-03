@@ -610,3 +610,6 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .pick44 .why li { color: #b8c6d8; font-size: .85rem; } .pick44 .blockers li { color: #ff8b8b; font-size: .85rem; }
 
 #approvals .ap-note { flex-basis: 100%; margin: .35rem 0; color: #ffd24a; font-size: .85rem; }
+
+.rt-recheck { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .5rem 0; }
+.rt-out { font-size: .78rem; }

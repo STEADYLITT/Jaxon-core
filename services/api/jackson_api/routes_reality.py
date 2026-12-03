@@ -46,8 +46,7 @@ class CheckoutIn(BaseModel):
 def set_checkout(tenant_id: uuid.UUID, body: CheckoutIn, w: TenantWriter, db: DB) -> dict:
     """Steady says where people buy. The link replaces the PLACEHOLDER in that business's
     unposted drafts (each edited draft is reviewed again before it can be posted)."""
-    from .content import review
-    from .models import Business, ContentItem, KnowledgeDoc
+    from .models import Business, KnowledgeDoc
 
     if w.role != "owner":
         raise HTTPException(403, "only the owner sets the checkout link")
@@ -63,20 +62,21 @@ def set_checkout(tenant_id: uuid.UUID, body: CheckoutIn, w: TenantWriter, db: DB
                            updated_by=w.user_id)
         db.add(doc)
     else:
-        doc.body, doc.updated_by = body.url, w.user_id
-    n = 0
-    for c in db.scalars(select(ContentItem).where(
-            ContentItem.tenant_id == tenant_id, ContentItem.business_id == b.id,
-            ContentItem.status.in_(("draft", "in_review", "approved")))):
-        if R.PLACEHOLDER in (c.body or ""):
-            c.body = c.body.replace(R.PLACEHOLDER, body.url)
-            rv = review({"channel": c.channel, "title": c.title, "body": c.body,
-                         "hashtags": c.hashtags, "sponsored": c.sponsored,
-                         "assets": c.assets}, None)
-            c.review, c.approved_by, c.approved_at = rv, None, None
-            c.status = "in_review" if rv["passed"] else "draft"
-            n += 1
+        doc.body, doc.updated_by, doc.written_by = body.url, w.user_id, "steady"
+    n = R.apply_checkout(db, tenant_id, b.id, body.url)
     audit(db, tenant_id, w.user_id, "reality.checkout_set", "Business", b.id, url=body.url,
           drafts_updated=n)
     db.commit()
     return {"business_id": str(b.id), "url": body.url, "drafts_updated": n}
+
+
+@router.post("/tenants/{tenant_id}/app/reality/checkout/refresh")
+def refresh_checkout(tenant_id: uuid.UUID, w: TenantWriter, db: DB) -> dict:
+    """ADR-133: read STU's checkout from Whop again (after creating the plan in Whop)."""
+    if w.role != "owner":
+        raise HTTPException(403, "only the owner re-checks the checkout")
+    out = R.refresh_checkout(db, tenant_id, w.user_id)
+    audit(db, tenant_id, w.user_id, "reality.checkout_checked", "Tenant", tenant_id,
+          ok=out.get("ok"), url=out.get("url"))
+    db.commit()
+    return out

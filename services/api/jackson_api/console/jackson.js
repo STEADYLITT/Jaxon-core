@@ -128,6 +128,7 @@
         n.append(el("b", "", String(v)), el("span", "", k)); nums.appendChild(n);
       });
     b.appendChild(nums);
+    if (t.out_note) b.appendChild(el("p", "meta rt-out", t.out_note));
     const ol = el("ol", "rt-steps");
     t.steps.forEach((s) => {
       const li2 = el("li", s.done ? "done" : "todo"); li2.dataset.step = s.key;
@@ -165,9 +166,20 @@
       }
       if (r.track_a) {
         const a = trackBox(r.track_a, "Track A", "a");
-        if (r.track_a.checkout_link) {
-          a.appendChild(el("p", "meta", `Checkout: ${r.track_a.checkout_source || "Whop"}.`));
-        }
+        const ck = el("div", "rt-recheck");
+        ck.appendChild(el("span", "meta", r.track_a.checkout_link
+          ? `Checkout: ${r.track_a.checkout_source || "Whop"}.` : "No real checkout link yet."));
+        const re = el("button", "btn44 ghost", "Re-check Whop"); re.id = "rt-recheck";
+        re.addEventListener("click", async () => {
+          re.disabled = true; re.textContent = "Checking Whop…";
+          try {
+            const o = await api("/app/reality/checkout/refresh", { method: "POST" });
+            window.toast44(o.url ? `Whop checkout found: ${o.url} (${o.drafts_updated} draft(s) updated).`
+              : o.note, o.url ? "ok" : "err");
+            loaders.home();
+          } catch (e) { window.toast44(`Couldn't check Whop: ${e.message}`, "err"); re.disabled = false; re.textContent = "Re-check Whop"; }
+        });
+        ck.appendChild(re); a.appendChild(ck);
         if (!r.track_a.checkout_link) {
           const f = el("div", "rt-checkout");
           f.appendChild(el("p", "", "Jackson couldn't read STU's checkout from Whop (reason above). " +
