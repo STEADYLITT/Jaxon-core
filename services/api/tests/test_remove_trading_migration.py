@@ -8,7 +8,7 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
-from sqlalchemy import create_engine, func, select, text
+from sqlalchemy import create_engine, func, insert, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
@@ -63,20 +63,21 @@ def test_trading_rows_are_removed_and_history_stays():
             ag = CityAgent(tenant_id=t.id, key="paper_order", name="Paper Trader", role="x",
                            task_kind="paper_order", department_id=dep.id, floor_id=fl.id)
             db.add(ag)
-            run = WorkflowRun(tenant_id=t.id, business_id=apex.id, requested_by=u.id,
-                              command_type="EXECUTE", objective="bt",
-                              idempotency_key="k1", request_hash="h", status="running")
-            db.add(run)
-            db.flush()
-            done = Task(tenant_id=t.id, run_id=run.id, sequence=0, kind="apex7_import",
+            # Core insert of only the columns 0032 had (the ORM would also write newer ones).
+            run_id = uuid.uuid4()
+            db.execute(insert(WorkflowRun.__table__).values(
+                id=run_id, tenant_id=t.id, business_id=apex.id, requested_by=u.id,
+                command_type="EXECUTE", objective="bt", idempotency_key="k1",
+                request_hash="h", status="running"))
+            done = Task(tenant_id=t.id, run_id=run_id, sequence=0, kind="apex7_import",
                         title="import", status="succeeded", input={})
-            queued = Task(tenant_id=t.id, run_id=run.id, sequence=1, kind="paper_order",
+            queued = Task(tenant_id=t.id, run_id=run_id, sequence=1, kind="paper_order",
                           title="order", status="queued", input={})
             db.add_all([done, queued])
             db.flush()
             db.add(Event(tenant_id=t.id, type="task.completed", agent_id=ag.id,
-                         task_id=done.id, run_id=run.id, payload={"title": "import"}))
-            db.add(Artifact(tenant_id=t.id, run_id=run.id, task_id=done.id, kind="report",
+                         task_id=done.id, run_id=run_id, payload={"title": "import"}))
+            db.add(Artifact(tenant_id=t.id, run_id=run_id, task_id=done.id, kind="report",
                             content_type="application/json", size_bytes=1, sha256="0" * 64,
                             storage_key="k", meta={"type": "backtest"}))
             db.add(AgentSpec(tenant_id=t.id, name="backtest-runner", version=1,
