@@ -170,6 +170,7 @@ def default_handlers() -> dict[str, Handler]:
     from .realestate import comps_handler as property_comps
     from .realestate import skip_trace_handler as skip_trace
     from .reality import prepare_handler as reality_prepare
+    from .reality import sales_handler as reality_sales
     from .reality import shopify_handler as reality_shopify
     from .reality import stu_week_handler as reality_stu_week
     from .research import research_handler
@@ -195,7 +196,7 @@ def default_handlers() -> dict[str, Handler]:
             "agent_factory": factory_handler, "opportunity_research": research_handler,
             "store_build": store_build_handler, "shopify_publish": publish_handler,
             "reality_prepare": reality_prepare, "reality_shopify": reality_shopify,
-            "reality_stu_week": reality_stu_week,
+            "reality_stu_week": reality_stu_week, "reality_sales": reality_sales,
             "content_generate": content_generate, "content_publish": content_publish,
             "content_video": content_video,
             "site_build": site_build, "site_launch": site_launch,

@@ -33,6 +33,14 @@ _Last updated: 2 December 2026, overnight: Approve/Execute fix, Console truth fi
 - **Walk mode is free roam:** WASD, drag to look, Shift to run, a phone joystick, buildings block you, a door takes you inside, and a Walk/Sky toggle.
 - **Not done:** walking inside a floor up to a desk. Inside, you click the monitor instead.
 
+**Update (3 Dec):**
+- **Track A checkout.** The "Use account_id instead of company_id" message on the card was an old answer saved when the STU drafts were written, before the fix. Nothing ever asked Whop again. Now Jackson re-checks STU's checkout on every deploy and when you press **Re-check Whop** on the card:
+  - **plan found:** the real Whop link goes into all 7 STU drafts;
+  - **no plan:** the card says "No plan for Steady Trades University in Whop yet: create the plan in Whop first (visible, with a price), then press Re-check".
+  A link you set yourself always wins over Whop's. (ADR-133)
+- **"Real $ out $0.02"** is what was really paid: Claude writing that track's drafts (live AI cost). Nothing was spent on tools or ads. Each track now shows that split on the card.
+- **Next real-data improvement:** Track B's real Shopify sales are now read every hour (read only), counted once each, and they light up Home and the City. If Shopify refuses (it needs the `read_orders` permission on the app), the card's "First real sale" step says why. (ADR-134)
+
 **Three things only you can do this morning:**
 1. **First-run step: connect the Whop webhook** so the first sale shows in seconds:
    1. In Whop, add a webhook pointing to the Whop URL shown under Connections.

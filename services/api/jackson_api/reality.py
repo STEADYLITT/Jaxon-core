@@ -334,6 +334,8 @@ def whop_checkout(db, tenant_id, business_id) -> dict:
                 plans.append(p)
     except NonRetryableError as e:
         return {"error": str(e)}
+    except Exception as e:  # noqa: BLE001 - a timeout or 5xx: say so, never crash the caller
+        return {"error": f"Whop didn't answer ({type(e).__name__}); try Re-check later"}
     if not plans:
         return {"error": "Whop lists no visible plan with a purchase link for it"}
 
@@ -344,6 +346,101 @@ def whop_checkout(db, tenant_id, business_id) -> dict:
     return {"url": best["purchase_url"], "plan_id": best.get("id"),
             "price": best.get("initial_price"), "currency": best.get("currency"),
             "source": "Whop plans API"}
+
+
+NO_PRODUCT = ("No Whop product for Steady Trades University yet: create the product and a plan "
+              "in Whop first, then press Re-check")
+NO_PLAN = ("No plan for Steady Trades University in Whop yet: create the plan in Whop first "
+           "(visible, with a price), then press Re-check")
+
+
+def plain_checkout_error(err: str) -> str:
+    """What a checkout lookup problem means, in plain words (never a raw API error alone)."""
+    if "no Whop product" in err:
+        return NO_PRODUCT
+    if "no visible plan" in err:
+        return NO_PLAN
+    if "isn't connected" in err:
+        return "Whop isn't connected: set WHOP_API_KEY in Railway"
+    if err.startswith("Whop didn't answer"):
+        return err
+    return f"Whop answered: {err.removeprefix('Whop refused the ')}"
+
+
+def _doc(db, tenant_id, bid, title):
+    from .models import KnowledgeDoc
+
+    return db.scalar(select(KnowledgeDoc).where(
+        KnowledgeDoc.tenant_id == tenant_id, KnowledgeDoc.business_id == bid,
+        KnowledgeDoc.folder == "offer", KnowledgeDoc.title == title))
+
+
+def apply_checkout(db, tenant_id, bid, url: str) -> int:
+    """Put a real checkout link into the business's unposted drafts (in place of the
+    PLACEHOLDER); each edited draft is reviewed again. Returns how many changed."""
+    from .content import review
+    from .models import ContentItem
+
+    n = 0
+    for c in db.scalars(select(ContentItem).where(
+            ContentItem.tenant_id == tenant_id, ContentItem.business_id == bid,
+            ContentItem.status.in_(("draft", "in_review", "approved")))):
+        if PLACEHOLDER in (c.body or ""):
+            c.body = c.body.replace(PLACEHOLDER, url)
+            rv = review({"channel": c.channel, "title": c.title, "body": c.body,
+                         "hashtags": c.hashtags, "sponsored": c.sponsored,
+                         "assets": c.assets}, None)
+            c.review, c.approved_by, c.approved_at = rv, None, None
+            c.status = "in_review" if rv["passed"] else "draft"
+            n += 1
+    return n
+
+
+def refresh_checkout(db, tenant_id, user_id=None) -> dict:
+    """ADR-133: read STU's checkout from Whop now. A link Steady set himself always wins;
+    otherwise Whop's real plan link is saved and put into the drafts. The outcome (link or
+    plain-words reason, and when) is kept for the card."""
+    import json as _json
+
+    from .models import KnowledgeDoc
+
+    s = stu(db, tenant_id)
+    if s is None:
+        return {"ok": False, "note": f"{STU} isn't set up as a company"}
+    found = whop_checkout(db, tenant_id, s.id)
+    now = datetime.now(UTC).isoformat()
+    out = {"at": now, **({"url": found["url"], "plan_id": found.get("plan_id"),
+                          "price": found.get("price"), "currency": found.get("currency")}
+                         if found.get("url") else {"note": plain_checkout_error(found["error"])})}
+    check = _doc(db, tenant_id, s.id, "Whop checkout check")
+    if check is None:
+        check = KnowledgeDoc(tenant_id=tenant_id, business_id=s.id, folder="offer",
+                             title="Whop checkout check", body="", written_by="jackson",
+                             updated_by=user_id)
+        db.add(check)
+    check.body = _json.dumps(out)
+    changed = 0
+    link = _doc(db, tenant_id, s.id, "Checkout link")
+    if found.get("url") and (link is None or link.written_by == "whop"):
+        if link is None:
+            link = KnowledgeDoc(tenant_id=tenant_id, business_id=s.id, folder="offer",
+                                title="Checkout link", body=found["url"], written_by="whop",
+                                updated_by=user_id)
+            db.add(link)
+        else:
+            link.body = found["url"]
+        changed = apply_checkout(db, tenant_id, s.id, found["url"])
+    return {"ok": bool(found.get("url")), "drafts_updated": changed, **out}
+
+
+def last_check(db, tenant_id, bid) -> dict:
+    import json as _json
+
+    d = _doc(db, tenant_id, bid, "Whop checkout check")
+    try:
+        return _json.loads(d.body) if d is not None and d.body else {}
+    except ValueError:
+        return {}
 
 
 def stu_week_handler(ctx):
@@ -467,14 +564,19 @@ def ensure(session, tenant_id, user_id, env=os.environ) -> list[str]:
         return []
     bind_tenant(session, tenant_id)
     out = start(session, tenant_id, user_id)
+    if track_b_business(session, tenant_id) is not None:
+        out += ensure_sales(session, tenant_id, user_id)
+    if stu(session, tenant_id) is not None and os.environ.get("WHOP_API_KEY"):
+        r = refresh_checkout(session, tenant_id, user_id)  # ADR-133: never a stale answer
+        out.append("Track A checkout: " + (r.get("url") or r.get("note") or "checked"))
     session.commit()
     return out
 
 
 # --- the scoreboard ----------------------------------------------------------------------
 
-def _money_out(db, tenant_id, bid) -> int:
-    """Real money out for this business: committed spend plus live model cost (cents)."""
+def _money_out_parts(db, tenant_id, bid) -> tuple[int, int]:
+    """(spend cents, live AI cents) for this business's runs."""
     from .models import LedgerEntry, ModelUsage, WorkflowRun
 
     runs = select(WorkflowRun.id).where(WorkflowRun.tenant_id == tenant_id,
@@ -485,7 +587,13 @@ def _money_out(db, tenant_id, bid) -> int:
     micros = int(db.scalar(select(func.coalesce(func.sum(ModelUsage.cost_usd_micros), 0)).where(
         ModelUsage.tenant_id == tenant_id, ModelUsage.mode == "live",
         ModelUsage.run_id.in_(runs))) or 0)
-    return spend + round(micros / 10_000)
+    return spend, round(micros / 10_000)
+
+
+def _money_out(db, tenant_id, bid) -> int:
+    """Real money out for this business: committed spend plus live model cost (cents)."""
+    spend, ai = _money_out_parts(db, tenant_id, bid)
+    return spend + ai
 
 
 def _money_in(db, tenant_id, bid, since=None, before=None) -> tuple[int, int]:
@@ -562,7 +670,12 @@ def board(db, tenant_id) -> dict:
         p = _posts(db, tenant_id, bid) if bid else {"posted": 0, "drafts": 0,
                                                      "approved_not_posted": 0}
         sales, cents_in = _money_in(db, tenant_id, bid, since) if bid else (0, 0)
+        spend, ai = _money_out_parts(db, tenant_id, bid) if bid else (0, 0)
         return {"steps": steps, "done": sum(1 for s in steps if s["done"]),
+                "cents_out_spend": spend, "cents_out_ai": ai,
+                "out_note": (f"Real $ out is what was really paid: ${ai / 100:.2f} for Claude "
+                             f"writing this track's drafts (live AI cost) + ${spend / 100:.2f} "
+                             "spent on tools or ads" + (" (none yet)" if not spend else "")),
                 "posted": p["posted"], "drafts": p["drafts"] + p["approved_not_posted"],
                 "leads": _leads(db, tenant_id, bid) if bid else 0,
                 "sales": sales, "cents_in": cents_in,
@@ -578,8 +691,10 @@ def board(db, tenant_id) -> dict:
             RunEvent.run_id.in_(select(WorkflowRun.id).where(
                 WorkflowRun.business_id == s.id))).order_by(RunEvent.created_at.desc())
             .limit(1))
-        found = (week or {}).get("checkout") or {}
+        check = last_check(db, tenant_id, s.id)
+        found = check or (week or {}).get("checkout") or {}
         link = checkout_link(db, tenant_id, s.id) or found.get("url")
+        doc = _doc(db, tenant_id, s.id, "Checkout link")
         t = track(s.id, [], since=start_at)
         hook = whop_webhook_state(db, tenant_id)
         t["steps"] = [
@@ -590,15 +705,17 @@ def board(db, tenant_id) -> dict:
              "queued"},
             {"key": "checkout", "label": "Real Whop checkout link in the posts",
              "done": bool(link),
-             "note": link or ("PLACEHOLDER: " + (found.get("error") or "not read yet") +
-                              ". Tell Jackson where people buy")},
+             "note": link or (found.get("note") or (plain_checkout_error(found["error"])
+                                                   if found.get("error") else
+                                                   "not checked yet: press Re-check"))},
             {"key": "posted", "label": "First post really posted", "done": t["posted"] > 0},
             {"key": "lead", "label": "First verified lead", "done": t["leads"] > 0},
             {"key": "sale", "label": "First verified sale", "done": t["sales"] > 0}]
         t["done"] = sum(1 for x in t["steps"] if x["done"])
         a = {"name": STU, "business_id": str(s.id), "checkout_link": link,
-             "checkout_source": "set by Steady" if checkout_link(db, tenant_id, s.id) else
-             found.get("source"), "webhook": hook, **t,
+             "checkout_source": ("set by Steady" if doc is not None and doc.written_by != "whop"
+                                 else "Whop plans API" if link else None),
+             "checkout_checked_at": check.get("at"), "webhook": hook, **t,
              "note": "STU is starting to sell on Whop now: no sales before the test. Sales and "
                      "$ in count verified Whop/Shopify/Stripe rows since the test started; "
                      "leads count only inbound sources."}
@@ -637,7 +754,8 @@ def board(db, tenant_id) -> dict:
             {"key": "published", "label": "You published the product (checkout live)",
              "done": bool(prod and prod.status == "ACTIVE")},
             {"key": "posted", "label": "First post really posted", "done": t["posted"] > 0},
-            {"key": "sale", "label": "First real sale", "done": t["sales"] > 0}]
+            {"key": "sale", "label": "First real sale (read from Shopify's paid orders)",
+             "done": t["sales"] > 0, "note": sales_check(db, tenant_id)["note"]}]
         t["done"] = sum(1 for x in t["steps"] if x["done"])
         over = t["cents_out"] >= CAP_CENTS
         bt = {"name": b.name, "business_id": str(b.id), "opportunity_id": b.source_id,
@@ -646,7 +764,107 @@ def board(db, tenant_id) -> dict:
               "day": min(day, DAYS), "days": DAYS, "cap_cents": CAP_CENTS, "goal": GOAL,
               "stop_rule": STOP,
               "stop_now": bool(t["sales"] == 0 and (day > DAYS or over)),
-              "note": "Sales count only from a verified source (a Shopify/Whop/Stripe row); "
-                      "Jackson doesn't read Shopify orders yet, so a Shopify sale needs its "
-                      "order webhook or Steady's word.", **t}
+              "note": "Sales count only verified rows: Jackson reads the product's paid "
+                      "orders from Shopify every hour (read only).", **t}
     return {"track_a": a, "track_b": bt}
+
+
+
+# --- Track B's real sales, read from Shopify (ADR-134) ------------------------------------
+
+SALES_EVERY = timedelta(hours=1)
+
+
+def sales_handler(ctx):
+    """Read-only: Shopify's paid orders for the Track B product. Each new paid order is one
+    verified sale (a revenue row, kind actual, source shopify), recorded once, and lights up
+    Home and the City. Repeats hourly. Nothing is changed in Shopify."""
+    from sqlalchemy import select as _sel
+
+    from .city import emit
+    from .connectors.shopify import live_config
+    from .models import Business, RevenueEntry, ShopProduct
+    from .worker import TaskResult
+
+    follow = [("reality_sales", "Check Track B's Shopify sales", {},
+               {"next_attempt_at": datetime.now(UTC) + SALES_EVERY})]
+    with ctx.db_session() as db:
+        b = db.scalar(_sel(Business).where(Business.tenant_id == ctx.tenant_id,
+                                           Business.source_system == "reality_test")
+                      .order_by(Business.created_at.desc()).limit(1))
+        prod = db.scalar(_sel(ShopProduct).where(
+            ShopProduct.tenant_id == ctx.tenant_id, ShopProduct.backend == "shopify",
+            ShopProduct.opportunity_id == (uuid.UUID(b.source_id) if b else None))
+            .order_by(ShopProduct.created_at.desc()).limit(1)) if b else None
+        bid, since = (b.id, b.created_at) if b else (None, None)
+        pid = prod.external_id if prod else None
+        db.rollback()
+    if bid is None or pid is None:
+        return TaskResult({"checked": False, "note": "no Track B Shopify product yet",
+                           "summary": "Track B sales: no Shopify product yet"},
+                          follow_ups=follow)
+    if live_config() is None:
+        return TaskResult({"checked": False, "note": "Shopify isn't connected"},
+                          follow_ups=follow)
+    from .live_tiles import _shopify
+
+    try:
+        orders = _shopify().paid_orders_for(pid, since.isoformat())
+    except NonRetryableError as e:  # e.g. no read_orders scope: said plainly on the card
+        return TaskResult({"checked": False, "note": f"Shopify didn't share orders: {e}"[:300],
+                           "summary": "Track B sales: Shopify orders not readable"},
+                          follow_ups=follow)
+    new = 0
+    with ctx.db_session() as db:
+        for o in orders:
+            ref = f"shopify:{o['order_id']}:{pid}"[:300]
+            if db.scalar(_sel(RevenueEntry.id).where(RevenueEntry.tenant_id == ctx.tenant_id,
+                                                     RevenueEntry.reference == ref)):
+                continue
+            db.add(RevenueEntry(tenant_id=ctx.tenant_id, business_id=bid, kind="actual",
+                                amount_cents=o["cents"], currency=o["currency"],
+                                period=str(o["created_at"] or "")[:7] or
+                                datetime.now(UTC).strftime("%Y-%m"),
+                                source="shopify", reference=ref))
+            emit(db, ctx.tenant_id, "revenue.recorded", from_=("ceo", "steady"), payload={
+                "amount_cents": o["cents"], "source": "shopify", "reference": ref,
+                "business_id": str(bid)})
+            new += 1
+        db.commit()
+    return TaskResult({"checked": True, "orders": len(orders), "new_sales": new,
+                       "summary": f"Track B sales: {len(orders)} paid order(s) for the product, "
+                                  f"{new} new"}, follow_ups=follow)
+
+
+def ensure_sales(session, tenant_id, user_id) -> list[str]:
+    """Queue the hourly read of Track B's Shopify sales (once)."""
+    from .models import Task
+    from .runs import create_run
+
+    if session.scalar(select(Task.id).where(
+            Task.tenant_id == tenant_id, Task.kind == "reality_sales",
+            Task.status.in_(("queued", "running"))).limit(1)) is not None:
+        return []
+    create_run(session, tenant_id, user_id, {
+        "type": "REPORT", "objective": "Reality test: read Track B's real Shopify sales (hourly)",
+        "idempotency_key": f"reality-sales-{uuid.uuid4().hex}"},
+        first_task={"kind": "reality_sales", "title": "Check Track B's Shopify sales",
+                    "tool_scope": [], "input": {}})
+    return ["Track B: hourly Shopify sales check queued (read only)"]
+
+
+def sales_check(db, tenant_id) -> dict:
+    """The latest sales check's outcome, for the card."""
+    from .models import Task
+
+    row = db.execute(select(Task.status, Task.output, Task.error, Task.finished_at).where(
+        Task.tenant_id == tenant_id, Task.kind == "reality_sales",
+        Task.status.in_(("succeeded", "failed"))).order_by(Task.finished_at.desc()).limit(1)
+    ).first()
+    if row is None:
+        return {"note": "not checked yet"}
+    o = row.output or {}
+    note = (row.error or o.get("note") or
+            f"{o.get('orders', 0)} paid order(s) read from Shopify")
+    return {"at": row.finished_at.isoformat() if row.finished_at else None,
+            "checked": bool(o.get("checked")), "note": note}

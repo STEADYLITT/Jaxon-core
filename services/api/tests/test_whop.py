@@ -47,6 +47,14 @@ class FakeWhop:
              "created_at": "2026-11-21T10:00:00Z", "product_id": "prod_COURSE"},
         ]
 
+        self.plans = [
+            {"id": "plan_49", "product": {"id": "prod_COURSE",
+                                          "title": "Steady Trades University"},
+             "visibility": "visible", "initial_price": 49, "currency": "usd",
+             "purchase_url": "https://whop.com/checkout/plan_49"},
+            {"id": "plan_hidden", "product": {"id": "prod_COURSE"},
+             "visibility": "hidden", "purchase_url": "https://whop.com/checkout/plan_h"}]
+
     def __call__(self, req: httpx.Request) -> httpx.Response:
         self.calls.append(req)
         assert req.headers["authorization"] == f"Bearer {KEY}"
@@ -63,14 +71,7 @@ class FakeWhop:
                 {"id": "prod_COURSE", "title": "Steady Trades University"},
                 {"id": "prod_OTHER", "title": "Something else"}], "page_info": {}})
         if p == "/api/v1/plans":
-            return httpx.Response(200, json={"data": [
-                {"id": "plan_49", "product": {"id": "prod_COURSE",
-                                              "title": "Steady Trades University"},
-                 "visibility": "visible", "initial_price": 49, "currency": "usd",
-                 "purchase_url": "https://whop.com/checkout/plan_49"},
-                {"id": "plan_hidden", "product": {"id": "prod_COURSE"},
-                 "visibility": "hidden", "purchase_url": "https://whop.com/checkout/plan_h"}],
-                "page_info": {}})
+            return httpx.Response(200, json={"data": self.plans, "page_info": {}})
         if p == "/api/v1/accounts/me":
             return httpx.Response(200, json={"id": "biz_steady", "title": "Steady Trades"})
         if p == "/api/v1/memberships":

@@ -219,3 +219,163 @@ def test_track_a_uses_the_real_whop_checkout_and_has_no_whop_history(
     assert "past_sales" not in a  # ADR-128: no Whop history is implied
     steps = {x["key"]: x for x in a["steps"]}
     assert not steps["webhook"]["done"] and "WHOP_WEBHOOK_SECRET" in steps["webhook"]["note"]
+
+
+def test_checkout_recheck_says_create_the_plan_then_fills_the_drafts(
+        client, world, h, owner_db, maker, drain, whop, monkeypatch):  # noqa: F811
+    """ADR-133: the card shows the latest Whop check in plain words, never a stale API error.
+    With no STU plan in Whop it says to create the plan first; after Re-check finds the
+    plan, the drafts carry the real link. Real $ out is explained."""
+    from jackson_api.models import RunEvent
+
+    monkeypatch.delenv("NETLIFY_AUTH_TOKEN", raising=False)
+    stu = courses_biz(owner_db, world, name="Steady Trades University")
+    plans, whop.plans = whop.plans, []  # no plan for STU in Whop yet
+    client.post(f"/tenants/{world.tenant_a}/app/reality/start", headers=h)
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(2):
+        w.run_once()
+    posts = owner_db.scalars(select(ContentItem).where(ContentItem.business_id == stu)).all()
+    assert posts and all(R.PLACEHOLDER in p.body for p in posts)
+    # an old run stored Whop's old error: the card must not show it once a check exists
+    ev = owner_db.scalar(select(RunEvent).where(RunEvent.type == "reality.stu_week",
+                                                RunEvent.tenant_id == world.tenant_a))
+    ev.data = {**ev.data, "checkout": {"error": "Whop refused the product list: Use "
+                                                "account_id instead of company_id"}}
+    owner_db.commit()
+    r = client.post(f"/tenants/{world.tenant_a}/app/reality/checkout/refresh", headers=h)
+    assert r.status_code == 200 and r.json()["ok"] is False
+    assert "create the plan in Whop first" in r.json()["note"]
+    a = client.get(f"/tenants/{world.tenant_a}/app/reality", headers=h).json()["track_a"]
+    note = {x["key"]: x for x in a["steps"]}["checkout"]["note"]
+    assert "create the plan in Whop first" in note and "company_id" not in note
+    assert "Real $ out is what was really paid" in a["out_note"]
+    assert a["cents_out_ai"] + a["cents_out_spend"] == a["cents_out"]
+    # Steady creates the plan in Whop, presses Re-check: the drafts carry the real link
+    whop.plans = plans
+    r = client.post(f"/tenants/{world.tenant_a}/app/reality/checkout/refresh", headers=h)
+    assert r.json()["url"] == "https://whop.com/checkout/plan_49"
+    assert r.json()["drafts_updated"] == len(posts)
+    owner_db.expire_all()
+    assert all("https://whop.com/checkout/plan_49" in p.body for p in owner_db.scalars(
+        select(ContentItem).where(ContentItem.business_id == stu)))
+    a = client.get(f"/tenants/{world.tenant_a}/app/reality", headers=h).json()["track_a"]
+    steps = {x["key"]: x for x in a["steps"]}
+    assert steps["checkout"]["done"] and a["checkout_source"] == "Whop plans API"
+    # a link Steady sets himself always wins over Whop's
+    client.post(f"/tenants/{world.tenant_a}/app/reality/checkout", headers=h,
+                json={"business_id": str(stu), "url": "https://steady.example/enroll"})
+    client.post(f"/tenants/{world.tenant_a}/app/reality/checkout/refresh", headers=h)
+    a = client.get(f"/tenants/{world.tenant_a}/app/reality", headers=h).json()["track_a"]
+    assert a["checkout_link"] == "https://steady.example/enroll"
+    assert a["checkout_source"] == "set by Steady"
+
+
+class FakeShop:
+    def __init__(self, orders=None, error=None):
+        self.orders, self.error, self.calls = orders or [], error, 0
+
+    def paid_orders_for(self, product_id, since_iso):
+        self.calls += 1
+        if self.error:
+            raise R.NonRetryableError(self.error)
+        return [o for o in self.orders if o["product"] == product_id]
+
+
+def track_b_with_product(owner_db, world):
+    from jackson_api.models import ShopProduct
+
+    oid = idea(owner_db, world, "Estimating mini-course", "courses", 29)
+    b = Business(tenant_id=world.tenant_a, name="Estimating mini-course", kind="digital_product",
+                 line="courses", source_system="reality_test", source_id=oid, autonomy_level=1)
+    owner_db.add(b)
+    owner_db.flush()
+    owner_db.add(ShopProduct(tenant_id=world.tenant_a, business_id=b.id, backend="shopify",
+                             store="s.myshopify.com", external_id="gid://shopify/Product/7",
+                             handle="estimating", title="Estimating mini-course",
+                             price_cents=2900, status="ACTIVE", admin_url="https://admin/7",
+                             opportunity_id=uuid.UUID(oid), payload={}))
+    owner_db.commit()
+    return b
+
+
+def test_track_b_real_sales_are_read_from_shopify_orders_once(client, world, h, owner_db, maker,
+                                                              drain, monkeypatch):
+    """ADR-134: Jackson reads the product's paid orders from Shopify (read only); each paid
+    order is one verified sale, recorded once, and lights up Home and the City."""
+    from jackson_api import live_tiles
+    from jackson_api.connectors import shopify as S
+    from jackson_api.models import Event
+
+    b = track_b_with_product(owner_db, world)
+    shop = FakeShop([
+        {"order_id": "gid://shopify/Order/1", "name": "#1001", "created_at": "2026-12-03T10:00:00Z",
+         "cents": 2900, "currency": "USD", "product": "gid://shopify/Product/7"},
+        {"order_id": "gid://shopify/Order/2", "name": "#1002", "created_at": "2026-12-03T11:00:00Z",
+         "cents": 999, "currency": "USD", "product": "gid://shopify/Product/OTHER"}])
+    monkeypatch.setattr(S, "live_config", lambda: {"domain": "s.myshopify.com", "auth": "token"})
+    monkeypatch.setattr(live_tiles, "_shopify", lambda: shop)
+    uid = owner_db.scalar(select(User.id).where(User.auth_subject == world.alice))
+    assert R.ensure_sales(owner_db, world.tenant_a, uid)
+    owner_db.commit()
+    assert R.ensure_sales(owner_db, world.tenant_a, uid) == []  # once
+    w = Worker(maker, retry_base_seconds=0)
+    w.run_once()
+    owner_db.execute(Task.__table__.update().where(Task.kind == "reality_sales",
+                                                   Task.status == "queued")
+                     .values(next_attempt_at=R.datetime.now(R.UTC)))
+    owner_db.commit()
+    w.run_once()  # the next hourly check finds the same order: still one sale
+    rows = owner_db.scalars(select(RevenueEntry).where(RevenueEntry.business_id == b.id)).all()
+    assert [(r.source, r.kind, r.amount_cents) for r in rows] == [("shopify", "actual", 2900)]
+    assert owner_db.scalar(select(Event).where(Event.tenant_id == world.tenant_a,
+                                               Event.type == "revenue.recorded")) is not None
+    t = client.get(f"/tenants/{world.tenant_a}/app/reality", headers=h).json()["track_b"]
+    assert t["sales"] == 1 and t["cents_in"] == 2900
+    sale = {s["key"]: s for s in t["steps"]}["sale"]
+    assert sale["done"] and "1 paid order(s) read from Shopify" in sale["note"]
+    assert shop.calls == 2
+
+
+def test_track_b_sales_check_says_why_when_shopify_refuses(client, world, h, owner_db, maker,
+                                                          drain, monkeypatch):
+    from jackson_api import live_tiles
+    from jackson_api.connectors import shopify as S
+
+    track_b_with_product(owner_db, world)
+    monkeypatch.setattr(S, "live_config", lambda: {"domain": "s.myshopify.com", "auth": "token"})
+    monkeypatch.setattr(live_tiles, "_shopify", lambda: FakeShop(
+        error="Shopify GraphQL error: Access denied for orders field (read_orders)"))
+    uid = owner_db.scalar(select(User.id).where(User.auth_subject == world.alice))
+    R.ensure_sales(owner_db, world.tenant_a, uid)
+    owner_db.commit()
+    Worker(maker, retry_base_seconds=0).run_once()
+    t = client.get(f"/tenants/{world.tenant_a}/app/reality", headers=h).json()["track_b"]
+    note = {s["key"]: s for s in t["steps"]}["sale"]["note"]
+    assert "Shopify didn't share orders" in note and "read_orders" in note
+
+
+def test_paid_orders_parser_reads_the_real_shape():
+    from jackson_api.connectors.shopify import ShopifyAdmin
+
+    body = {"data": {"orders": {"edges": [{"node": {
+        "id": "gid://shopify/Order/9", "name": "#9", "createdAt": "2026-12-03T00:00:00Z",
+        "displayFinancialStatus": "PAID", "lineItems": {"edges": [
+            {"node": {"quantity": 1, "product": {"id": "gid://shopify/Product/7"},
+                      "originalTotalSet": {"shopMoney": {"amount": "29.00",
+                                                         "currencyCode": "USD"}}}},
+            {"node": {"quantity": 1, "product": {"id": "gid://shopify/Product/8"},
+                      "originalTotalSet": {"shopMoney": {"amount": "5.00",
+                                                         "currencyCode": "USD"}}}}]}}}],
+        "pageInfo": {"hasNextPage": False, "endCursor": None}}}}
+    seen = {}
+
+    def handler(req):
+        seen["q"] = json.loads(req.content)["variables"]["q"]
+        return httpx.Response(200, json=body)
+    api = ShopifyAdmin("s.myshopify.com", "tok", client=httpx.Client(
+        transport=httpx.MockTransport(handler)))
+    out = api.paid_orders_for("gid://shopify/Product/7", "2026-12-02T08:00:00+00:00")
+    assert out == [{"order_id": "gid://shopify/Order/9", "name": "#9",
+                    "created_at": "2026-12-03T00:00:00Z", "cents": 2900, "currency": "USD"}]
+    assert seen["q"] == "financial_status:paid created_at:>=2026-12-02"
