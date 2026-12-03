@@ -196,6 +196,7 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
         "connected": _connected(db, tenant_id),  # ADR-077: LIVE outside services
         "system": _system(db, tenant_id),  # ADR-086: deploy + worker health
         "ai_spend": _ai_spend(db, tenant_id),  # ADR-087: real ModelUsage vs the budget
+        "next_action": _next(db, tenant_id),  # ADR-140: ONE thing for Steady to do next
         "hud": {
             "waiting_on_yes": _waiting(db, tenant_id),  # ADR-073: always on screen
             "agents_online": sum(1 for a in agent_rows if a["online"]),
@@ -219,6 +220,21 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
         "companies": _companies(db, tenant_id),
         "meetings": _meetings(db, tenant_id),
     }
+
+
+def _next(db, tenant_id) -> dict | None:
+    from .reality import next_action
+
+    try:
+        with db.begin_nested():  # a failure here must not abort the snapshot's transaction
+            n = next_action(db, tenant_id)
+    except Exception:  # noqa: BLE001 - the City must render even if this can't be worked out
+        return None
+    return {"text": n["text"], "who": n["who"], "key": n["key"], "track": n["track"],
+            "done": n["done"], "total": n["total"],
+            "url": (f"/console#{n['where']['tab']}/{n['where']['anchor']}"
+                    if n.get("where") else "/console"),
+            "where": n["where"]["label"] if n.get("where") else None}
 
 
 MEETING_MIN = 15

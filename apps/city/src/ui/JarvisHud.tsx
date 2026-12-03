@@ -15,7 +15,7 @@ function Arc({ className }: { className: string }) {
   );
 }
 
-export function JarvisHud() {
+export function JarvisHud({ listShown = false }: { listShown?: boolean }) {
   const s = useCity((st) => st.snapshot);
   const share = useCity((st) => st.shareToken);
   const [clock, setClock] = useState(() => new Date());
@@ -36,6 +36,16 @@ export function JarvisHud() {
           <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="28" /></svg>
           <b className="v">{yes}</b><span className="k">waiting on your yes</span>
         </button>
+      )}
+      {!share && !listShown && s.next_action && (
+        <a className={`jv-next who-${s.next_action.who}`} href={s.next_action.url}
+          data-next={s.next_action.key}
+          title={s.next_action.where ? `Opens ${s.next_action.where} in the Console` : undefined}>
+          <span className="k">{s.next_action.who === "steady" ? "DO THIS NEXT"
+            : s.next_action.who === "jackson" ? "NOTHING FOR YOU YET" : "NOTHING TO DO"}
+            {s.next_action.total ? ` · ${s.next_action.done}/${s.next_action.total}` : ""}</span>
+          <span className="t">{s.next_action.text}</span>
+        </a>
       )}
       {!share && s.connected && (
         <details className="live-drawer" id="live-drawer" data-live={s.connected.map((c) => c.id).join(",")}>

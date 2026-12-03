@@ -868,3 +868,105 @@ def sales_check(db, tenant_id) -> dict:
             f"{o.get('orders', 0)} paid order(s) read from Shopify")
     return {"at": row.finished_at.isoformat() if row.finished_at else None,
             "checked": bool(o.get("checked")), "note": note}
+
+
+# --- ADR-140: ONE next action for Steady ------------------------------------------------
+
+WHERE = {"reality": {"tab": "home", "anchor": "reality44", "label": "Reality Test card (Home)"},
+         "posts": {"tab": "home", "anchor": "posts44", "label": "Posts (Home)"},
+         "connections": {"tab": "more", "anchor": "cx-h", "label": "Connections (More)"},
+         "livedata": {"tab": "more", "anchor": "wh", "label": "Whop webhook (More > Live data)"},
+         "approvals": {"tab": "more", "anchor": "ap-h", "label": "Approvals (More)"},
+         "safety": {"tab": "more", "anchor": "safety", "label": "Global Stop (More)"}}
+
+
+def _step(key, done, who, text, where=None, track=None, link=None) -> dict:
+    """One step on the road to the first real sale. who: steady (only he can do it),
+    jackson (Jackson is on it), wait (nothing to do but wait for a buyer)."""
+    return {"key": key, "done": bool(done), "who": who, "text": text, "track": track,
+            "where": WHERE.get(where) if where else None, "link": link}
+
+
+def first_sale_steps(db, tenant_id, b: dict | None = None) -> list[dict]:
+    """Every step to the first real sale, in order, each done or not from real rows."""
+    from .connectors import social
+    from .models import Tenant
+
+    b = b if b is not None else board(db, tenant_id)
+    t = db.get(Tenant, tenant_id)
+    out = [_step("stop", not (t and t.stopped_at), "steady",
+                 "Global Stop is on, so nothing runs. Resume in the Console when you're ready.",
+                 "safety")]
+    a, tb = b.get("track_a"), b.get("track_b")
+    if a is None and tb is None:
+        out.append(_step("start", False, "steady",
+                         "Press \"Start the reality test\" on Home so Jackson starts working "
+                         "towards a first sale.", "reality"))
+        return out
+    posting = social.configured()
+    if a is not None:
+        st = {s["key"]: s for s in a["steps"]}
+        hook = a.get("webhook") or {}
+        out.append(_step("webhook_secret", hook.get("secret_set"), "steady",
+                         "In Whop, add a webhook pointing at the Whop URL shown on Connections, "
+                         "copy its secret, and paste it into Railway as WHOP_WEBHOOK_SECRET.",
+                         "connections", "A"))
+        out.append(_step("webhook_test", hook.get("verified"), "steady",
+                         "Press \"Send a test event\" under Whop webhook to prove Whop reaches "
+                         "Jackson (then the first sale shows within seconds).", "livedata", "A"))
+        out.append(_step("plan", st.get("checkout", {}).get("done"), "steady",
+                         "Create STU's plan in Whop (visible, with a price), then press "
+                         "\"Re-check Whop\" on the Reality Test card.", "reality", "A"))
+        out.append(_step("drafts", st.get("posts", {}).get("done"), "jackson",
+                         "Nothing for you: Jackson is drafting STU's week of posts.",
+                         "posts", "A"))
+        out.append(_step("channel", posting, "steady",
+                         "Set UPLOADPOST_API_KEY and UPLOADPOST_USER in Railway and connect "
+                         "Facebook inside Upload-Post, so an approved post really goes out.",
+                         "connections", "A"))
+        out.append(_step("post", a.get("posted", 0) > 0, "steady",
+                         "Open Posts, read one STU draft and press \"Post now\" (that is your "
+                         "approval).", "posts", "A"))
+        out.append(_step("sale", a.get("sales", 0) > 0, "wait",
+                         "Nothing to do: the posts are out. The first Whop sale shows on Home "
+                         "and in the City within seconds.", "reality", "A"))
+    if tb is not None:
+        st = {s["key"]: s for s in tb["steps"]}
+        shop = st.get("shopify", {})
+        waiting = "approval" in str(shop.get("note") or "")
+        out.append(_step("b_shopify", shop.get("done"), "steady" if waiting else "jackson",
+                         f"Approve Track B's Shopify DRAFT product ({tb['name']}) in Approvals."
+                         if waiting else f"Nothing for you: Jackson is preparing {tb['name']}'s "
+                         "Shopify draft.", "approvals" if waiting else "reality", "B"))
+        out.append(_step("b_publish", st.get("published", {}).get("done"), "steady",
+                         f"Publish {tb['name']}'s product in Shopify (it is still a draft), so "
+                         "its checkout works.", "reality", "B",
+                         link=shop.get("note") if str(shop.get("note") or "").startswith(
+                             "https://") else None))
+        out.append(_step("b_post", tb.get("posted", 0) > 0, "steady",
+                         f"Open Posts and press \"Post now\" on one of {tb['name']}'s drafts.",
+                         "posts", "B"))
+        out.append(_step("b_sale", tb.get("sales", 0) > 0, "wait",
+                         "Nothing to do: Jackson reads Shopify's paid orders every hour.",
+                         "reality", "B"))
+    return out
+
+
+def next_action(db, tenant_id, b: dict | None = None) -> dict:
+    """The ONE thing for Steady to do next, in plain words. A step only Steady can do comes
+    first (in road order); if none is left, what Jackson is doing or that it's a wait."""
+    steps = first_sale_steps(db, tenant_id, b)
+    open_ = [s for s in steps if not s["done"]]
+    total = len([s for s in steps if s["key"] != "stop"])
+    done = sum(1 for s in steps if s["done"] and s["key"] != "stop")
+    if any(s["track"] == "A" and s["key"] == "sale" and s["done"] for s in steps) or any(
+            s["key"] == "b_sale" and s["done"] for s in steps):
+        return {"text": "First real sale is in. Nothing to do: Jackson keeps the posts going.",
+                "who": "wait", "key": "sold", "where": WHERE["reality"], "track": None,
+                "done": done, "total": total, "link": None}
+    pick = (next((s for s in open_ if s["who"] == "steady"), None)
+            or next(iter(open_), None))
+    if pick is None:
+        return {"text": "Nothing to do right now.", "who": "wait", "key": "none",
+                "where": None, "track": None, "done": done, "total": total, "link": None}
+    return {**pick, "done": done, "total": total}

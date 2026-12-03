@@ -65,8 +65,9 @@ def _daily_run(db, tenant_id):
 def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     """ADR-104: the Jackson app's Home: top message, KPI tiles, recent activity."""
     from .app44 import home as h
+    from .reality import next_action
 
-    return h(db, tenant_id)
+    return {**h(db, tenant_id), "next": next_action(db, tenant_id)}  # ADR-140
 
 
 @router.get("/tenants/{tenant_id}/app/ideas")

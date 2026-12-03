@@ -843,3 +843,23 @@ html[data-city-idle="1"] .idle-note { display: block; }
 #ask44 button { min-height: 40px; padding: 0 16px; font: inherit; cursor: pointer; }
 #ask44 button.ok { background: #38e8ff; color: #04121c; border: 0; font-weight: 700; }
 #ask44 button.cancel { background: transparent; color: #cfe3f5; border: 1px solid rgba(56, 232, 255, 0.35); }
+
+/* ADR-140: the ONE next action for Steady, top centre (links to the Console) */
+/* top-left, under the LIVE pill: clear of the HUD stats and of Jarvis's hub orb (top centre) */
+.jv-next { pointer-events: auto; position: absolute; z-index: 6; left: 16px;
+  top: max(116px, calc(env(safe-area-inset-top) + 108px)); width: min(380px, calc(100vw - 32px));
+  display: grid; gap: 2px; padding: 8px 14px; border-radius: 12px; text-decoration: none;
+  background: rgba(24, 16, 2, 0.94); border: 1px solid rgba(255, 176, 32, 0.6);
+  box-shadow: 0 0 18px rgba(255, 176, 32, 0.18); color: #ffe7b0; }
+.jv-next .k { font-size: 0.6rem; letter-spacing: 0.16em; font-weight: 700; color: #ffb020; }
+.jv-next .t { font-size: 0.86rem; line-height: 1.35; color: #fff3d6; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.jv-next.who-jackson, .jv-next.who-wait { background: rgba(2, 16, 26, 0.94);
+  border-color: rgba(56, 232, 255, 0.45); box-shadow: none; }
+.jv-next.who-jackson .k, .jv-next.who-wait .k { color: #5ee7ff; }
+.jv-next.who-jackson .t, .jv-next.who-wait .t { color: #d8f6ff; }
+@media (max-width: 599px) {
+  .jv-next { left: 10px; right: 10px; transform: none; width: auto;
+    top: max(172px, calc(env(safe-area-inset-top) + 164px)); padding: 7px 11px; }
+  .jv-next .t { font-size: 0.8rem; }
+}

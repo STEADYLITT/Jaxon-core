@@ -1,6 +1,18 @@
 # Jackson OS: status
 
-_Last updated: 4 December 2026, morning: overnight connections audit, hands-off patterns, 15 proposed agents, Firecrawl, and the Telegram/Discord gateway. Earlier lists are below._
+_Last updated: 4 December 2026, daytime: "Do this next" on Home and in the City. The overnight brief and the key list are below._
+
+## Dec 4
+
+- **Do this next (ADR-140):** Home starts with ONE instruction for you, in plain words, with a **Go** button to the right place. The City shows the same instruction in a strip at the top. It follows the road to the first sale, in this order:
+  1. the Whop webhook secret;
+  2. "Send a test event";
+  3. STU's Whop plan;
+  4. Upload-Post;
+  5. press "Post now";
+  6. wait for the sale. Track B's steps come after these.
+
+  The instruction changes as soon as a step is done. Screenshots: `docs/console-shots/140-next-action/`.
 
 ## Morning brief (4 December): what I built overnight
 

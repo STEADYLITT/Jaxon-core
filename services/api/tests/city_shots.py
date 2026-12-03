@@ -2233,3 +2233,49 @@ def test_gateway_shots(client, world, make_token, maker, owner_db, drain, where,
         page.wait_for_timeout(300)
         page.screenshot(path=str(OUT / f"{where}-chat-gateway.png"))
         assert not errors, errors
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_next_action_shots(client, world, make_token, maker, owner_db, drain, where,
+                           monkeypatch):
+    """ADR-140: ONE next action for Steady on the Reality Test card (Home) and in the City.
+    STU is started, the Whop webhook secret isn't set yet: that's the next thing to do."""
+    from test_console_ui import console
+    from test_whop import courses_biz
+
+    out = OUT
+    out.mkdir(parents=True, exist_ok=True)
+    for v in ("WHOP_WEBHOOK_SECRET", "UPLOADPOST_API_KEY", "NETLIFY_AUTH_TOKEN",
+              "ANTHROPIC_API_KEY"):
+        monkeypatch.delenv(v, raising=False)
+    seed(owner_db, world, maker)
+    courses_biz(owner_db, world, name="Steady Trades University")
+    h = auth(make_token, world.alice)
+    client.post(f"/tenants/{world.tenant_a}/app/reality/start", headers=h)
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(2):
+        w.run_once()
+    w.city_heartbeat()
+    vp = {"width": 390, "height": 844} if where == "phone" else {"width": 1440, "height": 900}
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.evaluate("location.hash = 'home'")
+        page.wait_for_selector("#reality44 #next44[data-key=webhook_secret]")
+        assert "WHOP_WEBHOOK_SECRET" in page.inner_text("#next44")
+        page.wait_for_selector("#reality44 [data-track=a]")
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(out / f"{where}-home-next-action.png"))
+        page.click("#next44 .nx-go a")  # Go: Connections (More), scrolled to it
+        page.wait_for_selector("body[data-tab=more]")
+        page.wait_for_timeout(1500)
+        assert page.evaluate(
+            "Math.abs(document.getElementById('cx-h').getBoundingClientRect().top) < 200")
+        assert not errors, errors
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), query="?fxslow", **kw) as (page, problems):
+        nx = page.wait_for_selector(".jv-next[data-next=webhook_secret]", timeout=30_000)
+        assert "WHOP_WEBHOOK_SECRET" in nx.inner_text()
+        assert nx.get_attribute("href") == "/console#more/cx-h"
+        page.wait_for_timeout(5000)
+        page.screenshot(path=str(out / f"{where}-city-next-action.png"))
+        assert not [p for p in problems if "WebGL" not in p], problems

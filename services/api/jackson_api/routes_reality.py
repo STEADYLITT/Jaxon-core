@@ -16,7 +16,16 @@ router = APIRouter(tags=["reality"])
 
 @router.get("/tenants/{tenant_id}/app/reality")
 def get_reality(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
-    return {**R.board(db, tenant_id), "ranking": R.rank(db, tenant_id)}
+    b = R.board(db, tenant_id)
+    return {**b, "ranking": R.rank(db, tenant_id), "next": R.next_action(db, tenant_id, b)}
+
+
+@router.get("/tenants/{tenant_id}/app/next")
+def get_next(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
+    """ADR-140: the ONE next action for Steady, and every step to the first sale."""
+    b = R.board(db, tenant_id)
+    return {"next": R.next_action(db, tenant_id, b),
+            "steps": R.first_sale_steps(db, tenant_id, b)}
 
 
 @router.post("/tenants/{tenant_id}/app/reality/start")
