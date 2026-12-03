@@ -2190,3 +2190,26 @@ def test_operating_shots(client, world, make_token, maker, owner_db, drain, wher
         page.screenshot(path=str(out / f"{where}-ops-why-playbook.png"),
                         full_page=where == "phone")
         assert not errors, errors
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_agency_proposals_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-137: the agency-agents proposals wait at the Agent Factory (drafts only)."""
+    from test_city_ui import click3d
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    alice = auth(make_token, world.alice)
+    added = client.post(f"/tenants/{world.tenant_a}/agents/import-agency",
+                        headers=alice).json()["added"]
+    assert len(added) == 15
+    Worker(maker).city_heartbeat()
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), query="?fxslow", **kw) as (page, problems):
+        page.wait_for_selector(".label.factory", state="attached", timeout=30_000)
+        click3d(page, "agent-factory")
+        page.wait_for_selector("[data-panel=factory] [data-draft=growth-hacker]")
+        page.wait_for_timeout(6000)
+        page.screenshot(path=str(OUT / f"{where}-agency-proposals.png"))
+        assert not [p for p in problems if "WebGL" not in p], problems

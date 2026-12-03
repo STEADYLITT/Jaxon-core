@@ -411,6 +411,18 @@ def test_apify(ctx: dict) -> dict:
             "access": "runs only after you approve each run's cost cap"}
 
 
+def test_firecrawl(ctx: dict) -> dict:
+    """Read-only: the key works and how many credits are left (nothing is read or paid)."""
+    from .connectors.firecrawl import Firecrawl, daily_limit
+
+    try:
+        d = Firecrawl(os.environ["FIRECRAWL_API_KEY"].strip(), client=_new_client()).credits()
+    except Exception as e:  # noqa: BLE001
+        raise TestFailed(str(e)) from None
+    return {"credits_left": d.get("remaining_credits"), "daily_cap_calls": daily_limit(),
+            "access": "read-only page reading and search, capped per call and per day"}
+
+
 def test_discord(ctx: dict) -> dict:
     from .connectors.community import Discord
 
@@ -710,6 +722,11 @@ CONNECTORS = [
               without='Jarvis answers in text only (no spoken replies in the City)'),
     Connector("research", "Web research (Apify)", ["APIFY_TOKEN"], test=test_apify,
               without='no Google search research (scans use YouTube and the pages you link)'),
+    Connector("firecrawl", "Page research (Firecrawl)", ["FIRECRAWL_API_KEY"],
+              optional=["FIRECRAWL_DAILY_CALLS", "FIRECRAWL_CENTS_PER_CALL"],
+              test=test_firecrawl,
+              note="read-only; about 1-2 cents a call (ESTIMATE), at most 100 calls a day",
+              without='no Firecrawl page research (Jackson reads only the pages you link)'),
     Connector("discord", "Discord (roles, announcements)",
               ["DISCORD_BOT_TOKEN", "DISCORD_GUILD_ID", "DISCORD_MEMBER_ROLE_ID"],
               optional=["DISCORD_ANNOUNCE_CHANNEL_ID"], test=test_discord,

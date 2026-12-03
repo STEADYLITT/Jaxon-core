@@ -64,6 +64,39 @@ def ensure_connector_grants(session, tenant_id: str, owner_subject: str) -> list
                                data={"tool": "shopify.drafts",
                                      "via": "host configuration (SHOPIFY_* variables)"}))
         added.append("shopify.drafts")
+    import os as _os
+
+    if _os.environ.get("FIRECRAWL_API_KEY") and session.scalar(select(ToolGrant.id).where(
+            ToolGrant.tenant_id == tid, ToolGrant.tool_name == "web.firecrawl",
+            ToolGrant.status == "active")) is None:  # ADR-137: read-only, capped
+        g = ToolGrant(tenant_id=tid, tool_name="web.firecrawl", status="active", config={},
+                      granted_by=owner.id)
+        session.add(g)
+        session.flush()
+        session.add(AuditEvent(tenant_id=tid, actor_user_id=owner.id, action="tool.granted",
+                               entity_type="ToolGrant", entity_id=g.id,
+                               data={"tool": "web.firecrawl",
+                                     "via": "host configuration (FIRECRAWL_API_KEY)"}))
+        added.append("web.firecrawl")
+    session.commit()
+    return added
+
+
+def ensure_agency_proposals(session, tenant_id: str, owner_subject: str) -> list[str]:
+    """ADR-137: seed the agency-agents proposals once (drafts only; nothing runs until the
+    owner evaluates and approves one). Returns the names added this time."""
+    import uuid as _uuid
+
+    from sqlalchemy import select
+
+    from .agency_agents import seed
+    from .db import bind_tenant
+    from .models import User
+
+    tid = _uuid.UUID(tenant_id)
+    bind_tenant(session, tid)
+    owner = session.scalar(select(User).where(User.auth_subject == owner_subject))
+    added = seed(session, tid, owner.id)
     session.commit()
     return added
 
@@ -95,9 +128,12 @@ def run(env=os.environ) -> dict:
         with make_sessionmaker(app_url)() as s:
             done["owner"] = str(seed_owner(s, email, subject))
             done["grants"] = ensure_connector_grants(s, done["owner"], subject)
+            done["proposed"] = ensure_agency_proposals(s, done["owner"], subject)
         print(f"owner: ready (tenant {done['owner']})")
         for g in done["grants"]:
             print(f"connector: {g} enabled for the owner's workspace (drafts only)")
+        if done["proposed"]:
+            print(f"agents: {len(done['proposed'])} proposals waiting in the Agent Factory")
         try:  # ADR-091: a real scan on deploy, and the daily scan, without asking to spend
             from sqlalchemy import select
 

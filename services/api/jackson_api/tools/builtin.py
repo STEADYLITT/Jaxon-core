@@ -199,3 +199,45 @@ register(ToolSpec(
     input_model=BrowserIn, category=Category.SANDBOX_CHANGE, run=_shopify_via_ctx,
     idempotent=True, mode="mock",
     verification="read back after create: product must still be DRAFT with the same handle"))
+
+
+# --- web.firecrawl: capped, read-only page reading / web search (ADR-137) -----------------
+
+class FirecrawlIn(BaseModel):
+    url: str | None = Field(default=None, min_length=8, max_length=2000)
+    query: str | None = Field(default=None, min_length=3, max_length=300)
+
+
+def _firecrawl(args: FirecrawlIn, env: ToolEnv) -> dict:
+    """One page (url) or one search (query, top 5 results), as clean text. MOCK, with no
+    content, when FIRECRAWL_API_KEY isn't set. A grant may limit pages to allowed_domains."""
+    from ..connectors import firecrawl as F
+
+    if bool(args.url) == bool(args.query):
+        raise NonRetryableError("give exactly one of url or query")
+    if args.url:
+        parsed = urlparse(args.url)
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            raise NonRetryableError("only http(s) URLs are allowed")
+        allowed = [d.lower() for d in env.grant_config.get("allowed_domains", [])]
+        host = parsed.hostname.lower()
+        if allowed and not any(host == d or host.endswith("." + d) for d in allowed):
+            raise NonRetryableError(f"domain {host} is not on this grant's allowlist")
+    return F.run(args.url, args.query)
+
+
+def _firecrawl_cents() -> int:
+    """Reserved from the run's budget per call; 0 in MOCK (no key: nothing can be spent)."""
+    from ..connectors.firecrawl import cents_per_call, configured
+
+    return cents_per_call() if configured() else 0
+
+
+register(ToolSpec(
+    name="web.firecrawl",
+    description="Read one web page as clean text, or search the web and read the top 5 "
+                "results, via Firecrawl (read-only; capped per call and per day; MOCK with no "
+                "content until FIRECRAWL_API_KEY is set).",
+    input_model=FirecrawlIn, category=Category.READ, run=_firecrawl, timeout_s=60,
+    cost_cents=_firecrawl_cents(),
+    verification="every result keeps its source URL; caller cross-checks facts"))
