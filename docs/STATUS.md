@@ -35,6 +35,7 @@ _Last updated: 4 December 2026, daytime: "Do this next" on Home and in the City.
   9. the sale.
 
   Each step shows ✓ or ✗ from real data, who it's for, and a Go link. To get there, press **Every step** under "Do this next" on Home. Screenshots: `docs/console-shots/142-first-sale-check/`.
+- **Run history (ADR-143):** In the City, Jarvis → **Second Brain** now has a **Run history** search box. It shows everything Jackson ever did, newest first. Each run has a summary built from its real rows: the outcome, its steps, the result, and any problem or needed yes. Typing a word (for example "netlify") finds every run that mentions it in its goal, company, steps, results or errors. Screenshots: `docs/console-shots/143-run-history/`.
 
 ## Morning brief (4 December): what I built overnight
 

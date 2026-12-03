@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { api } from "../lib/api";
 import { NODE_COLOR, NODE_SIZE, layout, type Brain, type BrainNode } from "../lib/brain";
 import { useCity } from "../lib/store";
+import { RunHistory } from "./RunHistory";
 
 function Graph({ g, pos, pick, picked }: {
   g: Brain; pos: Map<string, [number, number, number]>; pick(n: BrainNode): void; picked: string | null;
@@ -126,6 +127,7 @@ export function SecondBrain() {
             )}
           </>
         )}
+        <RunHistory />
       </div>
     </aside>
   );
