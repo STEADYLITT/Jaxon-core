@@ -23,6 +23,18 @@ _Last updated: 4 December 2026, daytime: "Do this next" on Home and in the City.
   - A link you typed yourself always wins.
 
   Screenshots: `docs/console-shots/141-payments/`.
+- **First-sale check (ADR-142):** **More** now opens with **First real sale: what's left**. It lists every step between today and the first real sale, in order:
+  1. Claude;
+  2. the Whop webhook secret;
+  3. the Whop test event;
+  4. where STU sells;
+  5. the real checkout link;
+  6. the drafts;
+  7. Upload-Post;
+  8. your Post-now approval;
+  9. the sale.
+
+  Each step shows ✓ or ✗ from real data, who it's for, and a Go link. To get there, press **Every step** under "Do this next" on Home. Screenshots: `docs/console-shots/142-first-sale-check/`.
 
 ## Morning brief (4 December): what I built overnight
 

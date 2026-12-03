@@ -886,14 +886,27 @@ WHERE = {"reality": {"tab": "home", "anchor": "reality44", "label": "Reality Tes
          "connections": {"tab": "more", "anchor": "cx-h", "label": "Connections (More)"},
          "livedata": {"tab": "more", "anchor": "wh", "label": "Whop webhook (More > Live data)"},
          "approvals": {"tab": "more", "anchor": "ap-h", "label": "Approvals (More)"},
-         "safety": {"tab": "more", "anchor": "safety", "label": "Global Stop (More)"}}
+         "safety": {"tab": "more", "anchor": "safety", "label": "Global Stop (More)"},
+         "payments": {"tab": "more", "anchor": "pay-h", "label": "Payments (More)"},
+         "ready": {"tab": "more", "anchor": "ready44", "label": "First-sale check (More)"}}
+# ADR-142: the short name of each step on the first-sale self-check
+LABELS = {"stop": "Global Stop is off", "start": "Reality Test started",
+          "claude": "Claude connected (real writing, not MOCK)",
+          "webhook_secret": "Whop webhook secret set", "webhook_test": "Whop test event received",
+          "pay": "STU's way to get paid is set", "plan": "Real checkout link in STU's drafts",
+          "drafts": "STU's week of posts drafted",
+          "channel": "Post channel connected (Upload-Post + Facebook)",
+          "post": "You approved and posted one (Post now)", "sale": "First real STU sale",
+          "b_shopify": "Track B Shopify draft approved", "b_publish": "Track B product published",
+          "b_post": "Track B post posted", "b_sale": "First real Track B sale"}
 
 
-def _step(key, done, who, text, where=None, track=None, link=None) -> dict:
+def _step(key, done, who, text, where=None, track=None, link=None, note=None) -> dict:
     """One step on the road to the first real sale. who: steady (only he can do it),
     jackson (Jackson is on it), wait (nothing to do but wait for a buyer)."""
-    return {"key": key, "done": bool(done), "who": who, "text": text, "track": track,
-            "where": WHERE.get(where) if where else None, "link": link}
+    return {"key": key, "label": LABELS.get(key, key), "done": bool(done), "who": who,
+            "text": text, "track": track, "where": WHERE.get(where) if where else None,
+            "link": link, "note": note}
 
 
 def first_sale_steps(db, tenant_id, b: dict | None = None) -> list[dict]:
@@ -913,9 +926,17 @@ def first_sale_steps(db, tenant_id, b: dict | None = None) -> list[dict]:
                          "towards a first sale.", "reality"))
         return out
     posting = social.configured()
+    out.append(_step("claude", _live(["models"]).get("models"), "steady",
+                     "Set ANTHROPIC_API_KEY in Railway so Jackson writes real posts and plans "
+                     "(without it every draft is a marked MOCK and must not be posted).",
+                     "connections"))
     if a is not None:
+        from .payments import NAMES, sells_on
+
         st = {s["key"]: s for s in a["steps"]}
         hook = a.get("webhook") or {}
+        s_biz = stu(db, tenant_id)
+        where_, guessed = sells_on(s_biz) if s_biz is not None else (None, True)
         out.append(_step("webhook_secret", hook.get("secret_set"), "steady",
                          "In Whop, add a webhook pointing at the Whop URL shown on Connections, "
                          "copy its secret, and paste it into Railway as WHOP_WEBHOOK_SECRET.",
@@ -923,9 +944,19 @@ def first_sale_steps(db, tenant_id, b: dict | None = None) -> list[dict]:
         out.append(_step("webhook_test", hook.get("verified"), "steady",
                          "Press \"Send a test event\" under Whop webhook to prove Whop reaches "
                          "Jackson (then the first sale shows within seconds).", "livedata", "A"))
+        out.append(_step("pay", where_ in ("whop", "shopify"), "steady",
+                         "Pick where STU sells under Payments (Whop or Shopify; Stripe isn't "
+                         "built)." if where_ not in ("whop", "shopify") else
+                         f"STU sells on {NAMES[where_]}"
+                         + (" (Jackson's guess: change it under Payments if that's wrong)."
+                            if guessed else "."), "payments", "A",
+                         note=(f"{NAMES[where_]}" + (" (Jackson's guess)" if guessed else ""))
+                         if where_ in NAMES else None))
         out.append(_step("plan", st.get("checkout", {}).get("done"), "steady",
                          "Create STU's plan in Whop (visible, with a price), then press "
-                         "\"Re-check Whop\" on the Reality Test card.", "reality", "A"))
+                         "\"Re-check Whop\" on the Reality Test card." if where_ != "shopify"
+                         else "Publish STU's Shopify product so its checkout link goes into "
+                         "the drafts.", "reality", "A"))
         out.append(_step("drafts", st.get("posts", {}).get("done"), "jackson",
                          "Nothing for you: Jackson is drafting STU's week of posts.",
                          "posts", "A"))

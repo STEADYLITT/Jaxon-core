@@ -2258,6 +2258,9 @@ def test_next_action_shots(client, world, make_token, maker, owner_db, drain, wh
     for _ in range(2):
         w.run_once()
     w.city_heartbeat()
+    from jackson_api import reality as R
+    real = R._live  # Claude counts as connected here: the webhook secret is next (ADR-142)
+    monkeypatch.setattr(R, "_live", lambda cids: {**real(cids), "models": True})
     vp = {"width": 390, "height": 844} if where == "phone" else {"width": 1440, "height": 900}
     with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
         page.evaluate("location.hash = 'home'")
@@ -2322,4 +2325,41 @@ def test_payments_shots(client, world, make_token, maker, owner_db, drain, where
         page.locator(f"#payments li[data-company='{stu}']").scroll_into_view_if_needed()
         page.wait_for_timeout(400)
         page.screenshot(path=str(out / f"{where}-payments-set.png"))
+        assert not errors, errors
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_first_sale_check_shots(client, world, make_token, maker, owner_db, drain, where,
+                                monkeypatch):
+    """ADR-142: one screen with every blocker to the first real sale, in order, each done
+    or not from real data. Reached from "Every step" on Home's next-action box."""
+    from test_console_ui import console
+    from test_whop import courses_biz
+
+    out = OUT
+    out.mkdir(parents=True, exist_ok=True)
+    for v in ("WHOP_WEBHOOK_SECRET", "UPLOADPOST_API_KEY", "NETLIFY_AUTH_TOKEN",
+              "ANTHROPIC_API_KEY"):
+        monkeypatch.delenv(v, raising=False)
+    seed(owner_db, world, maker)
+    courses_biz(owner_db, world, name="Steady Trades University")
+    h = auth(make_token, world.alice)
+    client.post(f"/tenants/{world.tenant_a}/app/reality/start", headers=h)
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(2):
+        w.run_once()
+    vp = {"width": 390, "height": 844} if where == "phone" else {"width": 1440, "height": 900}
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.evaluate("location.hash = 'home'")
+        page.wait_for_selector("#next44 .nx-all")
+        page.click("#next44 .nx-all")
+        page.wait_for_selector("body[data-tab=more]")
+        page.wait_for_selector("#fs-steps li[data-step=webhook_secret].open")
+        page.wait_for_selector("#fs-steps li[data-step=drafts].done")
+        assert page.locator("#fs-steps li[data-step=claude].is-next").count() == 1
+        assert "left" in page.inner_text("#fs-sum")
+        page.wait_for_timeout(1200)
+        assert page.evaluate(
+            "Math.abs(document.getElementById('ready44').getBoundingClientRect().top) < 200")
+        page.screenshot(path=str(out / f"{where}-first-sale-check.png"))
         assert not errors, errors

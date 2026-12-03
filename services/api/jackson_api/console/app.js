@@ -289,8 +289,57 @@ async function renderPayments() {
   });
 }
 
+/** ADR-142: the first-sale self-check: every step, done or not, who it's for, where to go. */
+async function renderFirstSale() {
+  const ol = $("fs-steps");
+  if (!ol) return;
+  let d;
+  try { d = await api("/app/next"); } catch (e) {
+    clear(ol); $("fs-sum").textContent = `Couldn't check (${e.message}).`; return;
+  }
+  clear(ol);
+  const steps = d.steps.filter((s) => s.key !== "stop" || !s.done);
+  const left = steps.filter((s) => !s.done).length;
+  $("fs-sum").textContent = left === 0 ? "Nothing left: the first real sale is in."
+    : `${steps.length - left} of ${steps.length} done, ${left} left. The highlighted one is next.`;
+  const WHO = { steady: "YOU", jackson: "JACKSON", wait: "WAIT" };
+  steps.forEach((s) => {
+    const row = document.createElement("li");
+    row.className = `fs-step ${s.done ? "done" : "open"} who-${s.who}`;
+    row.dataset.step = s.key;
+    if (d.next && d.next.key === s.key) row.classList.add("is-next");
+    const mark = document.createElement("span");
+    mark.className = "fs-mark"; mark.textContent = s.done ? "✓" : "✗";
+    mark.setAttribute("aria-label", s.done ? "done" : "not done");
+    const body = document.createElement("div"); body.className = "fs-body";
+    const top = document.createElement("div"); top.className = "fs-top";
+    const name = document.createElement("strong"); name.textContent = s.label;
+    top.appendChild(name);
+    if (s.track) { const t = document.createElement("span"); t.className = "fs-tag"; t.textContent = `Track ${s.track}`; top.appendChild(t); }
+    if (!s.done) { const w = document.createElement("span"); w.className = `fs-who who-${s.who}`; w.textContent = WHO[s.who] || s.who; top.appendChild(w); }
+    body.appendChild(top);
+    if (s.done && s.note) {
+      const p = document.createElement("p"); p.className = "fs-text fs-note"; p.textContent = s.note;
+      body.appendChild(p);
+    }
+    if (!s.done) {
+      const p = document.createElement("p"); p.className = "fs-text"; p.textContent = s.text;
+      body.appendChild(p);
+      if (s.where) {
+        const a = document.createElement("a"); a.className = "fs-go";
+        a.href = `#${s.where.tab}/${s.where.anchor}`; a.textContent = `Go: ${s.where.label}`;
+        body.appendChild(a);
+      }
+    }
+    row.append(mark, body);
+    ol.appendChild(row);
+  });
+}
+window.renderFirstSale = renderFirstSale;
+
 async function renderConnections() {
   renderPayments();
+  renderFirstSale();
   const ul = $("connections");
   let rows;
   try { rows = await api("/admin/connectors"); } catch (e) {

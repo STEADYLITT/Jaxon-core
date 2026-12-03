@@ -16,6 +16,7 @@
       b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false");
     });
     const p = loaders[tab] ? loaders[tab]() : null;
+    if (tab === "more" && window.renderFirstSale) window.renderFirstSale();  // ADR-142: fresh
     window.scrollTo(0, 0);
     // ADR-140: "#home/posts44" or "#more/cx-h" opens the tab and scrolls to that section
     const anchor = (location.hash.replace("#", "").split("/")[1] || "");
@@ -38,6 +39,11 @@
       const a = el("a", "btn44", `Go: ${n.where.label}`);
       a.href = `#${n.where.tab}/${n.where.anchor}`;
       row.appendChild(a);
+    }
+    if (n.total) {  // ADR-142: every step, done or not
+      const all = el("a", "btn44 ghost nx-all", "Every step");
+      all.href = "#more/ready44";
+      row.appendChild(all);
     }
     if (n.link) {
       const l = el("a", "btn44 ghost", "Open it");
