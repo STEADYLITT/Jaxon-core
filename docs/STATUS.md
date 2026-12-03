@@ -1,8 +1,20 @@
 # Jackson OS: status
 
-_Last updated: 4 December 2026, daytime: "Do this next" on Home and in the City. The overnight brief and the key list are below._
+_Last updated: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
 
 ## Dec 4
+
+**In one line:** You never have to guess the next step. Home and the City show one plain instruction, More shows every step to the first real sale with ✓/✗, and each company now says where it takes the money. Nothing was posted, sent, charged or published, and no Railway setting was changed.
+
+**Shipped today:** #122 (Do this next), #123 (Payments), #124 (first-sale check), #125 (run history), #126 (QA fixes). Each has tests, an ADR, and desktop and phone screenshots.
+
+**What only you can do, in order:**
+1. Add the Whop webhook secret in Railway, then press **Send a test event** in Whop.
+2. Make sure STU's Whop plan is visible. Jackson reads its checkout link from Whop.
+3. Connect Upload-Post: set the key in Railway and link one social account.
+4. Review the drafts, then press **Post now**. That's your approval.
+
+The first-sale check (More, top) shows which of these are done, from real data.
 
 - **Do this next (ADR-140):** Home starts with ONE instruction for you, in plain words, with a **Go** button to the right place. The City shows the same instruction in a strip at the top. It follows the road to the first sale, in this order:
   1. the Whop webhook secret;
