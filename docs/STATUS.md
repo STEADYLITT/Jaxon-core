@@ -36,6 +36,11 @@ _Last updated: 4 December 2026, daytime: "Do this next" on Home and in the City.
 
   Each step shows ✓ or ✗ from real data, who it's for, and a Go link. To get there, press **Every step** under "Do this next" on Home. Screenshots: `docs/console-shots/142-first-sale-check/`.
 - **Run history (ADR-143):** In the City, Jarvis → **Second Brain** now has a **Run history** search box. It shows everything Jackson ever did, newest first. Each run has a summary built from its real rows: the outcome, its steps, the result, and any problem or needed yes. Typing a word (for example "netlify") finds every run that mentions it in its goal, company, steps, results or errors. Screenshots: `docs/console-shots/143-run-history/`.
+- **QA crawl (Dec 4):** I re-crawled the Console (all 5 tabs plus More) and every City panel (now including the Second Brain), on desktop and phone, with real seeded rows. There were no page errors, no failed API calls and no sideways scrolling. I fixed:
+  1. On desktop, the Reality Test card's single track used only half the width. It now uses the full width.
+  2. A post blocked by the PLACEHOLDER now tells you to pick where the company sells (More → Payments) or set the link on the card. Before, it only pointed at the card.
+  3. On phone, an open City panel half-covered the Walk / List / Replay buttons. They now step aside while a panel is open.
+  4. On desktop, the City's "Do this next" strip covered Jarvis's hub orb. It now sits top-left, and it hides while the List is open.
 
 ## Morning brief (4 December): what I built overnight
 

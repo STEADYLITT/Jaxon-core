@@ -588,7 +588,8 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .reality44 { border-color: rgba(255, 210, 74, .45) !important; }
 .reality44 .c44-h { color: #ffd24a; }
 .rt-body { display: grid; gap: .8rem; }
-@media (min-width: 900px) { .rt-body { grid-template-columns: 1fr 1fr; } }
+@media (min-width: 900px) { .rt-body { grid-template-columns: 1fr 1fr; }
+  .rt-body > .rt-track:only-child { grid-column: 1 / -1; } }
 .rt-track { background: #0b1220; border-radius: 14px; padding: .8rem; min-width: 0; }
 .rt-track h4 { margin: 0 0 .5rem; color: #f2f8ff; overflow-wrap: anywhere; }
 .rt-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin: 0 0 .6rem; }
