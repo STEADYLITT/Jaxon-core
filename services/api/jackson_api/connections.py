@@ -110,6 +110,11 @@ WEBHOOKS = {
                                     "'A message comes in' = this URL, HTTP POST"),
     "telegram": ("/webhooks/telegram/{t}", "set automatically by the auto-invite Setup "
                                            "button (uses TELEGRAM_WEBHOOK_SECRET)"),
+    "gateway_telegram": ("/webhooks/telegram/{t}", "set automatically by the Connect button "
+                                                   "(uses TELEGRAM_WEBHOOK_SECRET)"),
+    "gateway_discord": ("/webhooks/discord/{t}", "Discord Developer Portal > your app > "
+                                                 "Interactions Endpoint URL: paste this URL "
+                                                 "after pressing Connect"),
 }
 
 
@@ -453,6 +458,53 @@ def test_telegram(ctx: dict) -> dict:
     return {"bot": me.get("username"), "chat": chat.get("title"), "type": chat.get("type")}
 
 
+def test_gateway_telegram(ctx: dict) -> dict:
+    """Read-only: the bot answers and its webhook points at Jackson with messages on."""
+    from .connectors.community import Telegram
+
+    try:
+        t = Telegram(os.environ["TELEGRAM_BOT_TOKEN"], os.environ.get("TELEGRAM_CHAT_ID", ""),
+                     client=_new_client())
+        me, info = t.me(), t.webhook_info()
+    except Exception as e:  # noqa: BLE001
+        raise TestFailed(str(e)) from None
+    url = info.get("url") or ""
+    if "/webhooks/telegram/" not in url:
+        raise TestFailed(f"the bot @{me.get('username')} works, but its webhook isn't pointed "
+                         "at Jackson: press Connect")
+    if "message" not in (info.get("allowed_updates") or ["message"]):
+        raise TestFailed("the webhook doesn't pass messages yet: press Connect again")
+    return {"bot": me.get("username"), "webhook": "pointed at Jackson",
+            "listens_to": "only OWNER_TELEGRAM_ID"}
+
+
+def test_gateway_discord(ctx: dict) -> dict:
+    """Read-only: the public key is valid and /jackson is registered in the server."""
+    try:
+        bytes.fromhex(os.environ["DISCORD_PUBLIC_KEY"].strip())
+        if len(os.environ["DISCORD_PUBLIC_KEY"].strip()) != 64:
+            raise ValueError
+    except ValueError:
+        raise TestFailed("DISCORD_PUBLIC_KEY isn't a Discord public key (64 hex characters): "
+                         "copy it from Developer Portal > General Information") from None
+    app_id, guild = os.environ["DISCORD_APPLICATION_ID"], os.environ["DISCORD_GUILD_ID"]
+    with _new_client() as c:
+        r = c.get(f"https://discord.com/api/v10/applications/{app_id}/guilds/{guild}/commands",
+                  headers={"Authorization": f"Bot {os.environ['DISCORD_BOT_TOKEN']}"})
+    if r.status_code in (401, 403):
+        raise TestFailed(f"Discord refused DISCORD_BOT_TOKEN (HTTP {r.status_code})")
+    if r.status_code >= 400:
+        raise TestFailed(f"Discord answered HTTP {r.status_code}: check DISCORD_APPLICATION_ID")
+    try:
+        cmds = r.json()
+    except ValueError:
+        cmds = []
+    names = [x.get("name") for x in cmds if isinstance(x, dict)] if isinstance(cmds, list) else []
+    if "jackson" not in names:
+        raise TestFailed("the /jackson command isn't registered yet: press Connect")
+    return {"command": "/jackson registered", "listens_to": "only OWNER_DISCORD_ID"}
+
+
 def test_reddit(ctx: dict) -> dict:
     from .connectors import reddit as R
 
@@ -727,6 +779,17 @@ CONNECTORS = [
               test=test_firecrawl,
               note="read-only; about 1-2 cents a call (ESTIMATE), at most 100 calls a day",
               without='no Firecrawl page research (Jackson reads only the pages you link)'),
+    Connector("gateway_telegram", "Chat with Jackson on Telegram",
+              ["TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET", "OWNER_TELEGRAM_ID"],
+              test=test_gateway_telegram,
+              note="message your bot: a command, 'status' or 'stop'; approvals stay in the "
+                   "Console",
+              without="you can only command Jackson from the Console and the City"),
+    Connector("gateway_discord", "Chat with Jackson on Discord (/jackson)",
+              ["DISCORD_BOT_TOKEN", "DISCORD_APPLICATION_ID", "DISCORD_PUBLIC_KEY",
+               "DISCORD_GUILD_ID", "OWNER_DISCORD_ID"], test=test_gateway_discord,
+              note="type /jackson in your server; replies only you can see",
+              without="you can only command Jackson from the Console and the City"),
     Connector("discord", "Discord (roles, announcements)",
               ["DISCORD_BOT_TOKEN", "DISCORD_GUILD_ID", "DISCORD_MEMBER_ROLE_ID"],
               optional=["DISCORD_ANNOUNCE_CHANNEL_ID"], test=test_discord,
