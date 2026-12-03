@@ -15,7 +15,7 @@ function Arc({ className }: { className: string }) {
   );
 }
 
-export function JarvisHud() {
+export function JarvisHud({ listShown = false }: { listShown?: boolean }) {
   const s = useCity((st) => st.snapshot);
   const share = useCity((st) => st.shareToken);
   const [clock, setClock] = useState(() => new Date());
@@ -37,7 +37,7 @@ export function JarvisHud() {
           <b className="v">{yes}</b><span className="k">waiting on your yes</span>
         </button>
       )}
-      {!share && s.next_action && (
+      {!share && !listShown && s.next_action && (
         <a className={`jv-next who-${s.next_action.who}`} href={s.next_action.url}
           data-next={s.next_action.key}
           title={s.next_action.where ? `Opens ${s.next_action.where} in the Console` : undefined}>

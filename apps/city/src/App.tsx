@@ -145,7 +145,7 @@ export function App() {
       )}
       {!showList && !share && <a className="nav-console" href="/console">Classic console</a>}
       <Panels />
-      <JarvisHud />
+      <JarvisHud listShown={showList} />
       {!share && !replaying && <JarvisCore />}
       {!share && !replaying && <JarvisPanel />}
       {!share && !showList && <ReplayBar />}
