@@ -1,6 +1,83 @@
 # Jackson OS: status
 
-_Last updated: 2 December 2026, overnight: Approve/Execute fix, Console truth fixes, City polish, and the REALITY TEST. Earlier lists are below._
+_Last updated: 4 December 2026, morning: overnight connections audit, hands-off patterns, 15 proposed agents, Firecrawl, and the Telegram/Discord gateway. Earlier lists are below._
+
+## Morning brief (4 December): what I built overnight
+
+_Final overnight PR (#121): this brief, the key list below, and the `/health` fix._
+
+**In one line:** Connections now tell you exactly what's missing and what breaks without it. Jackson keeps itself moving, remembers what worked, has 15 agents waiting for your yes, can research with Firecrawl, and you can command it from Telegram or Discord. Nothing was posted, sent, charged or published, and no Railway setting was changed.
+
+**Shipped overnight (each PR has tests, an ADR and desktop and phone screenshots):**
+| PR | What it does | Live or MOCK |
+|---|---|---|
+| #117 | **Connections audit (ADR-135).** Every connector shows LIVE/MOCK/ERROR, the exact Railway names it needs, **what breaks without it**, and a working **Test**. Also: Core settings by name only, Jarvis voice status with a **Test voice** button, Resend errors in plain words, and honest file storage (Railway disk; S3 isn't built). | Shows the truth for whatever is set in Railway |
+| #118 | **Hands-off patterns (ADR-136).** Every run shows *why* it exists (company › parent command › this one). After a run you approved goes well, its steps are saved as a **playbook** and reused next time. A 15-minute **wakeup** closes stuck runs and reminds you once a day about approvals that are a day old. You can roll an agent back to **any** earlier version. | Works now; no keys needed, no AI cost |
+| #119 | **15 proposed agents (ADR-137)** from The Agency in the Agent Factory, plus **Firecrawl** page research (read-only, about 2¢ a call, at most 100 calls a day). | Proposals: shown now (none runs until you approve). Firecrawl: MOCK until `FIRECRAWL_API_KEY` is set |
+| #120 | **Talk to Jackson from your phone (ADR-138).** On Telegram (message the bot) or Discord (`/jackson`): send a command, **status** or **stop**. It listens only to you, and approvals stay in the Console. | MOCK until the owner ids are set, then press **Connect** |
+
+**Checked and already there (nothing new needed):**
+- **Whop:** every call uses `account_id`, and checkout comes from the plan.
+- **Shopify:** Track B's paid orders are read every hour.
+- **Task checkout:** two workers can never take the same task.
+- **Agent configs:** they keep versions with a passing-test gate.
+
+**Verified vs not verified:**
+- **Verified in tests (mocked services):** everything above, including signature checks, Global Stop from chat, caps, and that nothing happens for anyone but you.
+- **Verified live:** `/health` showed the new commit after each merge. It now also gives a count of configured connectors (no names, because `/health` is public). Its old fixed text, "none (no external connectors are live)", was wrong.
+- **Not verified live:** these need your sign-in or keys, which my build machine can't reach.
+  - Anything behind sign-in. My machine can't reach Clerk.
+  - The real Firecrawl, Telegram and Discord calls. Their hosts are blocked here, or they need your ids.
+  - Whop's docs, which I couldn't open from here.
+
+**Blockers (only you can do these):**
+1. **Whop webhook:**
+   - add it in Whop, then paste the secret into `WHOP_WEBHOOK_SECRET`;
+   - press **Send a test event**.
+2. **Create STU's plan in Whop** (visible, with a price), then press **Re-check Whop** on the Reality card. Until then, STU's posts keep a PLACEHOLDER link and can't be posted.
+3. **Approve Track B's Shopify DRAFT product** in Approvals. It stays a draft until you publish it.
+4. **Pick the post channel.** Facebook works for text. Instagram needs an image or video.
+5. **Look at the 15 proposals** in the Agent Factory. Evaluate the ones you want, then approve them.
+
+### FINAL list: every key or variable still needed, most useful first
+Paste these into **Railway → Jaxon-core → Variables**. I list names only, never values. Console → More → Connections shows which ones are already set (LIVE) and tests each one. Costs are my **ESTIMATES** from the providers' public plans, so check their price pages before you pay. Nothing is charged by Jackson without your approval.
+
+| # | Railway name(s) | What it unlocks | Human-only step | Cost (ESTIMATE) |
+|---|---|---|---|---|
+| 1 | `WHOP_WEBHOOK_SECRET` | The first Whop sale lights up Home and the City within seconds (Track A). | In Whop, Developer → Webhooks, add the URL shown on Connections, then copy the secret. | Free |
+| 2 | (none: in Whop) | STU's real checkout link goes into the posts. | Create STU's plan in Whop (visible, with a price), then press Re-check. | Whop's fee per sale |
+| 3 | `SHOPIFY_*` (already set) + the **read_orders** scope | Track B's real sales are read every hour. | In the Shopify app's settings, add `read_orders` and reinstall the app. | Free |
+| 4 | `UPLOADPOST_API_KEY`, `UPLOADPOST_USER` | Approved posts actually go out (Facebook text; Instagram/TikTok need media). | Connect your social accounts inside Upload-Post. | About $16–$40/month |
+| 5 | `OWNER_TELEGRAM_ID` (+ `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`) | Command Jackson from Telegram: commands, status, stop. | Get your id from @userinfobot, create the bot with @BotFather, then press **Connect**. | Free |
+| 6 | `RESEND_API_KEY` (full access), `RESEND_FROM`, `RESEND_WEBHOOK_SECRET` | Receipts, welcomes and the morning brief by email, plus delivery stats. | Verify your domain at resend.com/domains, and make a full-access key. | Free up to 3,000 emails/month |
+| 7 | `FIRECRAWL_API_KEY` | Firecrawl page research for the agents. | Sign up at firecrawl.dev. | Free trial credits, then about $16/month |
+| 8 | `ELEVENLABS_API_KEY`, `JARVIS_VOICE_ID` | Jarvis speaks in the City, and voice-overs for clips and courses. | Pick a voice in ElevenLabs and copy its voice ID. | About $5–$22/month |
+| 9 | `OWNER_DISCORD_ID`, `DISCORD_APPLICATION_ID`, `DISCORD_PUBLIC_KEY` (+ `DISCORD_BOT_TOKEN`, `DISCORD_GUILD_ID`) | `/jackson` in your Discord server. | Create the app in the Discord Developer Portal, invite the bot with `applications.commands`, press **Connect**, then paste the URL into Interactions Endpoint URL. | Free |
+| 10 | `DISCORD_MEMBER_ROLE_ID`, `TELEGRAM_CHAT_ID` | Paying members get their Discord role and Telegram group access automatically. | Create the role and the group. | Free |
+| 11 | `APIFY_TOKEN` | Google search, Trends and Maps research (each run asks you first; at most $0.50). | Sign up at apify.com. | Free $5/month of usage, then pay as you go |
+| 12 | `META_ACCESS_TOKEN`, `META_AD_ACCOUNT_ID`, `META_PAGE_ID` | Meta ad drafts and ad numbers (spend always needs your yes). | Business Manager → System user token with ads permissions. | Free to connect; ad spend is yours |
+| 13 | `TIKTOK_ACCESS_TOKEN`, `TIKTOK_ADVERTISER_ID` | TikTok ad drafts and numbers. | Get app approval in TikTok for Business. | Free to connect; ad spend is yours |
+| 14 | `FAL_KEY` | Short video clips for posts. | Sign up at fal.ai. | Pay per second of video (capped per run) |
+| 15 | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET`, `REDDIT_USERNAME`, `REDDIT_PASSWORD` | Read community rules, plus posts inside a Launch you approved. | Create a "script" app at reddit.com/prefs/apps. | Free |
+| 16 | `YOUTUBE_API_KEY`, `YOUTUBE_CHANNEL_IDS` (likely set) / `TWITCH_CLIENT_ID`, `TWITCH_CLIENT_SECRET` | Clip scouting and subscriber numbers. | Google Cloud API key / Twitch dev app. | Free |
+| 17 | `NETLIFY_AUTH_TOKEN` | Website and landing-page previews. | Netlify personal access token. | Free tier |
+| 18 | `GITHUB_APP_TOKEN`, `GITHUB_OWNER` | The App Factory can create code repos. | A fine-grained token limited to new repos. | Free |
+| 19 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER` | SMS and calls, with STOP handling. | Buy a number and register A2P. | About $1–2/month per number + per message |
+| 20 | `BATCHDATA_API_TOKEN`, `BATCHDATA_CENTS_PER_RECORD` | Real-estate records. | Sign up at batchdata. | Per record |
+| 21 | `AMAZON_SP_*` / `EBAY_CLIENT_ID`, `EBAY_CLIENT_SECRET` | Marketplace product research. | Developer approval from Amazon or eBay. | Free (approval needed) |
+| 22 | `LOCAL_MODEL_BASE_URL`, `LOCAL_MODEL_NAME` | A cheaper model for bulk tasks (optional). | Run Ollama or Hermes somewhere reachable. | Your server's cost |
+| 23 | `CLIP_PAYOUTS_SOURCE`, `CREATOR_EARNINGS_SOURCE`, `PLATFORM_ANALYTICS` | Clip payout, creator earnings and follower numbers. | Choose the source on Connections. | Free |
+
+**Core settings** (already working if the site loads; listed under Core settings on Connections): `DATABASE_URL`, `AUTH_ISSUER`, `AUTH_JWKS_URL`, `CLERK_PUBLISHABLE_KEY`, `PUBLIC_BASE_URL`, `OWNER_EMAIL`, `OWNER_AUTH_SUBJECT`, `UNSUBSCRIBE_SECRET`, `MODEL_MONTHLY_BUDGET_USD`. Optional ones:
+- `CITY_SHARE_SECRET` (share links);
+- `AUTH_AUDIENCE` and `AUTH_AUTHORIZED_PARTIES` (lock sign-in to your site);
+- `REFUND_LIMIT_USD`;
+- `CITY_AGENT_DAILY_LIMIT_USD`;
+- `WAKE_SECONDS` (wakeup interval, default 900);
+- `FIRECRAWL_DAILY_CALLS`.
+
+**Not needed:** `S3_BUCKET`. S3 storage isn't built, and files stay on the Railway disk.
+
 
 ## Morning brief (2 December)
 

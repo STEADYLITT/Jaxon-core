@@ -140,8 +140,20 @@ def health() -> dict:
         "service": "jackson-api",
         "version": __version__,
         "phase": "21-launch-approvals",
-        "integrations": "none (no external connectors are live)",
+        "integrations": _integrations(),
     }
+
+
+def _integrations() -> str:
+    """How many connectors have their Railway variables set. A count only: /health is public,
+    so names live behind sign-in on Console -> More -> Connections (tests run there)."""
+    from .connections import CONNECTORS, missing
+
+    built = [c for c in CONNECTORS if c.needs or c.any_of]
+    n = sum(1 for c in built if not missing(c))
+    if not n:
+        return "none (no external connectors are configured)"
+    return f"{n} of {len(built)} connectors configured (see Console > Connections)"
 
 
 @app.get("/contracts")
