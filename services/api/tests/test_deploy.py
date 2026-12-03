@@ -235,8 +235,11 @@ def test_first_boot_enables_shopify_drafts_once_when_configured(empty_db, tmp_pa
     env = {"MIGRATION_DATABASE_URL": empty_db, "DATA_DIR": str(tmp_path),
            "APP_DB_PASSWORD": APP_PASSWORD, "WORKER_DB_PASSWORD": WORKER_PASSWORD,
            "OWNER_EMAIL": "owner@example.com", "OWNER_AUTH_SUBJECT": "user_shop_test"}
-    assert run(env)["grants"] == ["shopify.drafts"]
-    assert run(env)["grants"] == []  # once only
+    first = run(env)
+    assert first["grants"] == ["shopify.drafts"]
+    assert 10 <= len(first["proposed"]) <= 15  # ADR-137: drafts in the Agent Factory
+    again = run(env)
+    assert again["grants"] == [] and again["proposed"] == []  # once only
     eng = create_engine(empty_db)
     with eng.connect() as c:
         rows = c.execute(text("SELECT tool_name, config::text FROM tool_grants")).all()
