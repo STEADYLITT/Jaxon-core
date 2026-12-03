@@ -64,6 +64,25 @@ def ensure_connector_grants(session, tenant_id: str, owner_subject: str) -> list
                                data={"tool": "shopify.drafts",
                                      "via": "host configuration (SHOPIFY_* variables)"}))
         added.append("shopify.drafts")
+    import os as _os
+
+    if _os.environ.get("FIRECRAWL_API_KEY") and session.scalar(select(ToolGrant.id).where(
+            ToolGrant.tenant_id == tid, ToolGrant.tool_name == "web.firecrawl",
+            ToolGrant.status == "active")) is None:  # ADR-137: read-only, capped
+        g = ToolGrant(tenant_id=tid, tool_name="web.firecrawl", status="active", config={},
+                      granted_by=owner.id)
+        session.add(g)
+        session.flush()
+        session.add(AuditEvent(tenant_id=tid, actor_user_id=owner.id, action="tool.granted",
+                               entity_type="ToolGrant", entity_id=g.id,
+                               data={"tool": "web.firecrawl",
+                                     "via": "host configuration (FIRECRAWL_API_KEY)"}))
+        added.append("web.firecrawl")
+    from .agency_agents import seed as seed_agency
+
+    proposed = seed_agency(session, tid, owner.id)  # ADR-137: proposals only (drafts)
+    if proposed:
+        added.append(f"{len(proposed)} proposed agents (agency-agents) in the Agent Factory")
     session.commit()
     return added
 

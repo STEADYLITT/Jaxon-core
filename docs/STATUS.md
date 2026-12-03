@@ -59,6 +59,13 @@ _Last updated: 2 December 2026, overnight: Approve/Execute fix, Console truth fi
 - **Agent versions:** each agent now has a version history, and you can roll back to **any** earlier version that passed its test (owner only).
 - **Already there:** the safe task checkout, where two workers can never take the same task.
 
+**Overnight PR: 15 proposed agents and Firecrawl (ADR-137).**
+- **Agent Factory:** it now holds **15 proposed agents** from The Agency (agency-agents). They are proposals only: none runs until you evaluate and approve it.
+- **Who they are:** growth hacker, content creator, TikTok, Instagram, Reddit, email, YouTube, SEO, paid social, ad creative, offer, support, finance tracker, trend researcher, experiment tracker.
+- **Firecrawl page research:** read-only and capped (about 2 cents a call, at most 100 calls a day).
+  - **Until `FIRECRAWL_API_KEY` is set:** it says MOCK and reads nothing.
+  - **On Connections:** it has its own row and a Test button.
+
 **Three things only you can do this morning:**
 1. **First-run step: connect the Whop webhook** so the first sale shows in seconds:
    1. In Whop, add a webhook pointing to the Whop URL shown under Connections.

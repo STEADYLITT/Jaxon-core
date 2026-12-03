@@ -323,6 +323,18 @@ def factory(tenant_id: uuid.UUID, body: FactoryIn, writer: TenantWriter, db: DB)
     return {"run_id": str(run_id), "status": "queued"}
 
 
+@router.post("/tenants/{tenant_id}/agents/import-agency")
+def import_agency(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """ADR-137: add the agency-agents proposals (drafts) to the Agent Factory. Idempotent."""
+    from .agency_agents import seed
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner can import agents")
+    added = seed(db, tenant_id, writer.user_id)
+    db.commit()
+    return {"added": added}
+
+
 @router.post("/tenants/{tenant_id}/agents/import-growth-os", response_model=list[SpecOut])
 def import_growth_os(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> list[SpecOut]:
     """Bring Growth OS's six agents over as DRAFTS (ADR-008). Idempotent per name."""
