@@ -165,6 +165,7 @@ class WorkflowRun(Base):
         UniqueConstraint("tenant_id", "idempotency_key"),
         CheckConstraint(TASK_STATE_CHECK, name="ck_workflow_run_status"),
         CheckConstraint("budget_cents IS NULL OR budget_cents >= 0", name="ck_run_budget"),
+        Index("ix_workflow_runs_parent", "parent_run_id"),
     )
     id: Mapped[uuid.UUID] = _pk()
     tenant_id: Mapped[uuid.UUID] = mapped_column(
