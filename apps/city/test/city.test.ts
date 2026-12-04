@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { parseSse } from "../src/lib/api";
-import { MAX_ENVELOPES, admit, describe as describeEvent, effectsFor, type Effect } from "../src/lib/effects";
+import { MAX_ENVELOPES, admit, describe as describeEvent, effectsFor, isFirstSale, type Effect } from "../src/lib/effects";
 import { CEO_TOP, ORB, STATUS_COLOR, anchor, buildingPos, windowColor, windows } from "../src/lib/layout";
 import { seeded } from "../src/lib/rand";
 import { useCity } from "../src/lib/store";
@@ -506,5 +506,51 @@ describe("walk up to a desk (ADR-144)", async () => {
     useCity.setState({ walk: false, focus: { kind: "ceo" } });
     useCity.getState().setWalk(true);
     expect(useCity.getState().focus).toBeNull();
+  });
+});
+
+describe("first real sale (ADR-159)", () => {
+  const paid = (id: number, over: Record<string, unknown> = {}) => ev(id, "revenue.recorded", {
+    payload: { amount_cents: 2900, source: "whop", reference: "pay_1", first_sale: true, ...over } });
+  it("only a provider-verified sale the server marked first counts", () => {
+    expect(isFirstSale(paid(1))).toBe(true);
+    expect(isFirstSale(paid(2, { first_sale: undefined }))).toBe(false); // later sale
+    expect(isFirstSale(paid(3, { source: "manual" }))).toBe(false);
+    expect(isFirstSale(paid(4, { source: "test" }))).toBe(false); // rehearsal TEST sale
+    expect(isFirstSale(paid(5, { reference: "" }))).toBe(false);
+    expect(isFirstSale(ev(6, "task.created", { payload: { first_sale: true } }))).toBe(false);
+  });
+  it("adds a gold plaza ring and says FIRST REAL SALE in the ticker", () => {
+    const fx = effectsFor(paid(7), snapshot(), 0);
+    expect(fx.map((x) => x.kind)).toEqual(["beam", "ring"]);
+    expect(effectsFor(paid(8, { first_sale: undefined }), snapshot(), 0)).toHaveLength(1);
+    expect(describeEvent(paid(7))).toMatch(/^FIRST REAL SALE Revenue \$29\.00/);
+  });
+  it("a live first-sale event celebrates with the real amount; plain sales do not", () => {
+    useCity.setState({ snapshot: snapshot(), ticker: [], queue: [], active: [], lastEventId: 0,
+      celebrate: null });
+    useCity.getState().onEvent(paid(20, { first_sale: undefined }), 1);
+    expect(useCity.getState().celebrate).toBeNull();
+    useCity.getState().onEvent(paid(21, { amount_cents: 4700 }), 2);
+    expect(useCity.getState().celebrate).toMatchObject({ eventId: 21, amountCents: 4700, source: "whop" });
+    useCity.getState().dismissCelebrate();
+    expect(useCity.getState().celebrate).toBeNull();
+  });
+  it("opening the City within a day of the first sale shows it once; old or client views do not", () => {
+    const fs = (at: string) => ({ event_id: 30, amount_cents: 1500, source: "whop", at, business_id: null });
+    useCity.setState({ snapshot: null, celebrate: null });
+    useCity.getState().setSnapshot(snapshot({ first_sale: fs(new Date().toISOString()) }));
+    expect(useCity.getState().celebrate).toMatchObject({ eventId: 30, amountCents: 1500 });
+    useCity.setState({ snapshot: null, celebrate: null });
+    useCity.getState().setSnapshot(snapshot({ first_sale: fs("2026-01-01T00:00:00Z") }));
+    expect(useCity.getState().celebrate).toBeNull();
+    useCity.setState({ snapshot: null, celebrate: null });
+    useCity.getState().setSnapshot(snapshot({ first_sale: fs(new Date().toISOString()),
+      client: { business: "b", read_only: true } }));
+    expect(useCity.getState().celebrate).toBeNull();
+  });
+  it("the overlay has no audio", () => {
+    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/ui/FirstSale.tsx"), "utf8");
+    expect(src).not.toMatch(/Audio|\.play\(|speechSynthesis|AudioContext/);
   });
 });

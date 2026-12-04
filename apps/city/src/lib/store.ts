@@ -1,6 +1,6 @@
 import { create } from "zustand";
 
-import { TICKER_KEEP, admit, effectsFor, type Effect } from "./effects";
+import { TICKER_KEEP, admit, effectsFor, isFirstSale, type Effect } from "./effects";
 import { followTarget } from "./follow";
 import type { CityEvent, Snapshot } from "./types";
 
@@ -64,7 +64,25 @@ export interface Replay {
   skipQuiet: boolean;  // jump over gaps with no events (ADR-109)
 }
 
+/** ADR-159: the first real sale on screen (from a verified event only). */
+export interface Celebration { eventId: number; amountCents: number; source: string; at: string | null }
+const SEEN_KEY = "city-first-sale-seen";
+const RECENT_MS = 24 * 3600_000;
+function seen(id: number): boolean {
+  try { return localStorage.getItem(SEEN_KEY) === String(id); } catch { return false; }
+}
+function markSeen(id: number) {
+  try { localStorage.setItem(SEEN_KEY, String(id)); } catch { /* private mode */ }
+}
+function fromEvent(e: CityEvent): Celebration {
+  const p = e.payload as Record<string, unknown>;
+  return { eventId: e.id, amountCents: Number(p["amount_cents"] ?? 0), source: String(p["source"]),
+    at: e.ts ?? null };
+}
+
 export interface CityState {
+  celebrate: Celebration | null;
+  dismissCelebrate(): void;
   replay: Replay | null;
   setReplay(r: Replay | null): void;
   shareToken: string | null;
@@ -99,6 +117,12 @@ export interface CityState {
 }
 
 export const useCity = create<CityState>((set, get) => ({
+  celebrate: null,
+  dismissCelebrate() {
+    const c = get().celebrate;
+    if (c) markSeen(c.eventId);
+    set({ celebrate: null });
+  },
   replay: null,
   setReplay(r) { set({ replay: r, active: [], queue: [] }); },
   shareToken: null,
@@ -136,9 +160,17 @@ export const useCity = create<CityState>((set, get) => ({
   setSnapshot(s) {
     // The stream cursor is set from the first snapshot only; after that only streamed
     // events move it, so no event between a refetch and the stream is ever skipped.
+    const first = get().snapshot === null;
     set((st) => st.snapshot === null
       ? { snapshot: s, lastEventId: s.last_event_id, ticker: s.ticker.slice(0, TICKER_KEEP) }
       : { snapshot: s });
+    // ADR-159: opened the City within a day of the first real sale and haven't seen it yet
+    const fs = s.first_sale;
+    if (first && fs && !s.client && !seen(fs.event_id) && fs.at
+        && Date.now() - new Date(fs.at).getTime() < RECENT_MS) {
+      set({ celebrate: { eventId: fs.event_id, amountCents: fs.amount_cents, source: fs.source,
+        at: fs.at } });
+    }
   },
   onEvent(e, now = performance.now()) {
     const st = get();
@@ -155,6 +187,7 @@ export const useCity = create<CityState>((set, get) => ({
       pulses: [...st.pulses.filter((t) => now - t < 60_000), now],
       revenueTicks: st.revenueTicks + (e.type === "revenue.recorded" ? 1 : 0),
       flown: st.flown + fx.filter((x) => x.kind === "envelope" || x.kind === "walker").length,
+      ...(isFirstSale(e) && !st.snapshot?.client ? { celebrate: fromEvent(e) } : {}),
     });
   },
   step(now) {
@@ -170,7 +203,8 @@ export const useCity = create<CityState>((set, get) => ({
     const st = get();
     const fx = st.snapshot ? effectsFor(e, st.snapshot, now) : [];
     set({ queue: [...st.queue, ...fx], pulseAt: now,
-      pulses: [...st.pulses.filter((t) => now - t < 60_000), now] });
+      pulses: [...st.pulses.filter((t) => now - t < 60_000), now],
+      ...(isFirstSale(e) ? { celebrate: fromEvent(e) } : {}) }); // replays show it again
   },
   toggleList() { set((st) => ({ listView: !st.listView })); },
 }));

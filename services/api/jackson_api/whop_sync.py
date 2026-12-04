@@ -237,13 +237,13 @@ def announce(db: Session, tenant_id, p: dict, products: dict | None = None) -> l
     the webhook, so Home and the City light up either way. Returns the sales-loop jobs
     (receipt check, thank-you and welcome drafts) for the worker to queue as follow-ups."""
     from . import sales_loop
-    from .city import emit
+    from .city import sale
 
     at = _paid_at(p)
     if at is None or datetime.now(UTC) - at > FRESH:
         return []  # an old sale from the backfill: counted, but no fireworks
     biz = business_for(db, tenant_id, p, products)
-    emit(db, tenant_id, "revenue.recorded", from_=("ceo", "steady"), payload={
+    sale(db, tenant_id, from_=("ceo", "steady"), payload={
         "amount_cents": W.money_cents(p.get("total")), "source": "whop",
         "reference": f"whop:{p.get('id')}"[:300], "business_id": str(biz) if biz else None,
         "found_by": "sync"})

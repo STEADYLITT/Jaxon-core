@@ -277,14 +277,14 @@ def handle_event(db, tenant_id, kind: str, data: dict) -> dict:
         return {"ok": True, "recorded": "TEST sale (rehearsal): not counted",
                 "event_id": ev.id}
     from . import sales_loop
-    from .city import emit
+    from .city import emit, sale
     from .whop_sync import business_for
 
     if kind == "payment.succeeded":
         r = record_payment(db, tenant_id, data)
         if r["sale"]:  # ADR-079: the City and console light up; CFO + CRO start
             biz = business_for(db, tenant_id, data)
-            emit(db, tenant_id, "revenue.recorded", from_=("ceo", "steady"), payload={
+            sale(db, tenant_id, from_=("ceo", "steady"), payload={
                 "amount_cents": W.money_cents(data.get("total")), "source": "whop",
                 "reference": f"whop:{data.get('id')}"[:300],
                 "business_id": str(biz) if biz else None})
