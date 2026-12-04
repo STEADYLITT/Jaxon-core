@@ -43,32 +43,38 @@ def _product(obj: dict) -> str:
     return str(p.get("title") or p.get("name") or obj.get("product_id") or "")[:200]
 
 
+def jobs(kind: str, obj: dict, business_id) -> list[tuple[str, str, dict]]:
+    """The small jobs a Whop payment or membership starts: (task kind, title, input)."""
+    from .connectors import whop as W
+
+    ref = str(obj.get("id") or "")[:80]
+    name, email = _who(obj)
+    inp = {"whop_id": ref, "event": kind, "customer": name, "email": email,
+           "product": _product(obj), "business_id": str(business_id) if business_id else None}
+    amount = W.money_cents(obj.get("total")) if kind == "payment" else 0
+    cur = W.money_currency(obj.get("total"), obj.get("currency")) if kind == "payment" else "usd"
+    who = name or "the buyer"
+    todo = ([("receipt_check", f"Check the receipt for {ref}"),
+             ("sale_thanks", f"Thank {who}"), ("sale_onboard", f"Welcome {who}")]
+            if kind == "payment" else [("sale_onboard", f"Welcome {who}")])
+    return [(k, t[:200], {**inp, "amount_cents": amount, "currency": cur}) for k, t in todo]
+
+
 def start(db, tenant_id, kind: str, obj: dict, business_id) -> uuid.UUID | None:
     """One run per payment / membership (idempotent on Whop's id)."""
     owner = _owner(db, tenant_id)
     ref = str(obj.get("id") or "")[:80]
     if owner is None or not ref:
         return None
-    name, email = _who(obj)
-    inp = {"whop_id": ref, "event": kind, "customer": name, "email": email,
-           "product": _product(obj), "business_id": str(business_id) if business_id else None}
-    from .connectors import whop as W
-
-    amount = W.money_cents(obj.get("total")) if kind == "payment" else 0
-    cur = W.money_currency(obj.get("total"), obj.get("currency")) if kind == "payment" else "usd"
-    who = name or "the buyer"
     # three small runs, so both drafts wait for Steady side by side (not one after another)
-    jobs = ([("receipt_check", f"Check the receipt for {ref}"),
-             ("sale_thanks", f"Thank {who}"), ("sale_onboard", f"Welcome {who}")]
-            if kind == "payment" else [("sale_onboard", f"Welcome {who}")])
     run = None
-    for task_kind, title in jobs:
+    for task_kind, title, inp in jobs(kind, obj, business_id):
         try:
             run, _ = create_run(db, tenant_id, owner, {
                 "type": "REPORT", "objective": f"Whop {kind}: {title}"[:200],
                 "idempotency_key": f"whop-loop-{ref}-{task_kind}"},
-                first_task={"kind": task_kind, "title": title[:200], "tool_scope": [],
-                            "input": {**inp, "amount_cents": amount, "currency": cur}})
+                first_task={"kind": task_kind, "title": title, "tool_scope": [],
+                            "input": inp})
         except CommandError:
             return None
     if run is None:

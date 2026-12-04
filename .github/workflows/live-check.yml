@@ -44,4 +44,6 @@ jobs:
           # 4xx = refused; 503 = refused because WHOP_WEBHOOK_SECRET isn't set yet (STATUS step 1)
           case "$w" in 4*|503) ;; *) echo "::error::an unsigned Whop webhook gave $w, not a refusal"; exit 1;; esac
           [ "$w" = 503 ] && echo "::warning::WHOP_WEBHOOK_SECRET is not set on the live app, so real Whop sales are refused"
+          sc=$(curl -fsS "$LIVE/health" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("sales_check",""))' || true)
+          echo "Whop sales check: ${sc:-not reported}"
           echo "city, console, login wall and webhook refusal all OK"

@@ -30,11 +30,28 @@
 
   // ADR-140: the ONE next thing for Steady, in plain words, with where to do it
   const NEXT_KIND = { steady: "DO THIS NEXT", jackson: "NOTHING FOR YOU YET", wait: "NOTHING TO DO" };
-  function nextBox(n) {
+  // ADR-155: how sales reach Jackson while the Whop webhook isn't set, with the last check
+  function minsAgo(iso) {
+    const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
+    return m < 1 ? "just now" : m < 120 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
+  }
+  function salesCheckLine(sc) {
+    if (!sc || sc.mode === "webhook") return null;
+    let t = sc.words;
+    if (sc.mode === "poll") {
+      t += sc.last_at ? ` Last checked ${minsAgo(sc.last_at)}${sc.last_ok === false ? " (it failed: " + (sc.last_error || "see Ops") + ")" : ""}.`
+        : " First check is queued.";
+    }
+    return el("p", `nx-sc sc-${sc.mode}`, t);
+  }
+  window.salesCheckLine = salesCheckLine;
+  function nextBox(n, sc) {
     const c = el("div", `next44 who-${n.who}`);
     c.id = "next44"; c.dataset.key = n.key;
     c.appendChild(el("p", "nx-k", `${NEXT_KIND[n.who] || "NEXT"}${n.total ? ` · ${n.done} of ${n.total} steps done` : ""}`));
     c.appendChild(el("p", "nx-t", n.text));
+    const scl = salesCheckLine(sc);
+    if (scl) c.appendChild(scl);
     const row = el("div", "nx-go");
     if (n.where) {
       const a = el("a", "btn44", `Go: ${n.where.label}`);
@@ -71,7 +88,7 @@
       clear(box);
       if (h.overnight) box.appendChild(overnightCard(h.overnight));  // ADR-149
       if (h.safe) box.appendChild(safeCard(h.safe));  // ADR-154
-      box.appendChild(realityCard(h.next));  // ADR-140: the next action comes first
+      box.appendChild(realityCard(h.next, h.sales_check));  // ADR-140: the next action comes first
       if (h.pick) box.appendChild(topPickCard(h.pick));  // ADR-146
       const m = card("msg", "Jackson");
       m.appendChild(el("p", "msg-found", h.message.found));
@@ -191,10 +208,10 @@
     if (t.note) b.appendChild(el("p", "meta", t.note));
     return b;
   }
-  function realityCard(next) {
+  function realityCard(next, sc) {
     const c = card("reality44", "REALITY TEST");
     c.id = "reality44";
-    if (next) c.appendChild(nextBox(next));
+    if (next) c.appendChild(nextBox(next, sc));
     c.appendChild(el("p", "meta", "Can Jackson find it, build it and sell it, with real money in? " +
       "Nothing goes public, is posted or charges anyone until you press Approve or Post."));
     const body = el("div", "rt-body"); c.appendChild(body);

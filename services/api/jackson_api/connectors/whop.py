@@ -100,11 +100,11 @@ class Whop:
     def me(self) -> dict:
         return _check(self._client.get(f"{API}/accounts/me", headers=self._headers), "key")
 
-    def _pages(self, path: str, what: str):
+    def _pages(self, path: str, what: str, max_pages: int | None = None):
         """Every page (first/after cursors), company named; no optional sort parameters,
         so an unsupported one can never make Whop refuse the whole list."""
         after = None
-        for _ in range(MAX_PAGES):
+        for _ in range(max_pages or MAX_PAGES):
             params = {"account_id": company_id(), "first": 100}
             if after:
                 params["after"] = after
@@ -119,8 +119,9 @@ class Whop:
     def memberships(self):
         return self._pages("/memberships", "membership list")
 
-    def payments(self):
-        return self._pages("/payments", "payment list")
+    def payments(self, max_pages: int | None = None):
+        """Newest first. `max_pages=1` is the quick check: the latest 100 payments."""
+        return self._pages("/payments", "payment list", max_pages)
 
     def products(self):
         return self._pages("/products", "product list")

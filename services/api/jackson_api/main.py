@@ -148,7 +148,17 @@ def health() -> dict:
         "version": __version__,
         "phase": "21-launch-approvals",
         "integrations": _integrations(),
+        "sales_check": _sales_check(),
     }
+
+
+def _sales_check() -> str:
+    """ADR-155: how Whop sales reach Jackson, from settings only (no names, no values)."""
+    from .whop_sync import POLL_MINUTES, mode
+
+    return {"off": "off (Whop not connected)",
+            "poll": f"every {POLL_MINUTES} min (Whop webhook secret not set)",
+            "webhook": "instant (Whop webhook) plus a daily check"}[mode()]
 
 
 def _integrations() -> str:
