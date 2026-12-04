@@ -65,8 +65,11 @@
   loaders.home = async function () {
     const box = $("tab-home");
     try {
-      const h = await api("/app/home");
+      let tz = "";
+      try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { tz = ""; }
+      const h = await api(`/app/home${tz ? `?tz=${encodeURIComponent(tz)}` : ""}`);
       clear(box);
+      if (h.overnight) box.appendChild(overnightCard(h.overnight));  // ADR-149
       box.appendChild(realityCard(h.next));  // ADR-140: the next action comes first
       if (h.pick) box.appendChild(topPickCard(h.pick));  // ADR-146
       const m = card("msg", "Jackson");
@@ -260,6 +263,34 @@
     scheduled: "Scheduled", failed: "Failed", rejected: "Rejected" };
   // ADR-146: Jackson's top pick today (Track B scoring), with every line's coverage
   function host(u) { try { return new URL(u).hostname; } catch (_) { return u; } }
+  // ADR-149: the nightly self-report: what Jackson did, what it spent, the one thing for you
+  function overnightCard(r) {
+    const c = card("night49", "Overnight");
+    c.id = "night49";
+    const t = (iso) => new Date(iso).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+    c.appendChild(el("p", "ng-when", `${t(r.from)} → ${t(r.to)}`));
+    c.appendChild(el("p", "ng-head", r.headline));
+    if (r.lines.length) {
+      const ul = el("ul", "ng-lines");
+      r.lines.forEach((x) => ul.appendChild(el("li", /^MOCK/.test(x) ? "mock" : "", x)));
+      c.appendChild(ul);
+    }
+    c.appendChild(el("p", "ng-spent", `Spent: ${r.spent.words}`));
+    const one = el("div", "ng-one");
+    one.dataset.source = r.one_thing.source;
+    one.appendChild(el("b", "", "The one thing for you: "));
+    one.appendChild(el("span", "", r.one_thing.text));
+    const w = r.one_thing.where;
+    if (w && w.tab) {
+      const a = el("a", "ng-go", `Go: ${w.label}`);
+      a.href = `#${w.tab}/${w.anchor}`;
+      one.appendChild(el("br"));
+      one.appendChild(a);
+    }
+    c.appendChild(one);
+    return c;
+  }
+
   function topPickCard(t) {
     const c = card("pick46", "Jackson's top pick today");
     c.id = "pick46";
