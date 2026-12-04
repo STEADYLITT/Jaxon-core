@@ -974,11 +974,13 @@ function LetterPanel({ eventId }: { eventId: number }) {
 export function Panels() {
   const focus: Focus = useCity((st) => st.focus);
   const share = useCity((st) => st.shareToken);
+  const walk = useCity((st) => st.walk);
   if (!focus) return null;
   if (share && !["building", "floor"].includes(focus.kind)) return null; // client view: read-only
   switch (focus.kind) {
     case "building": return <BuildingPanel id={focus.id} />;
-    case "floor": return <FloorPanel deptId={focus.deptId} floorId={focus.floorId} />;
+    case "floor": if (walk) return null; // walking the floor: the desks are the list (ADR-144)
+      return <FloorPanel deptId={focus.deptId} floorId={focus.floorId} />;
     case "agent": return <AgentPanel id={focus.id} />;
     case "jaxon": return <JaxonPanel />;
     case "ceo": return <InboxPanel />;

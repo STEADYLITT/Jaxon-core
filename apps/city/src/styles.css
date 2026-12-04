@@ -885,3 +885,22 @@ html[data-city-idle="1"] .idle-note { display: block; }
   .app[data-focus="1"] #list-toggle, .app[data-focus="1"] #walk-toggle,
   .app[data-focus="1"] .replay-open { display: none; }
 }
+
+/* ADR-144: walked up to a desk inside a floor */
+.desk-prompt { position: fixed; right: 16px; bottom: calc(140px + env(safe-area-inset-bottom)); z-index: 30;
+  display: grid; gap: 2px; text-align: center; width: 260px; max-width: calc(100vw - 32px);
+  padding: 10px 16px; border-radius: 12px; border: 1px solid rgba(56, 232, 255, .55);
+  background: rgba(7, 3, 26, .86); color: #e8f6ff; cursor: pointer; font: inherit;
+  box-shadow: 0 0 24px rgba(56, 232, 255, .25); }
+.desk-prompt .dp-name { font-weight: 700; letter-spacing: .02em; }
+.desk-prompt .dp-task { font-size: 13px; opacity: .85; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; }
+.desk-prompt .dp-key { font-size: 12px; color: #38e8ff; }
+.desk-prompt kbd { border: 1px solid currentColor; border-radius: 4px; padding: 0 5px; }
+/* walking: the "Do this next" strip steps aside for the walk hint (it's back in the sky) */
+html[data-walking="true"] .jv-next { display: none; }
+@media (max-width: 720px) {
+  /* beside the joystick, under the desk: the monitor stays in view */
+  .desk-prompt { left: 164px; right: 12px; width: auto; bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .desk-prompt .dp-key kbd { display: none; }
+}

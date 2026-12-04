@@ -462,3 +462,49 @@ describe("effects (ADR-121)", () => {
     expect(E.admit(active, [], E.beamMs() + 1).active.some((x) => x.kind === "ring")).toBe(false);
   });
 });
+
+describe("walk up to a desk (ADR-144)", async () => {
+  const { room, entrance, deskAt, leaving, inRoom } = await import("../src/lib/roam");
+  const { lookAtDesk } = await import("../src/lib/store");
+  it("lays out one desk per real agent, like the Office", () => {
+    const r = room(["a", "b", "c"]);
+    expect(r.desks.map((d) => d.x)).toEqual([-6, 0, 6]);
+    expect(room([]).desks).toEqual([]);
+  });
+  it("finds the desk you walked up to only when you face it", () => {
+    const r = room(["a", "b"]);
+    const b = r.desks[1]!;
+    expect(deskAt(b.x, 2.2, 0, r)?.agentId).toBe("b");      // in front of it, facing it
+    expect(deskAt(b.x, 2.2, Math.PI, r)).toBeNull();          // turned away
+    expect(deskAt(entrance(r).x, entrance(r).z, 0, r)).toBeNull(); // at the door: too far
+  });
+  it("desks and walls block; the front door lets you out", () => {
+    const r = room(["a"]);
+    const [, z] = inRoom(0, 0.2, r);
+    expect(z).toBeGreaterThan(0.95);                          // pushed out of the desk
+    const [x2, z2] = inRoom(999, -999, r);
+    expect(x2).toBeLessThanOrEqual(r.half); expect(z2).toBe(r.back);
+    expect(leaving(0, r.front, 0.1, r)).toBe(true);
+    expect(leaving(0, r.front, -0.1, r)).toBe(false);        // walking back in
+    expect(leaving(r.half, r.front, 0.1, r)).toBe(false);    // the wall, not the door
+  });
+  it("E opens the agent's screen only while walking at a desk", () => {
+    const fl = { kind: "floor" as const, deptId: "d", floorId: "f" };
+    useCity.setState({ walk: true, focus: fl, nearDesk: null, shareToken: null });
+    expect(lookAtDesk()).toBe(false);
+    useCity.setState({ nearDesk: "a" });
+    expect(lookAtDesk()).toBe(true);
+    expect(useCity.getState().focus).toEqual({ kind: "agent", id: "a", from: fl });
+    useCity.setState({ walk: false, focus: fl, nearDesk: "a" });
+    expect(lookAtDesk()).toBe(false);
+  });
+  it("Walk from inside a floor keeps you on that floor", () => {
+    const fl = { kind: "floor" as const, deptId: "d", floorId: "f" };
+    useCity.setState({ walk: false, focus: fl });
+    useCity.getState().setWalk(true);
+    expect(useCity.getState().focus).toEqual(fl);
+    useCity.setState({ walk: false, focus: { kind: "ceo" } });
+    useCity.getState().setWalk(true);
+    expect(useCity.getState().focus).toBeNull();
+  });
+});

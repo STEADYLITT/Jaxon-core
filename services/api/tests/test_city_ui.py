@@ -569,10 +569,28 @@ def test_walk_mode_is_free_roam_with_collision_and_doors(client, world, make_tok
         page.keyboard.down("w")
         until(page, "window.__city.focus === 'floor'", 45_000)
         page.keyboard.up("w")
-        assert page.evaluate("window.__city.walking") is False
-        page.click("#walk-toggle")  # walk again, then back to the sky view
-        until(page, "window.__city.walking")
-        page.click("#walk-toggle")
+        # ADR-144: still walking, now inside the floor among its real agents' desks
+        assert page.evaluate("window.__city.walking") is True
+        until(page, "window.__cityRoom() && window.__cityRoom().desks.length > 0")
+        assert "Walk up to a desk" in page.text_content(".walk-hint")
+        desk = page.evaluate("window.__cityRoom().desks[0]")
+        page.evaluate(f"window.__cityRoamTo({desk['x']}, 5.5, 0)")  # a few steps back, facing it
+        page.keyboard.down("w")
+        page.wait_for_selector(f"#desk-prompt[data-agent='{desk['agentId']}']", timeout=30_000)
+        page.keyboard.up("w")
+        assert page.evaluate("window.__cityWalk().z") > 0.9  # the desk stopped you
+        page.keyboard.press("e")  # look at the screen: that agent's real panel
+        until(page, "window.__city.focus === 'agent'")
+        page.wait_for_selector("[data-panel=agent]", timeout=10_000)
+        assert page.evaluate("window.__city.walking") is True
+        # walk out the front door: back on the street outside that building
+        room = page.evaluate("window.__cityRoom()")
+        page.evaluate(f"window.__cityRoamTo(0, {room['front'] - 1}, {math.pi})")
+        page.keyboard.down("w")
+        until(page, "window.__city.focus === null", 30_000)
+        page.keyboard.up("w")
+        assert page.evaluate("window.__cityRoom()") is None
+        page.click("#walk-toggle")  # back to the sky view
         until(page, "window.__cityCamera()[1] > 40", 30_000)
         assert problems == [], problems
 

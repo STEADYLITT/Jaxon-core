@@ -89,6 +89,8 @@ export interface CityState {
   followAt: [number, number, number] | null; // ADR-116: where the follow cam looks
   walk: boolean; // street-level walk mode (ADR-060)
   setWalk(on: boolean): void;
+  nearDesk: string | null; // ADR-144: the agent whose desk you've walked up to
+  setNearDesk(id: string | null): void;
   setSnapshot(s: Snapshot): void;
   onEvent(e: CityEvent, now?: number): void;
   step(now: number): void;
@@ -122,7 +124,14 @@ export const useCity = create<CityState>((set, get) => ({
   },
   followAt: null,
   walk: false,
-  setWalk(on) { set({ walk: on, focus: on ? null : get().focus }); },
+  // ADR-144: walking from inside a floor keeps you in that floor (walk up to a desk)
+  setWalk(on) {
+    const f = get().focus;
+    const inside = f?.kind === "floor" ? f : f?.kind === "agent" && f.from?.kind === "floor" ? f.from : null;
+    set({ walk: on, focus: on ? inside : f, nearDesk: null });
+  },
+  nearDesk: null,
+  setNearDesk(id) { if (get().nearDesk !== id) set({ nearDesk: id }); },
   listView: false,
   setSnapshot(s) {
     // The stream cursor is set from the first snapshot only; after that only streamed
@@ -165,3 +174,13 @@ export const useCity = create<CityState>((set, get) => ({
   },
   toggleList() { set((st) => ({ listView: !st.listView })); },
 }));
+
+/** ADR-144: you've walked up to a desk; open that agent's screen (its real feed). */
+export function lookAtDesk(): boolean {
+  const st = useCity.getState();
+  const f = st.focus;
+  const fl = f?.kind === "floor" ? f : f?.kind === "agent" && f.from?.kind === "floor" ? f.from : null;
+  if (!st.walk || !st.nearDesk || !fl || st.shareToken) return false;
+  st.setFocus({ kind: "agent", id: st.nearDesk, from: fl });
+  return true;
+}

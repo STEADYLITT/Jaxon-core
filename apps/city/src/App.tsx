@@ -5,7 +5,7 @@ import { windowState } from "./lib/layout";
 import { pickMode, type Mode } from "./lib/mode";
 import { visible } from "./lib/idle";
 import { roamInput } from "./lib/roam";
-import { useCity } from "./lib/store";
+import { lookAtDesk, useCity } from "./lib/store";
 import { Hud } from "./ui/Hud";
 import { ListView } from "./ui/ListView";
 import { Breadcrumb } from "./ui/Breadcrumb";
@@ -95,7 +95,8 @@ export function App() {
   useLive(!share && auth?.kind === "ready");
   useDebugHook(mode);
   const showList = mode === "list" || listView;
-  const focused = useCity((st) => st.focus !== null);  // a side panel is open
+  // walking around inside a floor isn't "a panel open" (ADR-144): the buttons stay
+  const focused = useCity((st) => st.focus !== null && !(st.walk && st.focus.kind === "floor"));  // a side panel is open
 
   if (share && shareErr) {
     return <div className="signin"><h1>JAXON OS</h1><p className="err" role="alert">{shareErr}</p></div>;
@@ -160,16 +161,38 @@ export function App() {
 function WalkToggle() {
   const walk = useCity((st) => st.walk);
   const setWalk = useCity((st) => st.setWalk);
+  const insideFloor = useCity((st) => st.focus?.kind === "floor"
+    || (st.focus?.kind === "agent" && st.focus.from?.kind === "floor"));
   useEffect(() => { document.documentElement.dataset.walking = String(walk); }, [walk]);
   return (
     <>
       <button className="toggle walk-toggle" id="walk-toggle" aria-pressed={walk}
         onClick={() => setWalk(!walk)}>{walk ? "Sky" : "Walk"}</button>
       {walk && <p className="walk-hint" role="note">
-        W A S D or arrows walk · drag to look · Shift runs · walk into a door to go inside
+        {insideFloor
+          ? "Walk up to a desk to see that agent's screen · walk out the front to leave"
+          : "W A S D or arrows walk · drag to look · Shift runs · walk into a door to go inside"}
       </p>}
+      {walk && insideFloor && <DeskPrompt />}
       {walk && <VirtualStick />}
     </>
+  );
+}
+
+/** ADR-144: you've walked up to a desk. Its agent's name and status from the snapshot;
+ *  E (or a tap) opens that agent's screen with its real feed. */
+function DeskPrompt() {
+  const id = useCity((st) => st.nearDesk);
+  const open = useCity((st) => st.focus?.kind === "agent");
+  const agent = useCity((st) => st.snapshot?.agents.find((a) => a.id === st.nearDesk) ?? null);
+  if (!id || !agent || open) return null;
+  const doing = agent.current_task ? agent.current_task.title : agent.status === "working" ? "working" : "no task right now";
+  return (
+    <button className="desk-prompt" id="desk-prompt" data-agent={agent.id} onClick={() => lookAtDesk()}>
+      <span className="dp-name">{agent.name}</span>
+      <span className="dp-task">{doing}</span>
+      <span className="dp-key"><kbd>E</kbd> look at the screen</span>
+    </button>
   );
 }
 
