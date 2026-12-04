@@ -942,11 +942,14 @@ class Worker:
                 task.lease_owner = None
                 db.commit()
                 return
-            message = f"{type(exc).__name__}: {exc}"[:2000]
+            from .redact import redact  # ADR-148: errors are shown in the Console
+
+            message = redact(f"{type(exc).__name__}: {exc}")[:2000]
             log.warning("task %s failed (attempt %s): %s", task_id, task.attempts, message)
             permanent = isinstance(exc, NonRetryableError)
             self._fail_or_retry(db, task, message, permanent=permanent,
-                                detail="".join(traceback.format_exception_only(exc))[:500])
+                                detail=redact("".join(
+                                    traceback.format_exception_only(exc)))[:500])
             db.commit()
 
     def _fail_or_retry(self, db: Session, task: Task, message: str, *,
@@ -1143,6 +1146,9 @@ class Worker:
 
 def main() -> None:
     logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
+    from .redact import install
+
+    install()  # ADR-148: no key, token or capability link ever reaches the logs
     url = os.environ.get("WORKER_DATABASE_URL")
     while not url:  # ADR-086: say exactly what's missing instead of crash-looping
         log.error("worker can't start: WORKER_DATABASE_URL is not set (connect as role "
