@@ -60,7 +60,10 @@ def list_connectors(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> list[
     last test. Never returns a key's value."""
     _admin(writer)
     last = _last_tests(db, tenant_id)
-    return [{**C.status(c, last.get(c.id)), "webhook": C.webhook(c.id, tenant_id)}
+    from .setup_guides import guide
+
+    return [{**C.status(c, last.get(c.id)), "webhook": C.webhook(c.id, tenant_id),
+             "setup": guide(c.id)}  # ADR-151: the guided setup card while keys are missing
             for c in C.CONNECTORS]
 
 

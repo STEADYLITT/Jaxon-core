@@ -733,3 +733,21 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
   /* comfortable tap targets */
   .pa-approve, .btn44, .chip44 { min-height: 36px; }
 }
+
+/* ADR-151: guided setup card on a connection with missing keys */
+.su51 { margin: .5rem 0 .4rem; padding: .6rem .75rem; border: 1px solid rgba(255, 210, 74, .35);
+  border-radius: 10px; background: rgba(255, 210, 74, .05); font-size: .88rem; }
+.su51 .su-h { margin: 0 0 .35rem; font-weight: 600; color: #ffe08a; }
+.su51 .su-note { margin: .3rem 0; color: #cfe3f2; }
+.su51 .su-steps { margin: .2rem 0 .4rem; padding-left: 1.2rem; display: grid; gap: .45rem; }
+.su51 .su-top { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+.su51 .su-mark { font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: #ffd24a; }
+.su51 li.done .su-mark { color: #8fe3a8; }
+.su51 code { overflow-wrap: anywhere; color: #e6eef6; }
+.su51 .su-copy { min-height: 32px; padding: .2rem .6rem; }
+.su51 .su-where, .su51 .su-looks { margin: .2rem 0; color: #cfe3f2; }
+.su51 .su-looks { color: #9fb3c8; font-size: .82rem; }
+.su51 .su-get { display: inline-block; min-height: 28px; padding: .25rem 0; color: #4dd2ff; overflow-wrap: anywhere; }
+.su51 .su-railway { border-top: 1px solid rgba(143, 216, 255, .15); padding-top: .4rem; }
+.su51 .su-rh { margin: 0 0 .2rem; font-weight: 600; color: #e6eef6; }
+.su51 .su-railway ol { margin: 0 0 .3rem; padding-left: 1.2rem; color: #cfe3f2; }

@@ -392,6 +392,65 @@ async function renderProposals() {
 }
 window.renderProposals = renderProposals;
 
+// ADR-151: a guided setup card: each missing Railway name (copy it), where to get the
+// value, what it looks like, then paste, Deploy, Test. Names only, never a value.
+function setupCard(g) {
+  const box = document.createElement("div");
+  box.className = "su51";
+  const h = document.createElement("p"); h.className = "su-h";
+  h.textContent = `Set it up: ${g.title} (${g.summary})`;
+  box.appendChild(h);
+  if (g.before) { const p = document.createElement("p"); p.className = "su-note"; p.textContent = `First: ${g.before}`; box.appendChild(p); }
+  const ol = document.createElement("ol"); ol.className = "su-steps";
+  g.vars.forEach((v) => {
+    const it = document.createElement("li");
+    it.className = v.set ? "done" : "todo";
+    it.dataset.var = v.name;
+    const top = document.createElement("div"); top.className = "su-top";
+    const mark = document.createElement("span"); mark.className = "su-mark";
+    mark.textContent = v.set ? "✓ set" : (v.optional ? "optional" : "to set");
+    const code = document.createElement("code"); code.textContent = v.name;
+    top.append(mark, code);
+    if (!v.set) {
+      const cp = document.createElement("button");
+      cp.className = "secondary su-copy"; cp.textContent = "Copy name";
+      cp.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(v.name); cp.textContent = "Copied ✓"; }
+        catch (e) { cp.textContent = "Select and copy the name"; }
+      });
+      top.appendChild(cp);
+    }
+    it.appendChild(top);
+    if (!v.set) {
+      const w = document.createElement("p"); w.className = "su-where"; w.textContent = v.where;
+      it.appendChild(w);
+      const lk = document.createElement("p"); lk.className = "su-looks";
+      lk.textContent = `Looks like: ${v.looks_like}`;
+      it.appendChild(lk);
+      if (v.link) {
+        const a = document.createElement("a"); a.className = "su-get";
+        a.href = v.link; a.target = "_blank"; a.rel = "noopener";
+        a.textContent = `Get it: ${v.link.replace(/^https:\/\//, "").replace(/\/$/, "")}`;
+        it.appendChild(a);
+      }
+    }
+    ol.appendChild(it);
+  });
+  box.appendChild(ol);
+  const rw = document.createElement("div"); rw.className = "su-railway";
+  const rh = document.createElement("p"); rh.className = "su-rh"; rh.textContent = "Then in Railway:";
+  rw.appendChild(rh);
+  const rs = document.createElement("ol");
+  g.railway.steps.forEach((t) => { const x = document.createElement("li"); x.textContent = t; rs.appendChild(x); });
+  rw.appendChild(rs);
+  const ra = document.createElement("a"); ra.className = "su-get"; ra.href = g.railway.link;
+  ra.target = "_blank"; ra.rel = "noopener"; ra.textContent = "Open Railway";
+  rw.appendChild(ra);
+  box.appendChild(rw);
+  if (g.after) { const p = document.createElement("p"); p.className = "su-note"; p.textContent = g.after; box.appendChild(p); }
+  return box;
+}
+
 async function renderConnections() {
   renderPayments();
   renderFirstSale();
@@ -421,6 +480,7 @@ async function renderConnections() {
     info.textContent = parts.join(" — ");
     el.appendChild(info);
     if (c.webhook) el.appendChild(webhookRow(c.webhook));
+    if (c.setup) el.appendChild(setupCard(c.setup));  // ADR-151
     if (c.id === "gateway_telegram" || c.id === "gateway_discord") {  // ADR-138
       const g = document.createElement("button");
       g.className = "secondary cx-connect";
