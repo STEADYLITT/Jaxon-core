@@ -115,14 +115,18 @@ def ordered(items: list[dict]) -> list[dict]:
 
 def rank(db, tenant_id) -> dict:
     """The sourced ideas, best suited first, each with the reasons and any blockers."""
-    from .models import Opportunity
+    from .models import Business, Opportunity
 
     live = _live([*HANDS, *EXTRA_HANDS])
     rows = db.scalars(select(Opportunity).where(
         Opportunity.tenant_id == tenant_id, Opportunity.dedupe_key.like("idea:%"),
         Opportunity.status.not_in(("rejected",)))
         .order_by(Opportunity.score.desc()).limit(50)).all()
-    out = ordered([x for x in (score_idea(o, live) for o in rows) if x])
+    stopped = set(db.scalars(select(Business.source_id).where(  # ADR-153
+        Business.tenant_id == tenant_id, Business.source_system == "reality_test",
+        Business.status == "stopped")))
+    out = ordered([x for x in (score_idea(o, live) for o in rows if str(o.id) not in stopped)
+                   if x])
     pick = out[0] if out else None
     return {"considered": len(out), "top3": out[:3], "pick": pick,
             "hands": [{"id": h, "name": n, "live": bool(live.get(h))}
@@ -594,6 +598,8 @@ def start(db, tenant_id, user_id) -> list[str]:
                         "tool_scope": [], "input": {}})
         done.append("Track A: a week of STU post drafts queued")
     b = track_b_business(db, tenant_id)
+    if b is not None and b.status == "stopped":  # ADR-153: the stop rule: next idea
+        b = None
     if b is None:
         r = rank(db, tenant_id)
         pick = r["pick"]
@@ -828,6 +834,7 @@ def board(db, tenant_id) -> dict:
               "day": min(day, DAYS), "days": DAYS, "cap_cents": CAP_CENTS, "goal": GOAL,
               "stop_rule": STOP,
               "stop_now": bool(t["sales"] == 0 and (day > DAYS or over)),
+              "stopped": b.status == "stopped",
               "note": "Sales count only verified rows: Jackson reads the product's paid "
                       "orders from Shopify every hour (read only).", **t}
     return {"track_a": a, "track_b": bt}
@@ -852,6 +859,13 @@ def sales_handler(ctx):
 
     follow = [("reality_sales", "Check Track B's Shopify sales", {},
                {"next_attempt_at": datetime.now(UTC) + SALES_EVERY})]
+    from .db import bind_tenant
+    from .weekly_review import enforce
+
+    with ctx.db_session() as db:  # ADR-153: the stop rule is enforced, not just shown
+        bind_tenant(db, ctx.tenant_id)
+        enforce(db, ctx.tenant_id)
+        db.commit()
     with ctx.db_session() as db:
         b = db.scalar(_sel(Business).where(Business.tenant_id == ctx.tenant_id,
                                            Business.source_system == "reality_test")

@@ -35,6 +35,7 @@ def _say(e) -> str:
         + (" (Whop)" if p.get("source") == "whop" else ""),
         "task.created": f"Queued: {t('title')}",
         "member.joined": f"New member: {t('name') or 'someone'} joined {t('product')}".strip(),
+        "test.stopped": f"Stopped by the stop rule: {t('name')} ({t('reason')})",
         "sale.rehearsal": f"TEST sale ${int(p.get('amount_cents') or 0) / 100:,.2f} "
                           "(rehearsal, not real money)",
         "alert.raised": f"Alert: {t('message')}",
