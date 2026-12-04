@@ -20,6 +20,37 @@ _Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before tha
 - **Weekly review + stop rule enforced (ADR-153):** Ideas now opens with "This week: tried, sold, stop". It lists each test (STU and every new idea) with posts, real sales, $ in and $ out, plus a verdict: keep, running, or stop. The stop rule is enforced every hour: a new idea with no real sale after 14 days, or at the $20 cap, is marked stopped. Its unposted posts are held, posting for it is refused, and it's never picked again. Jackson lists what only you can do (set a Shopify product you published back to draft). New migration `0039_stop_rule`: the worker may change a company's status and nothing else. Screenshot: `docs/console-shots/153-weekly-review/`.
 - **Safe to leave running + cost audit (ADR-154):** Home now says in plain words whether it's safe to leave Jackson running. It checks the spend limits, that nothing goes out without your yes, the database safety and backup check, that the worker is keeping up, and failures in the last 24 hours. The audit found two gaps, now fixed: there was no daily AI limit and no per-job limit for ordinary jobs. Defaults: $5 a day (a quarter of the $20 month) and $2 per job. You can change them in Railway with `MODEL_DAILY_BUDGET_USD` and `MODEL_RUN_BUDGET_USD` (optional). Railway's own backup list is something only you can see: Railway → Postgres → Backups. Screenshot: `docs/console-shots/154-safe-to-leave/`.
 
+### Verification, Dec 4 (checked on the live site, signed out)
+
+Checked against https://jaxon-core-production.up.railway.app. Claude can't sign in (that needs your Clerk login), so everything here was checked without a login. The signed-in part is your 10 steps below.
+
+| What | How it was checked | Result |
+|---|---|---|
+| The live app is up and on the latest merge | `/health` | ✓ status ok, commit `4c9ecca` (#132 merged), started 07:35 UTC |
+| Agent Factory cards (#128, ADR-145) | the live `app.css` has the card styles (`pa45`) | ✓ live |
+| Top pick today (#129, ADR-146) | the live `jackson.js` has `pick46` | ✓ live |
+| Post drafts with a B version (#130, ADR-147) | the live `jackson.js` has `ab47` | ✓ live |
+| Reliability and security pass (#131, ADR-148) | an unsigned call to the Whop webhook | ✓ refused in plain words, no crash |
+| Overnight report (#132, ADR-149) | the live `jackson.js` has `night49` | ✓ live |
+| Nobody gets in without a login | Home's data asked for without a login | ✓ refused (401) |
+| The City loads | `/city` | ✓ 200, bundle `index-wb8YuPWW.js` (the #128 build) |
+| Phone polish (#133, ADR-150) | | waiting for its checks, then merge |
+| Setup cards, TEST sale, weekly review, safe to leave running (ADR-151 to 154) | | built and tested, merging one at a time after #133 |
+| **Found: Whop webhook secret** | the live webhook's own answer | ✗ **`WHOP_WEBHOOK_SECRET` is not set on the live app, so a real Whop sale would be refused.** This is your step 1 below. |
+
+### Your 10-step signed-in click-through (about 10 minutes, on your phone or computer)
+
+1. **Railway → jackson-api → Variables → New Variable:** `WHOP_WEBHOOK_SECRET`. The value is in Whop → Developer → Webhooks → your Jackson webhook → Secret. Press **Deploy**. This is the only step that changes anything.
+2. Open the Console and sign in. **Home** should open with **Overnight** first. Check its "The one thing for you" line and tap its **Go** link.
+3. Still on Home, under Overnight: **Safe to leave running?** should say ✓ on each line. Any ✗ line shows its fix.
+4. On Home, **Jackson's top pick today**: one idea, with why, sources and what blocks it.
+5. Tap a post draft on Home. You should see **version A and B** and the ✓/✗ checklist. Don't press Post unless you mean it.
+6. **Ideas** tab: the top card is **This week: tried, sold, stop**. Each test shows keep, running or stop.
+7. **More → First sale → Run a TEST sale.** The signature line should be ✓ (after step 1). A TEST pop-up appears, and nothing is counted.
+8. **Open the City** from that list. A grey TEST beam fires on the CEO tower. Walk into a building and up to a desk to see that agent's card.
+9. **More → Connections:** Upload-Post, Resend and Telegram show their setup cards while a key is missing. **Copy name**, follow the steps, then press **Test**.
+10. **More → Proposed agents:** each card says what the agent does, what it costs and its risk. Approve one only if you want it, and it's tested in the sandbox first.
+
 ## Dec 4
 
 **In one line:** You never have to guess the next step. Home and the City show one plain instruction, More shows every step to the first real sale with ✓/✗, and each company now says where it takes the money. Nothing was posted, sent, charged or published, and no Railway setting was changed.
