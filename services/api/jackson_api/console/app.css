@@ -790,3 +790,15 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .nx-sc.sc-off { color: #f0b46a; }
 .fs-sc .nx-sc { margin: 0 0 .7rem; padding: .5rem .7rem; border-radius: 8px;
   background: rgba(120, 160, 220, .08); border: 1px solid rgba(120, 160, 220, .2); }
+
+/* ADR-156: the next step tops Home on a phone; More's first page links to the rest */
+.next-top { padding: .2rem; border-color: rgba(255, 196, 92, .45); }
+.next-top .next44 { margin: 0; }
+.jump56 { display: flex; flex-wrap: wrap; gap: .4rem .5rem; align-items: center;
+  margin-top: 1rem; padding-top: .8rem; border-top: 1px solid rgba(150, 170, 200, .18); }
+.jump56 .jump-k { width: 100%; font-size: .74rem; letter-spacing: .12em; text-transform: uppercase;
+  color: #8ea3bf; }
+.jump56 a { display: inline-block; padding: .45rem .75rem; min-height: 40px; box-sizing: border-box;
+  border-radius: 999px; border: 1px solid rgba(120, 160, 220, .3); color: #cfe0f5;
+  text-decoration: none; font-size: .88rem; line-height: 1.5; }
+.jump56 a:hover, .jump56 a:focus-visible { border-color: #5ad1ff; color: #fff; }

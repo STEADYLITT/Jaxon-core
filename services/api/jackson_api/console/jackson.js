@@ -18,7 +18,7 @@
     const p = loaders[tab] ? loaders[tab]() : null;
     if (tab === "more" && window.renderFirstSale) window.renderFirstSale();  // ADR-142: fresh
     if (tab === "more" && window.renderProposals) window.renderProposals();  // ADR-145
-    window.scrollTo(0, 0);
+    window.scrollTo(0, 0);  // ADR-156: More with no anchor opens on the first-sale page
     // ADR-140: "#home/posts44" or "#more/cx-h" opens the tab and scrolls to that section
     const anchor = (location.hash.replace("#", "").split("/")[1] || "");
     if (anchor && /^[a-z0-9-]+$/.test(anchor) && (tab === "home" || tab === "more")) {
@@ -86,9 +86,17 @@
       try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { tz = ""; }
       const h = await api(`/app/home${tz ? `?tz=${encodeURIComponent(tz)}` : ""}`);
       clear(box);
+      // ADR-156: on a phone the ONE next step is the very first thing on Home
+      const phone = window.matchMedia && window.matchMedia("(max-width: 640px)").matches;
+      if (phone && h.next) {
+        const top = el("section", "c44 next-top");
+        top.id = "next-top";
+        top.appendChild(nextBox(h.next, h.sales_check));
+        box.appendChild(top);
+      }
       if (h.overnight) box.appendChild(overnightCard(h.overnight));  // ADR-149
       if (h.safe) box.appendChild(safeCard(h.safe));  // ADR-154
-      box.appendChild(realityCard(h.next, h.sales_check));  // ADR-140: the next action comes first
+      box.appendChild(realityCard(phone ? null : h.next, h.sales_check));  // ADR-140
       if (h.pick) box.appendChild(topPickCard(h.pick));  // ADR-146
       const m = card("msg", "Jackson");
       m.appendChild(el("p", "msg-found", h.message.found));

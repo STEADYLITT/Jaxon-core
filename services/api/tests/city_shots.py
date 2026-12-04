@@ -2264,7 +2264,7 @@ def test_next_action_shots(client, world, make_token, maker, owner_db, drain, wh
     vp = {"width": 390, "height": 844} if where == "phone" else {"width": 1440, "height": 900}
     with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
         page.evaluate("location.hash = 'home'")
-        page.wait_for_selector("#reality44 #next44[data-key=webhook_secret]")
+        page.wait_for_selector("#next44[data-key=webhook_secret]")  # top of Home on a phone
         assert "WHOP_WEBHOOK_SECRET" in page.inner_text("#next44")
         page.wait_for_selector("#reality44 [data-track=a]")
         page.wait_for_timeout(300)
