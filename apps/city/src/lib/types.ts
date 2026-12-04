@@ -132,6 +132,17 @@ export interface Venture {
 export interface DraftAgent {
   id: string; name: string; role: string; version: number; line: string;
   upgrade: boolean; created_by: string; evaluated: boolean; tools: string[];
+  card?: ProposalCard; // ADR-145
+}
+
+/** ADR-145: a proposed agent in plain words, from the server (nothing computed here). */
+export interface ProposalCard {
+  what: string; makes: string; reads: string[];
+  cost: { per_run_micros: number | null; basis: "real" | "estimate" | "unknown"; words: string; test_words: string };
+  risk: { level: "low" | "medium"; why: string };
+  blockers: string[];
+  state: "approved" | "testing" | "test_failed" | "blocked" | "ready" | "untested";
+  state_words: string; source: string;
 }
 
 export interface BoardIdea {

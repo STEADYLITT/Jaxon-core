@@ -5,6 +5,7 @@ _Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before tha
 ## Dec 5 (overnight, running log)
 
 - **Walk up to a desk (ADR-144):** In the City, walk into a building's door and you stay walking, now inside its floor among the real agents' desks. Walk up to a desk and a card shows that agent and its current task. Press **E** or tap the card to open its screen. Walk out the front to get back on the street. This was the one unfinished City item. Screenshots: `docs/city-shots/144-desk-walk/`.
+- **Agent Factory cards (ADR-145):** Every proposed agent now has a card in plain words: what it would do, what it costs (your real average when there is one, otherwise marked ESTIMATE, about 4¢ a run today), the risk (low or medium, with why), and anything stopping it (for example a tool you haven't granted). **Approve is one tap.** Jackson tests it in the sandbox first and only switches it on if the test passes and nothing blocks it. Where: Console → More → Proposed agents, and the City's Agent Factory. Screenshots: `docs/city-shots/145-proposals/`.
 
 ## Dec 4
 

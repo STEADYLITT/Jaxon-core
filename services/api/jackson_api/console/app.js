@@ -337,9 +337,65 @@ async function renderFirstSale() {
 }
 window.renderFirstSale = renderFirstSale;
 
+/** ADR-145: proposed agents as plain-words cards; Approve is one tap (tests first). */
+async function renderProposals() {
+  const ol = $("pa-list");
+  if (!ol) return;
+  let d;
+  try { d = await api("/app/agent-proposals"); } catch (e) {
+    clear(ol); $("pa-sum").textContent = `Couldn't load proposals (${e.message}).`; return;
+  }
+  clear(ol);
+  $("pa-sum").textContent = d.proposals.length
+    ? `${d.proposals.length} waiting · ${d.active} of ${d.cap} agents on.`
+    : "No proposals waiting.";
+  d.proposals.forEach((p) => {
+    const row = document.createElement("li");
+    row.className = `pa-card state-${p.state}`;
+    row.dataset.agent = p.name;
+    const top = document.createElement("div"); top.className = "pa-top";
+    const name = document.createElement("strong"); name.textContent = p.role || p.name;
+    const risk = document.createElement("span");
+    risk.className = `pa-risk risk-${p.risk.level}`; risk.textContent = `${p.risk.level} risk`;
+    top.append(name, risk);
+    const dl = document.createElement("dl"); dl.className = "pa-dl";
+    const add = (k, v, cls) => {
+      const dt = document.createElement("dt"); dt.textContent = k;
+      const dd = document.createElement("dd"); dd.textContent = v; if (cls) dd.className = cls;
+      dl.append(dt, dd);
+    };
+    add("What it would do", `${p.what} It makes ${p.makes}; it ${p.reads.join(" and ")}.`);
+    add("Cost", p.cost.words + (p.cost.test_words ? `; ${p.cost.test_words}` : ""), `cost-${p.cost.basis}`);
+    add("Risk", p.risk.why);
+    if (p.blockers.length) add("Before it can start", p.blockers.join("; "), "pa-block");
+    const foot = document.createElement("div"); foot.className = "pa-foot";
+    const btn = document.createElement("button");
+    btn.className = "pa-approve";
+    btn.textContent = p.state === "test_failed" ? "Test again & approve" : "Approve";
+    btn.disabled = ["testing", "blocked", "approved"].includes(p.state);
+    const say = document.createElement("span"); say.className = "pa-state"; say.textContent = p.state_words;
+    btn.addEventListener("click", async () => {
+      btn.disabled = true; say.textContent = "…";
+      try {
+        const r = await api(`/agents/${p.id}/approve`, { method: "POST", body: "{}" });
+        say.textContent = r.message;
+        toast44(r.message, r.status === "blocked" ? "error" : "ok");
+        if (r.status !== "blocked") setTimeout(renderProposals, 4000);
+      } catch (e) { say.textContent = e.message; toast44(e.message, "error"); btn.disabled = false; }
+    });
+    foot.append(btn, say);
+    const meta = document.createElement("div"); meta.className = "pa-meta";
+    meta.textContent = `${p.name} · v${p.version}${p.upgrade ? " (update)" : ""} · from ${p.source}`;
+    row.append(top, meta, dl, foot);
+    ol.appendChild(row);
+  });
+}
+window.renderProposals = renderProposals;
+
 async function renderConnections() {
   renderPayments();
   renderFirstSale();
+  renderProposals();
   const ul = $("connections");
   let rows;
   try { rows = await api("/admin/connectors"); } catch (e) {

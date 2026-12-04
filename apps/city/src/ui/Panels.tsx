@@ -11,7 +11,7 @@ import { SecondBrain } from "./SecondBrain";
 import { letterOf } from "../lib/letter";
 import { ask } from "../lib/ask";
 import { useCity, type Focus } from "../lib/store";
-import type {
+import type { DraftAgent,
   AgentDesk, AgentDetail, BoardIdea, CityEvent, CompanyToday, CompanyView, CourseSummary, Fix, JaxonView,
   LineView,
   Readiness, TraceView,
@@ -419,36 +419,51 @@ function FactoryPanel() {
   const setFocus = useCity((st) => st.setFocus);
   const f = useCity((st) => st.snapshot?.factory);
   const [busy, setBusy] = useState("");
-  const [msg, setMsg] = useState("");
-  async function act(id: string, what: "evaluate" | "activate", name: string) {
-    setBusy(id + what); setMsg("");
+  const [msg, setMsg] = useState<Record<string, string>>({});
+  // ADR-145: one tap. The server tests it first if needed, and only switches it on when
+  // the test passes and every gate holds; the card says what happened, in plain words.
+  async function approve(d: DraftAgent) {
+    setBusy(d.id);
     try {
-      await post(`/agents/${id}/${what}`);
-      setMsg(what === "evaluate" ? `Evaluating ${name} in the sandbox…`
-        : `${name} approved: watch it fly to its floor.`);
-    } catch (e) { setMsg((e as Error).message); }
+      const r = await post<{ status: string; message: string }>(`/agents/${d.id}/approve`);
+      setMsg((m) => ({ ...m, [d.id]: r.message }));
+    } catch (e) { setMsg((m) => ({ ...m, [d.id]: (e as Error).message })); }
     setBusy("");
   }
   const drafts = f?.drafts ?? [];
   return (
     <Shell title="Agent Factory" label="factory" onClose={() => setFocus(null)}>
-      <p className="muted">{drafts.length} proposed · {f?.active ?? "—"} of {f?.cap ?? "—"} active
-        agents. Only you approve; agents can only propose drafts.</p>
+      <p className="muted">{drafts.length} proposed · {f?.active ?? "—"} of {f?.cap ?? "—"} agents on.
+        Only you approve. Agents can only ever make drafts.</p>
       {drafts.length === 0 && <p className="muted">No proposals waiting.</p>}
-      <ol className="drafts">
-        {drafts.map((d) => (
-          <li key={d.id} data-draft={d.name}>
-            <b>{d.name}</b> <span className="muted">v{d.version}{d.upgrade ? " (update)" : ""} · {d.role}</span>
-            <div className="muted">goes to: {d.line} · tools: {d.tools.length ? d.tools.join(", ") : "none"}
-              {" · "}{d.evaluated ? "sandbox test passed" : "not evaluated yet"}</div>
-            <div className="controls">
-              <button disabled={!!busy} onClick={() => act(d.id, "evaluate", d.name)}>Evaluate</button>
-              <button disabled={!!busy || !d.evaluated} onClick={() => act(d.id, "activate", d.name)}>Approve</button>
-            </div>
-          </li>
-        ))}
+      <ol className="drafts proposals">
+        {drafts.map((d) => {
+          const c = d.card;
+          const can = !busy && c && !["testing", "blocked", "approved"].includes(c.state);
+          return (
+            <li key={d.id} data-draft={d.name} data-state={c?.state}>
+              <div className="pc-head"><b>{d.role || d.name}</b>
+                {c && <span className={`badge risk-${c.risk.level}`}>{c.risk.level} risk</span>}</div>
+              <div className="muted">{d.name} · v{d.version}{d.upgrade ? " (update)" : ""} · goes to {d.line}
+                {c ? ` · from ${c.source}` : ""}</div>
+              {c ? (
+                <dl className="pc">
+                  <dt>What it would do</dt><dd>{c.what} It makes {c.makes}; it {c.reads.join(" and ")}.</dd>
+                  <dt>Cost</dt><dd data-cost={c.cost.basis}>{c.cost.words}{c.cost.test_words ? `; ${c.cost.test_words}` : ""}</dd>
+                  <dt>Risk</dt><dd>{c.risk.why}</dd>
+                  {c.blockers.length > 0 && <><dt>Before it can start</dt>
+                    <dd className="pc-block">{c.blockers.join("; ")}</dd></>}
+                </dl>
+              ) : <div className="muted">tools: {d.tools.length ? d.tools.join(", ") : "none"}</div>}
+              <div className="controls">
+                <button className="go" disabled={!can} onClick={() => approve(d)}>
+                  {busy === d.id ? "…" : c?.state === "test_failed" ? "Test again & approve" : "Approve"}</button>
+                <span className="pc-state">{msg[d.id] ?? c?.state_words ?? (d.evaluated ? "sandbox test passed" : "")}</span>
+              </div>
+            </li>
+          );
+        })}
       </ol>
-      {msg && <p className="msg">{msg}</p>}
     </Shell>
   );
 }

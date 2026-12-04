@@ -904,3 +904,24 @@ html[data-walking="true"] .jv-next { display: none; }
   .desk-prompt { left: 164px; right: 12px; width: auto; bottom: calc(96px + env(safe-area-inset-bottom)); }
   .desk-prompt .dp-key kbd { display: none; }
 }
+
+/* ADR-145: proposed agents as plain-words cards */
+.drafts.proposals li { display: grid; gap: 4px; }
+.drafts.proposals .pc-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.drafts.proposals .badge { font-size: 0.62rem; padding: 1px 7px; border-radius: 999px; border: 1px solid currentColor;
+  white-space: nowrap; text-transform: uppercase; letter-spacing: 0.06em; }
+.drafts.proposals .risk-low { color: #7dff9a; }
+.drafts.proposals .risk-medium { color: #ffb020; }
+.drafts.proposals dl.pc { margin: 4px 0 0; display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px;
+  font-size: 0.8rem; }
+.drafts.proposals dl.pc dt { color: #8fd8ff; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.05em;
+  padding-top: 2px; }
+.drafts.proposals dl.pc dd { margin: 0; color: #e9e2ff; }
+.drafts.proposals .pc-block { color: #ffd98a; }
+.drafts.proposals .controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.drafts.proposals .go { border-color: rgba(125, 255, 154, 0.6); color: #b8ffc8; min-width: 96px; }
+.drafts.proposals .pc-state { font-size: 0.75rem; color: #cfe9ff; }
+@media (max-width: 599px) {
+  .drafts.proposals dl.pc { grid-template-columns: 1fr; }
+  .drafts.proposals dl.pc dd { margin-bottom: 4px; }
+}
