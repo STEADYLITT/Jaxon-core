@@ -52,7 +52,7 @@ def _idea(o) -> dict:
             "probability_reason": s.get("reason"), "next_step": s.get("next_step"),
             "monthly_profit_usd": e.get("monthly_profit_usd"), "economics": e or None,
             "evidence": o.sources or [], "status": o.status, "kind": s.get("kind"),
-            "plan": s.get("plan"),
+            "plan": s.get("plan"), "marketing": s.get("marketing"),  # ADR-162
             "found_at": o.created_at.isoformat(), "updated_at": o.updated_at.isoformat()}
 
 
@@ -70,6 +70,7 @@ def _daily_run(db, tenant_id):
 def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
              tz: str | None = None) -> dict:
     """ADR-104: the Jackson app's Home: top message, KPI tiles, recent activity."""
+    from . import marketing as mk
     from .app44 import home as h
     from .leave_running import status as safe_status
     from .overnight import report
@@ -87,7 +88,9 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
             "sales_check": sales_check(db, tenant_id),  # ADR-155
             "say": say_latest(db, tenant_id, show_names=member.role == "owner"),  # ADR-157
             "pivot": pivot_card(db, tenant_id),  # ADR-158
-            "preview": preview_counts(db, tenant_id)}  # ADR-161
+            "preview": preview_counts(db, tenant_id),  # ADR-161
+            "marketing": {"week": mk.this_week(db, tenant_id), "sprint": mk.sprint(db, tenant_id),
+                          "team": mk.team(db, tenant_id)}}  # ADR-162
 
 
 class PivotDecision(BaseModel):
@@ -155,6 +158,15 @@ def app_say_decide(tenant_id: uuid.UUID, body: SayDecision, writer: TenantWriter
 def app_ideas(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     """ADR-105: ideas by Pending / Executing / Completed / Rejected."""
     from .app44 import ideas as f
+    from .marketing import ensure as marketing_plans
+    from .marketing import ensure_drafts
+
+    if member.role in ("owner", "admin"):  # ADR-162: the plans and their first drafts, once
+        if marketing_plans(db, tenant_id) + ensure_drafts(db, tenant_id):
+            db.commit()
+            from .db import bind_tenant
+
+            bind_tenant(db, tenant_id)  # the commit ended the tenant-scoped transaction
 
     return f(db, tenant_id)
 

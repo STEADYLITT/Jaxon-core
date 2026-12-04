@@ -52,6 +52,11 @@ def sha(text: str | None) -> str:
     return hashlib.sha256((text or "").encode()).hexdigest()[:16]
 
 
+def has_placeholder(text: str | None) -> bool:
+    """A marked placeholder link such as [BOOKING LINK: PLACEHOLDER ...] (ADR-162)."""
+    return any(m.startswith("[") for m in LINK.findall(text or ""))
+
+
 def approved(c: ContentItem) -> bool:
     """Steady approved this exact text in Preview (and nothing changed since)."""
     pv = (c.review or {}).get("preview") or {}
@@ -76,8 +81,10 @@ def rules(text: str, trading: bool, channel: str, assets: list) -> list[dict]:
          "why": "; ".join(v for k, v in h.items() if k.startswith("hype"))},
         {"rule": "No unverifiable claims (guarantees, best, ratings)", "ok": not claims,
          "why": "; ".join(claims)},
-        {"rule": "Real link (not a placeholder)", "ok": PLACEHOLDER not in text,
-         "why": "the checkout link is still a PLACEHOLDER" if PLACEHOLDER in text else ""},
+        {"rule": "Real link (not a placeholder)",
+         "ok": PLACEHOLDER not in text and not has_placeholder(text),
+         "why": "a link is still a PLACEHOLDER" if PLACEHOLDER in text or
+         has_placeholder(text) else ""},
     ]
     if trading:
         out.append({"rule": "Risk line at the end (trading education)",

@@ -100,6 +100,9 @@
       box.appendChild(realityCard(phone ? null : h.next, h.sales_check));  // ADR-140
       if (h.pivot) box.appendChild(pivotCard(h.pivot));  // ADR-158
       if (h.preview) box.appendChild(previewCard(h.preview));  // ADR-161
+      if (h.marketing) box.appendChild(weekCard(h.marketing.week));  // ADR-162
+      if (h.marketing && h.marketing.sprint.exists) box.appendChild(sprintCard(h.marketing.sprint));
+      if (h.marketing) box.appendChild(teamCard(h.marketing.team));
       if (h.say) box.appendChild(sayCard(h.say));  // ADR-157
       if (h.pick) box.appendChild(topPickCard(h.pick));  // ADR-146
       const m = card("msg", "Jackson");
@@ -592,6 +595,112 @@
     return b;
   }
 
+  // ADR-162: Marketing mode on Home
+  function weekCard(w) {
+    const c = card("wk162", w.title);
+    c.id = "wk162";
+    c.appendChild(el("p", "meta", `Focus: ${w.focus}. Order: ${w.order.join(" → ")}.`));
+    const ul = el("ul", "wk-list");
+    w.items.forEach((x) => {
+      const li2 = el("li", `wk-${x.who}`);
+      li2.appendChild(el("b", "", x.who === "you" ? "You: " : "Jackson: "));
+      li2.appendChild(document.createTextNode(x.what));
+      ul.appendChild(li2);
+    });
+    c.appendChild(ul);
+    const open = el("button", "btn44 ghost", "See the plans in Ideas");
+    open.addEventListener("click", () => { location.hash = "ideas"; });
+    c.appendChild(open);
+    return c;
+  }
+
+  function sprintCard(s) {
+    const c = card("sp162", `${s.business}: ${s.days}-day plan`);
+    c.id = "sp162";
+    c.appendChild(el("p", "sp-line", s.line));
+    const k = el("div", "kpi44");
+    [["booked_calls", "booked calls"], ["paid_projects", "paid projects"], ["posts_out", "posts out"],
+      ["drafts_waiting", "drafts waiting"]].forEach(([key, label]) => {
+      const t = el("div", "kpi"); t.dataset.kpi = key;
+      t.appendChild(el("span", "v", String(s.numbers[key])));
+      t.appendChild(el("span", "k", label));
+      k.appendChild(t);
+    });
+    c.appendChild(k);
+    c.appendChild(el("p", "meta", `Success: ${s.metric}.`));
+    c.appendChild(el("p", "meta", `Stop rule: ${s.stop}`));
+    const row = el("div", "pv-row");
+    if (!s.started) {
+      const go = el("button", "btn44 sp-start", "Start the 14 days");
+      go.addEventListener("click", async () => {
+        if (!(await window.ask44("Start the 14-day plan?", "Day 1 is today. Jackson drafts; nothing is posted, sent or paid without your yes.", { ok: "Start" }))) return;
+        try { await api("/app/marketing/sprint", { method: "POST", body: "{}" }); window.toast44("Started: day 1."); loaders.home(); }
+        catch (e) { window.toast44(`Couldn't start: ${e.message}`, "err"); }
+      });
+      row.appendChild(go);
+    }
+    const booked = el("button", "btn44 ghost sp-booked", "I got a booked call");
+    booked.addEventListener("click", async () => {
+      const who = await window.ask44("Log a booked consult", "Who booked? (business name; stays private)", { ok: "Log it", input: "business name" });
+      if (!who) return;
+      try { await api("/app/marketing/booked", { method: "POST", body: JSON.stringify({ who }) }); window.toast44("Logged."); loaders.home(); }
+      catch (e) { window.toast44(`Couldn't log: ${e.message}`, "err"); }
+    });
+    row.appendChild(booked);
+    const site = el("button", "btn44 ghost sp-site", "Download the offer page (draft)");
+    site.addEventListener("click", async () => {
+      try {
+        const r = await fetch(`/tenants/${encodeURIComponent(state.tenant)}/app/marketing/site.html`,
+          { headers: { Authorization: `Bearer ${await bearer()}` } });
+        if (!r.ok) throw new Error(String(r.status));
+        const url = URL.createObjectURL(new Blob([await r.text()], { type: "text/html" }));
+        const a = document.createElement("a");
+        a.href = url; a.download = "steady-ventures-offer-DRAFT.html";
+        document.body.appendChild(a); a.click(); a.remove();
+        window.toast44("Downloaded: open the file to see the draft page. It isn't published anywhere.");
+      } catch (e) { window.toast44(`Couldn't open it: ${e.message}`, "err"); }
+    });
+    row.appendChild(site);
+    c.appendChild(row);
+    return c;
+  }
+
+  function teamCard(t) {
+    const c = card("tm162", "Switch on Steady Sales Team");
+    c.id = "tm162";
+    c.appendChild(el("p", "meta", t.note));
+    const k = el("div", "kpi44");
+    Object.entries(t.numbers).forEach(([key, v]) => {
+      const x = el("div", "kpi"); x.dataset.kpi = key;
+      x.appendChild(el("span", "v", String(v)));
+      x.appendChild(el("span", "k", key.replace(/_/g, " ")));
+      k.appendChild(x);
+    });
+    c.appendChild(k);
+    const count = el("p", "meta tm-count", `${t.done} of ${t.total} done.`);
+    const ol = el("ol", "tm-steps");
+    t.steps.forEach((s) => {
+      const li2 = el("li", s.done ? "done" : "");
+      const box = document.createElement("input");
+      box.type = "checkbox"; box.checked = s.done; box.dataset.step = s.key;
+      box.setAttribute("aria-label", s.step);
+      box.addEventListener("change", async () => {
+        try {
+          const r = await api(`/app/marketing/team/${s.key}`, { method: "POST", body: JSON.stringify({ done: box.checked }) });
+          li2.classList.toggle("done", box.checked);
+          count.textContent = `${r.done} of ${r.total} done.`;
+        }
+        catch (e) { box.checked = !box.checked; window.toast44(`Couldn't save: ${e.message}`, "err"); }
+      });
+      li2.appendChild(box);
+      li2.appendChild(document.createTextNode(` ${s.step}`));
+      ol.appendChild(li2);
+    });
+    c.appendChild(ol);
+    c.appendChild(count);
+    return c;
+  }
+
   // ADR-161: the way to see every draft before anything goes out
   function previewCard(v) {
     const c = card("pv44", "Preview before posting");
@@ -745,8 +854,8 @@
         const c = card("idea44");
         c.dataset.idea = i.id;
         c.appendChild(el("h4", "", i.title));
-        c.appendChild(el("p", "meta", `${i.line} · ${Math.round((i.probability || 0) * 100)}% ` +
-          `(model estimate) · ${i.sources} source(s)`));
+        c.appendChild(el("p", "meta", `${i.line} · ${i.probability == null ? "no estimate yet (no data)"
+          : `${Math.round(i.probability * 100)}% (model estimate)`} · ${i.sources} source(s)`));
         const est = el("p", "est", `ESTIMATE ${rangeText(i.range)}`);
         c.appendChild(est);
         if (i.launch) c.appendChild(el("p", "meta", `Launch: ${i.launch.status}`));
@@ -754,6 +863,37 @@
         box.appendChild(c);
       });
     } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load ideas (${e.message}).`)); }
+  }
+
+  // ADR-162: a marketing plan, section by section (proposal; nothing runs until Execute)
+  function planCard(m) {
+    const c = card("plan162", "The marketing plan");
+    c.id = "plan162";
+    const sec = (title, items, fmt) => {
+      if (!items || !items.length) return;
+      c.appendChild(el("h4", "", title));
+      const ul = el("ul", "plan-list");
+      items.forEach((x) => ul.appendChild(el("li", "", fmt ? fmt(x) : x)));
+      c.appendChild(ul);
+    };
+    c.appendChild(el("p", "", `Goal: ${m.goal}`));
+    c.appendChild(el("p", "meta", `Audience: ${m.audience}`));
+    sec("Offers (prices are ESTIMATES for you to confirm)", m.offers, (o) => `${o.name}: ${o.price}. ${o.what}`);
+    sec("Offer ladder", m.ladder);
+    c.appendChild(el("h4", "", "Funnel")); c.appendChild(el("p", "", m.funnel));
+    sec("Channels", m.channels);
+    sec("Weekly content calendar", m.calendar);
+    sec("10 hooks", m.hooks);
+    sec("3 funnels", m.funnels, (f) => `${f.name}: ${f.steps}`);
+    sec("Ad tests (no spend without your yes)", m.ads, (a) => `${a.name}: ${a.budget}. ${a.concept} Measure: ${a.metric}.`);
+    sec("Lead magnets", m.lead_magnets);
+    sec("Outreach drafts (you send them; Jackson never does)", m.outreach, (o) => `${o.name}: "${o.subject}"`);
+    sec("Partners and referrals", m.partners);
+    sec("How to scale", m.scale);
+    sec("Rules", m.compliance);
+    if (m.sprint) c.appendChild(el("p", "meta", `${m.sprint.days}-day plan. Success: ${m.sprint.metric}. Stop rule: ${m.sprint.stop}`));
+    c.appendChild(el("p", "chip est", `Cost to execute: $${m.cost.usd} (${m.cost.what})`));
+    return c;
   }
 
   async function ideaDetail(id) {
@@ -767,7 +907,8 @@
       const a = card("idea-detail", "Jackson's analysis");
       a.appendChild(el("h2", "idea-title", d.title));
       if (d.thesis) a.appendChild(el("p", "", d.thesis));
-      a.appendChild(el("p", "meta", `${Math.round((d.probability || 0) * 100)}% chance in 90 days ` +
+      a.appendChild(el("p", "meta", d.probability == null ? `No estimate yet: ${d.probability_reason || "no data"}`
+        : `${Math.round(d.probability * 100)}% chance in 90 days ` +
         `(model estimate)${d.probability_reason ? `: ${d.probability_reason}` : ""}`));
       const ev = el("ul", "ev44");
       (d.evidence || []).forEach((x) => {
@@ -778,6 +919,7 @@
       a.appendChild(el("h4", "", "Sources"));
       a.appendChild(ev);
       box.appendChild(a);
+      if (d.marketing) box.appendChild(planCard(d.marketing));  // ADR-162
       const p = card("profit", "Estimated profit");
       p.appendChild(el("p", "chip est", "ESTIMATE"));
       p.appendChild(el("p", "big44", rangeText(d.range)));

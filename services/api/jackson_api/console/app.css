@@ -867,3 +867,16 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
   border: 1px solid var(--line); border-radius: 12px; }
 .pv-ta { width: 100%; box-sizing: border-box; font: .95rem/1.4 system-ui, sans-serif; }
 .pv-proposed { border-left: 3px solid var(--cyan); padding-left: .6rem; margin: .5rem 0; }
+
+/* ADR-162: Marketing mode cards */
+#wk162 .wk-list, #plan162 .plan-list { margin: .4rem 0 .8rem; padding-left: 1.1rem; }
+#wk162 .wk-list li, #plan162 .plan-list li { margin: .3rem 0; overflow-wrap: anywhere; }
+#wk162 .wk-you b { color: #ffd479; }
+#wk162 .wk-jackson b { color: #8fd8ff; }
+#sp162 .sp-line { font-weight: 600; margin: 0 0 .6rem; }
+#sp162 .pv-row, #tm162 .pv-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+#tm162 .tm-steps { margin: .4rem 0; padding-left: 1.2rem; }
+#tm162 .tm-steps li { margin: .35rem 0; overflow-wrap: anywhere; }
+#tm162 .tm-steps li.done { color: #8a97ab; text-decoration: line-through; }
+#tm162 .tm-steps input { width: 18px; height: 18px; vertical-align: -3px; }
+#plan162 h4 { margin: .8rem 0 .2rem; }
