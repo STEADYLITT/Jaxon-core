@@ -14,6 +14,7 @@ from test_whop import courses_biz, whop  # noqa: F401
 
 from jackson_api import say_week as S
 from jackson_api.db import bind_tenant
+from jackson_api.house_rules import DISCLAIMER
 from jackson_api.models import Approval, Contact, ContentItem, Task, User
 from jackson_api.models_ai import ModelRouter
 from jackson_api.models_ai.base import ModelResponse
@@ -133,8 +134,8 @@ def test_the_weekly_set_is_3_posts_2_dms_1_email_with_a_b_and_the_real_link(
         .order_by(ContentItem.title)).all()
     assert len(posts) == 3
     for p in posts:
-        assert p.body.endswith(f"Join the lessons here: {LINK}")
-        assert p.ab["b"]["body"].endswith(LINK) and p.ab["b"]["body"] != p.body
+        assert p.body.endswith(f"Join the lessons here: {LINK}\n\n{DISCLAIMER}")  # ADR-160
+        assert p.ab["b"]["body"].endswith(f"{LINK}\n\n{DISCLAIMER}") and p.ab["b"]["body"] != p.body
         assert p.status in ("in_review", "draft") and p.approved_by is None  # not posted
 
     assert not owner_db.scalars(select(Approval).where(
@@ -229,7 +230,7 @@ def test_without_a_real_link_every_draft_carries_the_placeholder(
     owner_db.expire_all()
     bind_tenant(owner_db, world.tenant_a)
     posts = owner_db.scalars(select(ContentItem).where(ContentItem.business_id == biz)).all()
-    assert len(posts) == 3 and all(p.body.endswith(PLACEHOLDER) for p in posts)
+    assert len(posts) == 3 and all(p.body.endswith(f"{PLACEHOLDER}\n\n{DISCLAIMER}") for p in posts)
     s = S.latest(owner_db, world.tenant_a)["set"]
     assert not s["link_real"]
     dms = [m for m in s["messages"] if m["kind"] == "dm"]

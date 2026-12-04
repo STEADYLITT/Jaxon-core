@@ -26,9 +26,11 @@ _RULES = [
 
 def check_claims(text: str) -> list[str]:
     """Return problems found in customer-facing copy (empty list = clean)."""
+    from ..house_rules import hype
+
     found = []
     for pattern, reason in _RULES:
         m = re.search(pattern, text or "", re.IGNORECASE)
         if m:
             found.append(f"'{m.group(0)}': {reason}")
-    return found
+    return found + [h for h in hype(text) if h not in found]  # ADR-160

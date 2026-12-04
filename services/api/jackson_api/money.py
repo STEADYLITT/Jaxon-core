@@ -150,6 +150,7 @@ def post_handler(ctx):
         brand = (db.scalar(select(Business.name).where(Business.id == bid)) if bid else None) \
             or "Steady's community"
         db.rollback()
+    from . import house_rules as H
     from .drafting import label, write
 
     kind, day = inp["post"], date.fromisoformat(inp["day"])
@@ -160,7 +161,9 @@ def post_handler(ctx):
               facts={"brand": brand, "codes": codes, "codes_end": f"{ends.date():%b %d}",
                      "real_whop": {k: f[k] for k in ("sales_90d", "members_active",
                                                      "members_lapsed")}},
-              must_keep=[brand] + ([] if kind == "after" else codes))
+              must_keep=[brand] + ([] if kind == "after" else codes),
+              voice=H.VOICE if H.is_trading(brand) else "",
+              tail=H.DISCLAIMER if H.is_trading(brand) and kind != "after" else "")
     text = d["text"]
     from .drafting import ab_text
 

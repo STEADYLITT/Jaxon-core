@@ -32,7 +32,9 @@ RULES = (
     "Keep every required fact exactly as written (codes, dates, names) in BOTH versions. "
     "Each version: a specific first line (the hook: who it's for or the concrete detail, "
     "under 90 characters), the offer in plain words, and one clear next step at the end. "
-    "Plain, warm, direct; no hashtags unless asked; no emojis; each under {limit} "
+    "Plain, warm, direct; no hype, no get-rich language, no fake urgency (only a real date "
+    "from the facts), no income, profit or win-rate claims; no hashtags unless asked; no "
+    "emojis; each under {limit} "
     "characters. angle / angle_b: 2 to 5 words naming each version's angle. Return JSON "
     "{{\"text\": ..., \"angle\": ..., \"variant_b\": ..., \"angle_b\": ...}}.")
 
@@ -111,14 +113,18 @@ def ab_text(d: dict) -> str:
 
 def problems(text: str, must_keep: list[str]) -> list[str]:
     low = text.lower()
+    from .connectors.claims import check_claims
+
     out = [f"dropped '{k}'" for k in must_keep if k and k.lower() not in low]
     out += [f"claim '{b}'" for b in BANNED if b in low]
-    return out
+    return out + check_claims(text)  # ADR-160: claims + house rules (hype, income, urgency)
 
 
 def write(ctx, key: str, *, purpose: str, template: str, facts: dict,
-          must_keep: list[str], limit: int = 900) -> dict:
-    """{"text", "by": "claude"|"template", "why", "model"}; stable for this task."""
+          must_keep: list[str], limit: int = 900, voice: str = "", tail: str = "") -> dict:
+    """{"text", "by": "claude"|"template", "why", "model"}; stable for this task.
+    ADR-160: `voice` is added to the prompt (Steady's voice for trading); `tail` (the risk
+    line) is added by code to both versions after the gate."""
     prev = _prior(ctx, key)
     if prev is not None:
         return {k: prev.get(k) for k in ("text", "by", "why", "model", "gate", "angle",
@@ -128,7 +134,7 @@ def write(ctx, key: str, *, purpose: str, template: str, facts: dict,
     out = {"text": template, "by": "template", "why": "", "model": None}
     try:
         resp = ctx.call_model("fast", ModelRequest(
-            system=RULES.format(limit=limit),
+            system=RULES.format(limit=limit) + (f"\n{voice}" if voice else ""),
             user=json.dumps({"purpose": purpose, "required_facts": must_keep,
                              "facts": facts, "starting_draft": template}, default=str),
             max_tokens=1500, json_schema=SCHEMA))
@@ -162,6 +168,13 @@ def write(ctx, key: str, *, purpose: str, template: str, facts: dict,
                 else:
                     out["variant_b"] = b
                     out["angle_b"] = str(got.get("angle_b") or "")[:60] or "another angle"
+    if tail:
+        from .house_rules import DISCLAIMER, with_disclaimer
+
+        for k in ("text", "variant_b"):
+            if out.get(k):
+                out[k] = with_disclaimer(out[k]) if tail == DISCLAIMER \
+                    else f"{out[k].rstrip()}\n\n{tail}"
     _keep(ctx, key, out)
     return out
 
