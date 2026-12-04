@@ -56,6 +56,7 @@ class ContentOut(BaseModel):
     assets: list[dict]
     status: str
     review: dict
+    ab: dict | None = None  # ADR-147
     approved_by: uuid.UUID | None
     approved_at: datetime | None
     scheduled_for: datetime | None
@@ -161,6 +162,30 @@ def edit(tenant_id: uuid.UUID, cid: uuid.UUID, body: EditIn, writer: TenantWrite
     rv = _review(db, c)  # any edit clears approval and re-reviews
     c.review, c.approved_by, c.approved_at = rv, None, None
     c.status = "in_review" if rv["passed"] else "draft"
+    out = _out(db, c)
+    db.commit()
+    return out
+
+
+@router.post("/tenants/{tenant_id}/content/{cid}/use-variant", response_model=ContentOut)
+def use_variant(tenant_id: uuid.UUID, cid: uuid.UUID, writer: TenantWriter, db: DB):
+    """ADR-147: swap in the draft's other version (A <-> B). Like any edit it clears an
+    approval and is reviewed again; the old words are kept as the other version."""
+    from .copywriting import swap
+
+    c = _item(db, tenant_id, cid)
+    if c.status in ("scheduled", "published"):
+        raise HTTPException(409, f"content is {c.status}; it can't be changed")
+    try:
+        body, ab = swap(c.ab or {}, c.body)
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from None
+    c.body, c.ab = body, ab
+    rv = _review(db, c)
+    c.review, c.approved_by, c.approved_at = rv, None, None
+    c.status = "in_review" if rv["passed"] else "draft"
+    audit(db, tenant_id, writer.user_id, "content.variant_used", "ContentItem", c.id,
+          chosen=ab["chosen"], angle=(ab.get("a") or {}).get("angle"))
     out = _out(db, c)
     db.commit()
     return out

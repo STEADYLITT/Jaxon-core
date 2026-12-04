@@ -306,6 +306,37 @@
     return c;
   }
 
+  // ADR-147: this draft's A/B: its angle, the quality checks, the other version, one tap
+  function abBox(x) {
+    const b = el("div", "ab47"); b.dataset.chosen = x.ab.chosen;
+    b.appendChild(el("p", "ab-now", `Version ${x.ab.chosen} (${x.ab.angle || "first angle"}) is the one that would post.`));
+    if (x.ab.checks.length) {
+      const ul = el("ul", "ab-checks");
+      x.ab.checks.forEach((k) => ul.appendChild(el("li", k.ok ? "ok" : "no", `${k.ok ? "✓" : "✗"} ${k.words}`)));
+      b.appendChild(ul);
+    }
+    const mine = el("details", "ab-mine");
+    mine.appendChild(el("summary", "", `See version ${x.ab.chosen}`));
+    mine.appendChild(el("pre", "ab-text", x.body || ""));
+    b.appendChild(mine);
+    const d = el("details", "ab-other");
+    const other = x.ab.chosen === "A" ? "B" : "A";
+    d.appendChild(el("summary", "", `See version ${other} (${x.ab.other_angle || "another angle"})`));
+    d.appendChild(el("pre", "ab-text", x.ab.other));
+    const use = el("button", "btn44 ghost ab-use", `Use ${other}`);
+    use.addEventListener("click", async () => {
+      use.disabled = true;
+      try {
+        await api(`/content/${x.id}/use-variant`, { method: "POST", body: "{}" });
+        window.toast44(`Version ${other} is in. It needs your Post again (any change does).`);
+        loaders.home();
+      } catch (e) { use.disabled = false; window.toast44(`Couldn't swap: ${e.message}`, "err"); }
+    });
+    d.appendChild(use);
+    b.appendChild(d);
+    return b;
+  }
+
   function postsCard(p) {
     const c = card("posts44", "Posts");
     c.id = "posts44";
@@ -340,6 +371,7 @@
         row.appendChild(el("span", "ptitle", ` ${x.channel} · ${x.title || "(untitled)"}`));
         if (x.error) row.appendChild(el("div", "pwhy", `Why: ${x.error}`));
         if (x.blocked) row.appendChild(el("div", "pwhy", x.blocked));
+        if (x.ab) row.appendChild(abBox(x));  // ADR-147
         if (x.can_post && !x.blocked) {
           const now = el("button", "btn44 post-now", "Post now");
           const later = el("button", "btn44 ghost post-later", "Schedule");

@@ -712,6 +712,8 @@ class ContentItem(Base):
     status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
     review: Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), "postgresql"),
                                          nullable=False, default=dict)
+    # ADR-147: the A/B variant of this draft (angles, hooks, the other version's text)
+    ab: Mapped[dict | None] = mapped_column(JSON().with_variant(JSONB(), "postgresql"))
     approved_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     scheduled_for: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
