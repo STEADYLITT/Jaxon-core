@@ -123,10 +123,19 @@ async function renderContent(d) {
     b.className = "secondary video";
     b.textContent = `Make 8s video (${money(est.estimate_cents)}` +
       (est.connector === "mock" ? ", MOCK)" : ")");
-    b.addEventListener("click", async () => {
+    b.addEventListener("click", async () => {  // ADR-161: ask first; one request per draft
+      const ok = await window.ask44(`Make an 8s video for ${money(est.estimate_cents)}?`,
+        "The script (this draft's words), a shot plan and the cost wait in Approvals. " +
+        "Nothing is paid until you say yes there, and you watch the clip in Preview " +
+        "before it can be posted. No real people's faces, no money or wins on screen.",
+        { ok: "Ask for the script" });
+      if (!ok) return;
       b.disabled = true;
-      await api(`/content/${c.id}/video`, { method: "POST", body: JSON.stringify({
-        idempotency_key: `${c.id}-${Date.now()}` }) });
+      try {
+        await api(`/content/${c.id}/video`, { method: "POST", body: JSON.stringify({
+          idempotency_key: `${c.id}-8s-1080p` }) });
+        window.toast44("Asked: the script, shots and cost wait in Approvals for your yes.");
+      } catch (e) { b.disabled = false; window.toast44(`Couldn't ask: ${e.message}`, "err"); }
       load();
     });
     el.appendChild(b);

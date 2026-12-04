@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from conftest import auth, run_state
+from conftest import auth, preview_ok, run_state
 from sqlalchemy import select, update
 from test_reality import idea, live_hands  # noqa: F401
 
@@ -79,6 +79,7 @@ def test_stop_rule_is_enforced_and_only_stops_things(client, world, h, owner_db,
                               source="shopify", reference="shopify:1:p"))
     owner_db.commit()
     # a queued posting job for the held post
+    preview_ok(client, world.tenant_a, held, h)
     r = client.post(f"/tenants/{world.tenant_a}/content/{held}/post", headers=h, json={})
     assert r.status_code == 202, r.text
 

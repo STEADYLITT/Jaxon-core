@@ -258,10 +258,10 @@ def _execute(ctx, kind: str, p: dict) -> dict:
         if not made["passed"]:
             raise NonRetryableError("the post failed its review (claims/disclosure); "
                                     "nothing was published")
-        r = content.publish_handler(sub({"content_id": made["id"]}))
-        return {"content_id": made["id"], **{k: v for k, v in r.output.items()
-                                            if k in ("platform", "url", "external_id",
-                                                     "connector", "status")}}
+        # ADR-161: a plan never posts by itself. The post waits in Preview for Steady's
+        # look and yes, then his Post press.
+        return {"content_id": made["id"], "drafted": True, "published": False,
+                "waiting_for": "Steady's look and yes in Preview, then Post"}
     if kind == "announce":
         r = community.announce_handler(sub({"platform": p.get("platform"),
                                             "text": str(p.get("text") or "")}))

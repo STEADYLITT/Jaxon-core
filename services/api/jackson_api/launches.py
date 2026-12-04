@@ -61,6 +61,8 @@ def _channel_ok(launch: Launch, action: Action) -> tuple[bool, str]:
             return True, f"email to list '{action.target}' is allowed by the launch"
         return False, f"email to '{action.target or 'this list'}' isn't in the launch"
     if c == Category.SPEND:
+        if action.channel in ("ugc_video", "ai_voice"):  # ADR-161: script + cost, each time
+            return False, "each paid clip or voice-over asks first, with its script and cost"
         if action.channel == "ads" and not ch.get("ads"):
             return False, "ad spend isn't one of the launch's channels"
         return True, "spend inside the launch"

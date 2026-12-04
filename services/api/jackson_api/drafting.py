@@ -134,7 +134,8 @@ def write(ctx, key: str, *, purpose: str, template: str, facts: dict,
     out = {"text": template, "by": "template", "why": "", "model": None}
     try:
         resp = ctx.call_model("fast", ModelRequest(
-            system=RULES.format(limit=limit) + (f"\n{voice}" if voice else ""),
+            system=RULES.format(limit=limit) + (f"\n{voice}" if voice else "")
+            + (f"\n{lessons}" if (lessons := _lessons(ctx)) else ""),
             user=json.dumps({"purpose": purpose, "required_facts": must_keep,
                              "facts": facts, "starting_draft": template}, default=str),
             max_tokens=1500, json_schema=SCHEMA))
@@ -177,6 +178,12 @@ def write(ctx, key: str, *, purpose: str, template: str, facts: dict,
                     else f"{out[k].rstrip()}\n\n{tail}"
     _keep(ctx, key, out)
     return out
+
+
+def _lessons(ctx) -> str:
+    from .preview import lessons_note
+
+    return lessons_note(ctx)
 
 
 def label(d: dict) -> str:

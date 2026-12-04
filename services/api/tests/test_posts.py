@@ -5,7 +5,7 @@ its link, and a MOCK publish is never called posted."""
 
 from datetime import UTC, datetime, timedelta
 
-from conftest import auth
+from conftest import auth, preview_ok
 from sqlalchemy import select, update
 from test_drafting import ends
 from test_offer_push import whop_rows
@@ -69,6 +69,7 @@ def test_an_approved_draft_is_not_posted_until_post_is_pressed(client, world, ma
         "items"][0]["blocked"]
     as_x(owner_db, items[0].id)
     # Post without Upload-Post: it runs, but it is MOCK and never counted as posted
+    preview_ok(client, world.tenant_a, items[0].id, h)
     r = client.post(f"/tenants/{world.tenant_a}/content/{items[0].id}/post", headers=h,
                     json={})
     assert r.status_code == 202 and r.json()["mock"] is True
@@ -88,6 +89,7 @@ def test_post_goes_out_through_upload_post_and_is_counted_with_its_link(
     c = owner_db.scalars(select(ContentItem).where(ContentItem.tenant_id == world.tenant_a)
                          ).first()
     as_x(owner_db, c.id)
+    preview_ok(client, world.tenant_a, c.id, h)
     r = client.post(f"/tenants/{world.tenant_a}/content/{c.id}/post", headers=h, json={})
     assert r.status_code == 202 and r.json()["mock"] is False
     due_now(owner_db)
@@ -107,6 +109,7 @@ def test_schedule_waits_for_its_time(client, world, make_token, maker, owner_db,
                          ).first()
     as_x(owner_db, c.id)
     when = (datetime.now(UTC) + timedelta(days=1)).isoformat()
+    preview_ok(client, world.tenant_a, c.id, h)
     assert client.post(f"/tenants/{world.tenant_a}/content/{c.id}/post", headers=h,
                        json={"when": when}).status_code == 202
     Worker(maker, retry_base_seconds=0).run_once()

@@ -4,7 +4,7 @@ EXECUTE's auto-posting is a checkbox per channel, default OFF (ADR-125). Desktop
 from pathlib import Path
 
 import pytest
-from conftest import auth
+from conftest import auth, preview_ok
 from sqlalchemy import select
 from test_app_ideas import idea
 from test_console_ui import console
@@ -26,6 +26,7 @@ def test_home_shows_posted_vs_drafted_and_post_now(client, world, make_token, ma
     first = owner_db.scalars(select(ContentItem).where(
         ContentItem.tenant_id == world.tenant_a)).first()
     as_x(owner_db, first.id)
+    preview_ok(client, world.tenant_a, first.id, h)  # ADR-161: he looked and approved it
     with console(client, world, make_token(world.alice), viewport=SIZES[where]) as (page, errors):
         page.evaluate("location.hash = 'home'")
         page.wait_for_selector("#posts44 .posts-line")
@@ -40,6 +41,7 @@ def test_home_shows_posted_vs_drafted_and_post_now(client, world, make_token, ma
         page.screenshot(path=str(OUT / f"{where}-home-posts.png"), full_page=True)
         page.click(f"[data-post='{first.id}'] .post-now")
         page.wait_for_selector("#ask44[open]:has-text('Post this now?')")
+        assert "Last look" in page.text_content("#ask44")
         page.click("#ask44 button.ok")
         page.wait_for_selector("#toast44.ok:has-text('MOCK post queued')", timeout=15_000)
         assert errors == [], errors

@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from conftest import auth, run_state
+from conftest import auth, preview_ok, run_state
 from sqlalchemy import func, select, update
 from test_reality import live_hands, track_b_with_product  # noqa: F401
 from test_social import live  # noqa: F401
@@ -87,6 +87,7 @@ def test_draft_approved_then_post_now_goes_out_once(client, world, h, owner_db, 
                                                     live):  # noqa: F811
     biz = courses_biz(owner_db, world, name="Steady Trades University")
     cid = _draft(owner_db, world, biz)
+    preview_ok(client, world.tenant_a, cid, h)
     r = client.post(f"/tenants/{world.tenant_a}/content/{cid}/post", headers=h, json={})
     assert r.status_code == 202, r.text
     assert r.json()["mock"] is False
@@ -105,9 +106,11 @@ def test_global_stop_blocks_posting(client, world, h, owner_db, maker, drain,
                                     live):  # noqa: F811
     biz = courses_biz(owner_db, world, name="Steady Trades University")
     queued = _draft(owner_db, world, biz)
+    preview_ok(client, world.tenant_a, queued, h)
     assert client.post(f"/tenants/{world.tenant_a}/content/{queued}/post", headers=h,
                        json={}).status_code == 202  # queued before the stop
     later = _draft(owner_db, world, biz)
+    preview_ok(client, world.tenant_a, later, h)
     assert client.post(f"/tenants/{world.tenant_a}/stop", headers=h,
                        json={"reason": "drill"}).status_code == 200
     refused = client.post(f"/tenants/{world.tenant_a}/content/{later}/post", headers=h,

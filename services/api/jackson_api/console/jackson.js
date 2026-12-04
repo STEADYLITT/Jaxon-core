@@ -18,6 +18,7 @@
     const p = loaders[tab] ? loaders[tab]() : null;
     if (tab === "more" && window.renderFirstSale) window.renderFirstSale();  // ADR-142: fresh
     if (tab === "more" && window.renderProposals) window.renderProposals();  // ADR-145
+    if (tab === "more" && window.renderPreview) window.renderPreview();  // ADR-161
     window.scrollTo(0, 0);  // ADR-156: More with no anchor opens on the first-sale page
     // ADR-140: "#home/posts44" or "#more/cx-h" opens the tab and scrolls to that section
     const anchor = (location.hash.replace("#", "").split("/")[1] || "");
@@ -98,6 +99,7 @@
       if (h.safe) box.appendChild(safeCard(h.safe));  // ADR-154
       box.appendChild(realityCard(phone ? null : h.next, h.sales_check));  // ADR-140
       if (h.pivot) box.appendChild(pivotCard(h.pivot));  // ADR-158
+      if (h.preview) box.appendChild(previewCard(h.preview));  // ADR-161
       if (h.say) box.appendChild(sayCard(h.say));  // ADR-157
       if (h.pick) box.appendChild(topPickCard(h.pick));  // ADR-146
       const m = card("msg", "Jackson");
@@ -590,6 +592,17 @@
     return b;
   }
 
+  // ADR-161: the way to see every draft before anything goes out
+  function previewCard(v) {
+    const c = card("pv44", "Preview before posting");
+    c.id = "pv44";
+    c.appendChild(el("p", "pv-line", v.line));
+    const b = el("button", "btn44", v.waiting ? `Look at ${v.waiting} draft(s)` : "Open Preview");
+    b.addEventListener("click", () => { location.hash = "more/pv-h"; });
+    c.appendChild(b);
+    return c;
+  }
+
   function postsCard(p) {
     const c = card("posts44", "Posts");
     c.id = "posts44";
@@ -625,14 +638,18 @@
         if (x.error) row.appendChild(el("div", "pwhy", `Why: ${x.error}`));
         if (x.blocked) row.appendChild(el("div", "pwhy", x.blocked));
         if (x.ab) row.appendChild(abBox(x));  // ADR-147
-        if (x.can_post && !x.blocked) {
+        if (x.can_post && !x.blocked && !x.previewed) {  // ADR-161: look first
+          const look = el("button", "btn44 post-look", "Look first (Preview)");
+          look.addEventListener("click", () => { location.hash = "more/pv-h"; });
+          row.appendChild(look);
+        }
+        if (x.can_post && !x.blocked && x.previewed) {
           const now = el("button", "btn44 post-now", "Post now");
           const later = el("button", "btn44 ghost post-later", "Schedule");
           const go = async (when) => {
             const ok = await window.ask44(when ? "Schedule this post?" : "Post this now?",
-              `${x.channel}: ${x.title}
-
-This is your posting approval. ` +
+              `${x.channel}: ${x.title}\n\n${x.body}\n\n` +
+              "Last look: these exact words go out. This is your posting approval. " +
               (d.upload_post_connected ? "It goes out through Upload-Post." :
                 "MOCK: Upload-Post isn't connected, so nothing really goes out."),
               { ok: when ? "Schedule" : "Post now" });

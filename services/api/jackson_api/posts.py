@@ -51,6 +51,7 @@ def summary(db, tenant_id, live: bool, business_id=None) -> dict:
         state = ("posted" if real else "mock_posted" if c.status == "published" else
                  "failed" if c.status == "scheduled" and str(c.id) in failed else
                  "approved_not_posted" if c.status == "approved" else c.status)
+        from .preview import approved as previewed
         from .reality import PLACEHOLDER
 
         blocked = (missing_media(c.channel, c.assets or []) if c.status in WAITING else None)
@@ -65,7 +66,8 @@ def summary(db, tenant_id, live: bool, business_id=None) -> dict:
                      "state": state, "url": ev.get("url") if real else None,
                      "scheduled_for": c.scheduled_for.isoformat() if c.scheduled_for else None,
                      "error": failed.get(str(c.id)) if c.status == "scheduled" else None,
-                     "blocked": blocked, "body": (c.body or "")[:600],
+                     "blocked": blocked, "body": (c.body or "")[:5000],
+                     "previewed": previewed(c),  # ADR-161
                      "can_post": c.status in WAITING and not held, "ab": _ab(c.ab)})
     for k in ch.values():
         k["links"] = k["links"][-5:][::-1]

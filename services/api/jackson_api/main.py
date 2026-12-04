@@ -37,6 +37,7 @@ from .routes_offers import router as offers_router
 from .routes_opportunities import router as opportunities_router
 from .routes_payouts import router as payouts_router
 from .routes_policy import router as policy_router
+from .routes_preview import router as preview_router
 from .routes_realestate import router as realestate_router
 from .routes_reality import router as reality_router
 from .routes_research_web import router as web_research_router
@@ -76,6 +77,7 @@ app.include_router(agents_router)
 app.include_router(opportunities_router)
 app.include_router(shop_router)
 app.include_router(content_router)
+app.include_router(preview_router)
 app.include_router(reality_router)
 app.include_router(crm_router)
 app.include_router(dashboard_router)
