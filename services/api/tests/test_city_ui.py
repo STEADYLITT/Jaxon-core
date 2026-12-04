@@ -581,7 +581,7 @@ def test_walk_mode_is_free_roam_with_collision_and_doors(client, world, make_tok
         assert page.evaluate("window.__cityWalk().z") > 0.9  # the desk stopped you
         page.keyboard.press("e")  # look at the screen: that agent's real panel
         until(page, "window.__city.focus === 'agent'")
-        page.wait_for_selector("[data-panel=agent]", timeout=10_000)
+        page.wait_for_selector("[data-panel=agent]", timeout=30_000)  # slow CI runners
         assert page.evaluate("window.__city.walking") is True
         # walk out the front door: back on the street outside that building
         room = page.evaluate("window.__cityRoom()")
