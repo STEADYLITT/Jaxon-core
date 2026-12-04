@@ -98,10 +98,10 @@
       if (h.overnight) box.appendChild(overnightCard(h.overnight));  // ADR-149
       if (h.safe) box.appendChild(safeCard(h.safe));  // ADR-154
       box.appendChild(realityCard(phone ? null : h.next, h.sales_check));  // ADR-140
+      if (h.pilot && window.pilotCard) box.appendChild(window.pilotCard(h.pilot, () => loaders.home()));  // ADR-164
       if (h.pivot) box.appendChild(pivotCard(h.pivot));  // ADR-158
       if (h.preview) box.appendChild(previewCard(h.preview));  // ADR-161
       if (h.marketing) box.appendChild(weekCard(h.marketing.week));  // ADR-162
-      if (h.marketing && h.marketing.sprint.exists) box.appendChild(sprintCard(h.marketing.sprint));
       if (h.marketing) box.appendChild(teamCard(h.marketing.team));
       if (h.say) box.appendChild(sayCard(h.say));  // ADR-157
       if (h.pick) box.appendChild(topPickCard(h.pick));  // ADR-146
@@ -668,6 +668,10 @@
   function teamCard(t) {
     const c = card("tm162", "Switch on Steady Sales Team");
     c.id = "tm162";
+    if (t.deferred) {  // ADR-164: reps wait for the pilot's first paid deal
+      c.classList.add("deferred");
+      c.appendChild(el("p", "tm-deferred", `Later. ${t.deferred_why}`));
+    }
     c.appendChild(el("p", "meta", t.note));
     const k = el("div", "kpi44");
     Object.entries(t.numbers).forEach(([key, v]) => {

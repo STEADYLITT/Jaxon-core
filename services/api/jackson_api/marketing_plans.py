@@ -71,8 +71,10 @@ TRADING_RULES = [
 STEADY_VENTURES = {
     "key": "steady-ventures", "business": "Steady Ventures", "line": "agency", "order": 1,
     "title": "Steady Ventures: get the first booked calls and the first paid project",
-    "goal": "First booked consult in 14 days and first paid project in 30 days, from "
-            "marketing alone. Today every number is zero: no leads, no calls, no clients.",
+    "goal": "Founder-led pilot first (ADR-164): Steady (or his buddy) cold calls 20 to 30 "
+            "local businesses a day for 14 days with ONE offer (the AI missed-call "
+            "follow-up bundle) in ONE niche, demo first. Goal: a booked consult, then the "
+            "first paid deal. Today every number is zero: no leads, no calls, no clients.",
     "audience": "Owners of local service businesses (salons, tattoo shops, contractors, "
                 "clinics, gyms) that miss calls, answer inquiries late and have an old or no "
                 "website. Second: small sales teams that want their reps to practise calls.",
@@ -200,13 +202,18 @@ STEADY_VENTURES = {
         "honoured within 10 business days (CAN-SPAM).",
         "No cold texts or autodialed calls (TCPA).",
     ],
-    "sprint": {"days": 14, "metric": "first booked consult (day 14) and first paid project "
-               "(day 30)",
-               "stop": "If there is no booked consult by day 14, stop this channel mix and "
-                       "change the offer or the channel. Jackson proposes the change."},
-    "cost": {"usd": 70, "what": "$70 optional Meta test after your yes; everything else is "
-             "drafts (AI cost inside the monthly budget). Instantly is already yours."},
+    "sprint": {"days": 14, "metric": "a booked consult from the calls, then the first "
+               "paid deal",
+               "stop": "14 days or 200 calls with no booked consult: change the offer. "
+                       "Jackson proposes the new one."},
+    "cost": {"usd": 3, "what": "up to $3 of public business listings (Google Maps via "
+             "Apify) after your yes; demos are free templates. The $70 Meta test and the "
+             "rep team wait until the pilot closes a paid deal."},
     "steps": [
+        {"kind": "human", "title": "Pick the pilot city on Home (the niche is HVAC and "
+         "plumbing unless you change it)"},
+        {"kind": "human", "title": "Approve the lead search cost, then call 20 to 30 a day "
+         "from the scored list with the one-page script"},
         {"kind": "human", "title": "Paste the Atom Labs Studio booking link and your postal "
          "address (for email law)"},
         {"kind": "human", "title": "Send the URLs of the tattoo shop and Lana McKenna sites "
