@@ -241,6 +241,7 @@ def prepare_handler(ctx):
                     None) or {"id": str(oid), "title": o.title, "line": o.category,
                               "summary": o.summary, "why": ["picked earlier"]}
         price = (o.economics or {}).get("price_usd")
+        idea_test = dict((o.scores or {}).get("test") or {})  # ADR-146
         db.rollback()
     resp = ctx.call_model("standard", ModelRequest(
         system=RULES, effort="low", max_tokens=3000, json_schema=COPY_SCHEMA,
@@ -265,14 +266,44 @@ def prepare_handler(ctx):
     h = hosting.host()
     prev = h.preview(hosting.site_name(f"rt-{str(oid)[:8]}"), files)
     made = []
+    # ADR-147: the 3 posts get a hook, one call to action, an A/B variant and the real
+    # checkout link when the business already has one (else the marked PLACEHOLDER)
+    from . import copywriting as W
+
     with ctx.db_session() as db:
-        for text in (copy["posts"] or [])[:3]:
-            body = f"{text}\n\n{PLACEHOLDER}"
-            item = {"channel": TEXT_CHANNEL, "title": f"{pick['title']}"[:300], "body": body,
-                    "hashtags": [], "sponsored": False, "assets": []}
+        link = (checkout_link(db, ctx.tenant_id, ctx.business_id) if ctx.business_id
+                else None) or PLACEHOLDER
+        db.rollback()
+    test = idea_test if not mock else {}
+    if mock:
+        made_posts = [{"a": {"text": f"{t}\n\n{link}"}, "b": None}
+                      for t in (copy["posts"] or [])[:3]]
+    else:
+        r2 = ctx.call_model("standard", ModelRequest(
+            system=W.RULES, effort="low", max_tokens=3000, json_schema=W.POST_SCHEMA,
+            user=json.dumps({"product": pick["title"], "summary": pick.get("summary"),
+                             "offer": test.get("offer") or copy.get("offer"),
+                             "price_usd": price, "posts_wanted": 3})))
+        made_posts = W.posts(json.loads(r2.text).get("posts") or [], link) \
+            if r2.mode == "live" else []
+        if not made_posts:  # the first call's posts still stand, with the link added
+            made_posts = [{"a": {"text": f"{t}\n\n{link}"}, "b": None}
+                          for t in (copy["posts"] or [])[:3]]
+        bad = check_claims(" ".join(v["text"] for p in made_posts
+                                    for v in (p["a"], p.get("b")) if v))
+        if bad:
+            raise NonRetryableError("QA rejected the posts: " + "; ".join(bad))
+    with ctx.db_session() as db:
+        for post in made_posts[:3]:
+            item = {"channel": TEXT_CHANNEL, "title": f"{pick['title']}"[:300],
+                    "body": post["a"]["text"], "hashtags": [], "sponsored": False,
+                    "assets": []}
             rv = review(item, None)
+            ab = (W.ab_record(post, link, PLACEHOLDER, [w for w in pick["title"].lower()
+                                                        .split() if len(w) > 3][:3], price)
+                  if post.get("b") else None)
             c = ContentItem(tenant_id=ctx.tenant_id, business_id=ctx.business_id,
-                            run_id=ctx.run_id, kind="post",
+                            run_id=ctx.run_id, kind="post", ab=ab,
                             status="in_review" if rv["passed"] else "draft", review=rv, **item)
             db.add(c)
             db.flush()
@@ -396,7 +427,10 @@ def apply_checkout(db, tenant_id, bid, url: str) -> int:
             ContentItem.tenant_id == tenant_id, ContentItem.business_id == bid,
             ContentItem.status.in_(("draft", "in_review", "approved")))):
         if PLACEHOLDER in (c.body or ""):
+            from .copywriting import relink
+
             c.body = c.body.replace(PLACEHOLDER, url)
+            c.ab = relink(c.ab, PLACEHOLDER, url, PLACEHOLDER)  # ADR-147: version B too
             rv = review({"channel": c.channel, "title": c.title, "body": c.body,
                          "hashtags": c.hashtags, "sponsored": c.sponsored,
                          "assets": c.assets}, None)
@@ -478,31 +512,42 @@ def stu_week_handler(ctx):
                      if c.get(k) is not None} if c.get("url") else {"note": c.get("error")})
         db.rollback()
     link = checkout.get("url") or PLACEHOLDER
+    price = checkout.get("price")
+    # ADR-147: hook, body, one call to action, the real link (added by code), A and B
+    from . import copywriting as W
+
     resp = ctx.call_model("standard", ModelRequest(
-        system=RULES.replace("small digital product", "trades education business"),
-        effort="low", max_tokens=4000, json_schema=COPY_SCHEMA,
+        system=W.RULES, effort="low", max_tokens=6000, json_schema=W.POST_SCHEMA,
         user=json.dumps({"business": STU, "about": about, "posts_wanted": 7,
-                         "posts_are": "one a day for a week: useful trade tips, who it is "
-                                      "for, and an invitation to learn more",
-                         "checkout_text": "Link below."})))
-    posts = json.loads(resp.text).get("posts") or []
+                         "posts_are": "one a day for a week, each a different useful trade "
+                                      "tip or problem, for tradespeople and people starting "
+                                      "a trade, then the invitation to join",
+                         "offer": f"{STU} (online trade lessons)",
+                         "price_usd": price})))
     if resp.mode == "mock":
-        posts = [f"[MOCK] {STU} post for day {i + 1}: connect ANTHROPIC_API_KEY so Jackson "
-                 "writes it" for i in range(7)]
-    problems = check_claims(" ".join(posts))
+        made_posts = [{"a": {"angle": "MOCK", "hook": "[MOCK]", "body": "",
+                             "text": f"[MOCK] {STU} post for day {i + 1}: connect "
+                                     f"ANTHROPIC_API_KEY so Jackson writes it\n\n{link}"},
+                       "b": None, "cta": ""} for i in range(7)]
+    else:
+        made_posts = W.posts(json.loads(resp.text).get("posts") or [], link)
+    problems = check_claims(" ".join(v["text"] for p in made_posts
+                                     for v in (p["a"], p.get("b")) if v))
     if problems:
         raise NonRetryableError("QA rejected the posts: " + "; ".join(problems))
     start = datetime.now(UTC).date() + timedelta(days=1)
     made = []
     with ctx.db_session() as db:
-        for i, text in enumerate(posts[:7]):
+        for i, post in enumerate(made_posts[:7]):
             day = start + timedelta(days=i)
             item = {"channel": TEXT_CHANNEL, "title": f"{STU}: {day:%a %b %d}"[:300],
-                    "body": f"{text}\n\n{link}", "hashtags": [], "sponsored": False,
+                    "body": post["a"]["text"], "hashtags": [], "sponsored": False,
                     "assets": []}
             rv = review(item, None)
             c = ContentItem(tenant_id=ctx.tenant_id, business_id=ctx.business_id,
                             run_id=ctx.run_id, kind="post",
+                            ab=None if resp.mode == "mock" else W.ab_record(
+                                post, link, PLACEHOLDER, ["trade", STU.lower()], price),
                             status="in_review" if rv["passed"] else "draft", review=rv, **item)
             db.add(c)
             db.flush()

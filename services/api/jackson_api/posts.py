@@ -63,7 +63,7 @@ def summary(db, tenant_id, live: bool, business_id=None) -> dict:
                      "scheduled_for": c.scheduled_for.isoformat() if c.scheduled_for else None,
                      "error": failed.get(str(c.id)) if c.status == "scheduled" else None,
                      "blocked": blocked, "body": (c.body or "")[:600],
-                     "can_post": c.status in WAITING})
+                     "can_post": c.status in WAITING, "ab": _ab(c.ab)})
     for k in ch.values():
         k["links"] = k["links"][-5:][::-1]
     total = {f: sum(k[f] for k in ch.values()) for f in
@@ -83,3 +83,13 @@ def plain_line(t: dict) -> str:
         head += (f" {waiting} draft(s) are waiting, and approving a draft does NOT post it: "
                  "nothing goes out until you press Post.")
     return head
+
+
+def _ab(ab: dict | None) -> dict | None:
+    """ADR-147: what the post card shows about the A/B variant (no full B text needed)."""
+    if not ab or not (ab.get("b") or {}).get("body"):
+        return None
+    a, b = ab.get("a") or {}, ab["b"]
+    return {"chosen": ab.get("chosen", "A"), "angle": a.get("angle"),
+            "other_angle": b.get("angle"), "other": b["body"][:600],
+            "checks": [{"ok": x["ok"], "words": x["words"]} for x in a.get("checks") or []]}

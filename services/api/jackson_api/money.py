@@ -162,9 +162,12 @@ def post_handler(ctx):
                                                      "members_lapsed")}},
               must_keep=[brand] + ([] if kind == "after" else codes))
     text = d["text"]
+    from .drafting import ab_text
+
     ctx.authorize(Action(Category.PUBLIC_POST,
                          f"post for {day:%a %b %d} ({kind.replace('_', ' ')}) for {brand}\n\n"
-                         f"{text}\n\n---\nReal Whop numbers: {f['sales_90d']} sales in 90 days, "
+                         f"{text}{ab_text(d)}\n\n---\nReal Whop numbers: {f['sales_90d']} "
+                         f"sales in 90 days, "
                          f"{f['members_active']} active and {f['members_lapsed']} lapsed "
                          f"members. Code uses: {f['code_uses_note']}.\n{label(d)}",
                          channel="social", target="weekend_posts", always_ask=True))
@@ -178,7 +181,10 @@ def post_handler(ctx):
                         channel=channel, kind="post",
                         title=f"{brand}: {day:%a %b %d} ({kind.replace('_', ' ')})"[:300],
                         body=text, hashtags=[], assets=[], status="in_review",
-                        review={"text_approved_in_approvals": True})
+                        review={"text_approved_in_approvals": True},
+                        ab={"chosen": "A", "a": {"angle": d.get("angle") or "version A"},
+                            "b": {"angle": d.get("angle_b"), "body": d["variant_b"]}}
+                        if d.get("variant_b") else None)  # ADR-147
         db.add(c)
         db.commit()
         cid = str(c.id)

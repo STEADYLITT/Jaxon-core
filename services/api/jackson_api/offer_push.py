@@ -142,7 +142,7 @@ def draft_handler(ctx):
     if audience == 0:
         return TaskResult({"skipped": f"no {'lapsed' if kind == 'lapsed_email' else 'active'} "
                            "Whop members to write to (real count is 0)", "facts": f})
-    from .drafting import label, write
+    from .drafting import ab_text, label, write
 
     d = write(ctx, f"offer:{kind}", purpose=kind.replace("_", " ") + " (body only; the "
               "subject is fixed)", template=text, facts={"brand": brand, "codes": codes,
@@ -152,7 +152,8 @@ def draft_handler(ctx):
     cat = Category.PUBLIC_POST if kind == "community_post" else Category.OUTBOUND_CAMPAIGN
     ctx.authorize(Action(cat, f"{kind.replace('_', ' ')} for {' + '.join(codes)} "
                          f"(audience: {audience} real Whop members)\nSubject: {subject}\n\n"
-                         f"{text}\n\n---\n{plan_text(brand, codes, ends_at, f)}\n{label(d)}",
+                         f"{text}{ab_text(d)}\n\n---\n{plan_text(brand, codes, ends_at, f)}"
+                         f"\n{label(d)}",
                          channel="email" if cat == Category.OUTBOUND_CAMPAIGN else "social",
                          target="offer_push", always_ask=True))
     return TaskResult({"approved": True, "sent": False, "subject": subject,

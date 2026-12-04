@@ -2493,3 +2493,25 @@ def test_top_pick_shots(client, world, make_token, maker, owner_db, drain, where
         page.wait_for_timeout(500)
         page.screenshot(path=str(OUT / f"{where}-top-pick.png"), full_page=where == "phone")
         assert not errors, errors
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_ab_posts_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-147: a post draft with its A/B variant, quality checks and the Use B button."""
+    from test_ab import ab_post
+    from test_console_ui import console
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    cid = ab_post(owner_db, world, 1)
+    ab_post(owner_db, world, 2)
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        app_tab(page, "home")
+        box = page.locator(f"[data-post='{cid}'] .ab47")
+        box.wait_for(timeout=15_000)
+        box.locator(".ab-other summary").click()
+        page.locator(f"[data-post='{cid}']").scroll_into_view_if_needed()
+        page.wait_for_timeout(500)
+        page.screenshot(path=str(OUT / f"{where}-ab-post.png"))
+        assert not errors, errors

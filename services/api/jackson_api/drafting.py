@@ -21,14 +21,20 @@ from .models import RunEvent
 from .models_ai.base import ModelRequest
 
 SCHEMA = {"type": "object", "additionalProperties": False,
-          "properties": {"text": {"type": "string"}}, "required": ["text"]}
+          "properties": {"text": {"type": "string"}, "angle": {"type": "string"},
+                         "variant_b": {"type": "string"}, "angle_b": {"type": "string"}},
+          "required": ["text", "angle", "variant_b", "angle_b"]}
 
 RULES = (
-    "You write one short draft for a small business owner to approve. Use ONLY the facts "
+    "You write one short draft for a small business owner to approve, in two versions with "
+    "different angles (A and B) so the owner can test which works. Use ONLY the facts "
     "given; never invent numbers, results, reviews, testimonials, scarcity or deadlines. "
-    "Keep every required fact exactly as written (codes, dates, names). Plain, warm, "
-    "direct; no hashtags unless asked; no emojis; under {limit} characters. Return JSON "
-    "{{\"text\": ...}}.")
+    "Keep every required fact exactly as written (codes, dates, names) in BOTH versions. "
+    "Each version: a specific first line (the hook: who it's for or the concrete detail, "
+    "under 90 characters), the offer in plain words, and one clear next step at the end. "
+    "Plain, warm, direct; no hashtags unless asked; no emojis; each under {limit} "
+    "characters. angle / angle_b: 2 to 5 words naming each version's angle. Return JSON "
+    "{{\"text\": ..., \"angle\": ..., \"variant_b\": ..., \"angle_b\": ...}}.")
 
 BANNED = ("guarantee", "guaranteed", "risk-free", "#1", "best in", "testimonial",
           "only a few left", "spots left")
@@ -86,6 +92,23 @@ def quality(text: str, facts: dict, template: str, email: bool = False) -> list[
     return out
 
 
+def gate(text: str, facts: dict, template: str, must_keep: list[str]) -> list[str]:
+    """Both versions pass the same checks: required facts kept, no claims, numbers and
+    links only from the facts, tone, the opt-out kept."""
+    if not text:
+        return ["empty"]
+    return problems(text, must_keep) + quality(text, facts, template,
+                                               email="stop" in template.lower())
+
+
+def ab_text(d: dict) -> str:
+    """ADR-147: version B for an approval card (empty when there is none)."""
+    if not d.get("variant_b"):
+        return ""
+    return (f"\n\nVersion B to test ({d.get('angle_b') or 'another angle'}; version A above "
+            f"is {d.get('angle') or 'the first angle'}):\n{d['variant_b']}")
+
+
 def problems(text: str, must_keep: list[str]) -> list[str]:
     low = text.lower()
     out = [f"dropped '{k}'" for k in must_keep if k and k.lower() not in low]
@@ -98,7 +121,8 @@ def write(ctx, key: str, *, purpose: str, template: str, facts: dict,
     """{"text", "by": "claude"|"template", "why", "model"}; stable for this task."""
     prev = _prior(ctx, key)
     if prev is not None:
-        return {k: prev.get(k) for k in ("text", "by", "why", "model", "gate")}
+        return {k: prev.get(k) for k in ("text", "by", "why", "model", "gate", "angle",
+                                         "variant_b", "angle_b", "b_why")}
     from .worker import ModelBudgetExhausted
 
     out = {"text": template, "by": "template", "why": "", "model": None}
@@ -117,18 +141,27 @@ def write(ctx, key: str, *, purpose: str, template: str, facts: dict,
             out["why"] = "Claude not connected (MOCK): set ANTHROPIC_API_KEY"
         else:
             try:
-                text = str(json.loads(resp.text).get("text") or "").strip()[:limit + 200]
+                got = json.loads(resp.text)
             except ValueError:
-                text = ""
-            bad = (problems(text, must_keep)
-                   + quality(text, facts, template, email="stop" in template.lower())) \
-                if text else ["empty"]
+                got = {}
+            text = str(got.get("text") or "").strip()[:limit + 200]
+            bad = gate(text, facts, template, must_keep)
             if bad:
                 out["why"] = "Claude's version failed the quality gate (" \
                     + "; ".join(bad)[:200] + ")"
             else:
                 out = {"text": text, "by": "claude", "why": "", "model": resp.model,
-                       "gate": "passed"}
+                       "gate": "passed", "angle": str(got.get("angle") or "")[:60]}
+                # ADR-147: version B passes the same gate, or it isn't offered
+                b = str(got.get("variant_b") or "").strip()[:limit + 200]
+                bad_b = gate(b, facts, template, must_keep)
+                if bad_b or b == text:
+                    out["b_why"] = ("same as A" if b == text and b else
+                                    "version B failed the quality gate ("
+                                    + "; ".join(bad_b)[:160] + ")")
+                else:
+                    out["variant_b"] = b
+                    out["angle_b"] = str(got.get("angle_b") or "")[:60] or "another angle"
     _keep(ctx, key, out)
     return out
 

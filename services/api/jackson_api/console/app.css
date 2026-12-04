@@ -695,3 +695,15 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .pick46 .pk-ll { list-style: none; padding: 0; margin: .4rem 0 0; }
 .pick46 .pk-ll li { padding: .25rem 0; border-top: 1px solid rgba(255, 255, 255, .06); overflow-wrap: anywhere; }
 .pick46 .pk-ll li.none { color: #7d8fa3; }
+
+/* ADR-147: A/B variant on a post draft */
+.ab47 { flex: 1 1 100%; width: 100%; box-sizing: border-box; margin: .35rem 0 .2rem; padding: .45rem .6rem; border-left: 2px solid rgba(77, 210, 255, .5);
+  background: rgba(77, 210, 255, .05); font-size: .85rem; }
+.ab47 .ab-now { margin: 0 0 .3rem; color: #cfe3f2; }
+.ab47 .ab-checks { list-style: none; padding: 0; margin: 0 0 .3rem; }
+.posts-list .ab47 .ab-checks li { padding: .05rem 0; margin: 0; background: none; border: 0; border-radius: 0; }
+.ab47 .ab-mine summary, .ab47 .ab-other summary { cursor: pointer; color: #9fb3c8; }
+.ab47 .ab-checks li.ok { color: #8fe3a8; }
+.ab47 .ab-checks li.no { color: #ffd24a; }
+.ab47 .ab-other summary { cursor: pointer; color: #9fb3c8; }
+.ab47 .ab-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: .35rem 0; color: #e6eef6; }
