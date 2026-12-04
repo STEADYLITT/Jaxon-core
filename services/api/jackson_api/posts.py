@@ -58,12 +58,15 @@ def summary(db, tenant_id, live: bool, business_id=None) -> dict:
             blocked = ("the checkout link is still a PLACEHOLDER: pick where this company "
                        "sells (More → Payments) or set the link on the Reality Test card "
                        "before posting")
+        held = (c.review or {}).get("held")  # ADR-160 / ADR-153: never posted
+        if held and c.status in WAITING:
+            blocked = str(held) if str(held).startswith("held") else f"held: {held}"
         rows.append({"id": str(c.id), "channel": c.channel, "title": c.title,
                      "state": state, "url": ev.get("url") if real else None,
                      "scheduled_for": c.scheduled_for.isoformat() if c.scheduled_for else None,
                      "error": failed.get(str(c.id)) if c.status == "scheduled" else None,
                      "blocked": blocked, "body": (c.body or "")[:600],
-                     "can_post": c.status in WAITING, "ab": _ab(c.ab)})
+                     "can_post": c.status in WAITING and not held, "ab": _ab(c.ab)})
     for k in ch.values():
         k["links"] = k["links"][-5:][::-1]
     total = {f: sum(k[f] for k in ch.values()) for f in

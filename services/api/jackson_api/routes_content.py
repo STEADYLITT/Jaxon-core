@@ -369,6 +369,10 @@ def post_now(tenant_id: uuid.UUID, cid: uuid.UUID, body: PostIn, writer: TenantW
     if why and c.status in ("draft", "in_review", "approved"):
         raise HTTPException(409, {"code": "stop_rule", "message": why})
 
+    held = (c.review or {}).get("held")  # ADR-160: a held draft never goes out
+    if held and c.status in ("draft", "in_review", "approved"):
+        raise HTTPException(409, {"code": "held", "message": f"this draft is {held}"
+                                  if str(held).startswith("held") else f"held: {held}"})
     if c.status in ("draft", "in_review", "approved") and PLACEHOLDER in (c.body or ""):
         raise HTTPException(409, {"code": "checkout_placeholder", "message": "the checkout "
                                   "link in this post is still a PLACEHOLDER: set where people "

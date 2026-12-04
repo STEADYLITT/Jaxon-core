@@ -519,22 +519,27 @@ def stu_week_handler(ctx):
     price = checkout.get("price")
     # ADR-147: hook, body, one call to action, the real link (added by code), A and B
     from . import copywriting as W
+    from . import house_rules as H
 
     resp = ctx.call_model("standard", ModelRequest(
-        system=W.RULES, effort="low", max_tokens=6000, json_schema=W.POST_SCHEMA,
-        user=json.dumps({"business": STU, "about": about, "posts_wanted": 7,
-                         "posts_are": "one a day for a week, each a different useful trade "
-                                      "tip or problem, for tradespeople and people starting "
-                                      "a trade, then the invitation to join",
-                         "offer": f"{STU} (online trade lessons)",
+        system=W.RULES + "\n" + H.VOICE, effort="low", max_tokens=6000,
+        json_schema=W.POST_SCHEMA,
+        user=json.dumps({"business": STU, "what_it_is": H.STU_WHAT, "about": about,
+                         "audience": H.STU_AUDIENCE, "posts_wanted": 7,
+                         "posts_are": "one a day for a week, each a different useful lesson "
+                                      "(read price action, plan an entry or exit, size the "
+                                      "risk, stick to the plan, review on replay), then the "
+                                      "invitation to join. Education only.",
+                         "offer": f"{STU} ({H.STU_OFFER})",
                          "price_usd": price})))
     if resp.mode == "mock":
         made_posts = [{"a": {"angle": "MOCK", "hook": "[MOCK]", "body": "",
                              "text": f"[MOCK] {STU} post for day {i + 1}: connect "
-                                     f"ANTHROPIC_API_KEY so Jackson writes it\n\n{link}"},
+                                     f"ANTHROPIC_API_KEY so Jackson writes it\n\n{link}"
+                                     f"\n\n{H.DISCLAIMER}"},
                        "b": None, "cta": ""} for i in range(7)]
     else:
-        made_posts = W.posts(json.loads(resp.text).get("posts") or [], link)
+        made_posts = W.posts(json.loads(resp.text).get("posts") or [], link, H.DISCLAIMER)
     problems = check_claims(" ".join(v["text"] for p in made_posts
                                      for v in (p["a"], p.get("b")) if v))
     if problems:
@@ -588,6 +593,8 @@ def start(db, tenant_id, user_id) -> list[str]:
 
     done = []
     s = stu(db, tenant_id)
+    if s is not None:
+        done += rewrite_stu(db, tenant_id, user_id, s)
     if s is not None and db.scalar(select(WorkflowRun.id).where(
             WorkflowRun.tenant_id == tenant_id,
             WorkflowRun.idempotency_key == f"reality-a-{s.id}")) is None:
@@ -595,7 +602,7 @@ def start(db, tenant_id, user_id) -> list[str]:
             "type": "EXECUTE", "objective": f"Reality test A: a week of {STU} post drafts",
             "idempotency_key": f"reality-a-{s.id}", "business_id": s.id},
             first_task={"kind": "reality_stu_week", "title": f"Draft a week of {STU} posts",
-                        "tool_scope": [], "input": {}})
+                        "tool_scope": [], "input": {"rules": 160}})  # ADR-160 rules
         done.append("Track A: a week of STU post drafts queued")
     b = track_b_business(db, tenant_id)
     if b is not None and b.status == "stopped":  # ADR-153: the stop rule: next idea
@@ -623,6 +630,43 @@ def start(db, tenant_id, user_id) -> list[str]:
                         "tool_scope": [], "input": {"opportunity_id": b.source_id}})
         done.append("Track B: drafts queued (preview, 3 posts, plan, Shopify draft)")
     return done
+
+
+WRONG_AUDIENCE = ("held: written before ADR-160 for the wrong audience (construction "
+                  "trades, not stock trading). The rewrite is in the new drafts.")
+
+
+def rewrite_stu(db, tenant_id, user_id, s) -> list[str]:
+    """ADR-160, once: the first Track A week was written for tradespeople. Its unposted
+    drafts are held (nothing was posted) and a new week is drafted with the right audience,
+    Steady's voice and the risk line. Drafts only; Steady still presses Post."""
+    from .models import ContentItem, WorkflowRun
+    from .runs import create_run
+
+    old = db.scalar(select(WorkflowRun.id).where(
+        WorkflowRun.tenant_id == tenant_id, WorkflowRun.idempotency_key == f"reality-a-{s.id}"))
+    key = f"reality-a160-{s.id}"
+    if old is None or db.scalar(select(WorkflowRun.id).where(
+            WorkflowRun.tenant_id == tenant_id, WorkflowRun.idempotency_key == key)):
+        return []
+    from .models import Task
+
+    if db.scalar(select(Task.id).where(  # written with these rules already: nothing to redo
+            Task.run_id == old, Task.kind == "reality_stu_week",
+            Task.input["rules"].as_integer() >= 160)):
+        return []
+    held = db.scalars(select(ContentItem).where(
+        ContentItem.tenant_id == tenant_id, ContentItem.run_id == old,
+        ContentItem.status.in_(("draft", "in_review", "approved", "scheduled")))).all()
+    for c in held:
+        c.status = "draft"
+        c.review = {**(c.review or {}), "held": WRONG_AUDIENCE}
+    create_run(db, tenant_id, user_id, {
+        "type": "EXECUTE", "objective": f"Reality test A: {STU} drafts rewritten (ADR-160)",
+        "idempotency_key": key, "business_id": s.id},
+        first_task={"kind": "reality_stu_week", "title": f"Redraft a week of {STU} posts",
+                    "tool_scope": [], "input": {"rewrite": True, "rules": 160}})
+    return [f"Track A: {len(held)} old drafts held (wrong audience); a new week is queued"]
 
 
 def ensure(session, tenant_id, user_id, env=os.environ) -> list[str]:

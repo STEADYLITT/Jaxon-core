@@ -13,6 +13,7 @@ from test_whop import courses_biz, whop  # noqa: F401
 from jackson_api import copywriting as W
 from jackson_api import reality as R
 from jackson_api.db import bind_tenant
+from jackson_api.house_rules import DISCLAIMER
 from jackson_api.models import ContentItem, User
 from jackson_api.models_ai import ModelRouter
 from jackson_api.models_ai.base import ModelResponse
@@ -115,8 +116,9 @@ def test_stu_week_drafts_carry_a_b_and_the_real_whop_link(client, world, h, owne
                              .order_by(ContentItem.title)).all()
     assert len(posts) == 7
     for p in posts:
-        assert p.body.endswith(f"Join the lessons here: {LINK}")
-        assert p.ab["b"]["body"].endswith(LINK) and p.ab["b"]["body"] != p.body
+        # ADR-160: the risk line comes after the link, added by code
+        assert p.body.endswith(f"Join the lessons here: {LINK}\n\n{DISCLAIMER}")
+        assert p.ab["b"]["body"].endswith(f"{LINK}\n\n{DISCLAIMER}") and p.ab["b"]["body"] != p.body
         assert p.ab["a"]["angle"] == "quick tip" and p.ab["b"]["angle"] == "the problem"
         assert {c["key"]: c["ok"] for c in p.ab["a"]["checks"]}["link"] is True
 

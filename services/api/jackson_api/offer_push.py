@@ -142,12 +142,15 @@ def draft_handler(ctx):
     if audience == 0:
         return TaskResult({"skipped": f"no {'lapsed' if kind == 'lapsed_email' else 'active'} "
                            "Whop members to write to (real count is 0)", "facts": f})
+    from . import house_rules as H
     from .drafting import ab_text, label, write
 
     d = write(ctx, f"offer:{kind}", purpose=kind.replace("_", " ") + " (body only; the "
               "subject is fixed)", template=text, facts={"brand": brand, "codes": codes,
                                                        "ends": ends, "audience": audience},
-              must_keep=[brand, ends] + codes + (["STOP"] if kind != "community_post" else []))
+              must_keep=[brand, ends] + codes + (["STOP"] if kind != "community_post" else []),
+              voice=H.VOICE if H.is_trading(brand) else "",
+              tail=H.DISCLAIMER if H.is_trading(brand) else "")
     text = d["text"]
     cat = Category.PUBLIC_POST if kind == "community_post" else Category.OUTBOUND_CAMPAIGN
     ctx.authorize(Action(cat, f"{kind.replace('_', ' ')} for {' + '.join(codes)} "

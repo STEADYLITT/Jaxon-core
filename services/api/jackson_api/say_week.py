@@ -26,6 +26,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
 
+from . import house_rules as H
 from .worker_errors import NonRetryableError
 
 KIND = "stu_say_week"
@@ -203,7 +204,7 @@ def _msg(raw, link: str, cta_default: str, email: bool = False) -> dict | None:
             continue
         text = f"{body}\n\n{cta} {link}"
         if email:
-            text += f"\n\n{OPT_OUT}"
+            text += f"\n\n{H.DISCLAIMER}\n\n{OPT_OUT}"
         out[side] = {"angle": _clip(v.get("angle"), 60) or "another angle", "text": text,
                      **({"subject": _clip(v.get("subject"), 80) or "Steady Trades University"}
                         if email else {})}
@@ -262,7 +263,8 @@ def week_handler(ctx):
         name = b.name
         db.rollback()
     resp = ctx.call_model("standard", ModelRequest(
-        system=W.RULES + "\n" + MSG_RULES, effort="low", max_tokens=6000, json_schema=SCHEMA,
+        system=W.RULES + "\n" + MSG_RULES + "\n" + H.VOICE, effort="low", max_tokens=6000,
+        json_schema=SCHEMA,
         user=json.dumps({
             "facts": facts, "offer": f"{name} (stock trading education: price action, "
                                      "entries and exits, execution practice on replay)",
@@ -278,7 +280,7 @@ def week_handler(ctx):
         posts, dms, email = _mock(link, aud, em)
     else:
         got = json.loads(resp.text or "{}")
-        posts = W.posts(got.get("posts") or [], link)[:3]
+        posts = W.posts(got.get("posts") or [], link, H.DISCLAIMER)[:3]
         dms = [m for m in (_msg(x, link, "Here's the link:")
                            for x in (got.get("dms") or [])[:2]) if m]
         email = _msg(got.get("email"), link, "Join here:", email=True)

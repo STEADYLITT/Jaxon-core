@@ -24,9 +24,9 @@ from sqlalchemy import select
 from .models import Business, WhopMember
 from .offer_push import ACTIVE, facts
 
-POSTS = ("member win or question of the week (ask members, don't invent one)",
+POSTS = ("question of the week: ask members what they want to practise next",
          "behind the scenes: what members get inside, from the course outline",
-         "one practical trade tip from the course",
+         "one price-action or execution lesson from the course (education only)",
          "answer a common question from the community",
          "what's coming next week inside the community",
          "weekend recap: real numbers of the week (members, new joiners)",
@@ -193,6 +193,7 @@ TEMPLATES = {
 
 def action_handler(ctx):
     """CRO / CMO: one of today's actions, written from real facts, asked of Steady."""
+    from . import house_rules as H
     from .drafting import label, write
     from .policy import Action, Category
     from .worker import TaskResult
@@ -215,7 +216,9 @@ def action_handler(ctx):
               facts={"brand": brand, "members_active": f["members_active"],
                      "members_lapsed": f["members_lapsed"], "codes": codes,
                      "codes_end": inp.get("ends_at")},
-              must_keep=[brand] + (["STOP"] if kind == "comeback" else []))
+              must_keep=[brand] + (["STOP"] if kind == "comeback" else []),
+              voice=H.VOICE if H.is_trading(brand) else "",
+              tail=H.DISCLAIMER if kind == "post" and H.is_trading(brand) else "")
     to = ""
     if kind != "post" and a.get("ids"):  # ADR-098: who exactly, as Whop reported them
         with ctx.db_session() as db:

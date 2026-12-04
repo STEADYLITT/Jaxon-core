@@ -53,7 +53,8 @@ the problem it solves; who it is for; what is inside). For each version:
 - angle: 2 to 5 words naming the angle.
 cta: one short call to action that both versions share, telling the reader exactly what to
 do (for example "Get the guide here:"). It is followed directly by the link.
-Plain, warm, direct. No hashtags, no emojis, at most one exclamation mark."""
+Plain, warm, direct. No hype, no get-rich language, no fake urgency, no income, profit or
+win-rate claims. No hashtags, no emojis, at most one exclamation mark."""
 
 CTA_VERBS = ("get", "join", "grab", "start", "learn", "book", "download", "enrol", "enroll",
              "sign up", "buy", "see", "try", "watch", "read", "claim", "shop", "order")
@@ -65,9 +66,11 @@ def _clip(s, n: int) -> str:
     return re.sub(r"\s+", " ", str(s or "")).strip()[:n]
 
 
-def assemble(hook: str, body: str, cta: str, link: str) -> str:
-    """hook / body / cta + link, in that order; the link is always last and from code."""
-    return f"{hook}\n\n{body}\n\n{cta} {link}".strip()
+def assemble(hook: str, body: str, cta: str, link: str, tail: str = "") -> str:
+    """hook / body / cta + link, in that order; the link is from code. ADR-160: `tail` (the
+    risk line for trading education) goes after the link, also from code."""
+    out = f"{hook}\n\n{body}\n\n{cta} {link}".strip()
+    return f"{out}\n\n{tail}" if tail else out
 
 
 def version(raw: dict | None) -> dict | None:
@@ -80,7 +83,7 @@ def version(raw: dict | None) -> dict | None:
             "body": body}
 
 
-def posts(raw: list, link: str) -> list[dict]:
+def posts(raw: list, link: str, tail: str = "") -> list[dict]:
     """Model output -> [{"a": {...,"text"}, "b": {...,"text"} | None, "cta"}]."""
     out = []
     for p in raw if isinstance(raw, list) else []:
@@ -94,7 +97,7 @@ def posts(raw: list, link: str) -> list[dict]:
             continue
         for v in (a, b):
             if v:
-                v["text"] = assemble(v["hook"], v["body"], cta, link)
+                v["text"] = assemble(v["hook"], v["body"], cta, link, tail)
         out.append({"a": a, "b": b, "cta": cta})
     return out
 
@@ -129,7 +132,9 @@ def checks(text: str, link: str, placeholder: str, offer_words: list[str] | None
     out.append({"key": "link", "ok": real,
                 "words": "Checkout link: the real link" if real else
                 "Checkout link: PLACEHOLDER until you say where people buy"})
-    body_len = len(t.replace(link or "", ""))
+    from .house_rules import DISCLAIMER
+
+    body_len = len(t.replace(link or "", "").replace(DISCLAIMER, ""))
     out.append({"key": "length", "ok": body_len <= POST_MAX + 200,
                 "words": f"Length: {body_len} characters"})
     bad = check_claims(t)
