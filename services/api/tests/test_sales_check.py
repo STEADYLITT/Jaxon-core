@@ -97,7 +97,8 @@ def test_without_the_secret_sales_are_checked_every_15_min_and_counted_once(
     assert all(not c.url.params.get("after") for c in poll.calls)  # newest page only
     assert _sales(owner_db, t) == ["whop:pay_1", "whop:pay_new"]
     assert _lit(owner_db, t) == 1
-    ev = owner_db.scalars(select(Event).where(Event.type == "revenue.recorded")).one()
+    ev = owner_db.scalars(select(Event).where(Event.tenant_id == t,
+                                              Event.type == "revenue.recorded")).one()
     assert ev.payload["amount_cents"] == 4900 and ev.payload["found_by"] == "sync"
     loop = set(owner_db.scalars(select(Task.kind).where(Task.kind.in_(
         ("receipt_check", "sale_thanks", "sale_onboard")))).all())
