@@ -35,7 +35,9 @@ def _say(e) -> str:
         + (" (Whop)" if p.get("source") == "whop" else ""),
         "task.created": f"Queued: {t('title')}",
         "member.joined": f"New member: {t('name') or 'someone'} joined {t('product')}".strip(),
-        "test.stopped": f"Stopped by the stop rule: {t('name')} ({t('reason')})",
+        "test.stopped": f"Stopped: {t('name')} ({t('reason')})",
+        "pivot.proposed": f"Pivot proposal for {t('name')} (day {t('day')}, no sale yet)",
+        "pivot.decided": f"Steady picked '{t('choice')}' for {t('name')}",
         "sale.rehearsal": f"TEST sale ${int(p.get('amount_cents') or 0) / 100:,.2f} "
                           "(rehearsal, not real money)",
         "alert.raised": f"Alert: {t('message')}",
@@ -72,6 +74,7 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
     from .leave_running import status as safe_status
     from .overnight import report
     from .picks import today
+    from .pivot import card as pivot_card
     from .reality import next_action
     from .say_week import latest as say_latest
     from .whop_sync import status as sales_check
@@ -81,7 +84,32 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
             "overnight": report(db, tenant_id, tz=(tz or "")[:64] or None),  # ADR-149
             "safe": safe_status(db, tenant_id),  # ADR-154
             "sales_check": sales_check(db, tenant_id),  # ADR-155
-            "say": say_latest(db, tenant_id, show_names=member.role == "owner")}  # ADR-157
+            "say": say_latest(db, tenant_id, show_names=member.role == "owner"),  # ADR-157
+            "pivot": pivot_card(db, tenant_id)}  # ADR-158
+
+
+class PivotDecision(BaseModel):
+    business_id: uuid.UUID
+    choice: str = Field(max_length=8)
+
+
+@router.post("/tenants/{tenant_id}/app/pivot/decide")
+def app_pivot_decide(tenant_id: uuid.UUID, body: PivotDecision, writer: TenantWriter,
+                     db: DB) -> dict:
+    """ADR-158: Steady picks the Track B pivot: a new price, a new hook, a new idea or keep
+    going. Drafts only; nothing is posted, sent or charged. Owner only."""
+    from .pivot import decide
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner picks a pivot")
+    try:
+        out = decide(db, tenant_id, writer.user_id, body.business_id, body.choice)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+    db.commit()
+    return out
 
 
 @router.post("/tenants/{tenant_id}/app/say/start")

@@ -116,40 +116,45 @@ def sold(db, tenant_id, now: datetime | None = None) -> dict:
 def enforce(db, tenant_id, user_id=None, now: datetime | None = None) -> list[dict]:
     """Apply the stop rule to every Track B test it fires for (idempotent). Only stops
     things. Returns what was stopped; the caller commits."""
-    from .city import emit
-    from .governance import audit
-    from .models import Business, ContentItem, Task
+    from .models import Business
 
     done = []
     for t in tries(db, tenant_id, now):
         if t["verdict"]["key"] != "stop":
             continue
         b = db.get(Business, t["business_id"])
-        b.status = STOPPED
-        held = db.scalars(select(ContentItem).where(
-            ContentItem.tenant_id == tenant_id, ContentItem.business_id == b.id,
-            ContentItem.status.in_(HOLD_STATUSES))).all()
-        ids = [str(c.id) for c in held]
-        for c in held:
-            c.status = "draft"
-            c.review = {**(c.review or {}), "held": "stop rule"}
-        canceled = 0
-        if ids:
-            for task in db.scalars(select(Task).where(
-                    Task.tenant_id == tenant_id, Task.kind == "content_publish",
-                    Task.status.in_(("queued", "waiting_approval")))).all():
-                if str((task.input or {}).get("content_id")) in ids:
-                    task.status = "canceled"
-                    canceled += 1
-        why = t["verdict"]["words"]
-        audit(db, tenant_id, user_id, "review.stop_rule", "Business", b.id,
-              reason=why, posts_held=len(ids), jobs_canceled=canceled)
-        emit(db, tenant_id, "test.stopped", from_=("ceo", "steady"), payload={
-            "name": b.name, "business_id": str(b.id), "reason": why,
-            "posts_held": len(ids)})
-        done.append({"name": b.name, "reason": why, "posts_held": len(ids),
-                     "jobs_canceled": canceled})
+        done.append(stop_test(db, tenant_id, b, t["verdict"]["words"], user_id))
     return done
+
+
+def stop_test(db, tenant_id, b, why: str, user_id=None, held_by: str = "stop rule") -> dict:
+    """Stop one Track B test: mark it stopped, hold its unposted posts, cancel their
+    posting jobs, audit it and tell the City. Only stops things; the caller commits."""
+    from .city import emit
+    from .governance import audit
+    from .models import ContentItem, Task
+
+    b.status = STOPPED
+    held = db.scalars(select(ContentItem).where(
+        ContentItem.tenant_id == tenant_id, ContentItem.business_id == b.id,
+        ContentItem.status.in_(HOLD_STATUSES))).all()
+    ids = [str(c.id) for c in held]
+    for c in held:
+        c.status = "draft"
+        c.review = {**(c.review or {}), "held": held_by}
+    canceled = 0
+    if ids:
+        for task in db.scalars(select(Task).where(
+                Task.tenant_id == tenant_id, Task.kind == "content_publish",
+                Task.status.in_(("queued", "waiting_approval")))).all():
+            if str((task.input or {}).get("content_id")) in ids:
+                task.status = "canceled"
+                canceled += 1
+    audit(db, tenant_id, user_id, "review.stop_rule", "Business", b.id,
+          reason=why, posts_held=len(ids), jobs_canceled=canceled)
+    emit(db, tenant_id, "test.stopped", from_=("ceo", "steady"), payload={
+        "name": b.name, "business_id": str(b.id), "reason": why, "posts_held": len(ids)})
+    return {"name": b.name, "reason": why, "posts_held": len(ids), "jobs_canceled": canceled}
 
 
 def review(db, tenant_id, now: datetime | None = None) -> dict:
