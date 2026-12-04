@@ -150,6 +150,60 @@ def webhook_test(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
     return {"ok": ok, "reason": why, "result": out.get("recorded")}
 
 
+REHEARSAL_CENTS = 100
+
+
+@router.post("/tenants/{tenant_id}/rehearsal/sale")
+def rehearsal_sale(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """ADR-152: first-sale rehearsal. A TEST sale goes the same way a real Whop sale does
+    (signed with WHOP_WEBHOOK_SECRET and checked, then the webhook handler, then the live
+    event Home and the City listen to). It is a different event type, so it never creates a
+    payment, never counts as revenue and never ticks the first-sale step."""
+    import time
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner runs the sale rehearsal")
+    secret = os.environ.get("WHOP_WEBHOOK_SECRET", "")
+    rid = f"rehearsal_{uuid.uuid4().hex[:12]}"
+    data = {"id": rid, "total": REHEARSAL_CENTS / 100, "test": True}
+    body = json.dumps({"type": "jackson.rehearsal", "data": data}).encode()
+    steps = []
+    if secret:
+        ts = int(time.time())
+        headers = {"webhook-id": rid, "webhook-timestamp": str(ts),
+                   "webhook-signature": W.sign(secret, rid, ts, body)}
+        ok, why = W.check_webhook(secret, headers, body)
+        steps.append({"key": "signature", "ok": ok,
+                      "words": "Signature check passed (the same check a real Whop sale gets)"
+                      if ok else f"Signature check failed: {why}"})
+        if not ok:
+            _receipt(db, tenant_id, ok=False, code=401, reason=why,
+                     event_type="jackson.rehearsal", event_id=rid, test=True)
+            return {"ok": False, "steps": steps}
+    else:
+        steps.append({"key": "signature", "ok": False, "skipped": True,
+                      "words": "Signature check skipped: WHOP_WEBHOOK_SECRET isn't set yet, so "
+                               "a real Whop sale would be refused. Set it (More → "
+                               "Connections) and rehearse again."})
+    out = handle_event(db, tenant_id, "jackson.rehearsal", data)
+    steps.append({"key": "handler", "ok": True,
+                  "words": "The webhook handler took it and marked it TEST"})
+    steps.append({"key": "live", "ok": True, "event_id": out.get("event_id"),
+                  "words": "Sent live to Home (a TEST pop-up) and the City (a grey TEST "
+                           "beam on the CEO tower)"})
+    steps.append({"key": "not_counted", "ok": True,
+                  "words": "Not counted: no payment, no revenue, the first-sale step stays "
+                           "open"})
+    _receipt(db, tenant_id, ok=bool(secret), code=200, reason="rehearsal (TEST)",
+             event_type="jackson.rehearsal", event_id=rid, result=out.get("recorded"),
+             test=True)
+    bind_tenant(db, tenant_id)  # each commit above ends the tenant binding
+    audit(db, tenant_id, writer.user_id, "rehearsal.sale", "Tenant", tenant_id,
+          signature_checked=bool(secret), event_id=out.get("event_id"))
+    db.commit()
+    return {"ok": True, "test": True, "amount_cents": REHEARSAL_CENTS, "steps": steps}
+
+
 def checkout_url(db, tenant_id, course_id) -> str | None:
     return db.scalar(select(WhopLink.purchase_url).where(
         WhopLink.tenant_id == tenant_id, WhopLink.course_id == course_id,
@@ -212,6 +266,16 @@ def handle_event(db, tenant_id, kind: str, data: dict) -> dict:
     bind_tenant(db, tenant_id)
     if kind == "jackson.test":  # ADR-099: the Test button: verified, changes nothing
         return {"ok": True, "recorded": "test event: signature OK, nothing changed"}
+    if kind == "jackson.rehearsal":  # ADR-152: a TEST sale: shown live, never counted
+        from .city import emit as _emit
+
+        ev = _emit(db, tenant_id, "sale.rehearsal", from_=("ceo", "steady"), payload={
+            "amount_cents": REHEARSAL_CENTS, "test": True, "source": "rehearsal",
+            "label": "TEST sale (rehearsal): not real money, never counted",
+            "reference": f"rehearsal:{str(data.get('id'))[:60]}"})
+        db.commit()
+        return {"ok": True, "recorded": "TEST sale (rehearsal): not counted",
+                "event_id": ev.id}
     from . import sales_loop
     from .city import emit
     from .whop_sync import business_for

@@ -96,6 +96,9 @@ export function effectsFor(ev: CityEvent, s: Snapshot, now: number): Effect[] {
     case "revenue.recorded":
       out.push({ kind: "beam", eventId: ev.id, at: CEO_TOP, color: "#ffd166", start: now });
       break;
+    case "sale.rehearsal": // ADR-152: a TEST sale: a grey beam, never counted as revenue
+      out.push({ kind: "beam", eventId: ev.id, at: CEO_TOP, color: "#c8d2e1", start: now });
+      break;
     default: break; // logs, tool calls, heartbeats: the orb pulses, nothing flies
   }
   return out.filter((e): e is Effect => e !== null);
@@ -132,6 +135,7 @@ export function describe(ev: CityEvent): string {
     case "cost.recorded": return `Cost $${Number(p["usd"] ?? 0).toFixed(4)}`;
     case "revenue.recorded": return `Revenue $${(Number(p["amount_cents"] ?? 0) / 100).toFixed(2)}` +
       (p["source"] === "whop" ? " (Whop)" : "");
+    case "sale.rehearsal": return `TEST sale $${(Number(p["amount_cents"] ?? 0) / 100).toFixed(2)} (rehearsal, not real)`;
     case "member.joined": return `New member: ${t("name") || "someone"}${p["product"] ? ` → ${t("product")}` : ""}`;
     case "agent.offline": return "Agent went offline";
     case "agent.hired": return `New agent: ${t("name")}${p["floor"] ? ` → ${t("floor")}` : ""}` +
