@@ -97,6 +97,7 @@
       if (h.overnight) box.appendChild(overnightCard(h.overnight));  // ADR-149
       if (h.safe) box.appendChild(safeCard(h.safe));  // ADR-154
       box.appendChild(realityCard(phone ? null : h.next, h.sales_check));  // ADR-140
+      if (h.say) box.appendChild(sayCard(h.say));  // ADR-157
       if (h.pick) box.appendChild(topPickCard(h.pick));  // ADR-146
       const m = card("msg", "Jackson");
       m.appendChild(el("p", "msg-found", h.message.found));
@@ -285,6 +286,100 @@
         body.appendChild(b);
       }
     }).catch((e) => body.appendChild(el("p", "quiet", `Couldn't load the reality test (${e.message}).`)));
+    return c;
+  }
+
+  // ADR-157: STU's weekly set (3 posts, 2 DMs, 1 email, A and B) and what to say today
+  const SAY_STATE = { waiting: "Waiting for your yes", approved_A: "A approved (you send it)",
+    approved_B: "B approved (you send it)", rejected: "Rejected",
+    in_review: "Draft: ready to Post", draft: "Draft (needs a fix)", approved: "Approved, NOT posted",
+    published: "Posted", scheduled: "Scheduled", rejected: "Rejected", gone: "Removed" };
+  function sayCard(s) {
+    const c = card("say57", "What to say today");
+    c.id = "say57";
+    const set = s.set;
+    const fresh = el("button", "btn44 ghost", set ? "Write a fresh set now" : "Write this week's set now");
+    fresh.id = "say-fresh";
+    fresh.addEventListener("click", async () => {
+      fresh.disabled = true;
+      try { const r = await api("/app/say/start", { method: "POST", body: "{}" });
+        window.toast44(`${r.queued}. It shows here when it's written.`); }
+      catch (e) { window.toast44(`Couldn't queue it: ${e.message}`, "err"); fresh.disabled = false; }
+    });
+    if (!set) {
+      c.appendChild(el("p", "quiet", "STU's posts, DMs and email for this week aren't written yet" +
+        (s.next_at ? ` (queued for ${new Date(s.next_at).toLocaleString()}).` : ".")));
+      c.appendChild(fresh);
+      return c;
+    }
+    c.dataset.week = set.week;
+    c.appendChild(el("p", "say-head", `This week (${set.week}): 3 posts, 2 DMs, 1 email for Steady Trades University, ` +
+      `each with version A and B. ${set.waiting ? `${set.waiting} waiting for your yes.` : "Nothing waiting for your yes."}`));
+    if (set.mock) c.appendChild(el("p", "chip mock", "MOCK until ANTHROPIC_API_KEY is set: these are placeholders, not real drafts"));
+    if (!set.link_real) c.appendChild(el("p", "say-ph", "No real checkout link yet: every draft carries the marked PLACEHOLDER and posts can't go out. Set it in the Reality Test card."));
+    const t = set.today_post;
+    const tp = el("div", "say-today");
+    if (t) {
+      tp.dataset.post = t.id;
+      tp.appendChild(el("b", "", t.today ? "Today's post: " : `Next post (${t.day}): `));
+      tp.appendChild(el("span", "", t.hook || "(see the draft)"));
+      tp.appendChild(el("p", "meta", `A: ${t.angle || "first angle"} · B: ${t.angle_b || "none"} · ${SAY_STATE[t.status] || t.status}`));
+      const a = el("a", "say-go", "Open it in Posts (Use B, Post now)"); a.href = "#home/posts44";
+      tp.appendChild(a);
+    } else tp.appendChild(el("p", "quiet", "All 3 posts' days have passed: write a fresh set."));
+    c.appendChild(tp);
+    const ul = el("ul", "say-msgs");
+    set.messages.forEach((m) => {
+      const it = el("li", `say-${m.status}`);
+      it.dataset.key = m.key;
+      const to = m.to;
+      it.appendChild(el("b", "", `${m.kind === "dm" ? `DM ${m.n}` : "Email"} to ${to.who}${to.count ? ` (${to.count} real)` : ""}: `));
+      it.appendChild(el("span", "say-st", SAY_STATE[m.status] || m.status));
+      it.appendChild(el("p", "meta", to.why + (to.names && to.names.length ? `. Names: ${to.names.join(", ")}` : "")));
+      if (to.send_from) it.appendChild(el("p", "meta", `Sent from: ${to.send_from}.`));
+      ["a", "b"].forEach((side) => {
+        const v = m[side];
+        if (!v) return;
+        const d = el("details", `say-v say-${side}`);
+        const ok = (v.checks || []).filter((k) => k.ok).length;
+        d.appendChild(el("summary", "", `Version ${side.toUpperCase()} (${v.angle}) · ${ok} of ${(v.checks || []).length} checks pass`));
+        if (v.subject) d.appendChild(el("p", "say-subj", `Subject: ${v.subject}`));
+        d.appendChild(el("pre", "ab-text", v.text));
+        const cl = el("ul", "ab-checks");
+        (v.checks || []).forEach((k) => cl.appendChild(el("li", k.ok ? "ok" : "no", `${k.ok ? "✓" : "✗"} ${k.words}`)));
+        d.appendChild(cl);
+        it.appendChild(d);
+      });
+      const row = el("div", "say-act");
+      const go = async (choice, btn) => {
+        btn.disabled = true;
+        try {
+          const r = await api("/app/say/decide", { method: "POST", body: JSON.stringify({
+            run_id: set.run_id, key: m.key, choice }) });
+          if (choice === "reject") window.toast44("Rejected. Nothing was sent.");
+          else {
+            let copied = false;
+            try { await navigator.clipboard.writeText((r.subject ? `Subject: ${r.subject}\n\n` : "") + r.text); copied = true; } catch (_) { copied = false; }
+            window.toast44(`Version ${choice} approved. Nothing was sent: you send it${copied ? " (copied)" : ""}.`);
+          }
+          loaders.home();
+        } catch (e) { btn.disabled = false; window.toast44(`Couldn't save: ${e.message}`, "err"); }
+      };
+      const ya = el("button", "btn44 say-ya", "Approve A");
+      ya.addEventListener("click", () => go("A", ya));
+      row.appendChild(ya);
+      if (m.b) { const yb = el("button", "btn44 say-yb", "Approve B"); yb.addEventListener("click", () => go("B", yb)); row.appendChild(yb); }
+      const no = el("button", "btn44 ghost say-no", "Reject");
+      no.addEventListener("click", () => go("reject", no));
+      row.appendChild(no);
+      it.appendChild(row);
+      ul.appendChild(it);
+    });
+    c.appendChild(ul);
+    const row = el("div", "nx-go");
+    row.append(fresh);
+    c.appendChild(row);
+    c.appendChild(el("p", "meta", "Approving a DM or the email approves those words only: nothing is sent from here. You send the version you picked, and Jackson counts what comes back."));
     return c;
   }
 

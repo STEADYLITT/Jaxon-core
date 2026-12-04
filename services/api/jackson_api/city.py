@@ -44,6 +44,8 @@ BUILT_IN = {
                       "stages real Whop offers as Shopify drafts behind one approval"),
     "day_post": ("marketing", "email", "Publisher",
                  "drafts the weekend's dated posts from real Whop numbers (Steady approves)"),
+    "stu_say_week": ("marketing", "email", "Conversion Writer",
+                     "writes STU's weekly posts, DMs and email from real Whop and lead data (A/B)"),
     "offer_draft": ("marketing", "email", "Win-Back",
                     "drafts limited-time offer pushes from real Whop data (Steady approves)"),
     "receipt_check": ("finance", "ledger", "Payment Matcher",

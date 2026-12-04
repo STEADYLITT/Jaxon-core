@@ -24,6 +24,8 @@ WORDS = {
     "content_publish": ("post sent out", "posts sent out"),
     "day_post": ("weekend post draft", "weekend post drafts"),
     "offer_draft": ("offer email draft", "offer email drafts"),
+    "stu_say_week": ("STU weekly set drafted (3 posts, 2 DMs, 1 email)",
+                     "STU weekly sets drafted"),
     "reality_prepare": ("Track B test prepared", "Track B tests prepared"),
     "reality_stu_week": ("STU week of posts drafted", "STU weeks of posts drafted"),
     "reality_sales": ("sales check", "sales checks"),

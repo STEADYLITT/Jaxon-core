@@ -802,3 +802,22 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
   border-radius: 999px; border: 1px solid rgba(120, 160, 220, .3); color: #cfe0f5;
   text-decoration: none; font-size: .88rem; line-height: 1.5; }
 .jump56 a:hover, .jump56 a:focus-visible { border-color: #5ad1ff; color: #fff; }
+
+/* ADR-157: what to say today */
+#say57 .say-head { font-weight: 600; margin: 0 0 8px; }
+#say57 .say-ph { color: var(--warn, #b26b00); margin: 0 0 8px; }
+#say57 .say-today { border-left: 3px solid var(--accent, #3b82f6); padding: 6px 10px; margin: 0 0 10px; }
+#say57 .say-today .meta { margin: 4px 0; }
+#say57 .say-msgs { list-style: none; padding: 0; margin: 0 0 10px; }
+#say57 .say-msgs li { padding: 6px 0; border-bottom: 1px solid var(--line, rgba(127,127,127,.2)); overflow-wrap: anywhere; }
+#say57 .say-msgs .meta { margin: 2px 0 0; }
+#say57 .nx-go { display: flex; flex-wrap: wrap; gap: 8px; }
+#say57 .say-v { margin: 4px 0; }
+#say57 .say-v summary { cursor: pointer; }
+#say57 .say-v pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#say57 .say-subj { font-weight: 600; margin: 4px 0; }
+#say57 .say-act { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 2px; }
+#say57 li.say-approved_A .say-st, #say57 li.say-approved_B .say-st { color: var(--ok, #1a7f37); }
+#say57 li.say-waiting .say-st { color: var(--accent, #3b82f6); font-weight: 600; }
+#say57 .say-v .ab-checks { list-style: none; padding-left: 0; }
+#say57 .say-v .ab-checks li { border: 0; padding: 1px 0; }
