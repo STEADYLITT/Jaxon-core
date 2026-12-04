@@ -290,6 +290,29 @@ async function renderPayments() {
 }
 
 /** ADR-142: the first-sale self-check: every step, done or not, who it's for, where to go. */
+// ADR-152: first-sale rehearsal (a TEST sale down the real path, never counted)
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest && e.target.closest("#rehearse-go");
+  if (!b) return;
+  const ol = $("rehearse-steps");
+  b.disabled = true; b.textContent = "Running…";
+  try {
+    const r = await api("/rehearsal/sale", { method: "POST", body: "{}" });
+    clear(ol);
+    r.steps.forEach((s) => {
+      const it = document.createElement("li");
+      it.className = s.ok ? "ok" : (s.skipped ? "skip" : "no");
+      it.dataset.step = s.key;
+      it.textContent = `${s.ok ? "✓" : (s.skipped ? "–" : "✗")} ${s.words}`;
+      ol.appendChild(it);
+    });
+    const city = document.createElement("li"); city.className = "ok";
+    const a = document.createElement("a"); a.href = "/city"; a.textContent = "Open the City to see the TEST beam";
+    city.appendChild(a); ol.appendChild(city);
+  } catch (err) { clear(ol); li(ol, `Couldn't run the rehearsal (${err.message}).`); }
+  b.disabled = false; b.textContent = "Run a TEST sale";
+});
+
 async function renderFirstSale() {
   const ol = $("fs-steps");
   if (!ol) return;

@@ -751,3 +751,16 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .su51 .su-railway { border-top: 1px solid rgba(143, 216, 255, .15); padding-top: .4rem; }
 .su51 .su-rh { margin: 0 0 .2rem; font-weight: 600; color: #e6eef6; }
 .su51 .su-railway ol { margin: 0 0 .3rem; padding-left: 1.2rem; color: #cfe3f2; }
+
+/* ADR-152: first-sale rehearsal (TEST) */
+.reh52 { margin: .6rem 0 .2rem; padding: .55rem .7rem; border: 1px dashed rgba(200, 210, 225, .45);
+  border-radius: 10px; background: rgba(200, 210, 225, .05); }
+.reh52 .reh-h { margin: 0 0 .2rem; font-weight: 600; }
+.reh52 .reh-tag { display: inline-block; margin-left: .3rem; padding: 0 .4rem; border: 1px solid #c8d2e1;
+  border-radius: 4px; font-size: .7rem; letter-spacing: .08em; color: #c8d2e1; }
+.reh52 .reh-t { margin: 0 0 .4rem; color: var(--muted, #9aa3b2); font-size: .88rem; }
+.reh52 #rehearse-go { min-height: 36px; }
+.reh52 .reh-steps { margin: .4rem 0 0; padding-left: 0; list-style: none; font-size: .88rem; display: grid; gap: .2rem; }
+.reh52 .reh-steps li.ok { color: #8fe3a8; }
+.reh52 .reh-steps li.skip { color: #ffd24a; }
+.reh52 .reh-steps li.no { color: #ff8a8a; }

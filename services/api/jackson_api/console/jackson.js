@@ -140,6 +140,11 @@
             if (id) after = Number(id[1]);
             if (!data) continue;
             const ev = JSON.parse(data[1]);
+            if (ev.type === "sale.rehearsal") {  // ADR-152: a TEST sale, never counted
+              const p = ev.payload || {};
+              window.toast44(`TEST sale: $${(Number(p.amount_cents || 0) / 100).toFixed(2)}. Rehearsal only: not real money, not counted.`);
+              document.body.dataset.lastRehearsal = String(ev.id);
+            }
             if (ev.type === "revenue.recorded" || ev.type === "member.joined") {
               const p = ev.payload || {};
               window.toast44(ev.type === "revenue.recorded"
