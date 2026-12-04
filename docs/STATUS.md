@@ -43,6 +43,7 @@ Checked against https://jaxon-core-production.up.railway.app. Claude can't sign 
 
 | What | Test | Result |
 |---|---|---|
+| The whole test suite | every test in `services/api/tests` (crawl run separately) | ✓ 943 passed, 0 failed, in 28 minutes; one harmless warning (an ads field named `copy`) |
 | Every Console tab and every City panel, desktop and phone | `test_qa_crawl.py` (now also waits for Overnight, Safe to leave running, This week, the TEST sale button and the setup cards, and presses the TEST sale) | ✓ 4/4, no console errors, no overlaps, screenshots in `docs/console-shots/` |
 | Whop webhook, bad signature | `test_first_sale_e2e.py` | ✓ refused (401), nothing counted |
 | Whop webhook, good signature, sent twice | same | ✓ counted once ($49), the second says "already recorded" |
@@ -57,7 +58,7 @@ Checked against https://jaxon-core-production.up.railway.app. Claude can't sign 
 | Approve, Execute, Reject respond everywhere | `test_console_actions.py` + the Reject tests above | ✓ desktop and phone, with a toast and the list updating |
 | **Found and fixed:** the worker couldn't mark a business stopped | the stop-rule test | ✗ → ✓ fixed with migration `0039_stop_rule` (ADR-153 PR) |
 | **Found and fixed:** STU sales showed 3 on This week but 0 on Home | the crawl | ✗ → ✓ both now count from when the test started |
-| `/health` matches main after each merge | checked after every merge tonight | ✓ (see each Dec 5 bullet) |
+| `/health` matches main after each merge | `/health` vs main after #133 | ✓ both `57c238d`; checked again after each merge below |
 
 ### Your 10-step signed-in click-through (about 10 minutes, on your phone or computer)
 
