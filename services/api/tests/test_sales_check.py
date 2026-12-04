@@ -106,7 +106,7 @@ def test_without_the_secret_sales_are_checked_every_15_min_and_counted_once(
     _due(owner_db)
     w.run_once()  # and again: nothing new, nothing doubled
     assert _sales(owner_db, t) == ["whop:pay_1", "whop:pay_new"] and _lit(owner_db, t) == 1
-    assert len([q for q in _queued(owner_db, world.tenant_a) if q.kind == "whop_sync"]) == 1  # one waiting
+    assert len(_queued(owner_db, t)) == 1  # always exactly one check waiting
 
 
 def test_a_sale_seen_by_the_webhook_first_is_not_counted_again(
