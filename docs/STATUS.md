@@ -1,6 +1,10 @@
 # Jackson OS: status
 
-_Last updated: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
+_Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
+
+## Dec 5 (overnight, running log)
+
+- **Walk up to a desk (ADR-144):** In the City, walk into a building's door and you stay walking, now inside its floor among the real agents' desks. Walk up to a desk and a card shows that agent and its current task. Press **E** or tap the card to open its screen. Walk out the front to get back on the street. This was the one unfinished City item. Screenshots: `docs/city-shots/144-desk-walk/`.
 
 ## Dec 4
 

@@ -11,9 +11,9 @@ import {
 import type { Mode } from "../lib/mode";
 import { seeded } from "../lib/rand";
 import { statusesAt, type PastStatus } from "../lib/replay";
-import { collide, doorAt, doors, obstacles, roamInput } from "../lib/roam";
+import { collide, deskAt, doorAt, doors, entrance, inRoom, leaving, obstacles, roamInput, room } from "../lib/roam";
 import { walkerPos } from "../lib/walk";
-import { useCity, type Focus } from "../lib/store";
+import { lookAtDesk, useCity, type Focus } from "../lib/store";
 import { slowFactor } from "../lib/effects";
 import { BeamColumn, CoinBurst, EnvelopeFlight, RingPulse, WalkerFigure } from "./Life";
 import { AgentFactory } from "./Factory";
@@ -256,13 +256,19 @@ function CameraRig({ inOffice }: { inOffice: boolean }) {
  *  sideways, ←/→ or a drag turns, Shift runs; on a phone the joystick walks and a drag
  *  looks. The camera follows behind. Buildings block the way; walk into a door to go
  *  inside. Scenery motion only: nothing it shows is invented. */
-function WalkRig({ count }: { count: number }) {
+function WalkRig({ count, floor }: { count: number; floor: { deptId: string; floorId: string } | null }) {
   const { camera, gl, size } = useThree();
   const walk = useCity((st) => st.walk);
   const s = useCity((st) => st.snapshot);
   const half = cityHalf(count) - 2;
   const boxes = useMemo(() => (s ? obstacles(s) : []), [s]);
   const ds = useMemo(() => (s ? doors(s) : []), [s]);
+  // ADR-144: inside a floor you keep walking, among its real agents' desks
+  const agentIds = floor && s ? (s.departments.find((d) => d.id === floor.deptId)?.floors
+    .find((f) => f.id === floor.floorId)?.agents ?? []) : [];
+  const roomKey = floor ? `${floor.deptId}/${floor.floorId}/${agentIds.join(",")}` : "";
+  const rm = useMemo(() => (floor ? room(agentIds) : null), [roomKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inside = useRef<string>("");
   // start on the avenue just right of the plaza, looking up it toward the CEO tower
   const st = useRef({ x: PITCH / 2, z: half - 6, yaw: 0, pitch: 0, run: false, moving: false });
   const keys = useRef(new Set<string>());
@@ -270,12 +276,16 @@ function WalkRig({ count }: { count: number }) {
   const drag = useRef<{ x: number; y: number } | null>(null);
   useEffect(() => {
     if (!walk) return;
-    st.current = { ...st.current, x: PITCH / 2, z: half - 6, yaw: 0, pitch: 0 };
+    if (!useCity.getState().focus) st.current = { ...st.current, x: PITCH / 2, z: half - 6, yaw: 0, pitch: 0 };
     const map: Record<string, string> = { ArrowUp: "f", w: "f", W: "f", ArrowDown: "b", s: "b",
       S: "b", a: "sl", A: "sl", d: "sr", D: "sr", ArrowLeft: "tl", ArrowRight: "tr" };
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
       if (e.key === "Shift") { st.current.run = true; return; }
+      if (e.key === "e" || e.key === "E" || e.key === "Enter") { // ADR-144: look at the screen
+        if (lookAtDesk()) e.preventDefault();
+        return;
+      }
       const k = map[e.key];
       if (!k) return;
       e.preventDefault();
@@ -315,8 +325,19 @@ function WalkRig({ count }: { count: number }) {
     (window as unknown as { __cityRoamTo?: (x: number, z: number, yaw: number) => void })
       .__cityRoamTo = (x, z, yaw) => { st.current.x = x; st.current.z = z; st.current.yaw = yaw; };
     (window as unknown as { __cityDoors?: () => object }).__cityDoors = () => ds;
+    (window as unknown as { __cityRoom?: () => object | null }).__cityRoom = () => rm;
     if (avatar.current) avatar.current.visible = walk;
-    if (!walk) return;
+    if (!walk) { inside.current = ""; return; }
+    if (rm && inside.current !== roomKey) { // just came in: stand inside the door
+      if (!inside.current.startsWith(`${floor!.deptId}/${floor!.floorId}/`)) {
+        const at = entrance(rm);
+        Object.assign(st.current, { x: at.x, z: at.z, yaw: at.yaw, pitch: 0 });
+        camera.position.set(at.x, 4, at.z + 7);
+      }
+      inside.current = roomKey;
+    } else if (!rm && inside.current) {
+      inside.current = "";
+    }
     const dt = Math.min(dt0, 0.3); // a slow frame still moves the right distance
     const w = st.current;
     const k = keys.current;
@@ -328,10 +349,23 @@ function WalkRig({ count }: { count: number }) {
     const rx = Math.cos(w.yaw), rz = -Math.sin(w.yaw);  // right
     const mx = (fx * fwd + rx * side) * speed, mz = (fz * fwd + rz * side) * speed;
     w.moving = Math.abs(mx) + Math.abs(mz) > 1e-4;
-    if (w.moving) {
+    if (w.moving && rm && floor) {
+      if (leaving(w.x, w.z, mz, rm)) { // out the front door: back on the street at its door
+        const door = ds.find((d) => d.deptId === floor.deptId);
+        useCity.getState().setNearDesk(null);
+        useCity.getState().setFocus(null);
+        if (door) {
+          const [ix, iz] = door.inward;
+          Object.assign(st.current, { x: door.at[0] - ix * 1.5, z: door.at[2] - iz * 1.5,
+            yaw: Math.atan2(ix, iz), pitch: 0 });
+        }
+        return;
+      }
+      const n = Math.max(1, Math.ceil(Math.hypot(mx, mz) / 0.25));
+      for (let i = 0; i < n; i++) [w.x, w.z] = inRoom(w.x + mx / n, w.z + mz / n, rm);
+    } else if (w.moving) {
       const door = doorAt(w.x, w.z, mx, mz, ds);
       if (door && door.floorId) { // walk through the door: inside that building's floor
-        useCity.getState().setWalk(false);
         useCity.getState().setFocus({ kind: "floor", deptId: door.deptId, floorId: door.floorId });
         return;
       }
@@ -343,17 +377,33 @@ function WalkRig({ count }: { count: number }) {
         w.z = Math.max(-half, Math.min(half, nz));
       }
     }
+    if (rm) useCity.getState().setNearDesk(deskAt(w.x, w.z, w.yaw, rm)?.agentId ?? null);
     const a = avatar.current;
+    if (a && a.userData.ghost !== !!rm) { // indoors you're see-through, so you never hide a screen
+      a.userData.ghost = !!rm;
+      a.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+        if (m) { m.transparent = true; m.opacity = rm ? 0.3 : 1; m.depthWrite = !rm; m.needsUpdate = true; }
+      });
+    }
     if (a) {
       a.position.set(w.x, w.moving ? Math.abs(Math.sin(performance.now() / (w.run ? 70 : 110))) * 0.12 : 0, w.z);
       a.rotation.y = w.yaw;
     }
     // the camera follows behind and a little above
     const tall = size.height > size.width; // phones: further back, so the view isn't all you
-    const back = tall ? 10 : 7, up = tall ? 4.8 : 3.4;
-    const goal = new THREE.Vector3(w.x - fx * back, up, w.z - fz * back);
-    camera.position.lerp(goal, 1 - Math.exp(-dt * 7));
-    camera.lookAt(w.x + fx * 10, 1.9 + w.pitch * 10, w.z + fz * 10);
+    if (rm) { // inside a floor: over your right shoulder, eyes on the monitors (ADR-144)
+      // a phone's narrow view needs more room to fit a whole monitor in
+      const back = tall ? 6.2 : 3.6, side = tall ? 0 : 1.6;
+      const goal = new THREE.Vector3(w.x - fx * back + rx * side, tall ? 4.4 : 4.1, w.z - fz * back + rz * side);
+      camera.position.lerp(goal, 1 - Math.exp(-dt * 7));
+      camera.lookAt(w.x + fx * 6, 2.3 + w.pitch * 6, w.z + fz * 6);
+    } else {
+      const back = tall ? 10 : 7, up = tall ? 4.8 : 3.4;
+      const goal = new THREE.Vector3(w.x - fx * back, up, w.z - fz * back);
+      camera.position.lerp(goal, 1 - Math.exp(-dt * 7));
+      camera.lookAt(w.x + fx * 10, 1.9 + w.pitch * 10, w.z + fz * 10);
+    }
   });
   return (
     <group ref={avatar} name="walker-you" visible={false}>
@@ -626,7 +676,7 @@ export default function City({ mode }: { mode: Mode }) {
         flipflops={3} />
       <IdleGate />
       <CameraRig inOffice={!!floor} />
-      {!floor && <WalkRig count={n + extra} />}
+      <WalkRig count={n + extra} floor={floor} />
       <ScreenProbe />
       <LabelDeclutter />
       <World light={light} />

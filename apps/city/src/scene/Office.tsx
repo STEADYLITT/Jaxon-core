@@ -12,7 +12,7 @@ import { windowColor } from "../lib/layout";
 import { useCity } from "../lib/store";
 import type { Agent, AgentDetail } from "../lib/types";
 
-const DESK_GAP = 6;
+import { DESK_GAP } from "../lib/roam"; // ADR-144: the walk-in room uses the same row
 
 function useDetail(id: string): AgentDetail | null {
   const [d, setD] = useState<AgentDetail | null>(null);

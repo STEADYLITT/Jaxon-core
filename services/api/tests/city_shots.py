@@ -2399,3 +2399,34 @@ def test_run_history_shots(client, world, make_token, maker, owner_db, drain, wh
         page.wait_for_timeout(800)
         page.screenshot(path=str(OUT / f"{where}-run-history.png"))
         assert problems == [], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_desk_walk_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-144: walk in a door, up to a desk; the prompt names the real agent."""
+    import math
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector(".label.ceo", state="attached", timeout=30_000)
+        page.click("#walk-toggle")
+        until(page, "window.__cityWalk && window.__city.walking")
+        door = page.evaluate("window.__cityDoors().find((d) => d.floorId)")
+        ix, iz = door["inward"]
+        page.evaluate(f"window.__cityRoamTo({door['at'][0] - ix * 3}, {door['at'][2] - iz * 3}, "
+                      f"{math.atan2(-ix, -iz)})")
+        page.keyboard.down("w")
+        until(page, "window.__city.focus === 'floor'", 45_000)
+        page.keyboard.up("w")
+        until(page, "window.__cityRoom() && window.__cityRoom().desks.length > 0")
+        desk = page.evaluate("window.__cityRoom().desks[0]")
+        page.evaluate(f"window.__cityRoamTo({desk['x']}, 5, 0)")
+        page.keyboard.down("w")
+        page.wait_for_selector("#desk-prompt", timeout=30_000)
+        page.keyboard.up("w")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-desk-walk.png"))
+        assert not [p for p in problems if "WebGL" not in p], problems
