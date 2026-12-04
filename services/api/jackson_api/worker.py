@@ -595,6 +595,9 @@ class Worker:
             task, _ = self._locked(db, task_id)
             tenant_id, run_id = task.tenant_id, task.run_id
             spent = self._model_spend_this_month(db, tenant_id)
+            run_spent = int(db.scalar(select(func.coalesce(
+                func.sum(ModelUsage.cost_usd_micros), 0)).where(
+                ModelUsage.tenant_id == tenant_id, ModelUsage.run_id == run_id)) or 0)
             agent_cap = None
             if task.agent_spec_id is not None:
                 agent_cap = (db.scalar(select(AgentSpec.budget_cents_per_run).where(
@@ -606,6 +609,13 @@ class Worker:
         if agent_cap is not None and agent_spent >= agent_cap and agent_cap > 0:
             raise ModelBudgetExhausted(
                 f"agent budget for this task used up ({agent_spent / 1e6:.4f} USD)")
+        from .cost_guard import run_budget_usd
+
+        run_cap = run_budget_usd()  # ADR-154: one job can't use up the month
+        if run_cap and run_spent >= int(run_cap * 1_000_000):
+            raise ModelBudgetExhausted(
+                f"this job's AI budget is used up ({run_spent / 1e6:.2f} of {run_cap:.2f} "
+                "USD per job; MODEL_RUN_BUDGET_USD)")
         if spent >= self.model_budget_micros:
             raise ModelBudgetExhausted(
                 f"monthly model budget used up ({spent / 1e6:.2f} of "

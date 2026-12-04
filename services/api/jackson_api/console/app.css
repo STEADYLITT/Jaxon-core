@@ -773,3 +773,14 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #review53 .rv-stop .rv-verdict, #review53 .rv-stopped .rv-verdict { color: #ff8a8a; }
 #review53 .rv-running .rv-verdict { color: #ffd24a; }
 #review53 .rv-sold { margin: .2rem 0; }
+
+/* ADR-154: safe to leave running */
+#safe54 .sf-head { font-weight: 600; margin: 0 0 .3rem; }
+#safe54 .sf-head.ok { color: #8fe3a8; }
+#safe54 .sf-head.no { color: #ff8a8a; }
+#safe54 .sf-checks { list-style: none; margin: 0 0 .3rem; padding: 0; display: grid; gap: .25rem;
+  font-size: .9rem; }
+#safe54 .sf-checks li.ok { color: inherit; }
+#safe54 .sf-checks li.warn { color: #ffd24a; }
+#safe54 .sf-checks li.no { color: #ff8a8a; }
+#safe54 .sf-fix { font-weight: 600; }
