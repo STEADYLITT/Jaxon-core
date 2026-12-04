@@ -73,13 +73,52 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
     from .overnight import report
     from .picks import today
     from .reality import next_action
+    from .say_week import latest as say_latest
     from .whop_sync import status as sales_check
 
     return {**h(db, tenant_id), "next": next_action(db, tenant_id),  # ADR-140
             "pick": today(db, tenant_id),  # ADR-146: Jackson's top pick today
             "overnight": report(db, tenant_id, tz=(tz or "")[:64] or None),  # ADR-149
             "safe": safe_status(db, tenant_id),  # ADR-154
-            "sales_check": sales_check(db, tenant_id)}  # ADR-155
+            "sales_check": sales_check(db, tenant_id),  # ADR-155
+            "say": say_latest(db, tenant_id, show_names=member.role == "owner")}  # ADR-157
+
+
+@router.post("/tenants/{tenant_id}/app/say/start")
+def app_say_start(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """ADR-157: write STU's posts, DMs and email for this week now (drafts only)."""
+    from .say_week import start
+
+    out = start(db, tenant_id, writer.user_id, force=True)
+    db.commit()
+    if out is None:
+        raise HTTPException(409, "Steady Trades University isn't set up as a company yet")
+    return {"queued": out}
+
+
+class SayDecision(BaseModel):
+    run_id: uuid.UUID
+    key: str = Field(max_length=16)
+    choice: str = Field(max_length=8)
+
+
+@router.post("/tenants/{tenant_id}/app/say/decide")
+def app_say_decide(tenant_id: uuid.UUID, body: SayDecision, writer: TenantWriter,
+                   db: DB) -> dict:
+    """ADR-157: approve version A or B of a DM / the email (words only, never sent), or
+    reject it. Owner only."""
+    from .say_week import decide
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner approves what is said")
+    try:
+        out = decide(db, tenant_id, writer.user_id, body.run_id, body.key, body.choice)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    db.commit()
+    return out
 
 
 @router.get("/tenants/{tenant_id}/app/ideas")

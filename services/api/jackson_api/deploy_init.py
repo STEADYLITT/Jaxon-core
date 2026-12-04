@@ -157,6 +157,12 @@ def run(env=os.environ) -> dict:
                 done["reality"] = ensure_reality(s, done["owner"], uid, env)
             for x in done["reality"]:
                 print(f"reality test: {x}")
+            from .say_week import ensure as ensure_say  # ADR-157
+
+            with make_sessionmaker(app_url)() as s:
+                done["say"] = ensure_say(s, done["owner"], uid)
+            for x in done["say"]:
+                print(x)
         except Exception as e:  # noqa: BLE001 - never block a deploy on this
             print(f"ideas: couldn't queue the scan ({type(e).__name__})")
     else:
