@@ -219,6 +219,7 @@ def snapshot(db: Session, tenant_id: uuid.UUID) -> dict:
         "ventures": _ventures(db, tenant_id),
         "companies": _companies(db, tenant_id),
         "meetings": _meetings(db, tenant_id),
+        "first_sale": city.first_sale(db, tenant_id),  # ADR-159: verified events only
     }
 
 

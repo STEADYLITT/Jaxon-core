@@ -148,3 +148,31 @@
   .nav-console { display: inline-block; padding: 8px 4px; min-height: 32px; }
   .list .link { min-height: 32px; padding: 6px 2px; }
 }
+
+/* ADR-159: the first real sale (verified events only). Confetti is CSS only; no sound. */
+.first-sale { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center;
+  background: radial-gradient(circle at center, rgba(255, 209, 102, 0.18), rgba(3, 6, 12, 0.72));
+  cursor: pointer; animation: fs-in 0.35s ease-out; }
+.first-sale .fs-confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.first-sale .fs-confetti i { position: absolute; top: -4vh; border-radius: 2px; opacity: 0.95;
+  animation-name: fs-fall; animation-timing-function: cubic-bezier(.25,.6,.45,1);
+  animation-iteration-count: 2; animation-fill-mode: both; }
+.first-sale .fs-card { position: relative; text-align: center; padding: 26px 34px;
+  border: 1px solid rgba(255, 209, 102, 0.7); border-radius: 18px; max-width: min(88vw, 460px);
+  background: rgba(8, 12, 22, 0.86); box-shadow: 0 0 60px rgba(255, 209, 102, 0.35); }
+.first-sale .fs-k { margin: 0; letter-spacing: 0.22em; font-size: 13px; color: #ffd166; }
+.first-sale .fs-amt { margin: 6px 0 4px; font-size: clamp(44px, 12vw, 84px); font-weight: 800;
+  color: #fff; text-shadow: 0 0 24px rgba(255, 209, 102, 0.8); }
+.first-sale .fs-src { margin: 0; color: #c8d2e1; font-size: 14px; }
+.first-sale .fs-hint { margin: 12px 0 0; color: #8a97ab; font-size: 12px; }
+@keyframes fs-fall { 0% { transform: translate3d(0, 0, 0) rotate(0); }
+  100% { transform: translate3d(var(--drift), 110vh, 0) rotate(var(--rot)); } }
+@keyframes fs-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .first-sale .fs-confetti { display: none; }
+  .first-sale { animation: none; }
+}
+.fs-badge { position: fixed; top: 54px; left: 50%; transform: translateX(-50%); z-index: 12;
+  padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255, 209, 102, 0.6);
+  background: rgba(8, 12, 22, 0.8); color: #ffd166; font-size: 12px; white-space: nowrap;
+  pointer-events: none; }

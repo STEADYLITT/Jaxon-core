@@ -77,6 +77,9 @@ export interface Snapshot {
   ideas?: BoardIdea[]; // the plaza's Opportunities board (owner view only)
   factory?: { drafts: DraftAgent[]; active: number; cap: number }; // ADR-062
   ventures?: Venture[]; // ADR-066: Jackson's ventures, proposed or being built
+  // ADR-159: the first provider-verified sale (owner view; null until there is one)
+  first_sale?: { event_id: number; amount_cents: number; source: string; at: string | null;
+                 business_id: string | null } | null;
   companies?: CompanyDistrict[]; // ADR-070: each business is a company district
 }
 

@@ -852,7 +852,7 @@ def sales_handler(ctx):
     Home and the City. Repeats hourly. Nothing is changed in Shopify."""
     from sqlalchemy import select as _sel
 
-    from .city import emit
+    from .city import sale
     from .connectors.shopify import live_config
     from .models import Business, RevenueEntry, ShopProduct
     from .worker import TaskResult
@@ -907,7 +907,7 @@ def sales_handler(ctx):
                                 period=str(o["created_at"] or "")[:7] or
                                 datetime.now(UTC).strftime("%Y-%m"),
                                 source="shopify", reference=ref))
-            emit(db, ctx.tenant_id, "revenue.recorded", from_=("ceo", "steady"), payload={
+            sale(db, ctx.tenant_id, from_=("ceo", "steady"), payload={
                 "amount_cents": o["cents"], "source": "shopify", "reference": ref,
                 "business_id": str(bid)})
             new += 1

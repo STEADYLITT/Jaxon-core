@@ -13,11 +13,11 @@ import os
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from .models import Agent, AgentSpec, Department, Event, Floor, Task
+from .models import Agent, AgentSpec, Department, Event, Floor, RevenueEntry, Task
 
 HEARTBEAT_S = 15
 OFFLINE_AFTER_S = 60
@@ -160,6 +160,48 @@ def emit(db: Session, tenant_id, type_: str, *, from_: tuple[str, str] | None = 
     db.execute(text("SELECT pg_notify('jackson_events', :p)"),
                {"p": f"{tenant_id}:{ev.id}"})
     return ev
+
+
+# ADR-159: only sales a payment provider verified (webhook or API, with its reference) can
+# be the first real sale. Manual entries, estimates and TEST sales never are.
+VERIFIED_SALE = ("whop", "shopify", "stripe")
+
+
+def _verified_sales(db: Session, tenant_id):
+    return select(Event).where(
+        Event.tenant_id == tenant_id, Event.type == "revenue.recorded",
+        Event.payload["source"].as_string().in_(VERIFIED_SALE),
+        Event.payload["reference"].as_string() != "")
+
+
+def sale(db: Session, tenant_id, payload: dict, **kw) -> Event:
+    """A verified sale for the City and Home. The first one ever for this workspace is
+    marked `first_sale` so the City can celebrate it (with the real amount); every later
+    one is a plain sale. Called after the sale's revenue row is written, so it is first only
+    when no earlier sale event exists AND it is the only real provider-verified revenue row
+    (an old sale found by a backfill, which lights nothing up, still counts as earlier)."""
+    p = dict(payload)
+    if p.get("source") in VERIFIED_SALE and p.get("reference"):
+        before = db.scalar(select(func.count()).select_from(
+            _verified_sales(db, tenant_id).subquery()))
+        rows = db.scalar(select(func.count()).select_from(RevenueEntry).where(
+            RevenueEntry.tenant_id == tenant_id, RevenueEntry.kind == "actual",
+            RevenueEntry.source.in_(VERIFIED_SALE), RevenueEntry.amount_cents > 0))
+        if not before and (rows or 0) <= 1:
+            p["first_sale"] = True
+    return emit(db, tenant_id, "revenue.recorded", **kw, payload=p)
+
+
+def first_sale(db: Session, tenant_id) -> dict | None:
+    """The workspace's first verified sale: the event `sale()` marked (None until then)."""
+    e = db.scalars(_verified_sales(db, tenant_id).where(
+        Event.payload["first_sale"].as_boolean().is_(True)).order_by(Event.id).limit(1)).first()
+    if e is None:
+        return None
+    p = e.payload or {}
+    return {"event_id": e.id, "amount_cents": int(p.get("amount_cents") or 0),
+            "source": p.get("source"), "at": e.ts.isoformat() if e.ts else None,
+            "business_id": p.get("business_id")}
 
 
 # --- Registry -------------------------------------------------------------------------------

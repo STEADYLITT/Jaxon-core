@@ -15,6 +15,7 @@ import { JarvisHud } from "./ui/JarvisHud";
 import { JarvisCore } from "./ui/JarvisCore";
 import { JarvisPanel } from "./ui/JarvisPanel";
 import { Panels } from "./ui/Panels";
+import { FirstSale, FirstSaleBadge } from "./ui/FirstSale";
 import { ReplayBar } from "./ui/ReplayBar";
 import { Ticker } from "./ui/Ticker";
 
@@ -153,6 +154,8 @@ export function App() {
       {!share && !replaying && <JarvisPanel />}
       {!share && !showList && <ReplayBar />}
       <Ticker />
+      {!share && <FirstSaleBadge />}
+      {!share && <FirstSale />}
     </div>
   );
 }

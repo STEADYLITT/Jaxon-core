@@ -39,6 +39,16 @@ export const lifeMs = (e: Effect) =>
   e.kind === "envelope" ? envelopeMs() : e.kind === "walker" ? walkMs() : beamMs();
 export const RING_COLOR = { approved: "#39ff88", rejected: "#8a97ab", joined: "#ffd166" } as const;
 
+/** ADR-159: only a provider-verified sale (with its reference) that the server marked as
+ *  the workspace's first can set off the first-sale celebration. Never a TEST sale. */
+export const VERIFIED_SALE = ["whop", "shopify", "stripe"];
+export function isFirstSale(ev: CityEvent): boolean {
+  const p = ev.payload as Record<string, unknown>;
+  return ev.type === "revenue.recorded" && p["first_sale"] === true
+    && VERIFIED_SALE.includes(String(p["source"])) && typeof p["reference"] === "string"
+    && (p["reference"] as string).length > 0;
+}
+
 export function effectsFor(ev: CityEvent, s: Snapshot, now: number): Effect[] {
   const env = (style: string, sealed = false): Envelope | null => {
     const from = anchor(s, ev.from?.kind, ev.from?.id, ev.agent_id);
@@ -95,6 +105,8 @@ export function effectsFor(ev: CityEvent, s: Snapshot, now: number): Effect[] {
     case "command.routed": out.push(env("command", true)); break; // ADR-130: the sealed letter
     case "revenue.recorded":
       out.push({ kind: "beam", eventId: ev.id, at: CEO_TOP, color: "#ffd166", start: now });
+      if (isFirstSale(ev)) // ADR-159: the first real sale also rings the plaza in gold
+        out.push({ kind: "ring", eventId: ev.id, at: [0, 0.4, 0], color: RING_COLOR.joined, start: now });
       break;
     case "sale.rehearsal": // ADR-152: a TEST sale: a grey beam, never counted as revenue
       out.push({ kind: "beam", eventId: ev.id, at: CEO_TOP, color: "#c8d2e1", start: now });
@@ -133,7 +145,8 @@ export function describe(ev: CityEvent): string {
     case "tool.called": return `Tool: ${t("tool")}${p["model"] ? ` (${t("model")})` : ""}`;
     case "agent.log": return t("line");
     case "cost.recorded": return `Cost $${Number(p["usd"] ?? 0).toFixed(4)}`;
-    case "revenue.recorded": return `Revenue $${(Number(p["amount_cents"] ?? 0) / 100).toFixed(2)}` +
+    case "revenue.recorded": return (isFirstSale(ev) ? "FIRST REAL SALE " : "") +
+      `Revenue $${(Number(p["amount_cents"] ?? 0) / 100).toFixed(2)}` +
       (p["source"] === "whop" ? " (Whop)" : "");
     case "test.stopped": return `Stopped by the stop rule: ${t("name")}`;
     case "sale.rehearsal": return `TEST sale $${(Number(p["amount_cents"] ?? 0) / 100).toFixed(2)} (rehearsal, not real)`;
