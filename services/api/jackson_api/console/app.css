@@ -679,3 +679,19 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .pa-state { font-size: .8rem; color: var(--muted, #9aa3b2); }
 .pa-card.state-approved { opacity: .7; }
 @media (max-width: 599px) { .pa-list { grid-template-columns: 1fr; } }
+
+/* ADR-146: Jackson's top pick today */
+.pick46 { border: 1px solid rgba(77, 210, 255, .45); }
+.pick46 .pk-t { margin: .2rem 0 .15rem; font-size: 1.08rem; font-weight: 700; color: #f4f7fb; }
+.pick46 .pk-m { margin: 0 0 .5rem; color: #9fb3c8; font-size: .86rem; }
+.pick46 .pk-offer { margin: 0 0 .4rem; }
+.pick46 .pk-why { margin: 0 0 .5rem; padding-left: 1.1rem; color: #cfe3f2; font-size: .9rem; }
+.pick46 .pk-block { color: #ffd24a; font-size: .88rem; margin: 0 0 .4rem; }
+.pick46 .pk-test, .pick46 .pk-src { font-size: .86rem; color: #cfe3f2; margin: 0 0 .4rem; overflow-wrap: anywhere; }
+.pick46 .pk-src a { color: #4dd2ff; }
+.pick46 .chip.stale { background: rgba(255, 210, 74, .12); color: #ffd24a; }
+.pick46 .pk-lines { margin-top: .6rem; font-size: .86rem; }
+.pick46 .pk-lines summary { cursor: pointer; color: #9fb3c8; }
+.pick46 .pk-ll { list-style: none; padding: 0; margin: .4rem 0 0; }
+.pick46 .pk-ll li { padding: .25rem 0; border-top: 1px solid rgba(255, 255, 255, .06); overflow-wrap: anywhere; }
+.pick46 .pk-ll li.none { color: #7d8fa3; }

@@ -40,7 +40,8 @@ LINE_QUERIES = {  # what R&D searches for, per line (queries, not ideas)
     "community": "paid community niches growing membership",
     "realestate": "wholesale real estate markets rising demand",
 }
-MAX_IDEAS = 12
+MAX_IDEAS = 24  # ADR-146: room for every line
+PER_LINE = 3  # at most this many ideas per line in one scan
 # ADR-091: YouTube search per line (free quota: ~100 units a search, 10,000 a day).
 YT_QUERIES = {
     "courses": "online course launch", "marketing": "marketing agency clients",
@@ -76,6 +77,10 @@ IDEA_SCHEMA = {
             "probability": {"type": "number"},
             "probability_reason": {"type": "string"},
             "next_step": {"type": "string"},
+            "test": {"type": "object", "properties": {  # ADR-146: the Track B-style test
+                "offer": {"type": "string"},
+                "first_steps": {"type": "array", "items": {"type": "string"}}},
+                "required": ["offer", "first_steps"], "additionalProperties": False},
             "kind": {"type": "string", "enum": ["opportunity", "improvement"]},
             "business": {"type": "string"},
             "plan": {"type": "object", "properties": {
@@ -94,7 +99,7 @@ IDEA_SCHEMA = {
                 "required": ["budget_usd", "days", "steps"], "additionalProperties": False},
         },
         "required": ["line", "title", "thesis", "evidence", "economics", "probability",
-                     "probability_reason", "next_step", "kind", "business", "plan"],
+                     "probability_reason", "next_step", "test", "kind", "business", "plan"],
         "additionalProperties": False}}},
     "required": ["ideas"],
     "additionalProperties": False,
@@ -103,6 +108,8 @@ IDEA_SCHEMA = {
 INSTRUCTIONS = """\
 You are Jackson's R&D desk. From the evidence below, propose up to {n} concrete business
 ideas for Steady's lines: {lines}.
+Cover every line: give each line at least one idea (at most {per_line}) when the evidence
+supports one. Skip a line rather than invent support for it.
 Rules:
 - Every idea cites evidence: each evidence url MUST be one of the evidence urls below,
   with the fact that page/result actually states. No evidence, no idea.
@@ -110,6 +117,9 @@ Rules:
   input with its source url, or the word "assumption". Use null when you can't justify one.
 - probability: 0..1, your honest chance this works in 90 days, with the reason.
 - next_step: one concrete action (research, simulate, plan). Real estate is research only.
+- test: how to test it for ONE real sale in 14 days, under $20, with no ad spend, as a
+  digital product or simple offer. offer: exactly what is sold, to whom, in one sentence.
+  first_steps: the first 3 things to make (drafts only: a product page, posts, a checkout).
 - kind: "opportunity" for something new, or "improvement" for one of Steady's own
   businesses (then put its exact name in "business"): a new community, a bot, a feature,
   a lead magnet, a funnel. Think like an owner: what would grow them?
@@ -165,15 +175,16 @@ def economics(e: dict | None, fetched: set[str]) -> dict | None:
 
 def validate(raw: list[dict], fetched: set[str], lines: set[str]) -> tuple[list[dict], int]:
     """Keep only cited evidence; drop ideas left with none. Returns (ideas, dropped)."""
-    out, dropped = [], 0
+    out, dropped, per = [], 0, {}
     for i in raw[:MAX_IDEAS * 2]:
         line = str(i.get("line") or "").lower()
         ev = [{"url": e["url"], "fact": str(e.get("fact") or "")[:300]}
               for e in i.get("evidence") or [] if e.get("url") in fetched]
         title = str(i.get("title") or "").strip()[:200]
-        if line not in lines or not ev or not title:
+        if line not in lines or not ev or not title or per.get(line, 0) >= PER_LINE:
             dropped += 1
             continue
+        per[line] = per.get(line, 0) + 1
         p = i.get("probability")
         p = max(0.0, min(1.0, float(p))) if isinstance(p, int | float) else 0.0
         step = str(i.get("next_step") or "")[:300]
@@ -191,8 +202,32 @@ def validate(raw: list[dict], fetched: set[str], lines: set[str]) -> tuple[list[
                     "evidence": ev[:8], "economics": economics(i.get("economics"), fetched),
                     "probability": round(p, 2),
                     "probability_reason": str(i.get("probability_reason") or "")[:400],
-                    "next_step": step})
+                    "next_step": step, "test": clean_test(i.get("test"), line)})
     return out[:MAX_IDEAS], dropped
+
+
+def clean_test(t, line: str) -> dict | None:
+    """ADR-146: the Track B-style test for one idea. Goal, cap and stop rule are fixed
+    here (never the model's); the offer and first steps are its words, trimmed."""
+    from .reality import CAP_CENTS, GOAL, STOP
+
+    if line == "realestate" or not isinstance(t, dict):
+        return None
+    offer = str(t.get("offer") or "").strip()[:300]
+    steps = [str(x).strip()[:200] for x in (t.get("first_steps") or []) if str(x).strip()][:3]
+    if not offer:
+        return None
+    return {"offer": offer, "first_steps": steps, "goal": GOAL,
+            "cap_usd": CAP_CENTS / 100, "ads": "none", "stop": STOP}
+
+
+def coverage(ideas: list[dict], lines: list[str]) -> dict:
+    """ADR-146: per line, how many sourced ideas this scan kept (0 is said, not hidden)."""
+    n = {ln: 0 for ln in lines}
+    for i in ideas:
+        n[i["line"]] = n.get(i["line"], 0) + 1
+    return {"by_line": n, "covered": sum(1 for v in n.values() if v),
+            "lines": len(n), "missing": [ln for ln, v in n.items() if not v]}
 
 
 def clean_plan(raw: list) -> list[dict]:
@@ -268,6 +303,7 @@ def save(db, tenant_id, ideas: list[dict], ref: str) -> list[dict]:
                   "scores": {"probability": i["probability"],
                              "reason": i["probability_reason"],
                              "next_step": i["next_step"], "kind": i.get("kind"),
+                             "test": i.get("test"),
                              "plan": i.get("plan"),
                              "business_id": str(biz) if biz else None}}
         stmt = insert(Opportunity).values(
@@ -411,7 +447,8 @@ def scan_handler(ctx):
             biz_text = businesses_text(db, ctx.tenant_id)
         req = ModelRequest(
             system="You are a careful venture analyst. Accuracy over volume.",
-            user=INSTRUCTIONS.format(n=MAX_IDEAS, lines=", ".join(lines), catalog=catalog_text(),
+            user=INSTRUCTIONS.format(n=MAX_IDEAS, per_line=PER_LINE, lines=", ".join(lines),
+                                     catalog=catalog_text(),
                                      businesses=biz_text) + "\n<evidence>\n"
             + json.dumps(evidence, indent=1) + "\n</evidence>",
             max_tokens=16000, json_schema=IDEA_SCHEMA, effort="medium")
@@ -427,9 +464,12 @@ def scan_handler(ctx):
                 out["ideas"] = save(db, ctx.tenant_id, ideas, ref)
                 db.commit()
             out["dropped"] = dropped
+            out["coverage"] = coverage(out["ideas"], lines)
             top = sorted(out["ideas"], key=lambda i: -i["probability"])[:1]
+            cv = out["coverage"]
             out["summary"] = (f"{len(out['ideas'])} sourced ideas from {len(evidence)} pieces "
-                              f"of evidence" + (f"; top: {top[0]['title']}" if top else ""))
+                              f"of evidence, {cv['covered']} of {cv['lines']} lines covered"
+                              + (f"; top: {top[0]['title']}" if top else ""))
     out["cost"] = scan_cost(ctx, apify=bool(inp.get("apify_only")))
     ctx.log(out.get("summary", "") + f" · cost ${out['cost']['total_usd']:.4f}")
     follow = []
@@ -566,7 +606,8 @@ def department_activity(db, tenant_id, hours: int = 24) -> list[dict]:
 def brief_text(ideas: list[dict], activity: list[dict], mock: list[str],
                asks: list[dict] | None = None, pages: list[dict] | None = None,
                connected: list[dict] | None = None,
-               errors: list[dict] | None = None, ai: dict | None = None) -> str:
+               errors: list[dict] | None = None, ai: dict | None = None,
+               pick: dict | None = None) -> str:
     lines = ["Good morning Steady,", ""]
     from .cost_guard import text as ai_text
     from .rhythm import connected_text
@@ -582,6 +623,10 @@ def brief_text(ideas: list[dict], activity: list[dict], mock: list[str],
         lines.append("JACKSON NEEDS FROM YOU (then he continues by himself)")
         lines += [f"- {a['venture']}: {a['ask']}" for a in asks]
         lines.append("")
+    if pick is not None:  # ADR-146
+        from .picks import brief_lines
+
+        lines += brief_lines(pick)
     lines.append("TOP IDEAS (each one cites its sources)")
     if not ideas:
         lines.append("No sourced ideas today." + (f" Missing keys: {', '.join(mock)}."
@@ -631,7 +676,10 @@ def send_brief(ctx, to: str, ideas: list[dict]) -> dict:
         from .cost_guard import spend
 
         ai = spend(db, ctx.tenant_id)
-    text = brief_text(ideas, activity, missing_keys(), asks, pages, connected, errs, ai)
+        from .picks import today
+
+        pick = today(db, ctx.tenant_id)
+    text = brief_text(ideas, activity, missing_keys(), asks, pages, connected, errs, ai, pick)
     r = email.email_backend()
     if r is None:
         return {"sent": False, "mock": True, "reason": "email is MOCK: set RESEND_API_KEY and "
