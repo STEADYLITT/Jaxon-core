@@ -865,6 +865,9 @@ def sales_handler(ctx):
     with ctx.db_session() as db:  # ADR-153: the stop rule is enforced, not just shown
         bind_tenant(db, ctx.tenant_id)
         enforce(db, ctx.tenant_id)
+        from .pivot import ensure as pivot  # ADR-158: day 8, no sale: a pivot proposal
+
+        pivot(db, ctx.tenant_id, ctx.run_id)
         db.commit()
     with ctx.db_session() as db:
         b = db.scalar(_sel(Business).where(Business.tenant_id == ctx.tenant_id,

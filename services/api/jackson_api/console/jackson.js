@@ -97,6 +97,7 @@
       if (h.overnight) box.appendChild(overnightCard(h.overnight));  // ADR-149
       if (h.safe) box.appendChild(safeCard(h.safe));  // ADR-154
       box.appendChild(realityCard(phone ? null : h.next, h.sales_check));  // ADR-140
+      if (h.pivot) box.appendChild(pivotCard(h.pivot));  // ADR-158
       if (h.say) box.appendChild(sayCard(h.say));  // ADR-157
       if (h.pick) box.appendChild(topPickCard(h.pick));  // ADR-146
       const m = card("msg", "Jackson");
@@ -286,6 +287,50 @@
         body.appendChild(b);
       }
     }).catch((e) => body.appendChild(el("p", "quiet", `Couldn't load the reality test (${e.message}).`)));
+    return c;
+  }
+
+  // ADR-158: day 8 of a Track B test with no real sale: one pivot to pick (or keep going)
+  const PIVOT_DONE = { price: "New price", hook: "New hook", idea: "New idea", keep: "Keep going" };
+  function pivotCard(p) {
+    const c = card("pivot58", "Track B: pivot?");
+    c.id = "pivot58";
+    c.appendChild(el("p", "pv-head", `${p.name}: day ${p.day} of ${p.days}, no real sale yet, ` +
+      `$${(p.cents_out / 100).toFixed(2)} of $${(p.cap_cents / 100).toFixed(0)} used.`));
+    c.appendChild(el("p", "meta pv-rule", p.rule));
+    if (p.decided) {
+      const r = p.decided.result || {};
+      const d = el("div", "pv-done");
+      d.appendChild(el("b", "", `You picked: ${PIVOT_DONE[p.decided.choice] || p.decided.choice}. `));
+      const bits = [];
+      if (r.drafts_changed != null) bits.push(`${r.drafts_changed} draft(s) changed: they need your Post again`);
+      if (r.for_you) bits.push(`For you: ${r.for_you}`);
+      d.appendChild(el("span", "", bits.join(". ") || "Nothing else changed."));
+      c.appendChild(d);
+      return c;
+    }
+    if (p.stopped) { c.appendChild(el("p", "quiet", "This test was stopped by the stop rule.")); return c; }
+    const ul = el("div", "pv-opts");
+    p.options.forEach((o) => {
+      const it = el("div", "pv-opt"); it.dataset.key = o.key;
+      it.appendChild(el("b", "", o.title));
+      it.appendChild(el("p", "", o.why));
+      it.appendChild(el("p", "meta", o.does));
+      const b = el("button", o.key === "keep" ? "btn44 ghost" : "btn44", o.key === "keep" ? "Keep going" : "Pick this");
+      b.addEventListener("click", async () => {
+        const ok = await window.ask44(`${o.title}?`, `${o.does}\n\nNothing is posted, sent or charged.`, { ok: "Pick it" });
+        if (!ok) return;
+        b.disabled = true;
+        try {
+          await api("/app/pivot/decide", { method: "POST", body: JSON.stringify({ business_id: p.business_id, choice: o.key }) });
+          window.toast44(`${PIVOT_DONE[o.key]}: done. Nothing was posted or sent.`);
+          loaders.home();
+        } catch (e) { b.disabled = false; window.toast44(`Couldn't apply it: ${e.message}`, "err"); }
+      });
+      it.appendChild(b);
+      ul.appendChild(it);
+    });
+    c.appendChild(ul);
     return c;
   }
 
