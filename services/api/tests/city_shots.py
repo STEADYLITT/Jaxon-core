@@ -2464,3 +2464,32 @@ def test_proposal_cards_shots(client, world, make_token, maker, owner_db, drain,
         page.wait_for_timeout(2500)
         page.screenshot(path=str(OUT / f"{where}-city-proposals.png"))
         assert not [p for p in problems if "WebGL" not in p], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_top_pick_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-146: Home shows Jackson's top pick today, Track B style, with every line."""
+    from test_console_ui import console
+    from test_picks import REPLY, VID
+
+    from jackson_api import ideas as I
+    from jackson_api.db import bind_tenant
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    bind_tenant(owner_db, world.tenant_a)
+    I.save(owner_db, world.tenant_a, I.validate(
+        REPLY["ideas"], {VID}, {"clips", "courses", "realestate"})[0], "shots")
+    owner_db.commit()
+    h = client.get(f"/tenants/{world.tenant_a}/app/home",
+                   headers=auth(make_token, world.alice)).json()
+    assert h["pick"]["pick"], h["pick"]
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        app_tab(page, "home")
+        page.wait_for_selector("#pick46 .pk-t")
+        page.click("#pick46 .pk-lines summary")
+        page.locator("#pick46").scroll_into_view_if_needed()
+        page.wait_for_timeout(500)
+        page.screenshot(path=str(OUT / f"{where}-top-pick.png"), full_page=where == "phone")
+        assert not errors, errors

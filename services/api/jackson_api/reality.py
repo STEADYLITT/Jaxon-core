@@ -53,6 +53,66 @@ def _live(cids) -> dict:
 
 # --- Track B: pick the idea -------------------------------------------------------------
 
+def score_idea(o, live: dict) -> dict | None:
+    """One sourced idea scored the Track B way (ADR-126): reasons, blockers and a fit
+    number. None when it can't be tested for a sale (no cited source, or real estate)."""
+    sources = [s for s in (o.sources or []) if isinstance(s, dict) and s.get("url")]
+    if not sources or o.category == "realestate":
+        return None  # only sourced ideas that can be sold
+    sc = o.scores or {}
+    plan = sc.get("plan") or {}
+    steps = plan.get("steps") or []
+    econ = o.economics or {}
+    price = econ.get("price_usd")
+    budget = plan.get("budget_usd")
+    why, blockers, points = [], [], 0.0
+    d = DIGITAL_LINES.get(o.category or "", 0)
+    points += d
+    if d >= 2:
+        why.append(f"a digital product ({o.category}): nothing to ship, sells through a "
+                   "checkout")
+    elif d:
+        why.append(f"can be sold as a simple digital offer ({o.category})")
+    else:
+        blockers.append(f"{o.category or 'this line'} isn't a digital product or simple "
+                        "offer")
+    if isinstance(price, int | float) and price > 0:
+        points += 2
+        why.append(f"a price to sell at: ${price:g} (from its economics)")
+    else:
+        blockers.append("no price in its economics yet")
+    if budget is None or (isinstance(budget, int | float) and budget <= CAP_CENTS / 100):
+        points += 1
+        why.append(f"fits the $20 cap (plan budget ${budget or 0:g})")
+    else:
+        points += 0.25
+        why.append(f"its plan asks ${budget:g}; the test caps it at $20")
+    if any(s.get("kind") == "ad_draft" for s in steps):
+        why.append("its ad steps are left out (no ad spend in this test)")
+    else:
+        points += 0.5
+    ready = [h for h in HANDS if live.get(h)]
+    points += 3 * len(ready) / len(HANDS)
+    missing = [HANDS[h] for h in HANDS if not live.get(h)]
+    if missing:
+        blockers.append("not LIVE yet: " + ", ".join(missing))
+    else:
+        why.append("every hand it needs is LIVE: " + ", ".join(HANDS.values()))
+    p = float(sc.get("probability") or 0)
+    points += 2 * p + min(len(sources), 3) / 3
+    why.append(f"{len(sources)} cited source(s), Jackson's odds {round(p * 100)}%")
+    return {"id": str(o.id), "title": o.title, "line": o.category,
+            "summary": (o.summary or "")[:400], "price_usd": price,
+            "plan_budget_usd": budget, "probability": p,
+            "sources": sources[:3], "fit": round(points, 2), "why": why,
+            "blockers": blockers}
+
+
+def ordered(items: list[dict]) -> list[dict]:
+    """An idea with a blocker ranks below every idea without one; then by fit."""
+    return sorted(items, key=lambda x: (len(x["blockers"]) > 0, -x["fit"]))
+
+
 def rank(db, tenant_id) -> dict:
     """The sourced ideas, best suited first, each with the reasons and any blockers."""
     from .models import Opportunity
@@ -62,67 +122,17 @@ def rank(db, tenant_id) -> dict:
         Opportunity.tenant_id == tenant_id, Opportunity.dedupe_key.like("idea:%"),
         Opportunity.status.not_in(("rejected",)))
         .order_by(Opportunity.score.desc()).limit(50)).all()
-    out = []
-    for o in rows:
-        sources = [s for s in (o.sources or []) if isinstance(s, dict) and s.get("url")]
-        if not sources or o.category == "realestate":
-            continue  # only sourced ideas that can be sold
-        sc = o.scores or {}
-        plan = sc.get("plan") or {}
-        steps = plan.get("steps") or []
-        econ = o.economics or {}
-        price = econ.get("price_usd")
-        budget = plan.get("budget_usd")
-        why, blockers, points = [], [], 0.0
-        d = DIGITAL_LINES.get(o.category or "", 0)
-        points += d
-        if d >= 2:
-            why.append(f"a digital product ({o.category}): nothing to ship, sells through a "
-                       "checkout")
-        elif d:
-            why.append(f"can be sold as a simple digital offer ({o.category})")
-        else:
-            blockers.append(f"{o.category or 'this line'} isn't a digital product or simple "
-                            "offer")
-        if isinstance(price, int | float) and price > 0:
-            points += 2
-            why.append(f"a price to sell at: ${price:g} (from its economics)")
-        else:
-            blockers.append("no price in its economics yet")
-        if budget is None or (isinstance(budget, int | float) and budget <= CAP_CENTS / 100):
-            points += 1
-            why.append(f"fits the $20 cap (plan budget ${budget or 0:g})")
-        else:
-            points += 0.25
-            why.append(f"its plan asks ${budget:g}; the test caps it at $20")
-        if any(s.get("kind") == "ad_draft" for s in steps):
-            why.append("its ad steps are left out (no ad spend in this test)")
-        else:
-            points += 0.5
-        ready = [h for h in HANDS if live.get(h)]
-        points += 3 * len(ready) / len(HANDS)
-        missing = [HANDS[h] for h in HANDS if not live.get(h)]
-        if missing:
-            blockers.append("not LIVE yet: " + ", ".join(missing))
-        else:
-            why.append("every hand it needs is LIVE: " + ", ".join(HANDS.values()))
-        p = float(sc.get("probability") or 0)
-        points += 2 * p + min(len(sources), 3) / 3
-        why.append(f"{len(sources)} cited source(s), Jackson's odds {round(p * 100)}%")
-        out.append({"id": str(o.id), "title": o.title, "line": o.category,
-                    "summary": (o.summary or "")[:400], "price_usd": price,
-                    "plan_budget_usd": budget, "probability": p,
-                    "sources": sources[:3], "fit": round(points, 2), "why": why,
-                    "blockers": blockers})
-    out.sort(key=lambda x: (len(x["blockers"]) > 0, -x["fit"]))
+    out = ordered([x for x in (score_idea(o, live) for o in rows) if x])
     pick = out[0] if out else None
     return {"considered": len(out), "top3": out[:3], "pick": pick,
             "hands": [{"id": h, "name": n, "live": bool(live.get(h))}
                       for h, n in {**HANDS, **EXTRA_HANDS}.items()],
-            "how": "Scored on: a digital product or simple offer, a price to sell at, fits "
-                   "the $20 cap, no ad spend, the hands it needs are LIVE, cited sources "
-                   "and Jackson's odds. An idea with a blocker ranks below every idea "
-                   "without one."}
+            "how": HOW}
+
+
+HOW = ("Scored on: a digital product or simple offer, a price to sell at, fits the $20 cap, "
+       "no ad spend, the hands it needs are LIVE, cited sources and Jackson's odds. An idea "
+       "with a blocker ranks below every idea without one.")
 
 
 # --- the drafts --------------------------------------------------------------------------

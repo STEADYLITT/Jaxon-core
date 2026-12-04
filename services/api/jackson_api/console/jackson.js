@@ -68,6 +68,7 @@
       const h = await api("/app/home");
       clear(box);
       box.appendChild(realityCard(h.next));  // ADR-140: the next action comes first
+      if (h.pick) box.appendChild(topPickCard(h.pick));  // ADR-146
       const m = card("msg", "Jackson");
       m.appendChild(el("p", "msg-found", h.message.found));
       m.appendChild(el("p", "msg-rec", h.message.recommend));
@@ -257,6 +258,54 @@
   const STATE44 = { posted: "Posted", mock_posted: "MOCK (not really posted)",
     approved_not_posted: "Approved, NOT posted", in_review: "Draft", draft: "Draft",
     scheduled: "Scheduled", failed: "Failed", rejected: "Rejected" };
+  // ADR-146: Jackson's top pick today (Track B scoring), with every line's coverage
+  function host(u) { try { return new URL(u).hostname; } catch (_) { return u; } }
+  function topPickCard(t) {
+    const c = card("pick46", "Jackson's top pick today");
+    c.id = "pick46";
+    const p = t.pick;
+    if (!p) {
+      c.appendChild(el("p", "quiet", "No sourced idea to pick yet. The daily scan picks one when it finds a source (no source, no idea)."));
+      return c;
+    }
+    c.dataset.idea = p.id;
+    if (!t.fresh) c.appendChild(el("p", "chip stale", `From an older scan (${(t.as_of || "").slice(0, 10)}): today's scan has no new sourced idea yet`));
+    c.appendChild(el("p", "pk-t", p.title));
+    c.appendChild(el("p", "pk-m", `${p.line_name}${p.price_usd ? ` · sells at $${p.price_usd}` : ""} · odds ${Math.round(p.probability * 100)}%`));
+    if (p.test.offer) c.appendChild(el("p", "pk-offer", `The offer: ${p.test.offer}`));
+    const why = el("ul", "pk-why");
+    p.why.slice(0, 3).forEach((w) => why.appendChild(el("li", "", w)));
+    c.appendChild(why);
+    if (p.blockers.length) c.appendChild(el("p", "pk-block", `Before it can start: ${p.blockers.join("; ")}`));
+    c.appendChild(el("p", "pk-test", `The test: ${p.test.goal}, under $${p.test.cap_usd}, no ad spend.${p.test.first_steps.length ? ` First: ${p.test.first_steps.join("; ")}.` : ""}`));
+    const src = el("p", "pk-src", "Sources: ");
+    p.sources.slice(0, 3).forEach((s, i) => {
+      const a = el("a", "", host(s.url));
+      a.href = s.url; a.target = "_blank"; a.rel = "noopener nofollow";
+      if (i) src.appendChild(document.createTextNode(", "));
+      src.appendChild(a);
+    });
+    c.appendChild(src);
+    const row = el("div", "nx-go");
+    const open = el("button", "btn44", "Open the idea");
+    open.addEventListener("click", () => { location.hash = `ideas/${p.id}`; });
+    row.appendChild(open);
+    c.appendChild(row);
+    const d = el("details", "pk-lines");
+    d.appendChild(el("summary", "", `Every line today: ${t.covered} of ${t.lines} have a sourced idea`));
+    const ul = el("ul", "pk-ll");
+    t.by_line.forEach((b) => {
+      const li = el("li", b.ideas_today ? "has" : "none");
+      li.dataset.line = b.line;
+      li.appendChild(el("b", "", b.name));
+      li.appendChild(el("span", "", b.ideas_today ? ` ${b.ideas_today} idea(s)${b.best ? ` · best: ${b.best.title}` : ""}${b.note ? ` · ${b.note}` : ""}` : ` ${b.note}`));
+      ul.appendChild(li);
+    });
+    d.appendChild(ul);
+    c.appendChild(d);
+    return c;
+  }
+
   function postsCard(p) {
     const c = card("posts44", "Posts");
     c.id = "posts44";
