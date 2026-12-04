@@ -71,8 +71,13 @@ def tries(db, tenant_id, now: datetime | None = None) -> list[dict]:
         (b, True) for b in db.scalars(select(Business).where(
             Business.tenant_id == tenant_id, Business.source_system == "reality_test")
             .order_by(Business.created_at.desc()).limit(20))]
+    from .models import WorkflowRun
+
     for b, track_b in rows:
-        since = b.created_at if track_b else None
+        # the same window as Home's Reality card: sales since this test started
+        since = b.created_at if track_b else db.scalar(select(WorkflowRun.created_at).where(
+            WorkflowRun.tenant_id == tenant_id,
+            WorkflowRun.idempotency_key == f"reality-a-{b.id}"))
         sales, cents_in = _money_in(db, tenant_id, b.id, since)
         week_sales, week_in = _money_in(db, tenant_id, b.id, now - WEEK)
         out_c = _money_out(db, tenant_id, b.id)

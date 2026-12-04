@@ -1,0 +1,47 @@
+# After every merge to main: wait for Railway to deploy it, then check the live app is on
+# that commit and its front doors answer. Read-only: only GETs and one unsigned POST that
+# must be refused. Nothing is sent, posted or charged, and no secrets are used.
+name: live-check
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-check
+  cancel-in-progress: true
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      LIVE: https://jaxon-core-production.up.railway.app
+    steps:
+      - name: The live app is on this commit
+        run: |
+          want="${GITHUB_SHA:0:12}"
+          for i in $(seq 1 40); do
+            got=$(curl -fsS "$LIVE/health" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("commit",""))' || true)
+            if [ "$got" = "$want" ]; then echo "live is on $got"; exit 0; fi
+            echo "live is on '${got}', waiting for $want ($i/40)"; sleep 30
+          done
+          echo "::error::The live app did not move to $want within 20 minutes. Check Railway → jackson-api → Deployments."
+          exit 1
+      - name: The front doors answer
+        run: |
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          test "$(code "$LIVE/city")" = 200 || { echo "::error::/city is not 200"; exit 1; }
+          test "$(code "$LIVE/console")" = 200 || { echo "::error::/console is not 200"; exit 1; }
+          h=$(code "$LIVE/tenants/00000000-0000-0000-0000-000000000000/app/home")
+          case "$h" in 401|403) ;; *) echo "::error::Home without a login gave $h, not 401"; exit 1;; esac
+          w=$(code -X POST -H 'content-type: application/json' -d '{}' \
+              "$LIVE/webhooks/whop/00000000-0000-0000-0000-000000000000")
+          # 4xx = refused; 503 = refused because WHOP_WEBHOOK_SECRET isn't set yet (STATUS step 1)
+          case "$w" in 4*|503) ;; *) echo "::error::an unsigned Whop webhook gave $w, not a refusal"; exit 1;; esac
+          [ "$w" = 503 ] && echo "::warning::WHOP_WEBHOOK_SECRET is not set on the live app, so real Whop sales are refused"
+          echo "city, console, login wall and webhook refusal all OK"

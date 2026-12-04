@@ -19,6 +19,60 @@ _Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before tha
 - **TEST sale rehearsal (ADR-152):** More → First sale → **Run a TEST sale** sends a pretend $1.00 sale down the real path: the signature check (if `WHOP_WEBHOOK_SECRET` is set; if not, it tells you a real sale would be refused), the webhook handler, a TEST pop-up on Home and a grey TEST beam in the City. It is marked TEST everywhere and never counts: no payment, no revenue, and the first-sale step stays open. Screenshot: `docs/console-shots/152-rehearsal/`.
 - **Weekly review + stop rule enforced (ADR-153):** Ideas now opens with "This week: tried, sold, stop". It lists each test (STU and every new idea) with posts, real sales, $ in and $ out, plus a verdict: keep, running, or stop. The stop rule is enforced every hour: a new idea with no real sale after 14 days, or at the $20 cap, is marked stopped. Its unposted posts are held, posting for it is refused, and it's never picked again. Jackson lists what only you can do (set a Shopify product you published back to draft). New migration `0039_stop_rule`: the worker may change a company's status and nothing else. Screenshot: `docs/console-shots/153-weekly-review/`.
 - **Safe to leave running + cost audit (ADR-154):** Home now says in plain words whether it's safe to leave Jackson running. It checks the spend limits, that nothing goes out without your yes, the database safety and backup check, that the worker is keeping up, and failures in the last 24 hours. The audit found two gaps, now fixed: there was no daily AI limit and no per-job limit for ordinary jobs. Defaults: $5 a day (a quarter of the $20 month) and $2 per job. You can change them in Railway with `MODEL_DAILY_BUDGET_USD` and `MODEL_RUN_BUDGET_USD` (optional). Railway's own backup list is something only you can see: Railway → Postgres → Backups. Screenshot: `docs/console-shots/154-safe-to-leave/`.
+- **Full crawl, desktop and phone (Dec 5):** Every Console tab and every City panel was opened with real test data, now including tonight's new cards (Overnight, Safe to leave running, This week, the TEST sale button and the setup cards). The TEST sale was pressed from the real page. Result: no errors, no failed calls, no sideways scrolling on a phone. One thing fixed: the weekly review counted all of STU's sales ever, while Home's Reality card counts only sales since the test started, so they disagreed (3 vs 0). Both now count since the test started. The crawl now checks the new cards every time.
+
+### Verification, Dec 4 (checked on the live site, signed out)
+
+Checked against https://jaxon-core-production.up.railway.app. Claude can't sign in (that needs your Clerk login), so everything here was checked without a login. The signed-in part is your 10 steps below.
+
+| What | How it was checked | Result |
+|---|---|---|
+| The live app is up and on the latest merge | `/health` | ✓ status ok, commit `4c9ecca` (#132 merged), started 07:35 UTC |
+| Agent Factory cards (#128, ADR-145) | the live `app.css` has the card styles (`pa45`) | ✓ live |
+| Top pick today (#129, ADR-146) | the live `jackson.js` has `pick46` | ✓ live |
+| Post drafts with a B version (#130, ADR-147) | the live `jackson.js` has `ab47` | ✓ live |
+| Reliability and security pass (#131, ADR-148) | an unsigned call to the Whop webhook | ✓ refused in plain words, no crash |
+| Overnight report (#132, ADR-149) | the live `jackson.js` has `night49` | ✓ live |
+| Nobody gets in without a login | Home's data asked for without a login | ✓ refused (401) |
+| The City loads | `/city` | ✓ 200, bundle `index-wb8YuPWW.js` (the #128 build) |
+| Phone polish (#133, ADR-150) | | waiting for its checks, then merge |
+| Setup cards, TEST sale, weekly review, safe to leave running (ADR-151 to 154) | | built and tested, merging one at a time after #133 |
+| **Found: Whop webhook secret** | the live webhook's own answer | ✗ **`WHOP_WEBHOOK_SECRET` is not set on the live app, so a real Whop sale would be refused.** This is your step 1 below. |
+
+### Verification, Dec 4 (checked in tests, local build, seeded data, fake Whop/Upload-Post/Shopify)
+
+| What | Test | Result |
+|---|---|---|
+| The whole test suite | every test in `services/api/tests` (crawl run separately) | ✓ 943 passed, 0 failed, in 28 minutes; one harmless warning (an ads field named `copy`) |
+| Every Console tab and every City panel, desktop and phone | `test_qa_crawl.py` (now also waits for Overnight, Safe to leave running, This week, the TEST sale button and the setup cards, and presses the TEST sale) | ✓ 4/4, no console errors, no overlaps, screenshots in `docs/console-shots/` |
+| Whop webhook, bad signature | `test_first_sale_e2e.py` | ✓ refused (401), nothing counted |
+| Whop webhook, good signature, sent twice | same | ✓ counted once ($49), the second says "already recorded" |
+| The sale lights up Home and the City | same | ✓ one live event, Home revenue $49, City "revenue today" $49 |
+| Draft approved, then Post now (fake Upload-Post) | same | ✓ posted once; pressing Post again is refused |
+| Global Stop | same | ✓ Post now refused, the worker runs nothing, no post goes out |
+| The $20 test cap | same | ✓ the test is stopped and Post now is refused ("stop rule") |
+| The AI money cap | same | ✓ stops the job before any AI call |
+| Every Connections Test button, no keys | `test_verify_buttons_connections.py` | ✓ each answers in plain words and names the missing variable; every row says MOCK |
+| Every Connections Test button, fake keys | same | ✓ AI, Shopify, social, email and video all test OK |
+| Every Connections row on desktop and phone | same | ✓ the mode (LIVE/MOCK/ERROR) is shown; Test works, or is greyed out with "MOCK … needs" |
+| Approve, Execute, Reject respond everywhere | `test_console_actions.py` + the Reject tests above | ✓ desktop and phone, with a toast and the list updating |
+| **Found and fixed:** the worker couldn't mark a business stopped | the stop-rule test | ✗ → ✓ fixed with migration `0039_stop_rule` (ADR-153 PR) |
+| **Found and fixed:** STU sales showed 3 on This week but 0 on Home | the crawl | ✗ → ✓ both now count from when the test started |
+| `/health` matches main after each merge | `/health` vs main after each merge | ✓ #133 `57c238d`, #134 `3d6cd55`, #135 `d8a86f4`, #136 `157ada9` all went live; #137 deploying at the time of writing |
+| …and from now on, automatically | new `live-check` GitHub check on every merge to main: waits for Railway, then checks `/health` is on that commit, `/city` and `/console` load, Home refuses no login, and an unsigned Whop webhook is refused | ✓ dry-run against the live site passed (it warns while `WHOP_WEBHOOK_SECRET` is missing) |
+
+### Your 10-step signed-in click-through (about 10 minutes, on your phone or computer)
+
+1. **Railway → jackson-api → Variables → New Variable:** `WHOP_WEBHOOK_SECRET`. The value is in Whop → Developer → Webhooks → your Jackson webhook → Secret. Press **Deploy**. This is the only step that changes anything.
+2. Open the Console and sign in. **Home** should open with **Overnight** first. Check its "The one thing for you" line and tap its **Go** link.
+3. Still on Home, under Overnight: **Safe to leave running?** should say ✓ on each line. Any ✗ line shows its fix.
+4. On Home, **Jackson's top pick today**: one idea, with why, sources and what blocks it.
+5. Tap a post draft on Home. You should see **version A and B** and the ✓/✗ checklist. Don't press Post unless you mean it.
+6. **Ideas** tab: the top card is **This week: tried, sold, stop**. Each test shows keep, running or stop.
+7. **More → First sale → Run a TEST sale.** The signature line should be ✓ (after step 1). A TEST pop-up appears, and nothing is counted.
+8. **Open the City** from that list. A grey TEST beam fires on the CEO tower. Walk into a building and up to a desk to see that agent's card.
+9. **More → Connections:** Upload-Post, Resend and Telegram show their setup cards while a key is missing. **Copy name**, follow the steps, then press **Test**.
+10. **More → Proposed agents:** each card says what the agent does, what it costs and its risk. Approve one only if you want it, and it's tested in the sandbox first.
 
 ## Dec 4
 
