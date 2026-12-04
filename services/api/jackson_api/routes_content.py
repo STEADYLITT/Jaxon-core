@@ -362,8 +362,13 @@ def post_now(tenant_id: uuid.UUID, cid: uuid.UUID, body: PostIn, writer: TenantW
     from .connectors import social
 
     c = _item(db, tenant_id, cid)
+    from .models import Tenant
     from .reality import PLACEHOLDER
     from .weekly_review import stopped_reason
+
+    if db.scalar(select(Tenant.stopped_at).where(Tenant.id == tenant_id)) is not None:
+        raise HTTPException(423, {"code": "tenant_stopped",
+                                  "message": "global stop is on; resume before new work"})
 
     why = stopped_reason(db, c.business_id)  # ADR-153: the stop rule holds
     if why and c.status in ("draft", "in_review", "approved"):
@@ -381,6 +386,12 @@ def post_now(tenant_id: uuid.UUID, cid: uuid.UUID, body: PostIn, writer: TenantW
         why = social.missing_media(c.channel, c.assets or [])
         if why:  # refused now, with the reason, not a silent failure later
             raise HTTPException(409, {"code": "needs_media", "message": why})
+    from .preview import approved as previewed
+
+    if c.status in ("draft", "in_review", "approved") and not previewed(c):
+        raise HTTPException(409, {"code": "preview_first", "message": "look at it in Preview "
+                                  "before posting and approve these exact words first (More → "
+                                  "Preview before posting)"})
     if c.status in ("draft", "in_review"):
         rv = _review(db, c)
         if not rv["passed"]:

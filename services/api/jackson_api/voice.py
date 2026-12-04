@@ -62,7 +62,9 @@ def voice_handler(ctx):
     backend = voice.voice_backend()
     est = voice.estimate_cents(len(text), None if backend.backend == "mock" else backend.model)
     desc = (f"AI voice ({purpose}) for '{about['title'][:80]}': {len(text):,} characters via "
-            f"ElevenLabs {backend.model} - est. ${est / 100:.2f}")
+            f"ElevenLabs {backend.model} - est. ${est / 100:.2f}\n\nVoice: {voice_id}. "
+            f"Nothing is paid until you say yes; you can play it in Preview after.\n\n"
+            f"Script:\n{text[:2500]}{' ...' if len(text) > 2500 else ''}")
     ctx.authorize(Action(Category.SPEND, desc, est, channel="ai_voice", always_ask=True))
     reservation = ctx.reserve_budget(est, desc)
     audio = backend.speak(voice_id, text)

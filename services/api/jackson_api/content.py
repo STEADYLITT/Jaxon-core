@@ -233,11 +233,18 @@ def video_handler(ctx):
             RunEvent.run_id == ctx.run_id, RunEvent.type == "video.submitted")
             .order_by(RunEvent.created_at.desc()).limit(1))
         db.rollback()
-    prompt = (inp.get("prompt") or f"{row['title']}. {row['body']}")[:4000]
+    from .preview import SAFE_VIDEO, storyboard
+
+    script = (inp.get("prompt") or f"{row['title']}. {row['body']}")[:3500]
+    prompt = f"{SAFE_VIDEO}\n\n{script}"
     est = video.estimate_cents(d, res, audio)
     backend = video.video_backend()
     desc = (f"UGC video for '{row['title'][:80]}': {d}s {ar} {res}"
-            f"{' with audio' if audio else ''} via {backend.model} - est. ${est / 100:.2f}")
+            f"{' with audio' if audio else ''} via {backend.model} - est. ${est / 100:.2f}"
+            f"\n\nPlatform: {row['channel']}. Nothing is paid until you say yes; after it "
+            f"is made you watch it in Preview before it can be posted.\n\nScript:\n"
+            f"{script[:1500]}\n\nStoryboard (shots):\n{storyboard(script, d)}"
+            f"\n\nRules for the clip: {SAFE_VIDEO}")
     resuming = bool(job) and job.get("connector") == backend.backend
     if not resuming:  # a resumed job was already approved and reserved (reserve is idempotent)
         ctx.authorize(Action(Category.SPEND, desc, est, channel="ugc_video", always_ask=True))

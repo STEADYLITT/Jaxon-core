@@ -9,6 +9,7 @@
 <script src="/console/app.js" defer></script>
 <script src="/console/companies.js" defer></script>
 <script src="/console/jackson.js" defer></script>
+<script src="/console/preview.js" defer></script>
 </head>
 <body data-mode="2d">
 <div class="grid-bg" aria-hidden="true"></div>
@@ -72,6 +73,7 @@
       <!-- ADR-156: More opens on this page; everything else in More is one tap away -->
       <nav id="more-jump" class="jump56" aria-label="Also in More">
         <span class="jump-k">Also in More</span>
+        <a href="#more/pv-h">Preview before posting</a>
         <a href="#more/ap-h">Approvals</a>
         <a href="#more/cx-h">Connections</a>
         <a href="#more/pay-h">Payments</a>
@@ -79,6 +81,23 @@
         <a href="#more/pa-h">Proposed agents</a>
         <a href="#more/safety">Global Stop</a>
       </nav>
+    </section>
+
+    <!-- ADR-161: every draft as it would go out; nothing posts without Steady's yes here -->
+    <section id="pv61" class="panel pv61" aria-labelledby="pv-h">
+      <h2 id="pv-h">Preview before posting</h2>
+      <p class="hint">Every post, email, DM and clip exactly as it would go out: the platform,
+        the length, the exact link, the A/B version and the rules it passed or failed. Approve,
+        edit, reject (and say why) or ask Jackson to make it better. Nothing posts until you
+        approve it here and then press Post, and Post shows it to you one last time.</p>
+      <p id="pv-sum" class="pv-sum"></p>
+      <p id="pv-counts" class="quiet"></p>
+      <button type="button" id="pv-dl" class="secondary">Download all drafts (.md)</button>
+      <div id="pv-list" class="pv-list"></div>
+      <h3 class="pv-sub">Videos and voice-overs</h3>
+      <ul id="pv-clips" class="rows"></ul>
+      <h3 class="pv-sub" id="pv-lessons-h" hidden>Why you rejected earlier drafts (Jackson reads these)</h3>
+      <ul id="pv-lessons" class="rows" hidden></ul>
     </section>
 
     <!-- ADR-145: proposed agents in plain words (what, cost, risk); one tap approves -->

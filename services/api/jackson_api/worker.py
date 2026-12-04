@@ -167,6 +167,7 @@ def default_handlers() -> dict[str, Handler]:
     from .offer_push import draft_handler as offer_draft
     from .payouts import import_handler as payouts_import
     from .planner import plan_handler  # lazy: planner imports TaskResult from here
+    from .preview import improve_handler as preview_improve
     from .realestate import comps_handler as property_comps
     from .realestate import skip_trace_handler as skip_trace
     from .reality import prepare_handler as reality_prepare
@@ -199,7 +200,7 @@ def default_handlers() -> dict[str, Handler]:
             "reality_prepare": reality_prepare, "reality_shopify": reality_shopify,
             "reality_stu_week": reality_stu_week, "reality_sales": reality_sales,
             "content_generate": content_generate, "content_publish": content_publish,
-            "content_video": content_video,
+            "content_video": content_video, "preview_improve": preview_improve,
             "site_build": site_build, "site_launch": site_launch,
             "outreach_prepare": outreach_prepare, "outreach_send": outreach_send,
             "daily_report": report_handler, "launch_propose": launch_propose,

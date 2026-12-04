@@ -154,6 +154,15 @@ def auth(make_token, sub):
     return {"Authorization": f"Bearer {make_token(sub)}"}
 
 
+def preview_ok(client, tenant, cid, h, watched=False):
+    """ADR-161: Steady looks at the draft in Preview and approves these exact words."""
+    items = client.get(f"/tenants/{tenant}/app/preview", headers=h).json()["items"]
+    it = next(x for x in items if x["id"] == str(cid))
+    r = client.post(f"/tenants/{tenant}/app/preview/{cid}/approve", headers=h,
+                    json={"hash": it["hash"], "watched": watched})
+    assert r.status_code == 200, r.text
+
+
 @pytest.fixture()
 def app_session(database):
     eng = create_engine(database["app_url"])

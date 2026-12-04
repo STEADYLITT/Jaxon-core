@@ -75,6 +75,7 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
     from .overnight import report
     from .picks import today
     from .pivot import card as pivot_card
+    from .preview import counts as preview_counts
     from .reality import next_action
     from .say_week import latest as say_latest
     from .whop_sync import status as sales_check
@@ -85,7 +86,8 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
             "safe": safe_status(db, tenant_id),  # ADR-154
             "sales_check": sales_check(db, tenant_id),  # ADR-155
             "say": say_latest(db, tenant_id, show_names=member.role == "owner"),  # ADR-157
-            "pivot": pivot_card(db, tenant_id)}  # ADR-158
+            "pivot": pivot_card(db, tenant_id),  # ADR-158
+            "preview": preview_counts(db, tenant_id)}  # ADR-161
 
 
 class PivotDecision(BaseModel):

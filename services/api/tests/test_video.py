@@ -165,7 +165,9 @@ def test_owner_approves_the_cost_then_the_clip_is_made(client, world, alice, mak
     assert run.status == "succeeded", tasks[0].error
     res = tasks[0].output
     assert res["cost_cents"] == 120 and res["connector"] == "fal"
-    assert live.submitted()[0]["prompt"] == "Close-up of the grip snapping on"
+    sent = live.submitted()[0]["prompt"]  # ADR-161: the safety rules go first
+    assert sent.endswith("Close-up of the grip snapping on") and "No real person" in sent
+    assert "Storyboard" in ap.description and "Close-up of the grip" in ap.description
     owner_db.expire_all()
     clip = owner_db.get(ContentItem, uuid.UUID(res["content_id"]))
     assert clip.status == "in_review" and clip.approved_by is None  # posting needs approval
@@ -188,15 +190,29 @@ def test_rejected_cost_means_no_video(client, world, alice, maker, owner_db, dra
     assert live.calls == []
 
 
-def test_inside_a_launch_the_budget_is_the_approval(client, world, alice, maker, owner_db,
+def _yes(client, owner_db, world, alice, rid):
+    """ADR-161: every paid clip asks, even inside a Launch: Steady says yes to this one."""
+    run, tasks = run_state(owner_db, rid)
+    assert tasks[0].status == "waiting_approval", tasks[0].error
+    ap = owner_db.scalar(select(Approval).where(Approval.run_id == uuid.UUID(str(rid)),
+                                                Approval.status == "pending"))
+    assert "Script:" in ap.description and "Storyboard" in ap.description
+    assert client.post(f"/tenants/{world.tenant_a}/approvals/{ap.id}/decision", headers=alice,
+                       json={"decision": "approve"}).status_code == 200
+
+
+def test_inside_a_launch_each_clip_still_asks_first(client, world, alice, maker, owner_db,
                                                     drain, live):
     la = make_launch(client, world, alice)
     src = item(owner_db, world, launch_id=uuid.UUID(la["id"]))
     rid = launch_run(owner_db, world, la["id"], kind="content_video",
                      input={"content_id": str(src.id), "duration_s": 8})
     Worker(maker, retry_base_seconds=0).run_once()
+    assert live.calls == []  # nothing paid before the yes
+    _yes(client, owner_db, world, alice, rid)
+    Worker(maker, retry_base_seconds=0).run_once()
     run, tasks = run_state(owner_db, rid)
-    assert run.status == "succeeded", tasks[0].error  # within the launch's caps: no inbox
+    assert run.status == "succeeded", tasks[0].error  # inside the launch's caps too
     owner_db.expire_all()
     clip = owner_db.get(ContentItem, uuid.UUID(tasks[0].output["content_id"]))
     assert str(clip.launch_id) == la["id"]
@@ -210,6 +226,8 @@ def test_resumes_the_same_fal_request_after_a_retry(client, world, alice, maker,
     src = item(owner_db, world, launch_id=uuid.UUID(la["id"]))
     rid = launch_run(owner_db, world, la["id"], kind="content_video",
                      input={"content_id": str(src.id)})
+    Worker(maker, retry_base_seconds=0).run_once()
+    _yes(client, owner_db, world, alice, rid)
     Worker(maker, retry_base_seconds=0).run_once()  # still rendering -> retried later
     assert run_state(owner_db, rid)[1][0].status != "succeeded"
     Worker(maker, retry_base_seconds=0).run_once()
@@ -225,6 +243,8 @@ def test_mock_makes_no_postable_video(client, world, alice, maker, owner_db, dra
     src = item(owner_db, world, launch_id=uuid.UUID(la["id"]))
     rid = launch_run(owner_db, world, la["id"], kind="content_video",
                      input={"content_id": str(src.id)})
+    Worker(maker, retry_base_seconds=0).run_once()
+    _yes(client, owner_db, world, alice, rid)
     Worker(maker, retry_base_seconds=0).run_once()
     run, tasks = run_state(owner_db, rid)
     assert run.status == "succeeded", tasks[0].error
@@ -247,7 +267,8 @@ def test_console_video_button_shows_the_cost_and_asks_for_approval(client, world
         assert btn.text_content() == "Make 8s video ($1.20)"
         with page.expect_response(lambda r: r.url.endswith("/video") and
                                   r.request.method == "POST") as resp:
-            btn.click()
+            btn.click()  # ADR-161: a confirm with the cost comes first
+            page.click("#ask44[open] button.ok")
         assert resp.value.status == 202
         assert errors == []
     Worker(maker, retry_base_seconds=0).run_once()
