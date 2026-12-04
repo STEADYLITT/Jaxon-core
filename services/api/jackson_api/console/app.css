@@ -764,3 +764,12 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .reh52 .reh-steps li.ok { color: #8fe3a8; }
 .reh52 .reh-steps li.skip { color: #ffd24a; }
 .reh52 .reh-steps li.no { color: #ff8a8a; }
+
+/* ADR-153: weekly review */
+#review53 .rv-head { font-weight: 600; margin: 0 0 .3rem; }
+#review53 .rv-tried { margin: 0 0 .4rem; padding-left: 1rem; display: grid; gap: .3rem; }
+#review53 .rv-verdict { font-weight: 600; }
+#review53 .rv-keep .rv-verdict { color: #8fe3a8; }
+#review53 .rv-stop .rv-verdict, #review53 .rv-stopped .rv-verdict { color: #ff8a8a; }
+#review53 .rv-running .rv-verdict { color: #ffd24a; }
+#review53 .rv-sold { margin: .2rem 0; }

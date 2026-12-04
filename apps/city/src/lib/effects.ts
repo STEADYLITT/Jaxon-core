@@ -135,6 +135,7 @@ export function describe(ev: CityEvent): string {
     case "cost.recorded": return `Cost $${Number(p["usd"] ?? 0).toFixed(4)}`;
     case "revenue.recorded": return `Revenue $${(Number(p["amount_cents"] ?? 0) / 100).toFixed(2)}` +
       (p["source"] === "whop" ? " (Whop)" : "");
+    case "test.stopped": return `Stopped by the stop rule: ${t("name")}`;
     case "sale.rehearsal": return `TEST sale $${(Number(p["amount_cents"] ?? 0) / 100).toFixed(2)} (rehearsal, not real)`;
     case "member.joined": return `New member: ${t("name") || "someone"}${p["product"] ? ` → ${t("product")}` : ""}`;
     case "agent.offline": return "Agent went offline";

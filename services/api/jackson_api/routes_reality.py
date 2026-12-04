@@ -14,6 +14,14 @@ from .governance import audit
 router = APIRouter(tags=["reality"])
 
 
+@router.get("/tenants/{tenant_id}/app/review")
+def get_review(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
+    """ADR-153: the weekly review: what Jackson tried, what sold, what was stopped."""
+    from .weekly_review import review
+
+    return review(db, tenant_id)
+
+
 @router.get("/tenants/{tenant_id}/app/reality")
 def get_reality(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
     b = R.board(db, tenant_id)

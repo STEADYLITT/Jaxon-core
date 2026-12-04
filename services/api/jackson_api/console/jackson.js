@@ -269,6 +269,39 @@
   // ADR-146: Jackson's top pick today (Track B scoring), with every line's coverage
   function host(u) { try { return new URL(u).hostname; } catch (_) { return u; } }
   // ADR-149: the nightly self-report: what Jackson did, what it spent, the one thing for you
+  function reviewCard() {  // ADR-153: the weekly review: tried, sold, stopped
+    const c = card("review53", "This week: tried, sold, stop");
+    c.id = "review53";
+    api("/app/review").then((r) => {
+      c.appendChild(el("p", "rv-head", r.headline));
+      if (r.tried.length) {
+        const ul = el("ul", "rv-tried");
+        r.tried.forEach((t) => {
+          const it = el("li", `rv-${t.verdict.key}`);
+          it.dataset.verdict = t.verdict.key;
+          it.appendChild(el("b", "", `${t.name} `));
+          it.appendChild(el("span", "meta", `(${t.kind}) `));
+          it.appendChild(el("span", "", `${t.posted} posted, ${t.sales} real sale(s), ` +
+            `$${(t.cents_in / 100).toFixed(2)} in, $${(t.cents_out / 100).toFixed(2)} out. `));
+          it.appendChild(el("span", "rv-verdict", t.verdict.words));
+          ul.appendChild(it);
+        });
+        c.appendChild(ul);
+      }
+      const s = r.sold;
+      c.appendChild(el("p", "rv-sold", s.sales
+        ? `Sold this week: ${s.items.map((i) => `${i.name} ${i.sales} ($${(i.cents / 100).toFixed(2)})`).join(", ")}`
+        : "Sold this week: nothing yet (only verified Whop/Shopify/Stripe sales count; TEST sales never do)."));
+      if (r.todo.length) {
+        c.appendChild(el("h4", "", "For you"));
+        const ul = el("ul", "rv-todo");
+        r.todo.forEach((x) => ul.appendChild(el("li", "", x)));
+        c.appendChild(ul);
+      }
+    }).catch((e) => c.appendChild(el("p", "quiet", `Couldn't load the review (${e.message}).`)));
+    return c;
+  }
+
   function overnightCard(r) {
     const c = card("night49", "Overnight");
     c.id = "night49";
@@ -503,6 +536,7 @@ This is your posting approval. ` +
         chips.appendChild(b);
       });
       box.appendChild(chips);
+      if (bucketNow === "pending") box.appendChild(reviewCard());  // ADR-153
       if (bucketNow === "pending") box.appendChild(pickCard());
       const rows = r[bucketNow];
       if (!rows.length) box.appendChild(el("p", "quiet c44", `No ${bucketNow} ideas.`));
