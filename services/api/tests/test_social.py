@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
-from conftest import auth, events, run_state
+from conftest import auth, events, preview_ok, run_state
 from sqlalchemy import update
 
 from jackson_api.connectors import social
@@ -128,6 +128,7 @@ def test_approved_scheduled_post_goes_out_through_upload_post(client, world, mak
     alice = auth(make_token, world.alice)
     c = content(client, world, alice)
     client.post(f"/tenants/{world.tenant_a}/content/{c['id']}/approve", headers=alice)
+    preview_ok(client, world.tenant_a, c["id"], alice)
     r = client.post(f"/tenants/{world.tenant_a}/content/{c['id']}/schedule", headers=alice,
                     json={"scheduled_for": datetime.now(UTC).isoformat(),
                           "idempotency_key": uuid.uuid4().hex})

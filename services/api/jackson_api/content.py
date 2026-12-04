@@ -167,6 +167,10 @@ def publish_handler(ctx):
                      and (c.review or {}).get("passed") is True)
         if not (person_approved or launch_ok):
             raise NonRetryableError(f"content is {c.status}, not approved")
+        from .preview import approved as previewed
+
+        if not previewed(c):  # ADR-163: the Preview yes for these exact words, even in a Launch
+            raise NonRetryableError("not posted: approve these exact words in Preview first")
         from .weekly_review import stopped_reason
 
         why = stopped_reason(db, c.business_id)  # ADR-153: the stop rule holds
