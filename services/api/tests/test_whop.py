@@ -294,7 +294,8 @@ def test_backfill_finds_stu_by_product_name_with_nested_shapes(client, world, ma
     assert t.output["products"] == 2 and t.output["payments_seen"] == 4
     nxt = owner_db.scalar(select(Task).where(Task.kind == "whop_sync", Task.status == "queued",
                                              Task.tenant_id == world.tenant_a))
-    assert nxt is not None and nxt.input == {"daily": True}  # the daily sync is lined up
+    assert nxt is not None and nxt.input["daily"] is True  # the daily sync is lined up
+    assert nxt.input["quick"] is False  # the webhook secret is set: daily (ADR-155)
 
 
 def test_without_company_the_list_is_refused_and_the_tile_says_why(client, world, make_token,

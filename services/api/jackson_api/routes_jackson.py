@@ -73,11 +73,13 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
     from .overnight import report
     from .picks import today
     from .reality import next_action
+    from .whop_sync import status as sales_check
 
     return {**h(db, tenant_id), "next": next_action(db, tenant_id),  # ADR-140
             "pick": today(db, tenant_id),  # ADR-146: Jackson's top pick today
             "overnight": report(db, tenant_id, tz=(tz or "")[:64] or None),  # ADR-149
-            "safe": safe_status(db, tenant_id)}  # ADR-154
+            "safe": safe_status(db, tenant_id),  # ADR-154
+            "sales_check": sales_check(db, tenant_id)}  # ADR-155
 
 
 @router.get("/tenants/{tenant_id}/app/ideas")

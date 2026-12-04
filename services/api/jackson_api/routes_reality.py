@@ -31,9 +31,12 @@ def get_reality(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
 @router.get("/tenants/{tenant_id}/app/next")
 def get_next(tenant_id: uuid.UUID, m: TenantMember, db: DB) -> dict:
     """ADR-140: the ONE next action for Steady, and every step to the first sale."""
+    from .whop_sync import status as sales_check
+
     b = R.board(db, tenant_id)
     return {"next": R.next_action(db, tenant_id, b),
-            "steps": R.first_sale_steps(db, tenant_id, b)}
+            "steps": R.first_sale_steps(db, tenant_id, b),
+            "sales_check": sales_check(db, tenant_id)}  # ADR-155
 
 
 @router.post("/tenants/{tenant_id}/app/reality/start")

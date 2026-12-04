@@ -325,6 +325,13 @@ async function renderFirstSale() {
   const left = steps.filter((s) => !s.done).length;
   $("fs-sum").textContent = left === 0 ? "Nothing left: the first real sale is in."
     : `${steps.length - left} of ${steps.length} done, ${left} left. The highlighted one is next.`;
+  const sc = $("fs-sc");  // ADR-155
+  if (sc) {
+    clear(sc);
+    const line = window.salesCheckLine ? window.salesCheckLine(d.sales_check) : null;
+    if (line) sc.appendChild(line);
+    sc.hidden = !line;
+  }
   const WHO = { steady: "YOU", jackson: "JACKSON", wait: "WAIT" };
   steps.forEach((s) => {
     const row = document.createElement("li");
