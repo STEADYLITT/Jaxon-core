@@ -4,6 +4,10 @@ _Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before tha
 
 ## Dec 5 (overnight, running log)
 
+**In one line:** All 7 items on tonight's list are built and tested. Home now opens with **Overnight** (what Jackson did, what it spent, the one thing for you), then **Jackson's top pick today**. Posts have a version B, agents are one-tap cards, keys can't reach the logs, and the phone layout is fixed. Nothing was posted, sent, charged or published, and no Railway setting was changed.
+
+**Your one thing this morning:** open Home. The Overnight card's "The one thing for you" line says it and links straight there.
+
 - **Walk up to a desk (ADR-144):** In the City, walk into a building's door and you stay walking, now inside its floor among the real agents' desks. Walk up to a desk and a card shows that agent and its current task. Press **E** or tap the card to open its screen. Walk out the front to get back on the street. This was the one unfinished City item. Screenshots: `docs/city-shots/144-desk-walk/`.
 - **Agent Factory cards (ADR-145):** Every proposed agent now has a card in plain words: what it would do, what it costs (your real average when there is one, otherwise marked ESTIMATE, about 4¢ a run today), the risk (low or medium, with why), and anything stopping it (for example a tool you haven't granted). **Approve is one tap.** Jackson tests it in the sandbox first and only switches it on if the test passes and nothing blocks it. Where: Console → More → Proposed agents, and the City's Agent Factory. Screenshots: `docs/city-shots/145-proposals/`.
 - **Top pick today (ADR-146):** The daily scan now looks for an idea in every business line and gives each one a small sales test (the offer, the first 3 drafts, 1 real sale in 14 days, under $20, no ads, a stop rule). Home shows **Jackson's top pick today** with why, sources and what blocks it, plus how many of the 11 lines got a sourced idea. The morning email has it too. Screenshots: `docs/console-shots/146-top-pick/`.
