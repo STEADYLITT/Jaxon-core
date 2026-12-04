@@ -707,3 +707,13 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .ab47 .ab-checks li.no { color: #ffd24a; }
 .ab47 .ab-other summary { cursor: pointer; color: #9fb3c8; }
 .ab47 .ab-text { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; margin: .35rem 0; color: #e6eef6; }
+
+/* ADR-149: the overnight self-report on Home */
+.night49 .ng-when { margin: 0 0 .2rem; color: #9fb3c8; font-size: .8rem; }
+.night49 .ng-head { margin: 0 0 .35rem; font-weight: 600; color: #e6eef6; }
+.night49 .ng-lines { margin: 0 0 .35rem; padding-left: 1.1rem; color: #cfe3f2; font-size: .9rem; }
+.night49 .ng-lines li.mock { color: #ffd24a; }
+.night49 .ng-spent { margin: 0 0 .35rem; color: #cfe3f2; font-size: .9rem; }
+.night49 .ng-one { padding: .45rem .6rem; border-left: 3px solid #4dd2ff;
+  background: rgba(77, 210, 255, .07); overflow-wrap: anywhere; }
+.night49 .ng-go { color: #4dd2ff; font-size: .85rem; }

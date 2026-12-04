@@ -62,14 +62,17 @@ def _daily_run(db, tenant_id):
 
 
 @router.get("/tenants/{tenant_id}/app/home")
-def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
+             tz: str | None = None) -> dict:
     """ADR-104: the Jackson app's Home: top message, KPI tiles, recent activity."""
     from .app44 import home as h
+    from .overnight import report
     from .picks import today
     from .reality import next_action
 
     return {**h(db, tenant_id), "next": next_action(db, tenant_id),  # ADR-140
-            "pick": today(db, tenant_id)}  # ADR-146: Jackson's top pick today
+            "pick": today(db, tenant_id),  # ADR-146: Jackson's top pick today
+            "overnight": report(db, tenant_id, tz=(tz or "")[:64] or None)}  # ADR-149
 
 
 @router.get("/tenants/{tenant_id}/app/ideas")

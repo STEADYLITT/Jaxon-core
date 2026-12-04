@@ -607,7 +607,7 @@ def brief_text(ideas: list[dict], activity: list[dict], mock: list[str],
                asks: list[dict] | None = None, pages: list[dict] | None = None,
                connected: list[dict] | None = None,
                errors: list[dict] | None = None, ai: dict | None = None,
-               pick: dict | None = None) -> str:
+               pick: dict | None = None, night: dict | None = None) -> str:
     lines = ["Good morning Steady,", ""]
     from .cost_guard import text as ai_text
     from .rhythm import connected_text
@@ -623,6 +623,10 @@ def brief_text(ideas: list[dict], activity: list[dict], mock: list[str],
         lines.append("JACKSON NEEDS FROM YOU (then he continues by himself)")
         lines += [f"- {a['venture']}: {a['ask']}" for a in asks]
         lines.append("")
+    if night is not None:  # ADR-149: what Jackson did overnight, first
+        from .overnight import brief_lines as night_lines
+
+        lines += night_lines(night)
     if pick is not None:  # ADR-146
         from .picks import brief_lines
 
@@ -679,7 +683,11 @@ def send_brief(ctx, to: str, ideas: list[dict]) -> dict:
         from .picks import today
 
         pick = today(db, ctx.tenant_id)
-    text = brief_text(ideas, activity, missing_keys(), asks, pages, connected, errs, ai, pick)
+    from .overnight import report as night_report
+
+    night = night_report(db, ctx.tenant_id, tz=os.environ.get("BRIEF_TZ") or None)
+    text = brief_text(ideas, activity, missing_keys(), asks, pages, connected, errs, ai, pick,
+                      night)
     r = email.email_backend()
     if r is None:
         return {"sent": False, "mock": True, "reason": "email is MOCK: set RESEND_API_KEY and "

@@ -2515,3 +2515,44 @@ def test_ab_posts_shots(client, world, make_token, maker, owner_db, drain, where
         page.wait_for_timeout(500)
         page.screenshot(path=str(OUT / f"{where}-ab-post.png"))
         assert not errors, errors
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_overnight_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-149: Home opens with the overnight self-report (real counts, spend, one thing)."""
+    import uuid as _uuid
+
+    from test_console_ui import console
+    from test_overnight import _run
+
+    from jackson_api.db import bind_tenant
+    from jackson_api.models import ModelUsage
+    from jackson_api.worker import TaskResult
+    from jackson_api.worker_errors import NonRetryableError
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    hh = auth(make_token, world.alice)
+    runs = [_run(client, world, hh, maker, lambda ctx: TaskResult({})) for _ in range(3)]
+
+    def refused(ctx):
+        raise NonRetryableError("Shopify refused SHOPIFY_ACCESS_TOKEN (HTTP 401)")
+
+    _run(client, world, hh, maker, refused)
+    bind_tenant(owner_db, world.tenant_a)
+    for cost in (41_000, 38_000, 52_000):
+        owner_db.add(ModelUsage(tenant_id=world.tenant_a, run_id=_uuid.UUID(runs[0]),
+                                provider="anthropic", model="m", mode="live",
+                                profile="default", input_tokens=1, output_tokens=1,
+                                cost_usd_micros=cost))
+    owner_db.commit()
+    h = client.get(f"/tenants/{world.tenant_a}/app/home?tz=America/Chicago",
+                   headers=auth(make_token, world.alice)).json()
+    assert not h["overnight"]["quiet"], h["overnight"]
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        app_tab(page, "home")
+        page.wait_for_selector("#night49 .ng-head")
+        page.wait_for_timeout(500)
+        page.locator("#night49").screenshot(path=str(OUT / f"{where}-overnight.png"))
+        assert not errors, errors
