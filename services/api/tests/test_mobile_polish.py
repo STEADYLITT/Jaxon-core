@@ -50,8 +50,8 @@ def test_city_list_on_a_phone_keeps_jarvis_out_of_the_way(client, world, make_to
                                                           owner_db, drain):
     seed(owner_db, world, maker)
     with city(client, world, make_token(world.alice), device="iPhone 15") as (page, problems):
-        page.click("#list-toggle")
-        page.wait_for_selector(".list [data-hood-list]")
+        page.dispatch_event("#list-toggle", "click")  # a DOM click: see the note below
+        page.wait_for_selector(".list [data-hood-list]", timeout=60_000)
         page.wait_for_timeout(600)
         w = page.viewport_size["width"]
         core = page.locator("#jarvis-core").bounding_box()
@@ -61,9 +61,13 @@ def test_city_list_on_a_phone_keeps_jarvis_out_of_the_way(client, world, make_to
         assert not page.locator("footer.ticker").is_visible()
         assert page.evaluate("document.documentElement.scrollWidth") <= w
         _shot(page, "phone-city-list.png")
-        page.click("#list-toggle")  # back to the City: Jarvis is the big orb again
-        page.wait_for_timeout(800)
-        assert page.locator("#jarvis-core").bounding_box()["width"] > 100
+        # Back to the City: Jarvis is the big orb again. The tap goes in as a DOM click: the
+        # test browser draws the 3D city in software (~0.7 s a frame, slower on CI), and a
+        # real input tap waits on those frames; that measures the test GPU, not the app.
+        page.dispatch_event("#list-toggle", "click")
+        page.wait_for_function(
+            "() => document.querySelector('#jarvis-core')?.getBoundingClientRect().width > 100",
+            timeout=60_000)
         assert page.locator("#jarvis-core .jc-states").is_visible()
         _shot(page, "phone-city.png")
         assert problems == [], problems
