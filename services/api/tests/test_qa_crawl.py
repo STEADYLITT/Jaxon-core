@@ -21,6 +21,8 @@ SHOTS = os.environ.get("QA_SHOTS")
 PANELS = ["jaxon", "ceo", "factory", "board", "readiness", "livedata", "activity", "safety",
           "brain"]
 TABS = ["home", "ideas", "ops", "spend", "more"]
+NEW_CARDS = {"home": ("#night49", "#safe54"), "ideas": ("#review53",),
+             "more": ("#rehearse-go", "#connections li[data-connector=social] .su51")}
 
 
 @contextmanager
@@ -103,9 +105,18 @@ def test_console_has_no_errors_or_sideways_scroll(client, rich, make_token, wher
         for tab in TABS:  # every Jackson tab, with the same real rows
             page.evaluate(f"location.hash = '{tab}'")
             page.wait_for_selector(f"body[data-tab={tab}]")
+            for sel in NEW_CARDS.get(tab, ()):  # Dec 5 (ADR-149 to 154): each new card
+                page.wait_for_selector(sel, state="attached", timeout=15_000)
             page.wait_for_timeout(1500)
             shot(page, f"{where}-tab-{tab}")
             assert overflow(page) <= 1, f"{tab} scrolls sideways by {overflow(page)}px"
+        # ADR-152: the TEST sale runs from the real page and says each step
+        page.evaluate("location.hash = 'more'")
+        page.wait_for_selector("body[data-tab=more]")
+        page.locator("#rehearse-go").scroll_into_view_if_needed()
+        page.click("#rehearse-go")
+        page.wait_for_selector("#rehearse-steps li[data-step=not_counted]", timeout=15_000)
+        assert overflow(page) <= 1, f"after the TEST sale: sideways by {overflow(page)}px"
     assert bad == [], bad
 
 
