@@ -58,7 +58,7 @@ Checked against https://jaxon-core-production.up.railway.app. Claude can't sign 
 | Approve, Execute, Reject respond everywhere | `test_console_actions.py` + the Reject tests above | ✓ desktop and phone, with a toast and the list updating |
 | **Found and fixed:** the worker couldn't mark a business stopped | the stop-rule test | ✗ → ✓ fixed with migration `0039_stop_rule` (ADR-153 PR) |
 | **Found and fixed:** STU sales showed 3 on This week but 0 on Home | the crawl | ✗ → ✓ both now count from when the test started |
-| `/health` matches main after each merge | `/health` vs main after #133 | ✓ both `57c238d`; checked again after each merge below |
+| `/health` matches main after each merge | `/health` vs main after each merge | ✓ #133 `57c238d`, #134 `3d6cd55`, #135 `d8a86f4`, #136 `157ada9` all went live; #137 deploying at the time of writing |
 | …and from now on, automatically | new `live-check` GitHub check on every merge to main: waits for Railway, then checks `/health` is on that commit, `/city` and `/console` load, Home refuses no login, and an unsigned Whop webhook is refused | ✓ dry-run against the live site passed (it warns while `WHOP_WEBHOOK_SECRET` is missing) |
 
 ### Your 10-step signed-in click-through (about 10 minutes, on your phone or computer)
