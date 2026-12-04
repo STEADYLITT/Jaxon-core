@@ -98,6 +98,9 @@ def _out(db, spec) -> SpecOut:
 
 @router.get("/tenants/{tenant_id}/agents", response_model=list[SpecOut])
 def list_agents(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> list[AgentSpec]:
+    from .proposals import settle_approvals
+
+    settle_approvals(db, tenant_id)  # ADR-145
     return list(db.scalars(select(AgentSpec).where(AgentSpec.tenant_id == tenant_id)
                            .order_by(AgentSpec.name, AgentSpec.version.desc())))
 
@@ -161,14 +164,9 @@ def activate(tenant_id: uuid.UUID, spec_id: uuid.UUID, writer: TenantWriter, db:
         AgentSpec.name != spec.name)) or 0
     if active >= MAX_ACTIVE_SPECS:
         raise HTTPException(409, {"code": "quota", "message": f"max {MAX_ACTIVE_SPECS} active"})
-    for other in db.scalars(select(AgentSpec).where(
-            AgentSpec.tenant_id == tenant_id, AgentSpec.name == spec.name,
-            AgentSpec.status == "active", AgentSpec.id != spec.id)):
-        other.status = "retired"
-    spec.status = "active"
-    audit(db, tenant_id, writer.user_id, "agent.activated", "AgentSpec", spec.id,
-          name=spec.name, version=spec.version, evaluation_mode=ev.get("mode"))
-    _hired(db, spec)
+    from .proposals import activate as switch_on
+
+    switch_on(db, tenant_id, writer.user_id, spec, ev)
     out = _out(db, spec)
     db.commit()
     return out
@@ -193,6 +191,32 @@ def _hired(db, spec: AgentSpec) -> None:
                        "floor_id": str(floor.id) if floor else None,
                        "level": floor.level if floor else None,
                        "desk": city.desk_of(db, a)})
+
+
+@router.post("/tenants/{tenant_id}/agents/{spec_id}/approve")
+def approve(tenant_id: uuid.UUID, spec_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """ADR-145: one tap on a proposal card. Switches it on if it passed its sandbox test;
+    otherwise tests it and switches it on when it passes. Same gates as Activate."""
+    from .proposals import approve as one_tap
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner can approve agents")
+    spec = _spec(db, tenant_id, spec_id)
+    try:
+        out = one_tap(db, tenant_id, writer.user_id, spec)
+    except CommandError as e:
+        db.rollback()
+        raise _err(e) from None
+    db.commit()
+    return out
+
+
+@router.get("/tenants/{tenant_id}/app/agent-proposals")
+def agent_proposals(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-145: every proposed agent as a plain-words card (what, cost, risk, blockers)."""
+    from .proposals import proposal_cards
+
+    return proposal_cards(db, tenant_id)
 
 
 @router.post("/tenants/{tenant_id}/agents/{spec_id}/retire", response_model=SpecOut)

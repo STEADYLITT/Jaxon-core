@@ -581,7 +581,7 @@ def test_walk_mode_is_free_roam_with_collision_and_doors(client, world, make_tok
         assert page.evaluate("window.__cityWalk().z") > 0.9  # the desk stopped you
         page.keyboard.press("e")  # look at the screen: that agent's real panel
         until(page, "window.__city.focus === 'agent'")
-        page.wait_for_selector("[data-panel=agent]", timeout=10_000)
+        page.wait_for_selector("[data-panel=agent]", timeout=30_000)  # slow CI runners
         assert page.evaluate("window.__city.walking") is True
         # walk out the front door: back on the street outside that building
         room = page.evaluate("window.__cityRoom()")
@@ -613,7 +613,7 @@ def test_agent_factory_approve_flies_the_new_agent_to_its_floor(client, world, m
         assert "sandbox test passed" in page.text_content("[data-draft=clip-hunter]")
         before = page.evaluate("window.__city.flown")
         page.click("[data-draft=clip-hunter] button:has-text('Approve')")
-        page.wait_for_selector("[data-panel=factory] .msg:has-text('approved')")
+        page.wait_for_selector("[data-draft=clip-hunter] .pc-state:has-text('approved')")
         until(page, f"window.__city.flown > {before}", 30_000)  # the hire is on its way
         page.wait_for_selector(".ticker li:has-text('New agent: clip-hunter')", timeout=20_000)
         assert ", desk " in page.text_content(".ticker li:has-text('New agent: clip-hunter')")

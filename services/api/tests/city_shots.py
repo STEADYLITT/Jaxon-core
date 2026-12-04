@@ -2430,3 +2430,37 @@ def test_desk_walk_shots(client, world, make_token, maker, owner_db, drain, wher
         page.wait_for_timeout(2500)
         page.screenshot(path=str(OUT / f"{where}-desk-walk.png"))
         assert not [p for p in problems if "WebGL" not in p], problems
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_proposal_cards_shots(client, world, make_token, maker, owner_db, drain, where):
+    """ADR-145: every proposed agent as a what / cost / risk card; one tap approves."""
+    from test_city_ui import click3d
+    from test_console_ui import console
+
+    OUT.mkdir(parents=True, exist_ok=True)
+    seed(owner_db, world, maker)
+    alice = auth(make_token, world.alice)
+    assert len(client.post(f"/tenants/{world.tenant_a}/agents/import-agency",
+                           headers=alice).json()["added"]) == 15
+    Worker(maker).city_heartbeat()
+    vp = {"width": 390, "height": 844} if where == "phone" else None
+    with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
+        page.evaluate("location.hash = 'more/agents45'")
+        page.wait_for_selector("#pa-list .pa-card[data-agent=growth-hacker]", timeout=15_000)
+        first = page.locator("#pa-list .pa-card.state-untested").first
+        first.locator(".pa-approve").click()
+        first.locator(".pa-state:has-text('Testing')").wait_for()
+        page.locator("#agents45").scroll_into_view_if_needed()
+        page.wait_for_timeout(600)
+        page.screenshot(path=str(OUT / f"{where}-console-proposals.png"))
+        assert not errors, errors
+    kw = {"device": "iPhone 15"} if where == "phone" else {"viewport": {"width": 1440,
+                                                                         "height": 900}}
+    with city(client, world, make_token(world.alice), **kw) as (page, problems):
+        page.wait_for_selector(".label.factory", state="attached", timeout=30_000)
+        click3d(page, "agent-factory")
+        page.wait_for_selector("[data-panel=factory] [data-draft=growth-hacker]")
+        page.wait_for_timeout(2500)
+        page.screenshot(path=str(OUT / f"{where}-city-proposals.png"))
+        assert not [p for p in problems if "WebGL" not in p], problems

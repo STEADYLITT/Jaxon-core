@@ -362,8 +362,13 @@ def _factory(db, tenant_id) -> dict:
     """The Agent Factory (ADR-062): proposed agents (drafts) waiting for Steady, and the
     cap. Only Steady approves; agents can only ever propose drafts."""
     from .agents import MAX_ACTIVE_SPECS
-    from .models import AgentSpec, Task
+    from .models import AgentSpec, Task, ToolGrant
+    from .proposals import card, real_average, settle_approvals
 
+    settle_approvals(db, tenant_id)  # ADR-145: a tapped approval whose test has ended
+    granted = {g.tool_name for g in db.scalars(select(ToolGrant).where(
+        ToolGrant.tenant_id == tenant_id, ToolGrant.status == "active"))}
+    avg = real_average(db, tenant_id)
     active_names = set(db.scalars(select(AgentSpec.name).where(
         AgentSpec.tenant_id == tenant_id, AgentSpec.status == "active")).all())
     drafts = db.scalars(select(AgentSpec).where(
@@ -381,7 +386,9 @@ def _factory(db, tenant_id) -> dict:
                     "line": city._spec_line(db, d) or city.spec_department(d.name, d.role),
                     "upgrade": d.name in active_names, "created_by": d.created_by,
                     "evaluated": bool(passed and passed.get("passed")),
-                    "tools": list(d.allowed_tools or [])})
+                    "tools": list(d.allowed_tools or []),
+                    "card": card(db, tenant_id, d, granted, len(active_names - {d.name}),
+                                 avg)})  # ADR-145
     return {"drafts": out[:20], "active": len(active_names), "cap": MAX_ACTIVE_SPECS}
 
 

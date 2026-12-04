@@ -17,6 +17,7 @@
     });
     const p = loaders[tab] ? loaders[tab]() : null;
     if (tab === "more" && window.renderFirstSale) window.renderFirstSale();  // ADR-142: fresh
+    if (tab === "more" && window.renderProposals) window.renderProposals();  // ADR-145
     window.scrollTo(0, 0);
     // ADR-140: "#home/posts44" or "#more/cx-h" opens the tab and scrolls to that section
     const anchor = (location.hash.replace("#", "").split("/")[1] || "");
