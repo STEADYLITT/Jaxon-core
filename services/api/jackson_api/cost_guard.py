@@ -26,14 +26,35 @@ NON_ESSENTIAL = frozenset({
     "site_build", "offer_draft", "follower_snapshot", "growth_track",
 })
 REASON = "cost guard: AI spend reached 80% of MODEL_MONTHLY_BUDGET_USD"
+# ADR-154: a day's share and one job's share, so a bad day or a runaway job can't use up
+# the month. Both can be set in Railway; the defaults follow the monthly budget.
+DAY_SHARE = 0.25  # at most a quarter of the month in one day by default
+RUN_DEFAULT_USD = 2.0  # one job (run) may spend at most this on AI by default
 
 
-def budget_usd() -> float | None:
+def _env_usd(name: str, default: str) -> float | None:
     try:
-        v = float(os.environ.get("MODEL_MONTHLY_BUDGET_USD", "20"))
+        v = float(os.environ.get(name, default))
     except ValueError:
         return None
     return v if v > 0 else None
+
+
+def budget_usd() -> float | None:
+    return _env_usd("MODEL_MONTHLY_BUDGET_USD", "20")
+
+
+def daily_budget_usd() -> float | None:
+    """MODEL_DAILY_BUDGET_USD, else a quarter of the monthly budget."""
+    m = budget_usd()
+    return _env_usd("MODEL_DAILY_BUDGET_USD", str(m * DAY_SHARE if m else 0))
+
+
+def run_budget_usd() -> float | None:
+    """MODEL_RUN_BUDGET_USD: the most one job may spend on AI (default $2)."""
+    v = _env_usd("MODEL_RUN_BUDGET_USD", str(RUN_DEFAULT_USD))
+    m = budget_usd()
+    return min(v, m) if v and m else v
 
 
 def spend(db, tenant_id) -> dict:
@@ -48,13 +69,19 @@ def spend(db, tenant_id) -> dict:
 
     today, mtd, b = s(day), s(month), budget_usd()
     pct = (mtd / b) if b else None
+    d = daily_budget_usd()
     return {"today_usd": round(today, 4), "month_usd": round(mtd, 4), "budget_usd": b,
             "pct": round(pct, 4) if pct is not None else None,
-            "guard_on": pct is not None and pct >= THRESHOLD}
+            "guard_on": pct is not None and pct >= THRESHOLD,
+            "day_budget_usd": d, "day_guard_on": bool(d) and today >= d,
+            "run_budget_usd": run_budget_usd()}
 
 
 def guard_on(db, tenant_id) -> bool:
-    return spend(db, tenant_id)["guard_on"]
+    """Non-essential work waits: at 80% of the month, or once today's cap is reached
+    (ADR-154: it runs again by itself tomorrow)."""
+    s = spend(db, tenant_id)
+    return s["guard_on"] or s["day_guard_on"]
 
 
 def check(db, tenant_id) -> dict:

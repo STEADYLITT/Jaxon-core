@@ -70,6 +70,7 @@
       const h = await api(`/app/home${tz ? `?tz=${encodeURIComponent(tz)}` : ""}`);
       clear(box);
       if (h.overnight) box.appendChild(overnightCard(h.overnight));  // ADR-149
+      if (h.safe) box.appendChild(safeCard(h.safe));  // ADR-154
       box.appendChild(realityCard(h.next));  // ADR-140: the next action comes first
       if (h.pick) box.appendChild(topPickCard(h.pick));  // ADR-146
       const m = card("msg", "Jackson");
@@ -299,6 +300,24 @@
         c.appendChild(ul);
       }
     }).catch((e) => c.appendChild(el("p", "quiet", `Couldn't load the review (${e.message}).`)));
+    return c;
+  }
+
+  function safeCard(s) {  // ADR-154: safe to leave running?
+    const c = card("safe54", "Safe to leave running?");
+    c.id = "safe54";
+    c.dataset.safe = s.safe ? "yes" : "no";
+    c.appendChild(el("p", `sf-head ${s.safe ? "ok" : "no"}`, `${s.safe ? "✓" : "✗"} ${s.headline}`));
+    const ul = el("ul", "sf-checks");
+    s.checks.forEach((x) => {
+      const it = el("li", x.ok ? (x.warn ? "warn" : "ok") : "no");
+      it.dataset.check = x.key;
+      it.appendChild(el("span", "", `${x.ok ? (x.warn ? "!" : "✓") : "✗"} ${x.words}`));
+      if (x.fix) it.appendChild(el("span", "sf-fix", ` Fix: ${x.fix}`));
+      ul.appendChild(it);
+    });
+    c.appendChild(ul);
+    c.appendChild(el("p", "meta", s.railway_backups));
     return c;
   }
 
