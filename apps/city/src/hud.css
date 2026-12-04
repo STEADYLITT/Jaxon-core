@@ -136,3 +136,15 @@
 .jv-voice-line.mock { color: #ffd24a; }
 .jv-voice-line button { font: inherit; padding: 2px 10px; background: transparent; color: #9eefff;
   border: 1px solid rgba(56, 232, 255, 0.5); cursor: pointer; }
+
+/* ADR-150: phone polish. In the list, Jarvis shrinks to a corner button so it never sits on
+   top of the rows; the live drawer and the ring road (the list has its own feed) step aside. */
+.app[data-list="1"] .jarvis-core { left: auto !important; right: 12px !important; transform: none !important;
+  width: 76px !important; bottom: calc(14px + env(safe-area-inset-bottom)) !important; }
+.app[data-list="1"] .jarvis-core .jc-stage { width: 68px !important; height: 68px !important; }
+.app[data-list="1"] .jarvis-core .jc-label, .app[data-list="1"] .jarvis-core .jc-states { display: none !important; }
+@media (max-width: 599px) {
+  .app[data-list="1"] .live-drawer, .app[data-list="1"] .ticker { display: none !important; }
+  .nav-console { display: inline-block; padding: 8px 4px; min-height: 32px; }
+  .list .link { min-height: 32px; padding: 6px 2px; }
+}

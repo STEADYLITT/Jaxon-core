@@ -717,3 +717,19 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .night49 .ng-one { padding: .45rem .6rem; border-left: 3px solid #4dd2ff;
   background: rgba(77, 210, 255, .07); overflow-wrap: anywhere; }
 .night49 .ng-go { color: #4dd2ff; font-size: .85rem; }
+
+/* ADR-150: phone polish (found by a 390px crawl of every tab) */
+.act44 li.quiet { display: block; color: #8a97ab; }
+.posts-grid .quiet { grid-column: 1 / -1; }
+.night49 .ng-go, .fs-go { display: inline-block; padding: .35rem 0; min-height: 32px; }
+@media (max-width: 599px) {
+  /* filter chips wrap onto two lines instead of hiding off the right edge */
+  .chips44 { flex-wrap: wrap; overflow-x: visible; }
+  /* label / value lists never push past the screen */
+  .agent-detail dl, .metrics { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .2rem .6rem; }
+  .agent-detail dt, .metrics dt, .agent-detail dd, .metrics dd { overflow-wrap: anywhere; }
+  /* wide tables scroll inside their own box */
+  #pnl { display: block; overflow-x: auto; max-width: 100%; }
+  /* comfortable tap targets */
+  .pa-approve, .btn44, .chip44 { min-height: 36px; }
+}
