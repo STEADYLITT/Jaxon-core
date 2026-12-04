@@ -31,6 +31,7 @@ from .routes_jackson import router as jackson_router
 from .routes_jarvis import router as jarvis_router
 from .routes_launches import router as launches_router
 from .routes_lines import router as lines_router
+from .routes_marketing import router as marketing_router
 from .routes_marketplaces import router as marketplaces_router
 from .routes_memory import router as memory_router
 from .routes_offers import router as offers_router
@@ -78,6 +79,7 @@ app.include_router(opportunities_router)
 app.include_router(shop_router)
 app.include_router(content_router)
 app.include_router(preview_router)
+app.include_router(marketing_router)
 app.include_router(reality_router)
 app.include_router(crm_router)
 app.include_router(dashboard_router)

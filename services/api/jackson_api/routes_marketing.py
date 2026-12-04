@@ -1,0 +1,79 @@
+"""ADR-162: Marketing mode API. Plans, the Steady Ventures 14-day card, the Sales Team
+checklist and the one-page offer site draft. Nothing here posts, sends, calls or pays."""
+
+import uuid
+
+from fastapi import APIRouter, HTTPException, Response
+from pydantic import BaseModel, Field
+
+from . import marketing as mk
+from .deps import DB, TenantMember, TenantWriter
+from .governance import audit
+
+router = APIRouter()
+
+
+@router.get("/tenants/{tenant_id}/app/marketing")
+def overview(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    from .marketing_plans import PLANS
+
+    return {"plans": [{"key": p["key"], "title": p["title"], "order": p["order"],
+                       "cost_usd": p["cost"]["usd"]} for p in PLANS],
+            "week": mk.this_week(db, tenant_id), "sprint": mk.sprint(db, tenant_id),
+            "team": mk.team(db, tenant_id)}
+
+
+@router.post("/tenants/{tenant_id}/app/marketing/prepare")
+def prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """The plans as pending ideas and Steady Ventures' first drafts in Preview (once)."""
+    ideas = mk.ensure(db, tenant_id)
+    drafts = mk.ensure_drafts(db, tenant_id, writer.user_id)
+    audit(db, tenant_id, writer.user_id, "marketing.prepared", "Tenant", tenant_id,
+          ideas=ideas, drafts=drafts)
+    db.commit()
+    return {"ideas_added": ideas, "drafts_added": drafts,
+            "message": "The plans are in Ideas; the first drafts wait in Preview."}
+
+
+@router.post("/tenants/{tenant_id}/app/marketing/sprint")
+def start(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    mk.ensure_drafts(db, tenant_id, writer.user_id)
+    out = mk.start_sprint(db, tenant_id, writer.user_id)
+    audit(db, tenant_id, writer.user_id, "marketing.sprint_started", "Tenant", tenant_id)
+    db.commit()
+    return out
+
+
+class BookedIn(BaseModel):
+    who: str = Field(min_length=1, max_length=200)
+
+
+@router.post("/tenants/{tenant_id}/app/marketing/booked")
+def booked(tenant_id: uuid.UUID, body: BookedIn, writer: TenantWriter, db: DB) -> dict:
+    out = mk.log_booked(db, tenant_id, writer.user_id, body.who)
+    audit(db, tenant_id, writer.user_id, "marketing.booked_call", "Tenant", tenant_id)
+    db.commit()
+    return out
+
+
+class TickIn(BaseModel):
+    done: bool
+
+
+@router.post("/tenants/{tenant_id}/app/marketing/team/{key}")
+def tick(tenant_id: uuid.UUID, key: str, body: TickIn, writer: TenantWriter, db: DB) -> dict:
+    try:
+        out = mk.tick(db, tenant_id, writer.user_id, key, body.done)
+    except KeyError:
+        raise HTTPException(404, "no such step") from None
+    db.commit()
+    return out
+
+
+@router.get("/tenants/{tenant_id}/app/marketing/site.html")
+def site(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> Response:
+    """The one-page offer site, a DRAFT that isn't published anywhere (noindex)."""
+    return Response(mk.site_html(), media_type="text/html; charset=utf-8",
+                    headers={"Content-Disposition":
+                             'attachment; filename="steady-ventures-offer-DRAFT.html"',
+                             "X-Robots-Tag": "noindex"})

@@ -58,7 +58,8 @@ def test_detail_execute_and_reject(client, world, alice, owner_db, make_token):
     oid = idea(owner_db, world)
     other = idea(owner_db, world, "Second idea")
     r = client.get(f"/tenants/{world.tenant_a}/app/ideas", headers=alice).json()
-    assert r["counts"] == {"pending": 2, "executing": 0, "completed": 0, "rejected": 0}
+    # 2 ideas + STU's 2 marketing plans (ADR-162)
+    assert r["counts"] == {"pending": 4, "executing": 0, "completed": 0, "rejected": 0}
     d = client.get(f"/tenants/{world.tenant_a}/app/ideas/{oid}", headers=alice).json()
     assert d["range"]["label"] == "ESTIMATE" and d["cost"]["plan_budget_usd"] == 25
     assert {x["name"] for x in d["departments"]} == {"Courses", "R&D", "You"}
@@ -79,7 +80,7 @@ def test_detail_execute_and_reject(client, world, alice, owner_db, make_token):
     client.post(f"/tenants/{world.tenant_a}/opportunities/{other}/status", headers=alice,
                 json={"status": "rejected"})
     r = client.get(f"/tenants/{world.tenant_a}/app/ideas", headers=alice).json()
-    assert r["counts"] == {"pending": 0, "executing": 1, "completed": 0, "rejected": 1}
+    assert r["counts"] == {"pending": 2, "executing": 1, "completed": 0, "rejected": 1}
     assert r["executing"][0]["launch"]["status"] == "active"
 
 

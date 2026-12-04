@@ -370,6 +370,10 @@ def post_now(tenant_id: uuid.UUID, cid: uuid.UUID, body: PostIn, writer: TenantW
         raise HTTPException(423, {"code": "tenant_stopped",
                                   "message": "global stop is on; resume before new work"})
 
+    if c.channel == "email":  # ADR-162: email drafts are Steady's to load into Instantly
+        raise HTTPException(409, {"code": "email_is_yours", "message": "Jackson never sends "
+                                  "email: copy this draft into Instantly yourself"})
+
     why = stopped_reason(db, c.business_id)  # ADR-153: the stop rule holds
     if why and c.status in ("draft", "in_review", "approved"):
         raise HTTPException(409, {"code": "stop_rule", "message": why})
@@ -378,10 +382,13 @@ def post_now(tenant_id: uuid.UUID, cid: uuid.UUID, body: PostIn, writer: TenantW
     if held and c.status in ("draft", "in_review", "approved"):
         raise HTTPException(409, {"code": "held", "message": f"this draft is {held}"
                                   if str(held).startswith("held") else f"held: {held}"})
-    if c.status in ("draft", "in_review", "approved") and PLACEHOLDER in (c.body or ""):
-        raise HTTPException(409, {"code": "checkout_placeholder", "message": "the checkout "
-                                  "link in this post is still a PLACEHOLDER: set where people "
-                                  "buy first (Home, Reality test)"})
+    from .preview import has_placeholder
+
+    if c.status in ("draft", "in_review", "approved") and (
+            PLACEHOLDER in (c.body or "") or has_placeholder(c.body)):
+        raise HTTPException(409, {"code": "checkout_placeholder", "message": "a link in "
+                                  "this post is still a PLACEHOLDER: paste the real link first "
+                                  "(checkout: Home, Reality test; booking: Steady Ventures)"})
     if c.status in ("draft", "in_review", "approved"):
         why = social.missing_media(c.channel, c.assets or [])
         if why:  # refused now, with the reason, not a silent failure later
