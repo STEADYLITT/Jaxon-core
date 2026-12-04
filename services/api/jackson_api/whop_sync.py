@@ -13,7 +13,7 @@ import os
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -132,13 +132,39 @@ def _add(db: Session, tenant_id, business_id, kind: str, cents: int, currency: s
         id=uuid.uuid4(), tenant_id=tenant_id, business_id=business_id, kind=kind,
         amount_cents=cents, currency=currency, period=period, source="whop",
         reference=reference[:300]).on_conflict_do_nothing(
-        index_elements=["tenant_id", "reference"], index_where=RevenueEntry.source == "whop"
+        # ADR-185: the same fixed text as the index's own condition. A bound `source = $1`
+        # stops matching the partial index once Postgres plans the insert generically
+        # (after 10 runs on one connection), and the 11th sale of a sync crashed.
+        index_elements=["tenant_id", "reference"], index_where=text("source = 'whop'")
     ).returning(RevenueEntry.id)
     return db.execute(stmt).scalar() is not None
 
 
+HISTORY_CAP = 50  # payments kept per member, newest first
+
+
+def _when(entry: dict) -> datetime | None:
+    s = str(entry.get("at") or "")
+    try:
+        d = datetime.fromisoformat(s.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=UTC)
+
+
+def newest_first(items: list[dict]) -> list[dict]:
+    """ADR-185: a purchase history in date order, newest first; entries with no readable
+    date go last, in the order they were in. Whop lists payments newest first, so adding
+    each one to the front (the old way) left a backfilled history oldest first."""
+    dated = [x for x in items if _when(x) is not None]
+    undated = [x for x in items if _when(x) is None]
+    return sorted(dated, key=_when, reverse=True) + undated
+
+
 def remember_purchase(db: Session, tenant_id, p: dict, cents: int, cur: str) -> bool:
-    """ADR-098: a paid payment joins its member's purchase history (once per payment)."""
+    """ADR-098: a paid payment joins its member's purchase history (once per payment).
+    ADR-185: the history is kept newest first, capped at the newest HISTORY_CAP. A history
+    an older version saved in the wrong order is put right the next time a sync touches it."""
     mem = p.get("membership") if isinstance(p.get("membership"), dict) else {}
     mid = str(mem.get("id") or p.get("membership_id") or "")
     u = p.get("user") if isinstance(p.get("user"), dict) else {}
@@ -154,14 +180,23 @@ def remember_purchase(db: Session, tenant_id, p: dict, cents: int, cur: str) -> 
     if row is None:
         return False
     pid = str(p.get("id") or "")
-    if any(x.get("payment_id") == pid for x in row.purchases or []):
+    saved = list(row.purchases or [])
+    if any(x.get("payment_id") == pid for x in saved):
+        ordered = newest_first(saved)[:HISTORY_CAP]
+        if ordered != saved:  # saved oldest first by an older version: repair it
+            row.purchases = ordered
         return False
     from .sales_loop import _product
 
     at = str(p.get("paid_at") or p.get("created_at") or "")[:40] or None
-    row.purchases = ([{"payment_id": pid, "product": _product(p) or None,
-                       "amount_cents": cents, "currency": cur, "at": at}]
-                     + list(row.purchases or []))[:50]
+    entry = {"payment_id": pid, "product": _product(p) or None,
+             "amount_cents": cents, "currency": cur, "at": at}
+    ordered = newest_first([entry, *saved])[:HISTORY_CAP]
+    if not any(x.get("payment_id") == pid for x in ordered):
+        if ordered != saved:  # older than all the kept ones: only the repair, if any
+            row.purchases = ordered
+        return False
+    row.purchases = ordered
     name, username = _person(p)
     row.name, row.username = row.name or name, row.username or username
     try:
