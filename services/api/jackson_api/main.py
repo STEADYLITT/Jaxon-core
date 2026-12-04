@@ -55,6 +55,13 @@ from .settings import load_settings
 from .system_health import startup_problems  # noqa: E402
 
 STARTUP_PROBLEMS = startup_problems()
+
+# ADR-148: secrets never logged (httpx request lines off; keys, tokens and capability links
+# redacted on every handler, uvicorn's access log included)
+from .redact import install as _redact_logs  # noqa: E402
+from .runs import CommandError  # noqa: E402
+
+_redact_logs()
 app = FastAPI(title="Jackson OS API", version=__version__,
               **({"docs_url": None, "redoc_url": None, "openapi_url": None}
                  if is_production() else {}))
@@ -182,3 +189,13 @@ def ready() -> dict:
         "auth": "configured" if s.auth_configured else "not_configured",
         "database": db_state,
     }
+
+
+@app.exception_handler(CommandError)
+def _command_refused(request, exc: CommandError):
+    """ADR-148: a refusal from deep inside a feature (Global Stop is on, a cap is reached)
+    is a plain answer with its own status (423, 409, ...), never a crash (500)."""
+    from fastapi.responses import JSONResponse
+
+    return JSONResponse({"detail": {"code": exc.code, "message": exc.message}},
+                        status_code=exc.status)

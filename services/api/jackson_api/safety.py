@@ -18,6 +18,8 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select, text
 
+from .redact import redact
+
 ROTATE_DAYS = 90
 VAR_RE = re.compile(r"\b[A-Z][A-Z0-9]{2,}_[A-Z0-9_]{2,}\b")
 NOT_RETRYABLE = ("rejected by owner", "not found", "outside this agent", "not granted",
@@ -40,14 +42,14 @@ def failed_inbox(db, tenant_id, days: int = 14) -> list[dict]:
                         .order_by(Task.updated_at.desc()).limit(500)):
         key = f"{t.kind}|{_cause(t.error or '')}"
         g = groups.setdefault(key, {"kind": t.kind, "cause": _cause(t.error or ""),
-                                    "error": (t.error or "unknown error")[:300], "count": 0,
+                                    "error": redact(t.error or "unknown error")[:300], "count": 0,
                                     "last_at": t.updated_at.isoformat(), "task_ids": []})
         g["count"] += 1
         if len(g["task_ids"]) < 5:
             g["task_ids"].append(str(t.id))
     out = []
     for g in groups.values():
-        vars_ = sorted(set(VAR_RE.findall(g["error"])))
+        vars_ = sorted(set(VAR_RE.findall(re.sub(r"\[redacted: \w+\]", "", g["error"]))))
         g["fix"] = (f"set {' + '.join(vars_)} in Railway, then retry" if vars_ else
                     "not retryable: see the error" if any(
                         x.lower() in g["error"].lower() for x in NOT_RETRYABLE)

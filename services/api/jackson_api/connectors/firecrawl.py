@@ -69,6 +69,14 @@ def words(status: int, body: str = "") -> str:
     return f"Firecrawl answered HTTP {status}: {body[:200]}"
 
 
+def _check(r: httpx.Response) -> None:
+    """ADR-148: rate limits and server errors are retried later; other refusals stop."""
+    if r.status_code == 429 or r.status_code >= 500:
+        raise RuntimeError(words(r.status_code, r.text))
+    if r.status_code >= 400:
+        raise NonRetryableError(words(r.status_code, r.text))
+
+
 class Firecrawl:
     def __init__(self, key: str, client: httpx.Client | None = None):
         self.key = key
@@ -77,8 +85,7 @@ class Firecrawl:
     def _post(self, path: str, body: dict) -> dict:
         r = self.client.post(f"{BASE}{path}", json=body,
                              headers={"Authorization": f"Bearer {self.key}"})
-        if r.status_code >= 400:
-            raise NonRetryableError(words(r.status_code, r.text))
+        _check(r)
         try:
             return r.json()
         except ValueError:
@@ -87,8 +94,7 @@ class Firecrawl:
     def credits(self) -> dict:
         r = self.client.get(f"{BASE}/team/credit-usage",
                             headers={"Authorization": f"Bearer {self.key}"})
-        if r.status_code >= 400:
-            raise NonRetryableError(words(r.status_code, r.text))
+        _check(r)
         return (r.json() or {}).get("data") or {}
 
     def scrape(self, url: str) -> dict:
