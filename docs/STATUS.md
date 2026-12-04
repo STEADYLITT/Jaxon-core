@@ -39,6 +39,26 @@ Checked against https://jaxon-core-production.up.railway.app. Claude can't sign 
 | Setup cards, TEST sale, weekly review, safe to leave running (ADR-151 to 154) | | built and tested, merging one at a time after #133 |
 | **Found: Whop webhook secret** | the live webhook's own answer | ✗ **`WHOP_WEBHOOK_SECRET` is not set on the live app, so a real Whop sale would be refused.** This is your step 1 below. |
 
+### Verification, Dec 4 (checked in tests, local build, seeded data, fake Whop/Upload-Post/Shopify)
+
+| What | Test | Result |
+|---|---|---|
+| Every Console tab and every City panel, desktop and phone | `test_qa_crawl.py` (now also waits for Overnight, Safe to leave running, This week, the TEST sale button and the setup cards, and presses the TEST sale) | ✓ 4/4, no console errors, no overlaps, screenshots in `docs/console-shots/` |
+| Whop webhook, bad signature | `test_first_sale_e2e.py` | ✓ refused (401), nothing counted |
+| Whop webhook, good signature, sent twice | same | ✓ counted once ($49), the second says "already recorded" |
+| The sale lights up Home and the City | same | ✓ one live event, Home revenue $49, City "revenue today" $49 |
+| Draft approved, then Post now (fake Upload-Post) | same | ✓ posted once; pressing Post again is refused |
+| Global Stop | same | ✓ Post now refused, the worker runs nothing, no post goes out |
+| The $20 test cap | same | ✓ the test is stopped and Post now is refused ("stop rule") |
+| The AI money cap | same | ✓ stops the job before any AI call |
+| Every Connections Test button, no keys | `test_verify_buttons_connections.py` | ✓ each answers in plain words and names the missing variable; every row says MOCK |
+| Every Connections Test button, fake keys | same | ✓ AI, Shopify, social, email and video all test OK |
+| Every Connections row on desktop and phone | same | ✓ the mode (LIVE/MOCK/ERROR) is shown; Test works, or is greyed out with "MOCK … needs" |
+| Approve, Execute, Reject respond everywhere | `test_console_actions.py` + the Reject tests above | ✓ desktop and phone, with a toast and the list updating |
+| **Found and fixed:** the worker couldn't mark a business stopped | the stop-rule test | ✗ → ✓ fixed with migration `0039_stop_rule` (ADR-153 PR) |
+| **Found and fixed:** STU sales showed 3 on This week but 0 on Home | the crawl | ✗ → ✓ both now count from when the test started |
+| `/health` matches main after each merge | checked after every merge tonight | ✓ (see each Dec 5 bullet) |
+
 ### Your 10-step signed-in click-through (about 10 minutes, on your phone or computer)
 
 1. **Railway → jackson-api → Variables → New Variable:** `WHOP_WEBHOOK_SECRET`. The value is in Whop → Developer → Webhooks → your Jackson webhook → Secret. Press **Deploy**. This is the only step that changes anything.
