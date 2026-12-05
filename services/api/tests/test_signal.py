@@ -204,3 +204,44 @@ def test_console_shows_interrupts_and_the_company_signal(client, world, alice, m
         page.click(".sg-int.sg-angry_customer button")
         page.wait_for_selector(".sg-int.sg-angry_customer", state="detached")
         assert errors == []
+
+
+def test_an_invoice_reminder_asks_with_the_exact_email(monkeypatch):
+    """ADR-166: the yes for a reminder shows the address, subject and every word, and it
+    always asks (no autonomy level or Launch sends it on its own). Nothing is sent before."""
+    from contextlib import contextmanager
+    from types import SimpleNamespace
+
+    from jackson_api.connectors import email as E
+    from jackson_api.policy import Category
+
+    sent, asked = [], []
+    backend = SimpleNamespace(default_from="me@x.test",
+                              send=lambda **k: sent.append(k) or "msg-1")
+    monkeypatch.setattr(E, "email_backend", lambda: backend)
+    inv = SimpleNamespace(tenant_id="t", status="sent", email="pat@acme.test", number="INV-7",
+                          customer="Pat", amount_cents=12000, reminders_sent=0,
+                          due_at=datetime.now(UTC) - timedelta(days=31))
+
+    class Stop(Exception):
+        pass
+
+    @contextmanager
+    def db_session():
+        yield SimpleNamespace(get=lambda *a: inv, rollback=lambda: None, commit=lambda: None)
+
+    def authorize(action):
+        asked.append(action)
+        raise Stop  # the task waits for Steady here
+
+    ctx = SimpleNamespace(input={"invoice_id": str(uuid.uuid4())}, tenant_id="t",
+                          db_session=db_session, authorize=authorize)
+    with pytest.raises(Stop):
+        S.remind_handler(ctx)
+    a = asked[0]
+    assert a.category == Category.OUTBOUND_CAMPAIGN and a.always_ask is True
+    assert "pat@acme.test" in a.description and "Subject: Reminder: invoice INV-7" in \
+        a.description
+    assert "A friendly reminder that invoice INV-7 for $120.00 was due 31 day(s) ago" in \
+        a.description
+    assert sent == []
