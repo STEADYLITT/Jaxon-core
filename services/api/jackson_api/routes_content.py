@@ -16,7 +16,8 @@ from .policy import Action, Category
 from .runs import CommandError, create_run
 
 router = APIRouter()
-Channel = Literal["instagram", "tiktok", "youtube_shorts", "x", "facebook", "email", "blog"]
+Channel = Literal["instagram", "tiktok", "youtube_shorts", "x", "facebook", "email", "blog",
+                  "reddit", "discord", "telegram"]
 assert set(Channel.__args__) == set(CHANNELS)
 
 
@@ -82,9 +83,12 @@ def _item(db, tenant_id, cid) -> ContentItem:
 
 def _review(db, c: ContentItem) -> dict:
     p = db.get(Persona, c.persona_id) if c.persona_id else None
-    return review({"channel": c.channel, "title": c.title, "body": c.body,
-                   "hashtags": c.hashtags, "sponsored": c.sponsored, "assets": c.assets},
-                  _persona_dict(p))
+    rv = review({"channel": c.channel, "title": c.title, "body": c.body,
+                 "hashtags": c.hashtags, "sponsored": c.sponsored, "assets": c.assets},
+                _persona_dict(p))
+    if (c.review or {}).get("target"):  # ADR-165: where a community post goes survives edits
+        rv["target"] = c.review["target"]
+    return rv
 
 
 def _out(db, c) -> ContentOut:
@@ -397,7 +401,10 @@ def post_now(tenant_id: uuid.UUID, cid: uuid.UUID, body: PostIn, writer: TenantW
         raise HTTPException(409, {"code": "checkout_placeholder", "message": "a link in "
                                   "this post is still a PLACEHOLDER: paste the real link first "
                                   "(checkout: Home, Reality test; booking: Steady Ventures)"})
-    if c.status in ("draft", "in_review", "approved"):
+    from .community_preview import COMMUNITY
+    from .community_preview import configured as community_configured
+
+    if c.status in ("draft", "in_review", "approved") and c.channel not in COMMUNITY:
         why = social.missing_media(c.channel, c.assets or [])
         if why:  # refused now, with the reason, not a silent failure later
             raise HTTPException(409, {"code": "needs_media", "message": why})
@@ -424,6 +431,11 @@ def post_now(tenant_id: uuid.UUID, cid: uuid.UUID, body: PostIn, writer: TenantW
     when = body.when or datetime.now(UTC)
     out = schedule(tenant_id, cid, ScheduleIn(scheduled_for=when,
                                               idempotency_key=f"post-{cid}"), writer, db)
+    if c.channel in COMMUNITY:  # ADR-165: posted by Jackson's own Reddit/Discord/Telegram
+        live = community_configured(c.channel)
+        return {**out, "mock": False, "note": None if live else
+                f"{c.channel.title()} isn't connected: the post will fail with the exact "
+                "key to add, and nothing goes out"}
     return {**out, "mock": not social.configured(),
             "note": "MOCK: Upload-Post isn't connected, so nothing really goes out"
             if not social.configured() else None}

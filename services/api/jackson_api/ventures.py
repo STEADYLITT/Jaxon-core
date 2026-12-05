@@ -262,10 +262,15 @@ def _execute(ctx, kind: str, p: dict) -> dict:
         # look and yes, then his Post press.
         return {"content_id": made["id"], "drafted": True, "published": False,
                 "waiting_for": "Steady's look and yes in Preview, then Post"}
-    if kind == "announce":
-        r = community.announce_handler(sub({"platform": p.get("platform"),
-                                            "text": str(p.get("text") or "")}))
-        return dict(r.output)
+    if kind == "announce":  # ADR-165: the announcement waits in Preview, then Post
+        from . import community_preview as CP
+
+        platform, text = p.get("platform"), str(p.get("text") or "").strip()
+        community.check_announcement(platform, text)
+        cid = CP.draft(ctx, (ctx.input or {}).get("_launch_id"), platform, "announce", "",
+                       text, {})
+        return {"platform": platform, "content_id": cid, "drafted": True,
+                "published": False, "waiting_for": CP.WAITING}
     if kind == "community_setup":
         from . import community_factory as F
         return F.setup(ctx, p)

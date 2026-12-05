@@ -10,8 +10,8 @@ community_sync
   invite link (POST /community/telegram/invite).
 community_announce
 - One message to the Discord announcements channel or the Telegram chat. Claims-checked,
-  then a PUBLIC_POST: the owner approves it, or a Launch whose social accounts include
-  "discord"/"telegram" covers it.
+  then a PUBLIC_POST the owner approves. A plan's announcement never comes here: it waits
+  in Preview for Steady's yes on its exact words, then Post (ADR-165).
 """
 
 from .worker_errors import NonRetryableError
@@ -64,17 +64,9 @@ def sync_handler(ctx):
     return TaskResult(out)
 
 
-def announce_handler(ctx):
-    import os
-
-    from .connectors import community as K
+def check_announcement(platform, text: str) -> None:
     from .connectors.claims import check_claims
-    from .models import RunEvent
-    from .policy import Action, Category
-    from .worker import TaskResult
 
-    inp = ctx.input or {}
-    platform, text = inp.get("platform"), str(inp.get("text") or "").strip()
     if platform not in ("discord", "telegram"):
         raise NonRetryableError("platform must be discord or telegram")
     if not text:
@@ -82,6 +74,19 @@ def announce_handler(ctx):
     problems = check_claims(text)
     if problems:
         raise NonRetryableError("the announcement fails the claims check: " + "; ".join(problems))
+
+
+def announce_handler(ctx):
+    import os
+
+    from .connectors import community as K
+    from .models import RunEvent
+    from .policy import Action, Category
+    from .worker import TaskResult
+
+    inp = ctx.input or {}
+    platform, text = inp.get("platform"), str(inp.get("text") or "").strip()
+    check_announcement(platform, text)
     if platform == "discord":
         channel = os.environ.get("DISCORD_ANNOUNCE_CHANNEL_ID")
         if not (K.discord_configured() and channel):

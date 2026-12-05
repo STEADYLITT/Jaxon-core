@@ -11,14 +11,14 @@ from urllib.parse import parse_qsl
 
 import httpx
 import pytest
-from conftest import auth
+from conftest import auth, preview_ok
 from sqlalchemy import select, update
 from test_ventures import idea
 
 from jackson_api import growth as G
 from jackson_api import ventures as V
 from jackson_api.connectors import reddit as R
-from jackson_api.models import Approval, Business, LaunchStep, Task
+from jackson_api.models import Approval, Business, ContentItem, LaunchStep, Task
 from jackson_api.models_ai.mock_provider import MockProvider
 from jackson_api.worker import Worker
 from jackson_api.worker_errors import NonRetryableError
@@ -134,7 +134,21 @@ def test_one_approval_then_rules_first_disclosed_paced_and_tracked(
     assert s[2].status == "skipped" and "No self-promotion" in s[2].result["skipped"]
     # pacing: never twice in the same community within a week
     assert s[3].status == "skipped" and "already posted" in s[3].result["skipped"]
-    assert len(reddit.posts) == 1
+    # ADR-165: the post waits in Preview; nothing reaches Reddit without Steady's yes
+    assert reddit.posts == [] and s[1].result["published"] is False
+    c = owner_db.get(ContentItem, uuid.UUID(s[1].result["content_id"]))
+    assert (c.channel, c.kind, c.status, c.launch_id) == (
+        "reddit", "community_post", "in_review", uuid.UUID(la["id"]))
+    r = client.post(f"/tenants/{world.tenant_a}/content/{c.id}/post", headers=alice, json={})
+    assert r.status_code == 409 and r.json()["detail"]["code"] == "preview_first"
+    assert reddit.posts == []
+    preview_ok(client, world.tenant_a, c.id, alice)
+    r = client.post(f"/tenants/{world.tenant_a}/content/{c.id}/post", headers=alice, json={})
+    assert r.status_code == 202 and r.json()["mock"] is False, r.text
+    w.run_once()
+    owner_db.expire_all()
+    assert owner_db.get(ContentItem, c.id).status == "published"
+    assert len(reddit.posts) == 1 and reddit.posts[0]["title"] == c.title
     body = reddit.posts[0]["text"]
     assert body.endswith("Disclosure: I run Replay Trainer.") and reddit.posts[0]["sr"] == \
         "learnprogramming"
@@ -156,7 +170,7 @@ def test_one_approval_then_rules_first_disclosed_paced_and_tracked(
     assert got[0]["score"] == 41 and got[0]["comments"] == 12 and got[0]["removed"] is False
 
 
-def test_without_reddit_in_the_launch_the_post_waits_for_steady(
+def test_without_reddit_in_the_launch_the_post_still_only_drafts(
         client, world, alice, maker, owner_db, drain, reddit, writer):
     oid = idea(owner_db, world, plan={**PLAN, "steps": PLAN["steps"][:1]})
     la = client.post(f"/tenants/{world.tenant_a}/ideas/{oid}/propose", headers=alice,
@@ -166,9 +180,10 @@ def test_without_reddit_in_the_launch_the_post_waits_for_steady(
     client.post(f"/tenants/{world.tenant_a}/launches/{la['id']}/approve", headers=alice,
                 json=sc)
     Worker(maker, retry_base_seconds=0).run_once()
-    t = owner_db.scalar(select(Task).where(Task.tenant_id == world.tenant_a,
-                                           Task.kind == "venture_step"))
-    assert t.status == "waiting_approval" and reddit.posts == []
+    owner_db.expire_all()
+    st = owner_db.scalar(select(LaunchStep).where(LaunchStep.launch_id == uuid.UUID(la["id"])))
+    # ADR-165: drafted for Preview; posting needs his yes and Post either way
+    assert st.status == "done" and st.result["published"] is False and reddit.posts == []
 
 
 def test_a_mock_model_never_posts(client, world, alice, maker, owner_db, drain, reddit):
