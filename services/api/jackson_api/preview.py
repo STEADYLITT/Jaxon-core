@@ -60,6 +60,23 @@ def has_placeholder(text: str | None) -> bool:
     return any(m.startswith("[") for m in LINK.findall(text or ""))
 
 
+def where(target: dict | None, channel: str, kind: str) -> str | None:
+    """ADR-167: where a community post goes, in plain words (None for other posts)."""
+    t = target or {}
+    if channel == "reddit" and t.get("community"):
+        return f"r/{t['community']}"
+    if channel == "discord":
+        if kind == "announce":
+            return "the Discord announcements channel"
+        return f"#{t.get('channel') or 'general'} on Discord" + (
+            " (pinned)" if kind == "welcome" else "") + (
+            " (every bot run)" if kind == "bot_promo" else "")
+    if channel == "telegram":
+        return "the Telegram chat" + (" (pinned)" if kind == "welcome" else "") + (
+            " (every bot run)" if kind == "bot_promo" else "")
+    return None
+
+
 def approved(c: ContentItem) -> bool:
     """Steady approved this exact text in Preview (and nothing changed since)."""
     pv = (c.review or {}).get("preview") or {}
@@ -136,7 +153,8 @@ def item(c: ContentItem, biz: dict, arts: dict | None = None) -> dict:
     rs = rules(text, trading, c.channel, c.assets or [])
     return {
         "id": str(c.id), "business": name, "title": c.title, "channel": c.channel,
-        "platform": look, "status": c.status, "text": text, "hashtags": list(c.hashtags or []),
+        "platform": look, "where": where((c.review or {}).get("target"), c.channel, c.kind),
+        "status": c.status, "text": text, "hashtags": list(c.hashtags or []),
         "chars": count, "limit": limit, "over_limit": count > limit, "links": links,
         "media_needed": need, "media": media,
         "has_video": any(m["kind"] == "video" for m in media),

@@ -297,3 +297,44 @@ def test_preview_page_approve_edit_reject_desktop_and_phone(client, world, make_
     assert owner_db.get(ContentItem, one).status == "scheduled"  # MOCK: nothing really goes out
     assert owner_db.get(ContentItem, two).status == "rejected"
     assert owner_db.get(ContentItem, clip).status == "in_review"  # not approved, not posted
+
+
+def test_where_a_community_post_goes_is_plain():
+    """ADR-167: Preview names the exact destination of a community post."""
+    from jackson_api.preview import where as W
+
+    assert W({"community": "learnprogramming"}, "reddit", "community_post") == \
+        "r/learnprogramming"
+    assert W({"channel": "welcome"}, "discord", "welcome") == "#welcome on Discord (pinned)"
+    assert W({}, "discord", "announce") == "the Discord announcements channel"
+    assert W({}, "telegram", "bot_promo") == "the Telegram chat (every bot run)"
+    assert W(None, "instagram", "post") is None
+
+
+@pytest.mark.parametrize("where", ["desktop", "phone"])
+def test_preview_shows_where_a_reddit_post_goes(client, world, make_token, owner_db, where):
+    stu = courses_biz(owner_db, world, name="Replay Trainer")
+    bind_tenant(owner_db, world.tenant_a)
+    c = ContentItem(tenant_id=world.tenant_a, business_id=stu, channel="reddit",
+                    kind="community_post", title="How I practise reading charts",
+                    body="Replay one old session a day and write down every decision.\n\n"
+                         "Disclosure: I run Replay Trainer.", hashtags=[], assets=[],
+                    status="in_review", review={"passed": True, "target": {
+                        "community": "learnprogramming", "step_id": ""}})
+    owner_db.add(c)
+    owner_db.commit()
+    h = auth(make_token, world.alice)
+    assert row(client, world, h, c.id)["where"] == "r/learnprogramming"
+    assert row(client, world, h, c.id)["platform"] == "Reddit post"
+    with console(client, world, make_token(world.alice), viewport=SIZES[where]) as (page, errors):
+        page.evaluate("location.hash = 'home'")
+        page.wait_for_selector("#pv44 .pv-line")
+        page.click("#pv44 button")
+        card = f"[data-preview='{c.id}']"
+        page.wait_for_selector(f"{card} .pv-where")
+        assert page.text_content(f"{card} .pv-where") == "Goes to: r/learnprogramming"
+        page.locator(card).scroll_into_view_if_needed()
+        out = OUT.parent / "167-where"
+        out.mkdir(parents=True, exist_ok=True)
+        page.screenshot(path=str(out / f"{where}-reddit-preview.png"), full_page=False)
+        assert errors == [], errors
