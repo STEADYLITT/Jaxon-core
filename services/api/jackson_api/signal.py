@@ -239,12 +239,14 @@ def remind_handler(ctx):
     backend = E.email_backend()
     if backend is None:
         raise NonRetryableError("email isn't connected: set RESEND_API_KEY and RESEND_FROM")
-    ctx.authorize(Action(Category.OUTBOUND_CAMPAIGN, f"invoice reminder to {customer} for "
-                         f"{number} ({_money(amount)}, {late} days late)", channel="email",
-                         target="invoice_reminders"))
     text = (f"Hi {customer},\n\nA friendly reminder that invoice {number} for "
             f"{_money(amount)} was due {late} day(s) ago. If you've already paid, thank you "
             f"and please ignore this.\n\nReply to this email with any question.")
+    # ADR-166: Steady sees the exact email he is saying yes to, every time.
+    ctx.authorize(Action(Category.OUTBOUND_CAMPAIGN, f"invoice reminder to {customer} "
+                         f"<{to}> for {number} ({_money(amount)}, {late} days late)\n"
+                         f"Subject: Reminder: invoice {number}\n\n{text}", channel="email",
+                         target="invoice_reminders", always_ask=True))
     base = os.environ.get("PUBLIC_BASE_URL", "").rstrip("/")
     mid = backend.send(to=to, subject=f"Reminder: invoice {number}", text=text,
                        from_addr=backend.default_from, unsubscribe_url=f"{base}/console",
