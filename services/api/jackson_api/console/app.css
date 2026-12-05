@@ -844,6 +844,7 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 .pv-state.wait { color: var(--gold); }
 .pv-mock { margin: .6rem 0; border-radius: 10px; background: #f4f6f9; color: #14171c;
   padding: .7rem .8rem; max-width: 560px; }
+.pv-where { margin: .2rem 0 .4rem; font-weight: 600; color: var(--cyan); }
 .pv-plat { font: 600 .75rem/1.2 system-ui, sans-serif; color: #5b6573; margin-bottom: .35rem;
   text-transform: uppercase; letter-spacing: .04em; }
 .pv-text { white-space: pre-wrap; overflow-wrap: anywhere; font: .95rem/1.45 system-ui, sans-serif; }

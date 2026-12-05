@@ -91,6 +91,7 @@
     const st = x.held ? "HELD" : x.approved ? "Approved (not posted)" : x.improving ? "Jackson is rewriting…" : "Waiting for your look";
     head.appendChild(mk("span", `pv-state ${x.approved ? "ok" : x.held ? "bad" : "wait"}`, st));
     c.appendChild(head);
+    if (x.where) c.appendChild(mk("p", "pv-where", `Goes to: ${x.where}`)); // ADR-167
     if (x.held) c.appendChild(mk("p", "pwhy", x.held));
     c.appendChild(mock(x.platform, x.text, x.hashtags));
     const facts = mk("dl", "pv-facts");
