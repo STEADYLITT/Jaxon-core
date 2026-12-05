@@ -12,9 +12,10 @@ For every `community_post` step:
 3. The live model writes one value-first post with the rules in front of it. Every post
    ends with a plain disclosure ("Disclosure: I run <business>."). It is claims-checked.
    A MOCK model never posts (Rule Zero).
-4. It is a PUBLIC_POST to "reddit": inside the Launch's social accounts it goes out with no
-   per-post ask; otherwise it waits in the approvals inbox.
-5. Tracking: `growth_track` reads the post back after 1 day and after 7 days (score,
+4. ADR-165: it never goes out by itself. It waits in Preview as a draft; Steady approves
+   those exact words and presses Post, then the publish task posts it (a PUBLIC_POST to
+   "reddit") and queues the tracking reads.
+5. Tracking: `growth_track` reads the post back 1 day and 7 days after it went out (score,
    comments, upvote ratio, removed or not) exactly as Reddit reports it.
 """
 
@@ -66,8 +67,6 @@ def post(ctx, p: dict) -> dict:
     from .connectors.claims import check_claims
     from .models import Business
     from .models_ai import ModelRequest
-    from .policy import Action, Category
-
     if str(p.get("platform") or "reddit") != "reddit":
         raise NonRetryableError("community posts support reddit for now")
     sub = R.sub_name(p.get("community") or "")
@@ -115,16 +114,16 @@ def post(ctx, p: dict) -> dict:
     problems = check_claims(f"{title}\n{body}")
     if problems:
         raise NonRetryableError("the post fails the claims check: " + "; ".join(problems))
-    ctx.authorize(Action(Category.PUBLIC_POST, f"reddit post in r/{sub}: {title[:120]}",
-                         channel="social", target="reddit"))
-    made = rd.submit(sub, title, body)
+    # ADR-165: the post waits in Preview for Steady's yes on these exact words, then his
+    # Post press (the publish task posts it and queues the tracking reads).
+    from . import community_preview as CP
+
     step_id = str((ctx.input or {}).get("_step_id") or "")
-    return {"platform": "reddit", "community": sub, "title": title, "post_id": made["id"],
-            "url": made["url"], "rules_read": len(rules),
-            "_follow_ups": [("growth_track", f"Track r/{sub} post",
-                             {"step_id": step_id, "post_id": made["id"], "check": i},
-                             {"next_attempt_at": datetime.now(UTC) + after})
-                            for i, after in enumerate(TRACK_AFTER) if step_id]}
+    cid = CP.draft(ctx, (ctx.input or {}).get("_launch_id"), "reddit", "community_post",
+                   title, body, {"community": sub, "step_id": step_id})
+    return {"platform": "reddit", "community": sub, "title": title, "content_id": cid,
+            "rules_read": len(rules), "drafted": True, "published": False,
+            "waiting_for": CP.WAITING}
 
 
 def track_handler(ctx):

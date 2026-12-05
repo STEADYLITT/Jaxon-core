@@ -31,6 +31,9 @@ LOOK = {  # channel: (how it shows, character limit, media it needs)
     "x": ("X post", 280, None),
     "email": ("Email", 100_000, None),
     "blog": ("Blog post", 200_000, None),
+    "reddit": ("Reddit post", 40_000, None),  # ADR-165
+    "discord": ("Discord message", 2000, None),
+    "telegram": ("Telegram message", 4096, None),
 }
 LINK = re.compile(r"https?://[^\s)>\]]+|\[[A-Z ]*LINK[^\]]*\]")
 REJECT_KEY = "draft_rejected"

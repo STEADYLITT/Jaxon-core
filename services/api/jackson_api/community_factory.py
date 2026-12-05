@@ -2,15 +2,17 @@
 space Steady created once (Discord server / Telegram group) and runs his own bots there.
 
 - setup: channels and roles (created only if missing, so it's safe to run again) and a
-  pinned welcome. Discord needs DISCORD_BOT_TOKEN + DISCORD_GUILD_ID (the bot with Manage
+  welcome (drafted for Preview, pinned once Steady approves and presses Post). Discord
+  needs DISCORD_BOT_TOKEN + DISCORD_GUILD_ID (the bot with Manage
   Channels / Roles / Messages); Telegram bots can't create groups, so on Telegram setup
   pins the welcome in TELEGRAM_CHAT_ID. A PRODUCTION_CHANGE on channel "community_admin":
   only a Launch that allows community admin covers it.
 - bots, each a scheduled task in the venture's run that stops when the Launch does:
   * promo: Steady's own offer text (claims-checked), labelled as from the community's owner.
   * role_sync: Whop memberships -> Discord/Telegram access (community_sync).
-  Every post is a PUBLIC_POST to that platform: inside the Launch's social accounts it goes
-  out with no per-post ask; otherwise it waits in the approvals inbox.
+  ADR-165: the welcome and every promo wait in Preview for Steady's yes on their exact
+  words (the welcome then goes out on his Post press; the promo bot posts approved words
+  on its schedule and waits on anything new). Each post is still a PUBLIC_POST.
 """
 
 import dataclasses
@@ -43,14 +45,10 @@ def setup(ctx, p: dict) -> dict:
         raise NonRetryableError("the welcome fails the claims check: "
                                 + "; ".join(check_claims(welcome)))
     if platform == "telegram":
-        ctx.authorize(Action(Category.PUBLIC_POST, f"telegram welcome: {welcome[:120]}",
-                             channel="social", target="telegram"))
-        t = K.telegram()
+        K.telegram()  # connected, or one exact ask
         out = {"platform": "telegram", "channels_created": [], "roles_created": []}
         if welcome:
-            mid = t.post(welcome)
-            t.pin(mid)
-            out["welcome_message_id"] = mid
+            out.update(_welcome(ctx, "telegram", welcome, {}))
         return out
     if platform != "discord":
         raise NonRetryableError("platform must be discord or telegram")
@@ -77,12 +75,18 @@ def setup(ctx, p: dict) -> dict:
     if welcome:
         target = "welcome" if "welcome" in have_ch else (channels[0] if channels else None)
         if target and target in have_ch:
-            ctx.authorize(Action(Category.PUBLIC_POST, f"discord welcome: {welcome[:120]}",
-                                 channel="social", target="discord"))
-            mid = d.post(have_ch[target], welcome)
-            d.pin(have_ch[target], mid)
-            out.update(welcome_channel=target, welcome_message_id=mid)
+            out.update(welcome_channel=target,
+                       **_welcome(ctx, "discord", welcome, {"channel": target}))
     return out
+
+
+def _welcome(ctx, platform: str, text: str, target: dict) -> dict:
+    """ADR-165: the welcome waits in Preview; Post pins it once Steady said yes."""
+    from . import community_preview as CP
+
+    cid = CP.draft(ctx, (ctx.input or {}).get("_launch_id"), platform, "welcome", "", text,
+                   target)
+    return {"welcome_content_id": cid, "welcome_waiting_for": CP.WAITING}
 
 
 # --- Bots ----------------------------------------------------------------------------------
@@ -132,6 +136,17 @@ def tick(ctx, p: dict) -> dict:
         text = f"{text}\n\n(Promotion from this community's owner.)"
     else:
         raise NonRetryableError(f"bot must be one of {BOTS}")
+    # ADR-165: the bot only posts words Steady approved in Preview. New or changed words
+    # make one draft there and the bot waits.
+    from . import community_preview as CP
+
+    launch_id = p.get("_launch_id")
+    if not CP.approved_words(ctx, launch_id, platform, "bot_promo", text):
+        target = {"channel": _names(p.get("channel") or "general")[0]
+                  if platform == "discord" else None}
+        cid = CP.draft(ctx, launch_id, platform, "bot_promo", "", text, target)
+        return {"bot": bot, "posted": False, "platform": platform, "content_id": cid,
+                "waiting_for": "Steady's yes on these exact words in Preview"}
     mid = _post(ctx, platform, p.get("channel"), text)
     return {"bot": bot, "posted": True, "platform": platform, "message_id": mid,
             "characters": len(text)}
@@ -156,7 +171,7 @@ def bot_handler(ctx):
                            "its venture's launch is no longer active"})
     p = dict(inp.get("params") or {})
     try:
-        out = tick(ctx, p)
+        out = tick(ctx, {**p, "_launch_id": inp["launch_id"]})
     except NonRetryableError as e:  # recorded; the bot tries again next time
         out = {"bot": p.get("bot"), "posted": False, "error": str(e)[:300]}
     nxt = next_run(int(p.get("hour_utc") or 13), str(p.get("days") or "weekdays") != "daily")

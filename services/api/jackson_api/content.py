@@ -17,6 +17,7 @@ from .worker_errors import NonRetryableError
 LIMITS = {  # characters (body + hashtags), hashtags
     "x": (280, 5), "instagram": (2200, 30), "tiktok": (2200, 30), "youtube_shorts": (5000, 15),
     "facebook": (63206, 30), "email": (100_000, 0), "blog": (200_000, 0),
+    "reddit": (40_000, 0), "discord": (2000, 0), "telegram": (4096, 0),
 }
 AI_DISCLOSURES = ("ai-generated", "#ai", "ai persona", "virtual influencer", "ai character")
 AD_DISCLOSURES = ("#ad", "#sponsored", "paid partnership", "advertisement")
@@ -150,9 +151,8 @@ def publish_handler(ctx):
 
     from sqlalchemy import select
 
-    from .models import ContentItem, Persona, RunEvent
+    from .models import ContentItem, Persona
     from .policy import Action, Category
-    from .worker import TaskResult
 
     cid = uuid.UUID((ctx.input or {})["content_id"])
     with ctx.db_session() as db:
@@ -177,6 +177,8 @@ def publish_handler(ctx):
         if why:
             raise NonRetryableError(why)
         channel = c.channel
+        kind, title, body, target = c.kind, c.title, c.body, dict((c.review or {}).get(
+            "target") or {})
         tags = " ".join("#" + h.lstrip("#") for h in (c.hashtags or []))
         text = f"{c.body}\n\n{tags}".strip()
         assets = list(c.assets or [])
@@ -186,6 +188,13 @@ def publish_handler(ctx):
         db.rollback()
     ctx.authorize(Action(Category.PUBLIC_POST, f"publish content {cid}", channel="social",
                          target=channel))
+    from . import community_preview as CP
+
+    follow_ups = []
+    if channel in CP.COMMUNITY:  # ADR-165: Reddit, Discord, Telegram, approved in Preview
+        res = CP.send(channel, kind, title, body, target)
+        follow_ups = res.pop("follow_ups")
+        return _published(ctx, cid, channel, res, follow_ups)
     from .connectors.social import social_backend
 
     sender = social_backend()
@@ -193,6 +202,13 @@ def publish_handler(ctx):
     # instead of posting twice.
     res = sender.publish(channel, text, assets, idempotency_key=f"content-{cid}",
                          ai_generated=ai_made)
+    return _published(ctx, cid, channel, res, follow_ups)
+
+
+def _published(ctx, cid, channel: str, res: dict, follow_ups: list):
+    from .models import ContentItem, RunEvent
+    from .worker import TaskResult
+
     with ctx.db_session() as db:
         c = db.get(ContentItem, cid)
         c.status, c.external_post_id = "published", res["post_id"][:255]
@@ -202,7 +218,8 @@ def publish_handler(ctx):
                               "connector": res["connector"]}))
         db.commit()
     return TaskResult({"content_id": str(cid), "post_id": res["post_id"], "url": res.get("url"),
-                       "connector": res["connector"], "channel": channel})
+                       "connector": res["connector"], "channel": channel},
+                      follow_ups=follow_ups)
 
 
 def video_handler(ctx):

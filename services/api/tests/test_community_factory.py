@@ -8,14 +8,14 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
-from conftest import auth
+from conftest import auth, preview_ok
 from sqlalchemy import select, update
 from test_ventures import idea
 
 from jackson_api import community_factory as F
 from jackson_api import ventures as V
 from jackson_api.connectors import community as K
-from jackson_api.models import Approval, Launch, LaunchStep, Task
+from jackson_api.models import Approval, ContentItem, Launch, LaunchStep, Task
 from jackson_api.worker import Worker
 
 BOT, GUILD = "MTE" + "d" * 50, "900"
@@ -129,10 +129,10 @@ def test_one_approval_builds_the_server_then_the_bot_runs_on_its_schedule(
     assert s[1].result["roles_created"] == ["Member"]
     names = [c["name"] for c in server.channels]
     assert names.count("general") == 1 and names.count("welcome") == 1
-    welcome = server.messages[0]
-    assert welcome["channel"] == next(c["id"] for c in server.channels
-                                      if c["name"] == "welcome")
-    assert server.pins == [welcome["id"]]
+    # ADR-165: the welcome is a draft in Preview; nothing is posted or pinned yet
+    assert server.messages == [] and server.pins == []
+    wc = owner_db.get(ContentItem, uuid.UUID(s[1].result["welcome_content_id"]))
+    assert (wc.channel, wc.kind, wc.status) == ("discord", "welcome", "in_review")
     assert s[2].status == "done" and s[2].result["bot"] == "promo"
     # no per-post approval inside the launch
     assert owner_db.scalar(select(Approval.id).where(
@@ -146,7 +146,31 @@ def test_one_approval_builds_the_server_then_the_bot_runs_on_its_schedule(
     w.run_once()
     owner_db.expire_all()
     bot = owner_db.get(Task, bot.id)
-    assert bot.status == "succeeded" and bot.output["posted"] is True
+    # its words aren't approved in Preview yet: one draft, nothing posted
+    assert bot.status == "succeeded" and bot.output["posted"] is False, bot.output
+    assert server.messages == []
+    promo_c = owner_db.get(ContentItem, uuid.UUID(bot.output["content_id"]))
+    assert promo_c.kind == "bot_promo" and "Promotion from this community's owner" in \
+        promo_c.body
+    # Steady approves the welcome in Preview and presses Post: it goes out and is pinned
+    preview_ok(client, world.tenant_a, wc.id, alice)
+    r = client.post(f"/tenants/{world.tenant_a}/content/{wc.id}/post", headers=alice, json={})
+    assert r.status_code == 202, r.text
+    w.run_once()
+    welcome = server.messages[0]
+    assert welcome["channel"] == next(c["id"] for c in server.channels
+                                      if c["name"] == "welcome")
+    assert server.pins == [welcome["id"]]
+    # he approves the promo's exact words: the bot's next run posts them
+    preview_ok(client, world.tenant_a, promo_c.id, alice)
+    nxt = owner_db.scalar(select(Task).where(Task.tenant_id == world.tenant_a,
+                                             Task.kind == "community_bot",
+                                             Task.status == "queued"))
+    owner_db.execute(update(Task).where(Task.id == nxt.id).values(next_attempt_at=None))
+    owner_db.commit()
+    w.run_once()
+    owner_db.expire_all()
+    assert owner_db.get(Task, nxt.id).output["posted"] is True
     promo = server.messages[-1]
     assert promo["channel"] == "1" and "Promotion from this community's owner" in \
         promo["content"]
@@ -191,3 +215,51 @@ def test_without_community_admin_the_setup_waits_for_steady(client, world, alice
     assert t.status == "waiting_approval"
     assert [c["name"] for c in server.channels] == ["general", "Voice"]  # nothing changed
 
+
+
+def test_telegram_announcement_and_welcome_wait_in_preview(client, world, alice, maker,
+                                                          owner_db, drain, server):
+    """ADR-165: inside a Launch, nothing reaches Telegram until Steady approves the exact
+    words in Preview and presses Post. Changing the words clears that yes."""
+    plan = {"budget_usd": 0, "days": 30, "steps": [
+        {"kind": "community_setup", "title": "Pin the welcome", "params": {
+            "platform": "telegram", "welcome": "Welcome. Start with the pinned lesson."}},
+        {"kind": "announce", "title": "Open the doors", "params": {
+            "platform": "telegram", "text": "Lesson one is up in the chat."}}]}
+    oid = idea(owner_db, world, plan=plan)
+    la = client.post(f"/tenants/{world.tenant_a}/ideas/{oid}/propose", headers=alice,
+                     json={}).json()
+    a = client.post(f"/tenants/{world.tenant_a}/launches/{la['id']}/approve", headers=alice,
+                    json=la["suggested_scope"])
+    assert a.status_code == 200, a.text
+    w = Worker(maker, retry_base_seconds=0)
+    for _ in range(3):
+        w.run_once()
+    s = _steps(owner_db, la["id"])
+    assert s[1].status == "done" and s[2].status == "done", (s[1].result, s[2].result)
+    assert server.tg == []  # nothing sent
+    wid = uuid.UUID(s[1].result["welcome_content_id"])
+    aid = uuid.UUID(s[2].result["content_id"])
+    ann = owner_db.get(ContentItem, aid)
+    assert (ann.channel, ann.kind, ann.body) == ("telegram", "announce",
+                                                 "Lesson one is up in the chat.")
+    post = lambda cid: client.post(  # noqa: E731
+        f"/tenants/{world.tenant_a}/content/{cid}/post", headers=alice, json={})
+    assert post(aid).json()["detail"]["code"] == "preview_first"
+    # he approves, then edits the words: the yes is gone until he looks again
+    preview_ok(client, world.tenant_a, aid, alice)
+    r = client.post(f"/tenants/{world.tenant_a}/app/preview/{aid}/edit", headers=alice,
+                    json={"text": "Lesson one is up. Say hi in the chat."})
+    assert r.status_code == 200, r.text
+    assert post(aid).json()["detail"]["code"] == "preview_first"
+    preview_ok(client, world.tenant_a, aid, alice)
+    preview_ok(client, world.tenant_a, wid, alice)
+    assert post(aid).status_code == 202 and post(wid).status_code == 202
+    for _ in range(2):
+        w.run_once()
+    sent = [b["text"] for m, b in server.tg if m == "sendMessage"]
+    assert sorted(sent) == ["Lesson one is up. Say hi in the chat.",
+                            "Welcome. Start with the pinned lesson."]
+    assert [m for m, _ in server.tg].count("pinChatMessage") == 1  # only the welcome
+    owner_db.expire_all()
+    assert owner_db.get(ContentItem, aid).status == "published"
