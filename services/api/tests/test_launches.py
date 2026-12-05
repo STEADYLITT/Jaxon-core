@@ -164,22 +164,32 @@ def test_spend_runs_alone_within_caps_and_asks_beyond_them(client, world, alice,
 
 # --- Real handlers inside a launch ----------------------------------------------------------------
 
-def test_reviewed_content_publishes_inside_the_launch_without_a_per_post_approval(
-        client, world, alice, maker, owner_db, drain):
+@pytest.mark.parametrize("looked", [True, False])
+def test_reviewed_content_publishes_inside_the_launch_only_after_preview(
+        client, world, alice, maker, owner_db, drain, looked):
+    from jackson_api.preview import sha
+
     la = make_launch(client, world, alice)
+    body = "Grip it. AI-generated character"
+    review = {"passed": True, "problems": []}
+    if looked:  # ADR-163: the Preview yes for these words; no per-post approval needed
+        review["preview"] = {"hash": sha(body)}
     c = ContentItem(tenant_id=world.tenant_a, business_id=world.biz_a,
                     launch_id=uuid.UUID(la["id"]), channel="instagram", kind="post",
-                    body="Grip it. AI-generated character", status="in_review",
-                    review={"passed": True, "problems": []})
+                    body=body, status="in_review", review=review)
     owner_db.add(c)
     owner_db.commit()
     rid = launch_run(owner_db, world, la["id"], kind="content_publish",
                      input={"content_id": str(c.id)})
     Worker(maker, retry_base_seconds=0).run_once()
     run, tasks = run_state(owner_db, rid)
-    assert run.status == "succeeded", tasks[0].error
     owner_db.expire_all()
     got = owner_db.get(ContentItem, c.id)
+    if not looked:
+        assert run.status == "failed" and "Preview" in (tasks[0].error or "")
+        assert got.status == "in_review"
+        return
+    assert run.status == "succeeded", tasks[0].error
     assert got.status == "published" and got.approved_by is None
 
 

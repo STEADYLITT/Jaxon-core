@@ -236,6 +236,14 @@ def schedule(tenant_id: uuid.UUID, cid: uuid.UUID, body: ScheduleIn, writer: Ten
     c = _item(db, tenant_id, cid)
     if c.status != "approved" or c.approved_by is None:
         raise HTTPException(409, "only approved content can be scheduled")
+    from .preview import approved as previewed
+
+    if not previewed(c):  # ADR-163: scheduling is posting later; same Preview yes first
+        raise HTTPException(409, {"code": "preview_first", "message": "look at it in Preview "
+                                  "and approve these exact words before scheduling"})
+    if c.channel == "email":
+        raise HTTPException(409, {"code": "email_is_yours", "message": "Jackson never sends "
+                                  "email: copy this draft into Instantly yourself"})
     when = body.scheduled_for if body.scheduled_for.tzinfo else \
         body.scheduled_for.replace(tzinfo=UTC)
     try:

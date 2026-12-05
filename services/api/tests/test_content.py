@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 import anthropic
 import httpx2
 import pytest
-from conftest import auth, events, run_state
+from conftest import auth, events, preview_ok, run_state
 from sqlalchemy import text, update
 from sqlalchemy.exc import DBAPIError
 
@@ -122,7 +122,9 @@ def test_viewer_cannot_approve(client, world, alice, make_token):
     assert r.status_code == 403
 
 
-def schedule(client, world, alice, cid, when):
+def schedule(client, world, alice, cid, when, look=True):
+    if look:  # ADR-163: Steady approves the exact words in Preview first
+        preview_ok(client, world.tenant_a, cid, alice)
     return client.post(f"/tenants/{world.tenant_a}/content/{cid}/schedule", headers=alice,
                        json={"scheduled_for": when.isoformat(),
                              "idempotency_key": uuid.uuid4().hex})
@@ -131,7 +133,8 @@ def schedule(client, world, alice, cid, when):
 def test_unapproved_content_cannot_be_scheduled(client, world, alice):
     pid = persona(client, world, alice).json()["id"]
     c = content(client, world, alice, pid)
-    assert schedule(client, world, alice, c["id"], datetime.now(UTC)).status_code == 409
+    assert schedule(client, world, alice, c["id"], datetime.now(UTC),
+                    look=False).status_code == 409
 
 
 def test_scheduled_post_waits_for_its_time_then_publishes(client, world, alice, maker, owner_db,
