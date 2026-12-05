@@ -69,6 +69,8 @@ def research_handler(ctx):
                     lawful_basis="legitimate_interest",
                     notes=f"From Google Maps via Apify: {p.get('address') or ''}"
                           f"{' · ' + p['website'] if p.get('website') else ''}"[:2000],
+                    score_detail={k: p.get(k) for k in (  # ADR-164: listing facts, scored
+                        "category", "address", "website", "rating", "reviews")},
                     dedupe_key=dedupe_key(name, name, None, phone)
                 ).on_conflict_do_nothing(index_elements=["tenant_id", "dedupe_key"]
                                          ).returning(Contact.id)

@@ -71,6 +71,7 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
              tz: str | None = None) -> dict:
     """ADR-104: the Jackson app's Home: top message, KPI tiles, recent activity."""
     from . import marketing as mk
+    from . import pilot
     from .app44 import home as h
     from .leave_running import status as safe_status
     from .overnight import report
@@ -81,6 +82,12 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
     from .say_week import latest as say_latest
     from .whop_sync import status as sales_check
 
+    has_sv = pilot.biz(db, tenant_id) is not None
+    if has_sv and member.role in ("owner", "admin") and pilot.ensure_warm(db, tenant_id):
+        db.commit()  # ADR-164: the warm lead Steady named, once
+        from .db import bind_tenant
+
+        bind_tenant(db, tenant_id)
     return {**h(db, tenant_id), "next": next_action(db, tenant_id),  # ADR-140
             "pick": today(db, tenant_id),  # ADR-146: Jackson's top pick today
             "overnight": report(db, tenant_id, tz=(tz or "")[:64] or None),  # ADR-149
@@ -90,7 +97,8 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
             "pivot": pivot_card(db, tenant_id),  # ADR-158
             "preview": preview_counts(db, tenant_id),  # ADR-161
             "marketing": {"week": mk.this_week(db, tenant_id), "sprint": mk.sprint(db, tenant_id),
-                          "team": mk.team(db, tenant_id)}}  # ADR-162
+                          "team": mk.team(db, tenant_id)} if has_sv else None,  # ADR-162
+            "pilot": pilot.status(db, tenant_id) if has_sv else None}  # ADR-164
 
 
 class PivotDecision(BaseModel):

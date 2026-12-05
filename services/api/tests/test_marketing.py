@@ -157,7 +157,7 @@ def test_week_card_says_what_waits_on_steady(client, world, make_token, owner_db
     whos = [x["who"] for x in w["items"]]
     assert whos[0] == "you" and "jackson" in whos
     assert any("6 Steady Ventures draft(s)" in x["what"] for x in w["items"])
-    assert home["marketing"]["sprint"]["exists"] is True
+    assert home["pilot"]["exists"] is True and home["marketing"]["team"]["deferred"] is True
 
 
 def _shots(page, where, name):
@@ -175,17 +175,11 @@ def test_marketing_cards_on_home_desktop_and_phone(client, world, make_token, ow
         page.wait_for_selector("#wk162 .wk-list li")
         assert "What Jackson would do this week" in page.text_content("#wk162")
         assert "Steady Ventures" in page.text_content("#wk162")
-        page.wait_for_selector("#sp162 .sp-start")
-        assert page.text_content("#sp162 [data-kpi='booked_calls'] .v") == "0"
-        assert "Stop rule" in page.text_content("#sp162")
         assert page.text_content("#tm162 [data-kpi='reps'] .v") == "0"
+        assert "wait until the founder-led pilot closes one paid deal" in page.text_content(
+            "#tm162 .tm-deferred")
         page.locator("#wk162").scroll_into_view_if_needed()
         _shots(page, where, "home")
-        page.click("#sp162 .sp-start")
-        page.wait_for_selector("#ask44[open]:has-text('Start the 14-day plan?')")
-        page.click("#ask44 button.ok")
-        page.wait_for_selector("#toast44:has-text('Started')")
-        page.wait_for_selector("#sp162 .sp-line:has-text('day 1 of 14')")
         page.check("#tm162 input[data-step='booking_link']")
         page.wait_for_selector("#tm162 .tm-count:has-text('1 of 8 done')")
         page.locator("#tm162").scroll_into_view_if_needed()

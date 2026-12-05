@@ -880,3 +880,29 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #tm162 .tm-steps li.done { color: #8a97ab; text-decoration: line-through; }
 #tm162 .tm-steps input { width: 18px; height: 18px; vertical-align: -3px; }
 #plan162 h4 { margin: .8rem 0 .2rem; }
+
+/* ADR-164: founder-led pilot card */
+#pl164 h3 { font-size: .8rem; letter-spacing: .12em; color: #8fd8ff; margin: 0 0 .5rem; }
+#pl164 .pl-line { font-weight: 600; margin: 0 0 .5rem; }
+#pl164 .pl-bar { margin: .4rem 0; }
+#pl164 .pl-bar-k { font-size: .8rem; color: #8a97ab; }
+#pl164 .pl-track { height: 8px; border-radius: 6px; background: rgba(143, 216, 255, .12); overflow: hidden; }
+#pl164 .pl-fill { height: 100%; background: #8fd8ff; }
+#pl164 .pl-stop { border-left: 3px solid #ffd479; padding: 4px 10px; margin: .6rem 0 .2rem; }
+#pl164 .pl-stop.hit { border-color: #ff6b6b; color: #ffb3b3; font-weight: 600; }
+#pl164 .pl-kpi .kpi { position: relative; }
+#pl164 .pl-plus { position: absolute; top: 8px; right: 8px; min-width: 40px; min-height: 32px; border-radius: 8px;
+  border: 1px solid rgba(143, 216, 255, .3); background: transparent; color: #8fd8ff; font-weight: 700; }
+#pl164 .pl-set { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0; }
+#pl164 .pl-set input { flex: 1 1 200px; min-width: 0; padding: 10px; border-radius: 10px; border: 1px solid rgba(143, 216, 255, .25);
+  background: #0d1524; color: #f2f8ff; }
+#pl164 .pv-row { display: flex; flex-wrap: wrap; gap: .5rem; margin: .6rem 0; }
+#pl164 details { margin: .6rem 0; border: 1px solid rgba(143, 216, 255, .12); border-radius: 12px; padding: 8px 12px; }
+#pl164 summary { cursor: pointer; font-weight: 600; min-height: 32px; }
+#pl164 .pl-leads { list-style: none; padding: 0; margin: .4rem 0; }
+#pl164 .pl-lead { border-top: 1px solid rgba(143, 216, 255, .1); padding: .6rem 0; overflow-wrap: anywhere; }
+#pl164 .pl-lead.dnc { opacity: .5; }
+#pl164 .pl-lead-h { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+#pl164 .pl-btns { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .4rem; }
+#pl164 .pl-btns .btn44 { padding: 6px 10px; font-size: .8rem; }
+#tm162.deferred .tm-deferred { border-left: 3px solid #ffd479; padding: 4px 10px; font-weight: 600; }

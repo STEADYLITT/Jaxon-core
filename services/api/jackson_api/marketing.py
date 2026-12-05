@@ -197,7 +197,13 @@ def team(db, tenant_id) -> dict:
         MemoryRecord.tenant_id == tenant_id, MemoryRecord.key.like(f"{TEAM_KEY}%"),
         MemoryRecord.status == "active")).all()}
     steps = [{**s, "done": s["key"] in done} for s in SALES_TEAM]
+    from .pilot import status as pilot_status
+
+    deferred = not pilot_status(db, tenant_id)["paid_deal"]  # ADR-164: reps after a paid deal
     return {"steps": steps, "done": sum(s["done"] for s in steps), "total": len(steps),
+            "deferred": deferred,
+            "deferred_why": "Rep onboarding, commissions and training wait until the "
+                            "founder-led pilot closes one paid deal." if deferred else "",
             "numbers": {"reps": 0, "callers": 0, "leads": 0, "booked_by_reps": 0,
                         "deals": 0, "pilot_sessions": 0},
             "note": "Steady Sales Team hasn't been used yet. These are real zeros. Nothing "
@@ -222,26 +228,31 @@ def tick(db, tenant_id, user_id, key: str, on: bool) -> dict:
 def this_week(db, tenant_id) -> dict:
     """What Jackson would do this week (Steady Ventures first), from the plan and the
     real state. Each item says whether it waits on Steady."""
+    from .pilot import status as pilot_status
+
     s = sprint(db, tenant_id)
-    t = team(db, tenant_id)
+    p = pilot_status(db, tenant_id)
+    t = p["numbers"]["total"]
     items = []
-    if not s["started"]:
-        items.append({"who": "you", "what": "Paste the Atom Labs Studio booking link and your "
-                      "postal address, then press Start on the 14-day plan"})
-    items.append({"who": "you", "what": f"Look at {s['numbers']['drafts_waiting']} Steady "
-                  "Ventures draft(s) in Preview (3 posts, 3 Instantly emails)"
-                  if s["numbers"]["drafts_waiting"] else "Nothing waits in Preview for "
-                  "Steady Ventures"})
+    if not p["city"]:  # ADR-164: the founder-led pilot comes first
+        items.append({"who": "you", "what": "Pick the pilot city on the Steady Ventures "
+                      "pilot card"})
+    if not p["started"]:
+        items.append({"who": "you", "what": "Approve the lead search cost, then press Start "
+                      "on the day you make the first call"})
+    items.append({"who": "you", "what": f"Call 20 to 30 businesses a day with the one-page "
+                  f"script ({t['calls']} calls logged so far)"})
+    for w in p["warm"]:
+        items.append({"who": "you", "what": f"Follow up with {w['name']} (warm lead: "
+                      f"{w['status']})"})
     items += [{"who": "jackson", "what": x} for x in (
-        "Draft the week's posts from the calendar (Mon to Sun) for your look in Preview",
-        "Draft the 3-email Instantly sequence for this week's list (you load it)",
-        "Write one case study each from the tattoo shop and Lana McKenna sites once you send "
-        "the URLs",
-        "Draft the $70 local lead-gen ad test, paused (live only after your yes)",
-        "Sunday: the weekly report with real numbers (posts, emails, replies, calls, paid)")]
-    if t["done"] < t["total"]:
-        items.append({"who": "you", "what": f"Steady Sales Team: {t['done']} of {t['total']} "
-                      "switch-on steps done"})
+        "Keep the lead list scored (public listings only) and mark Do not call right away",
+        "Draft a free branded demo for each prospect who says yes on a call (you send it)",
+        "Track calls, answers, interest, consults, demos and closes: real numbers only",
+        f"Watch the stop rule: {p['stop']}")]
+    if s["numbers"]["drafts_waiting"]:
+        items.append({"who": "you", "what": f"Later: {s['numbers']['drafts_waiting']} "
+                      "Steady Ventures draft(s) wait in Preview (posts and Instantly emails)"})
     return {"title": "What Jackson would do this week", "focus": STEADY_VENTURES["business"],
             "items": items, "order": [p["title"] for p in PLANS]}
 
