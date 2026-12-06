@@ -119,6 +119,19 @@ def enforce(db: Session, task: Task, run: WorkflowRun, action: Action) -> None:
         raise ApprovalRequired(action, d.reason)
 
 
+# ADR-172: an approval shows every word Steady says yes to. The old 5,000-character cut
+# could hide the end of a long email (a week-plan email lists its recipients first).
+MAX_DESCRIPTION = 100_000
+
+
+def approval_text(description: str) -> str:
+    if len(description) <= MAX_DESCRIPTION:
+        return description
+    more = len(description) - MAX_DESCRIPTION
+    return (description[:MAX_DESCRIPTION] + f"\n\n[CUT: {more:,} more characters are not "
+            "shown. Reject this and ask for a shorter version.]")
+
+
 def request_approval(db: Session, task: Task, action: Action, reason: str) -> Approval:
     fp = action.fingerprint(task.id)
     existing = db.scalar(select(Approval).where(Approval.task_id == task.id,
@@ -126,7 +139,7 @@ def request_approval(db: Session, task: Task, action: Action, reason: str) -> Ap
     if existing is not None:
         return existing
     ap = Approval(tenant_id=task.tenant_id, run_id=task.run_id, task_id=task.id,
-                  category=action.category.value, description=action.description[:5000],
+                  category=action.category.value, description=approval_text(action.description),
                   amount_cents=action.amount_cents, fingerprint=fp, reason=reason)
     db.add(ap)
     db.flush()
