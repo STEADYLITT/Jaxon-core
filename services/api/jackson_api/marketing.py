@@ -257,10 +257,14 @@ def this_week(db, tenant_id) -> dict:
             "items": items, "order": [p["title"] for p in PLANS]}
 
 
-def site_html(booking_link: str | None = None, examples: list[str] | None = None) -> str:
+def site_html(booking_link: str | None = None, examples: list[str] | None = None,
+              demos: list[dict] | None = None) -> str:
     """The one-page Steady Ventures offer site, as an unpublished draft. Only Steady's real
-    builds as examples; placeholders are marked until he sends the links."""
+    builds as examples; placeholders are marked until he sends the links. ADR-179: the demos
+    Steady filled in (ADR-177) are listed separately, each labelled DEMO."""
     from html import escape
+
+    from .portfolio import DEMO_LINE
 
     sv = STEADY_VENTURES
     link = booking_link or "#booking-link-placeholder"
@@ -270,6 +274,13 @@ def site_html(booking_link: str | None = None, examples: list[str] | None = None
         f"<section class=o><h2>{escape(o['name'])}</h2><p>{escape(o['what'])}</p>"
         f"<p class=p>{escape(o['price'])}</p></section>" for o in sv["offers"])
     exs = "".join(f"<li>{escape(e)}</li>" for e in ex)
+    shown = [d for d in (demos or []) if d.get("filled")]
+    demo_html = ""
+    if shown:
+        demo_html = ("<h2>Demos</h2><p class=p>" + escape(DEMO_LINE) + "</p><ul>" + "".join(
+            f"<li><b>DEMO</b>: <a href=\"{escape(d['url'])}\" rel=\"nofollow noopener\">"
+            f"{escape(d['name'])}</a>" + (f". {escape(d['what'])}" if d["what"] else "")
+            + "</li>" for d in shown) + "</ul>")
     return f"""<!doctype html><html lang=en><head><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1">
 <meta name=robots content="noindex,nofollow"><title>Steady Ventures</title>
@@ -288,6 +299,7 @@ post.</p>
 <p><a class=b href="{escape(link)}">Book a free 15-minute consult</a></p>
 {offers}
 <h2>Real builds</h2><ul>{exs}</ul>
+{demo_html}
 <p class=p>No contracts to start. We only show work we really did.</p>
 <p><a class=b href="{escape(link)}">Book a free 15-minute consult</a></p>
 </main></body></html>"""
