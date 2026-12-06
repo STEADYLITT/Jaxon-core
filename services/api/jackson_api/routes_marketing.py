@@ -119,3 +119,57 @@ def proposal(tenant_id: uuid.UUID, member: TenantMember, client: str | None = No
     return Response(proposal_md(client, project), media_type="text/markdown; charset=utf-8",
                     headers={"Content-Disposition":
                              'attachment; filename="custom-build-proposal-DRAFT.md"'})
+
+
+class DemoIn(BaseModel):
+    name: str = Field(max_length=200)
+    url: str = Field(max_length=400)
+    what: str = Field(default="", max_length=400)
+
+
+@router.get("/tenants/{tenant_id}/app/marketing/portfolio")
+def portfolio(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-177: the four demo slots Steady fills in. Every card says DEMO."""
+    from . import portfolio as pf
+
+    return {"slots": pf.slots(db, tenant_id), "demo_line": pf.DEMO_LINE}
+
+
+@router.put("/tenants/{tenant_id}/app/marketing/portfolio/{slot}")
+def portfolio_save(tenant_id: uuid.UUID, slot: int, body: DemoIn, writer: TenantWriter,
+                   db: DB) -> dict:
+    from . import portfolio as pf
+
+    try:
+        out = pf.save(db, tenant_id, writer.user_id, slot, body.name, body.url, body.what)
+    except KeyError:
+        raise HTTPException(404, "no such slot") from None
+    except pf.Refused as e:
+        raise HTTPException(422, {"code": "not_a_demo", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "marketing.demo_saved", "Tenant", tenant_id,
+          slot=slot)
+    db.commit()
+    return {"slots": out}
+
+
+@router.delete("/tenants/{tenant_id}/app/marketing/portfolio/{slot}")
+def portfolio_clear(tenant_id: uuid.UUID, slot: int, writer: TenantWriter, db: DB) -> dict:
+    from . import portfolio as pf
+
+    try:
+        out = pf.clear(db, tenant_id, slot)
+    except KeyError:
+        raise HTTPException(404, "no such slot") from None
+    db.commit()
+    return {"slots": out}
+
+
+@router.get("/tenants/{tenant_id}/app/marketing/portfolio.html")
+def portfolio_page(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> Response:
+    from . import portfolio as pf
+
+    return Response(pf.page_html(pf.slots(db, tenant_id)),
+                    media_type="text/html; charset=utf-8",
+                    headers={"Content-Disposition":
+                             'attachment; filename="steady-ventures-demos-DRAFT.html"',
+                             "X-Robots-Tag": "noindex"})
