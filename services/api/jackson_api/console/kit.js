@@ -61,6 +61,32 @@
     return s;
   }
 
+  // ADR-176: the custom-build scope and proposal ([PRICE] stays for Steady)
+  function proposalSection() {
+    const s = el("div", "kt-proposal");
+    s.appendChild(el("h4", "", "Custom build: scope and proposal"));
+    s.appendChild(el("p", "meta", "A draft you fill in and send yourself. Every amount says [PRICE] until you write it."));
+    const who = document.createElement("input");
+    who.className = "kt-client"; who.placeholder = "Client name (optional)"; who.maxLength = 120;
+    who.setAttribute("aria-label", "Client name");
+    const what = document.createElement("input");
+    what.className = "kt-project"; what.placeholder = "Project (optional)"; what.maxLength = 120;
+    what.setAttribute("aria-label", "Project");
+    s.appendChild(who); s.appendChild(what);
+    const row = el("div", "pv-row");
+    const dl = el("button", "btn44 ghost kt-proposal-dl", "Download the proposal");
+    dl.addEventListener("click", () => {
+      const q = new URLSearchParams();
+      if (who.value.trim()) q.set("client", who.value.trim());
+      if (what.value.trim()) q.set("project", what.value.trim());
+      const qs = q.toString();
+      download(`/app/marketing/proposal.md${qs ? `?${qs}` : ""}`, "custom-build-proposal-DRAFT.md", "text/markdown");
+    });
+    row.appendChild(dl);
+    s.appendChild(row);
+    return s;
+  }
+
   window.kitCard = function (reload) {
     const c = el("section", "c44 kt175");
     c.id = "kt175";
@@ -71,6 +97,7 @@
     api("/app/marketing/tests").then((t) => {
       body.textContent = "";
       body.appendChild(testsSection(t, reload));
+      body.appendChild(proposalSection());
     }).catch((e) => { body.textContent = `Couldn't load the kit: ${e.message}`; });
     return c;
   };

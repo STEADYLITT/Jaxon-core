@@ -108,3 +108,14 @@ def tests_md(tenant_id: uuid.UUID, member: TenantMember) -> Response:
     return Response(plan_md(), media_type="text/markdown; charset=utf-8",
                     headers={"Content-Disposition":
                              'attachment; filename="steady-ventures-ad-tests-DRAFT.md"'})
+
+
+@router.get("/tenants/{tenant_id}/app/marketing/proposal.md")
+def proposal(tenant_id: uuid.UUID, member: TenantMember, client: str | None = None,
+             project: str | None = None) -> Response:
+    """ADR-176: the custom-build scope and proposal, a draft with [PRICE] left for Steady."""
+    from .proposal import proposal_md
+
+    return Response(proposal_md(client, project), media_type="text/markdown; charset=utf-8",
+                    headers={"Content-Disposition":
+                             'attachment; filename="custom-build-proposal-DRAFT.md"'})
