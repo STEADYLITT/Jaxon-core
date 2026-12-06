@@ -1,0 +1,77 @@
+// ADR-175: the Steady Ventures sales kit on Home. Drafts only: ad test plans per offer.
+// Nothing here launches an ad, posts, sends or charges anyone.
+(function () {
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  async function download(path, name, type) {
+    try {
+      const r = await fetch(`/tenants/${encodeURIComponent(state.tenant)}${path}`,
+        { headers: { Authorization: `Bearer ${await bearer()}` } });
+      if (!r.ok) throw new Error(String(r.status));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([await r.text()], { type }));
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      window.toast44("Downloaded. It's a draft; nothing is published.");
+    } catch (e) { window.toast44(`Couldn't download: ${e.message}`, "err"); }
+  }
+
+  function testsSection(t, reload) {
+    const s = el("div", "kt-tests");
+    s.appendChild(el("h4", "", "Ad tests per offer (Wojo-style)"));
+    s.appendChild(el("p", "meta", `${t.note} Rule: ${t.plans[0].test.kill}`));
+    const k = el("div", "kpi44");
+    [["drafts_in_preview", "creatives in Preview"], ["launched", "tests launched"],
+      ["spent_usd", "spent ($)"]].forEach(([key, label]) => {
+      const x = el("div", "kpi"); x.dataset.kpi = key;
+      x.appendChild(el("span", "v", String(t.counts[key])));
+      x.appendChild(el("span", "k", label));
+      k.appendChild(x);
+    });
+    s.appendChild(k);
+    const ol = el("ol", "kt-offers");
+    t.plans.forEach((p) => {
+      const li = el("li", "");
+      li.dataset.offer = p.key;
+      li.appendChild(el("b", "", p.offer + (p.pilot ? " (test first)" : "")));
+      li.appendChild(el("p", "meta", `${p.creatives.length} creatives · $${p.test.budget_usd} test, paused · ${p.price}`));
+      ol.appendChild(li);
+    });
+    s.appendChild(ol);
+    const row = el("div", "pv-row");
+    const prep = el("button", "btn44 kt-prepare", "Put round 1 in Preview");
+    prep.addEventListener("click", async () => {
+      try {
+        const r = await api("/app/marketing/tests/prepare", { method: "POST", body: "{}" });
+        window.toast44(r.drafts_added ? `${r.drafts_added} held drafts in Preview.` : "Already in Preview.");
+        reload();
+      } catch (e) { window.toast44(`Couldn't prepare: ${e.message}`, "err"); }
+    });
+    row.appendChild(prep);
+    const dl = el("button", "btn44 ghost kt-tests-dl", "Download the test plans");
+    dl.addEventListener("click", () => download("/app/marketing/tests.md",
+      "steady-ventures-ad-tests-DRAFT.md", "text/markdown"));
+    row.appendChild(dl);
+    s.appendChild(row);
+    return s;
+  }
+
+  window.kitCard = function (reload) {
+    const c = el("section", "c44 kt175");
+    c.id = "kt175";
+    c.appendChild(el("h3", "", "STEADY VENTURES SALES KIT (DRAFTS)"));
+    const body = el("div", "kt-body");
+    body.appendChild(el("p", "meta", "Loading…"));
+    c.appendChild(body);
+    api("/app/marketing/tests").then((t) => {
+      body.textContent = "";
+      body.appendChild(testsSection(t, reload));
+    }).catch((e) => { body.textContent = `Couldn't load the kit: ${e.message}`; });
+    return c;
+  };
+})();

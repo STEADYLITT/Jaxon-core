@@ -882,6 +882,14 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #tm162 .tm-steps input { width: 18px; height: 18px; vertical-align: -3px; }
 #plan162 h4 { margin: .8rem 0 .2rem; }
 
+/* ADR-175: Steady Ventures sales kit */
+#kt175 h3 { font-size: .8rem; letter-spacing: .12em; color: #8fd8ff; margin: 0 0 .5rem; }
+#kt175 h4 { margin: .6rem 0 .3rem; }
+#kt175 .kt-offers { margin: .4rem 0; padding-left: 1.2rem; }
+#kt175 .kt-offers li { margin: .35rem 0; overflow-wrap: anywhere; }
+#kt175 .kt-offers p { margin: .1rem 0 0; }
+#kt175 .pv-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .6rem; }
+
 /* ADR-164: founder-led pilot card */
 #pl164 h3 { font-size: .8rem; letter-spacing: .12em; color: #8fd8ff; margin: 0 0 .5rem; }
 #pl164 .pl-line { font-weight: 600; margin: 0 0 .5rem; }
