@@ -129,18 +129,22 @@ S_KINDS = ("hot_lead", "angry_customer", "invoice_late_30", "weird_payment",
            "refund_over_limit", "ai_credits_low")
 
 
+REASON = "Charged twice for the same course. " + "I have the two bank lines to show it. " * 6
+
+
 def test_a_refund_always_asks_steady_then_is_marked_approved(client, world, alice, maker,
                                                             owner_db, drain):
     t = world.tenant_a
     rr = client.post(f"/tenants/{t}/refunds", headers=alice, json={
         "business_id": str(world.biz_a), "customer": "Sam", "amount_cents": 1500,
-        "reason": "duplicate order"}).json()
+        "reason": REASON}).json()
     w = _scan(client, world, alice, maker)
     w.run_once()  # the Refund Desk
     owner_db.expire_all()
     ap = owner_db.scalar(select(Approval).where(Approval.tenant_id == t,
                                                 Approval.category == "payment"))
     assert ap is not None and ap.status == "pending" and "refund $15.00 to Sam" in ap.description
+    assert f"Reason:\n{REASON}" in ap.description  # ADR-170: every word of the reason
     assert "refund_over_limit" not in _interrupts(owner_db, t)  # under the limit
     d = client.post(f"/tenants/{t}/approvals/{ap.id}/decision", headers=alice,
                     json={"decision": "approve"})
