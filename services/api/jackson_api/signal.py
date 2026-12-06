@@ -273,8 +273,12 @@ def refund_handler(ctx):
             return TaskResult({"skipped": "refund request is no longer open"})
         who, amount, reason = rr.customer, rr.amount_cents, rr.reason
         db.rollback()
-    ctx.authorize(Action(Category.PAYMENT, f"refund {_money(amount)} to {who}: "
-                         f"{reason[:200]}", amount))
+    # ADR-170: the approval shows the whole reason and what happens on yes
+    ctx.authorize(Action(Category.PAYMENT, f"refund {_money(amount)} to {who}\n\n"
+                         f"Reason:\n{reason or '(none given)'}\n\n"
+                         "On your yes this is only marked approved; you issue the money "
+                         "where the payment was taken.", amount,
+                         always_ask=True))
     with ctx.db_session() as db:
         rr = db.get(RefundRequest, rid)
         rr.status, rr.updated_at = "approved", datetime.now(UTC)
