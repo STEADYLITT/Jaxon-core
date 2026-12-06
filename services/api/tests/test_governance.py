@@ -187,6 +187,28 @@ def test_public_post_needs_approval_even_at_level_3(
     assert run.status == "succeeded" and tasks[0].output == {"posted": "draft-id-123"}
 
 
+def test_a_long_approval_keeps_every_word(client, world, alice, maker, drain):
+    # ADR-172: a week-plan email lists its recipients first; the email itself must not be cut
+    to = "\n".join(f"- member {i} <member{i}@example.com>" for i in range(300))
+    body = "Hi, the live class moves to 7pm. Bring one chart you marked up."
+    run_id = start(client, world, alice)
+
+    def mail(ctx):
+        ctx.authorize(Action(Category.OUTBOUND_CAMPAIGN, f"email to 300 members\n{to}\n\n{body}"))
+        return TaskResult({"sent": False})
+
+    fast_worker(maker, {"plan": mail}).run_once()
+    [ap] = pending(client, world, alice, run_id)
+    assert len(ap["description"]) > 5000 and ap["description"].endswith(body)
+
+
+def test_an_approval_over_the_limit_says_it_was_cut():
+    from jackson_api.governance import MAX_DESCRIPTION, approval_text
+
+    out = approval_text("x" * (MAX_DESCRIPTION + 12))
+    assert out.startswith("x" * 100) and "[CUT: 12 more characters" in out
+
+
 def test_live_trade_is_denied_and_creates_no_approval(
         client, world, alice, maker, owner_db, drain):
     set_level(client, world, alice, 3)
