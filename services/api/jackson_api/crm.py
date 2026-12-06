@@ -302,12 +302,12 @@ def send_handler(ctx):
         k = db.get(OutreachCampaign, cid)
         if k is None or k.tenant_id != ctx.tenant_id:
             raise NonRetryableError("campaign not found")
+        # ADR-168: only Steady's approve press, after he reviewed the prepared messages,
+        # sends a campaign. A Launch naming the list is not enough (the DB trigger agrees).
         person_approved = k.status in ("approved", "sending") and k.approved_by is not None
-        # Phase 21: a prepared campaign inside a Launch approval that names its list may be
-        # sent without a per-campaign approval (policy + DB trigger check the scope).
-        launch_ok = k.launch_id is not None and k.status in ("prepared", "approved", "sending")
-        if not (person_approved or launch_ok):
-            raise NonRetryableError(f"campaign is {k.status}, not approved")
+        if not person_approved:
+            raise NonRetryableError(f"campaign is {k.status}: not sent until you review its "
+                                    "messages and press approve")
         channel, limit, target = k.channel, k.daily_limit, (k.audience or {}).get("list")
         launch_id, sender_name, sender_email = k.launch_id, k.sender_name, k.sender_email
         db.rollback()

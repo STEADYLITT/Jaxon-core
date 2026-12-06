@@ -13,7 +13,7 @@ import pytest
 from conftest import auth, run_state
 from sqlalchemy import select
 from test_crm import approve, campaign, new_tenant_contacts, prepare
-from test_launches import launch_run, make_launch
+from test_launches import make_launch
 
 from jackson_api.connectors import email
 from jackson_api.connectors.email import ResendSender, verify_webhook
@@ -204,10 +204,12 @@ def launch_campaign_send(client, world, alice, maker, owner_db):
     client.post(f"/tenants/{world.tenant_a}/campaigns/{k['id']}/prepare", headers=alice,
                 json={"idempotency_key": uuid.uuid4().hex})
     Worker(maker, retry_base_seconds=0).run_once()
-    rid = launch_run(owner_db, world, la["id"], kind="outreach_send",
-                     input={"campaign_id": k["id"]})
+    # ADR-168: Steady reviews the prepared messages and presses approve, even in a Launch
+    r = client.post(f"/tenants/{world.tenant_a}/campaigns/{k['id']}/approve", headers=alice,
+                    json={"idempotency_key": uuid.uuid4().hex})
+    assert r.status_code == 202, r.text
     Worker(maker, retry_base_seconds=0).run_once()
-    run, tasks = run_state(owner_db, rid)
+    run, tasks = run_state(owner_db, r.json()["run_id"])
     assert run.status == "succeeded", tasks[0].error
     return la, k
 

@@ -215,7 +215,7 @@ def test_content_outside_the_launch_scope_is_refused_by_the_database(client, wor
         db.execute(update(ContentItem).where(ContentItem.id == c.id).values(status="published"))
 
 
-def test_campaign_to_the_named_list_sends_inside_the_launch(client, world, alice, maker,
+def test_a_launch_campaign_still_waits_for_the_approve_press(client, world, alice, maker,
                                                             owner_db, drain, monkeypatch):
     monkeypatch.setenv("UNSUBSCRIBE_SECRET", "s" * 40)
     la = make_launch(client, world, alice)
@@ -237,11 +237,25 @@ def test_campaign_to_the_named_list_sends_inside_the_launch(client, world, alice
     rid = launch_run(owner_db, world, la["id"], kind="outreach_send",
                      input={"campaign_id": k["id"]})
     Worker(maker, retry_base_seconds=0).run_once()
+    # ADR-168: the Launch names the list, but nothing goes out without the approve press
     run, tasks = run_state(owner_db, rid)
-    assert run.status == "succeeded", tasks[0].error
-    assert tasks[0].output["sent"] == 1
+    assert tasks[0].status == "failed" and "press approve" in tasks[0].error
     got = client.get(f"/tenants/{world.tenant_a}/campaigns/{k['id']}", headers=alice).json()
-    assert got["approved_by"] is None and got["status"] == "completed"
+    assert got["status"] == "prepared" and got["counts"].get("sent") is None
+    # the database refuses it too
+    from jackson_api.models import OutreachCampaign
+
+    with pytest.raises(DBAPIError, match="ck_campaign_needs_approval"):
+        owner_db.execute(update(OutreachCampaign).where(
+            OutreachCampaign.id == uuid.UUID(k["id"])).values(status="sending"))
+    owner_db.rollback()
+    # Steady reviews the messages and presses approve: now it sends
+    r = client.post(f"/tenants/{world.tenant_a}/campaigns/{k['id']}/approve", headers=alice,
+                    json={"idempotency_key": uuid.uuid4().hex})
+    assert r.status_code == 202, r.text
+    Worker(maker, retry_base_seconds=0).run_once()
+    got = client.get(f"/tenants/{world.tenant_a}/campaigns/{k['id']}", headers=alice).json()
+    assert got["status"] == "completed" and got["counts"]["sent"] == 1
 
 
 # --- Auto-pause and kill rules --------------------------------------------------------------------
