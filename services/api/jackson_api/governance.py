@@ -132,6 +132,15 @@ def approval_text(description: str) -> str:
             "shown. Reject this and ask for a shorter version.]")
 
 
+def headline(text: str, limit: int = 140) -> str:
+    """ADR-174: an approval named in one line (its first line), for summaries. The approval
+    itself keeps every word (ADR-172)."""
+    lines = [ln.strip() for ln in (text or "").splitlines() if ln.strip()]
+    first = lines[0] if lines else ""
+    cut = first if len(first) <= limit else first[:limit - 1].rstrip()
+    return cut + ("…" if len(first) > limit or len(lines) > 1 else "")
+
+
 def request_approval(db: Session, task: Task, action: Action, reason: str) -> Approval:
     fp = action.fingerprint(task.id)
     existing = db.scalar(select(Approval).where(Approval.task_id == task.id,

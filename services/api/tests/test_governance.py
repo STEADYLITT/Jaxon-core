@@ -209,6 +209,14 @@ def test_an_approval_over_the_limit_says_it_was_cut():
     assert out.startswith("x" * 100) and "[CUT: 12 more characters" in out
 
 
+def test_summaries_name_an_approval_by_its_first_line():
+    from jackson_api.governance import headline
+
+    assert headline("refund $15.00 to Sam") == "refund $15.00 to Sam"
+    assert headline("email to 300 members\n- a <a@x.io>\n\nHi") == "email to 300 members…"
+    assert headline("y" * 200, 90) == "y" * 89 + "…"
+
+
 def test_live_trade_is_denied_and_creates_no_approval(
         client, world, alice, maker, owner_db, drain):
     set_level(client, world, alice, 3)

@@ -117,7 +117,9 @@ def _approved(db, run) -> str | None:
     ap = db.scalar(select(Approval).where(Approval.run_id == run.id,
                                           Approval.status == "approved").limit(1))
     if ap is not None:
-        return f"approval: {ap.description[:120]}"
+        from .governance import headline
+
+        return f"approval: {headline(ap.description, 120)}"  # ADR-174
     return None
 
 
