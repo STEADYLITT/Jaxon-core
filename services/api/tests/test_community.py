@@ -130,20 +130,22 @@ def test_telegram_invite_only_for_paying_members(client, world, alice, owner_db,
 def test_announcement_needs_approval_and_passes_claims(client, world, alice, maker,
                                                        owner_db, drain, live):
     url = f"/tenants/{world.tenant_a}/community/announce"
-    r = client.post(url, headers=alice, json={"platform": "discord", "text": "Live class at 7pm",
+    long = "Live class at 7pm." + " Bring one chart you marked up this week." * 5
+    r = client.post(url, headers=alice, json={"platform": "discord", "text": long,
                                               "idempotency_key": uuid.uuid4().hex})
     w = Worker(maker, retry_base_seconds=0)
     w.run_once()
     assert not [c for c in live.calls if c.url.path.endswith("/messages")]
     ap = owner_db.scalar(select(Approval).where(Approval.run_id == uuid.UUID(r.json()["run_id"])))
     assert ap.category == "public_post"
+    assert ap.description == f"discord announcement:\n\n{long}"  # ADR-169: every word
     client.post(f"/tenants/{world.tenant_a}/approvals/{ap.id}/decision", headers=alice,
                 json={"decision": "approve"})
     w.run_once()
     run, tasks = run_state(owner_db, r.json()["run_id"])
     assert run.status == "succeeded", tasks[0].error
     assert json.loads([c for c in live.calls if c.url.path.endswith("/messages")][0].content) \
-        == {"content": "Live class at 7pm"}
+        == {"content": long}
     bad = client.post(url, headers=alice, json={"platform": "telegram",
                                                 "text": "Guaranteed profit every week",
                                                 "idempotency_key": uuid.uuid4().hex})

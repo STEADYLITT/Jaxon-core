@@ -94,8 +94,9 @@ def announce_handler(ctx):
                                     "DISCORD_MEMBER_ROLE_ID and DISCORD_ANNOUNCE_CHANNEL_ID")
     elif not K.telegram_configured():
         raise NonRetryableError("set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID")
-    ctx.authorize(Action(Category.PUBLIC_POST, f"{platform} announcement: {text[:120]}",
-                         channel="social", target=platform))
+    # ADR-169: the approval shows every word, and it always asks
+    ctx.authorize(Action(Category.PUBLIC_POST, f"{platform} announcement:\n\n{text}",
+                         channel="social", target=platform, always_ask=True))
     msg_id = (K.discord().post(channel, text) if platform == "discord"
               else K.telegram().post(text))
     out = {"platform": platform, "message_id": msg_id, "characters": len(text)}
