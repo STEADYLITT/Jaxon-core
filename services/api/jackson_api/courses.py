@@ -388,12 +388,17 @@ def publish_handler(ctx):
         if c.mode == "mock":
             raise NonRetryableError("this course was drafted by the MOCK model: rebuild it with "
                                     "ANTHROPIC_API_KEY before publishing")
-        title, platform = c.title, dict(c.platform_files)
+        title, platform, price = c.title, dict(c.platform_files), c.price
         url = checkout_url(db, ctx.tenant_id, c.id)
         sales = {k: with_checkout(v, url) for k, v in c.sales_files.items()}
         db.rollback()
-    ctx.authorize(Action(Category.PRODUCTION_CHANGE, f"publish course '{title[:80]}' "
-                         "(student platform + sales page)", channel="site_publish"))
+    # ADR-171: the approval names the price and the checkout link buyers will get
+    buy = url if url and url.startswith("https://") else \
+        "none yet: the sales page shows no buy button"
+    ctx.authorize(Action(Category.PRODUCTION_CHANGE,
+                         f"publish course '{title}' (student platform + sales page)\n\n"
+                         f"Price: {price or 'not set'}\nCheckout link: {buy}\n"
+                         f"Pages: {', '.join(sorted(sales))}", channel="site_publish"))
     h = hosting.host()
     slug = f"{title[:40]}-{str(cid)[:6]}"
     site = h.publish(hosting.site_name(f"{slug}-learn"), platform)

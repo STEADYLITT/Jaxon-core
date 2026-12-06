@@ -302,6 +302,9 @@ def test_publishing_always_waits_for_owner_approval(client, world, alice, maker,
     [ap] = [a for a in client.get(f"/tenants/{world.tenant_a}/approvals?status=pending",
                                   headers=alice).json() if a["run_id"] == run_id]
     assert ap["category"] == "production_change"
+    # ADR-171: it names the product and the price buyers will see
+    assert f"publish Shopify product '{prod['title']}' at $" in ap["description"]
+    assert "visible and buyable in your store" in ap["description"]
     client.post(f"/tenants/{world.tenant_a}/approvals/{ap['id']}/decision",
                 json={"decision": "approve"}, headers=alice)
     w.run_once()

@@ -413,7 +413,8 @@ def launch_handler(ctx):
                                 f"{rec['name']} = {rec['value']} and launch again")
     # Going live is a production change: ALWAYS needs the owner's approval.
     ctx.authorize(Action(Category.PRODUCTION_CHANGE,
-                         f"launch site {sid} version {number} on {domain}",
+                         f"launch site version {number} on https://{domain}\n\n"
+                         f"Pages going live: {', '.join(sorted(files)) or 'none'}",
                          channel="site_publish"))
     from .connectors.hosting import host as hosting_host
     host = hosting_host()  # Netlify when NETLIFY_AUTH_TOKEN is set, else a labeled MOCK

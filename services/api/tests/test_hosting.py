@@ -103,6 +103,10 @@ def test_approved_site_launch_publishes_on_netlify(client, world, alice, maker, 
     w = Worker(maker, retry_base_seconds=0)
     w.run_once()
     assert live.deploys == []  # nothing published before approval
+    [ap] = [a for a in client.get(f"/tenants/{world.tenant_a}/approvals?status=pending",
+                                  headers=alice).json() if a["run_id"] == run_id]
+    assert "on https://cswtrades.example.com" in ap["description"]  # ADR-171
+    assert "index.html" in ap["description"].split("Pages going live:")[1]
     approve_pending(client, world, alice, run_id)
     w.run_once()
     run, tasks = run_state(owner_db, run_id)
@@ -138,6 +142,9 @@ def test_course_publish_needs_approval_then_both_sites_go_live(client, world, al
     w.run_once()
     ap = owner_db.scalar(select(Approval).where(Approval.run_id == uuid.UUID(r.json()["run_id"])))
     assert ap.category == "production_change" and live.deploys == []
+    # ADR-171: the approval names the price and says there is no checkout link yet
+    assert "publish course 'AI for Traders'" in ap.description
+    assert "Checkout link: none yet" in ap.description and "Pages: " in ap.description
     client.post(f"/tenants/{world.tenant_a}/approvals/{ap.id}/decision", headers=alice,
                 json={"decision": "approve"})
     w.run_once()

@@ -87,11 +87,16 @@ class ShopHandle:
             if row is None or row.tenant_id != self.tenant_id:
                 raise NonRetryableError("product not found")
             ext = row.external_id
+            title, cents, handle = row.title, row.price_cents, row.handle
             db.rollback()
         # Needs an approval on file (production_change is in ALWAYS_APPROVE), or an active
-        # Launch approval that allows Shopify publishing (phase 21).
+        # Launch approval that allows Shopify publishing (phase 21). ADR-171: it names what
+        # goes live and the price buyers will see.
+        price = f"${cents / 100:,.2f}" if cents is not None else "no price set"
         self.w._authorize(self.task_id, Action(
-            Category.PRODUCTION_CHANGE, f"publish shopify product {ext}",
+            Category.PRODUCTION_CHANGE,
+            f"publish Shopify product '{title}' at {price} (handle: {handle or 'none'}, "
+            f"id {ext})\n\nIt becomes visible and buyable in your store.",
             channel="shopify_publish"))
         res = self.backend.set_status(ext, "ACTIVE")
         with self.w.maker() as db:
