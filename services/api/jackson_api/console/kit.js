@@ -87,6 +87,51 @@
     return s;
   }
 
+  // ADR-177: four Base44 demos, each labelled DEMO. Steady fills them in; nothing invented.
+  function field(cls, ph, val, max) {
+    const i = document.createElement("input");
+    i.type = "text"; i.className = cls; i.placeholder = ph; i.value = val || ""; i.maxLength = max;
+    i.setAttribute("aria-label", ph);
+    return i;
+  }
+
+  function portfolioSection(p) {
+    const s = el("div", "kt-portfolio");
+    s.appendChild(el("h4", "", "Portfolio: four demos"));
+    const filled = p.slots.filter((x) => x.filled).length;
+    const count = el("p", "meta kt-demo-count", `${filled} of ${p.slots.length} demos filled in. Every card says DEMO: "${p.demo_line}"`);
+    s.appendChild(count);
+    const ol = el("ol", "kt-demos");
+    p.slots.forEach((d) => {
+      const li = el("li", d.filled ? "filled" : "");
+      li.dataset.slot = String(d.slot);
+      const name = field("kt-demo-name", `Demo ${d.slot} name`, d.name, 80);
+      const url = field("kt-demo-url", "https:// link to the demo", d.url, 300);
+      const what = field("kt-demo-what", "What it shows (one line, no results)", d.what, 200);
+      li.appendChild(name); li.appendChild(url); li.appendChild(what);
+      const save = el("button", "btn44 ghost kt-demo-save", "Save");
+      save.addEventListener("click", async () => {
+        try {
+          const r = await api(`/app/marketing/portfolio/${d.slot}`, { method: "PUT",
+            body: JSON.stringify({ name: name.value, url: url.value, what: what.value }) });
+          li.classList.add("filled");
+          count.textContent = `${r.slots.filter((x) => x.filled).length} of ${r.slots.length} demos filled in. Every card says DEMO: "${p.demo_line}"`;
+          window.toast44(`Demo ${d.slot} saved.`);
+        } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+      });
+      li.appendChild(save);
+      ol.appendChild(li);
+    });
+    s.appendChild(ol);
+    const row = el("div", "pv-row");
+    const dl = el("button", "btn44 ghost kt-portfolio-dl", "Download the demos page");
+    dl.addEventListener("click", () => download("/app/marketing/portfolio.html",
+      "steady-ventures-demos-DRAFT.html", "text/html"));
+    row.appendChild(dl);
+    s.appendChild(row);
+    return s;
+  }
+
   window.kitCard = function (reload) {
     const c = el("section", "c44 kt175");
     c.id = "kt175";
@@ -98,6 +143,7 @@
       body.textContent = "";
       body.appendChild(testsSection(t, reload));
       body.appendChild(proposalSection());
+      return api("/app/marketing/portfolio").then((p) => body.appendChild(portfolioSection(p)));
     }).catch((e) => { body.textContent = `Couldn't load the kit: ${e.message}`; });
     return c;
   };
