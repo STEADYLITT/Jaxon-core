@@ -105,7 +105,7 @@ def _post(ctx, platform: str, channel: str | None, text: str) -> str:
     from .connectors import community as K
     from .policy import Action, Category
 
-    ctx.authorize(Action(Category.PUBLIC_POST, f"{platform} bot post: {text[:120]}",
+    ctx.authorize(Action(Category.PUBLIC_POST, f"{platform} bot post:\n\n{text}",
                          channel="social", target=platform))
     if platform == "telegram":
         return K.telegram().post(text)
