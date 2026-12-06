@@ -77,3 +77,34 @@ def site(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> Response:
                     headers={"Content-Disposition":
                              'attachment; filename="steady-ventures-offer-DRAFT.html"',
                              "X-Robots-Tag": "noindex"})
+
+
+@router.get("/tenants/{tenant_id}/app/marketing/tests")
+def tests(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-175: the Wojo-style ad test plan per Steady Ventures offer (drafts)."""
+    from . import offer_tests as ot
+
+    return {"plans": ot.plans(), "counts": ot.counts(db, tenant_id),
+            "note": "Drafts for your yes. Nothing is launched, posted or paid."}
+
+
+@router.post("/tenants/{tenant_id}/app/marketing/tests/prepare")
+def tests_prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    from . import offer_tests as ot
+
+    made = ot.ensure_drafts(db, tenant_id)
+    audit(db, tenant_id, writer.user_id, "marketing.tests_prepared", "Tenant", tenant_id,
+          drafts=made)
+    counts = ot.counts(db, tenant_id)  # before commit: the tenant binding ends with it
+    db.commit()
+    return {"drafts_added": made, "counts": counts,
+            "message": "Round 1 creatives wait in Preview, held: they never go out as posts."}
+
+
+@router.get("/tenants/{tenant_id}/app/marketing/tests.md")
+def tests_md(tenant_id: uuid.UUID, member: TenantMember) -> Response:
+    from .offer_tests import plan_md
+
+    return Response(plan_md(), media_type="text/markdown; charset=utf-8",
+                    headers={"Content-Disposition":
+                             'attachment; filename="steady-ventures-ad-tests-DRAFT.md"'})

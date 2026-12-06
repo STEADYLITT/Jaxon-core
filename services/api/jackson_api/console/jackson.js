@@ -103,6 +103,7 @@
       if (h.preview) box.appendChild(previewCard(h.preview));  // ADR-161
       if (h.marketing) box.appendChild(weekCard(h.marketing.week));  // ADR-162
       if (h.marketing) box.appendChild(teamCard(h.marketing.team));
+      if (h.pilot && window.kitCard) box.appendChild(window.kitCard(() => loaders.home()));  // ADR-175
       if (h.say) box.appendChild(sayCard(h.say));  // ADR-157
       if (h.pick) box.appendChild(topPickCard(h.pick));  // ADR-146
       const m = card("msg", "Jackson");
