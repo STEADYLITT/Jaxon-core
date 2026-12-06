@@ -35,13 +35,14 @@ def _money(c) -> str:
 
 def _waiting(db, tenant_id) -> dict:
     from .company import waiting_on_yes
+    from .governance import headline
     from .models import Approval, Launch, LaunchStep
 
     items = []
     for a in db.scalars(select(Approval).where(Approval.tenant_id == tenant_id,
                                                Approval.status == "pending")
                         .order_by(Approval.created_at).limit(5)):
-        items.append(f"approve: {a.description[:90]}")
+        items.append(f"approve: {headline(a.description, 90)}")  # ADR-174
     for s in db.scalars(select(LaunchStep).join(Launch, Launch.id == LaunchStep.launch_id)
                         .where(LaunchStep.tenant_id == tenant_id,
                                LaunchStep.status == "waiting_human", Launch.status == "active")
