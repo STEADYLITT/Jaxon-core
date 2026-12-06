@@ -140,7 +140,7 @@ export function describe(ev: CityEvent): string {
     case "task.started": return `Started: ${t("title")}`;
     case "task.completed": return `Done: ${t("title")}`;
     case "task.failed": return `Failed: ${t("title")} — ${t("error")}`;
-    case "approval.requested": return `Needs approval: ${t("question") || t("title")}`;
+    case "approval.requested": return `Needs approval: ${headline(t("question") || t("title"))}`;
     case "approval.decided": return `Steady ${t("decision")} an approval`;
     case "tool.called": return `Tool: ${t("tool")}${p["model"] ? ` (${t("model")})` : ""}`;
     case "agent.log": return t("line");
@@ -198,3 +198,12 @@ export function describeItem(it: TickerItem): string {
  *  work before it is collapsed for display. */
 export const TICKER_KEEP = 150;
 
+
+/** ADR-173: one short line of an approval's text (its first line), for lists and the
+ * ticker. The whole text stays in the inbox, where Steady approves it. */
+export function headline(text: string, max = 140): string {
+  const first = (text.split("\n").find((l) => l.trim()) ?? "").trim();
+  const more = first.length > max || text.trim() !== first;
+  const cut = first.length > max ? first.slice(0, max - 1).trimEnd() : first;
+  return more ? `${cut}…` : cut;
+}

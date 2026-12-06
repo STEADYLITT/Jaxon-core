@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 import { parseSse } from "../src/lib/api";
-import { MAX_ENVELOPES, admit, describe as describeEvent, effectsFor, isFirstSale, type Effect } from "../src/lib/effects";
+import { MAX_ENVELOPES, admit, describe as describeEvent, effectsFor, headline, isFirstSale, type Effect } from "../src/lib/effects";
 import { CEO_TOP, ORB, STATUS_COLOR, anchor, buildingPos, windowColor, windows } from "../src/lib/layout";
 import { seeded } from "../src/lib/rand";
 import { useCity } from "../src/lib/store";
@@ -552,5 +552,23 @@ describe("first real sale (ADR-159)", () => {
   it("the overlay has no audio", () => {
     const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../src/ui/FirstSale.tsx"), "utf8");
     expect(src).not.toMatch(/Audio|\.play\(|speechSynthesis|AudioContext/);
+  });
+});
+
+describe("approval headline (ADR-173)", () => {
+  it("keeps a one-line approval as it is", () => {
+    expect(headline("refund $15.00 to Sam")).toBe("refund $15.00 to Sam");
+  });
+  it("shows only the first line of a long approval, marked as shortened", () => {
+    expect(headline("email to 300 members\n- a <a@x.io>\n\nHi all")).toBe("email to 300 members…");
+  });
+  it("cuts a very long first line", () => {
+    const h = headline("x".repeat(500));
+    expect(h.length).toBe(140);
+    expect(h.endsWith("…")).toBe(true);
+  });
+  it("the ticker says an approval is waiting in one line", () => {
+    const e = ev(1, "approval.requested", { payload: { question: "refund $15.00 to Sam\n\nReason:\nduplicate" } });
+    expect(describeEvent(e)).toBe("Needs approval: refund $15.00 to Sam…");
   });
 });

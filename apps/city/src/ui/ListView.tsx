@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { collapse, describeItem } from "../lib/effects";
+import { collapse, describeItem, headline } from "../lib/effects";
 import { windowState } from "../lib/layout";
 import { HOODS, hoodOf } from "../lib/nav";
 import { useCity } from "../lib/store";
@@ -71,7 +71,7 @@ export function ListView() {
         <h2>Steady's inbox <button className="link" id="open-inbox" onClick={() => setFocus({ kind: "ceo" })}>open</button></h2>
         {s.inbox.approvals.length === 0 ? <p className="muted">Nothing waiting for you.</p> : (
           <ul>{s.inbox.approvals.map((a) => (
-            <li key={a.id} className="sealed">{a.question}{a.amount_cents ? ` ($${(a.amount_cents / 100).toFixed(2)})` : ""}</li>
+            <li key={a.id} className="sealed">{headline(a.question)}{a.amount_cents ? ` ($${(a.amount_cents / 100).toFixed(2)})` : ""}</li>
           ))}</ul>
         )}
       </section>
