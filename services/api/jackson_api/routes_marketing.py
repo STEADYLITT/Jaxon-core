@@ -173,3 +173,25 @@ def portfolio_page(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> Respon
                     headers={"Content-Disposition":
                              'attachment; filename="steady-ventures-demos-DRAFT.html"',
                              "X-Robots-Tag": "noindex"})
+
+
+@router.get("/tenants/{tenant_id}/app/marketing/consult.md")
+def consult_sheet(tenant_id: uuid.UUID, member: TenantMember) -> Response:
+    """ADR-178: the 15-minute consult question sheet; answers feed the proposal."""
+    from .consult_kit import consult_md
+
+    return Response(consult_md(), media_type="text/markdown; charset=utf-8",
+                    headers={"Content-Disposition":
+                             'attachment; filename="steady-ventures-consult-sheet.md"'})
+
+
+@router.post("/tenants/{tenant_id}/app/marketing/consult/prepare")
+def consult_prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    from .consult_kit import ensure_drafts
+
+    made = ensure_drafts(db, tenant_id)
+    audit(db, tenant_id, writer.user_id, "marketing.consult_prepared", "Tenant", tenant_id,
+          drafts=made)
+    db.commit()
+    return {"drafts_added": made,
+            "message": "The three follow-up emails wait in Preview. You send them yourself."}

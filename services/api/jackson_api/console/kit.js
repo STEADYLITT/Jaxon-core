@@ -64,7 +64,7 @@
   // ADR-176: the custom-build scope and proposal ([PRICE] stays for Steady)
   function proposalSection() {
     const s = el("div", "kt-proposal");
-    s.appendChild(el("h4", "", "Custom build: scope and proposal"));
+    s.appendChild(el("h4", "", "Custom build: consult and proposal"));
     s.appendChild(el("p", "meta", "A draft you fill in and send yourself. Every amount says [PRICE] until you write it."));
     const who = document.createElement("input");
     who.className = "kt-client"; who.placeholder = "Client name (optional)"; who.maxLength = 120;
@@ -83,6 +83,19 @@
       download(`/app/marketing/proposal.md${qs ? `?${qs}` : ""}`, "custom-build-proposal-DRAFT.md", "text/markdown");
     });
     row.appendChild(dl);
+    // ADR-178: the consult sheet and the follow-up emails (drafts you send yourself)
+    const sheet = el("button", "btn44 ghost kt-consult-dl", "Download the consult sheet");
+    sheet.addEventListener("click", () => download("/app/marketing/consult.md",
+      "steady-ventures-consult-sheet.md", "text/markdown"));
+    row.appendChild(sheet);
+    const fu = el("button", "btn44 ghost kt-consult-prepare", "Follow-up emails to Preview");
+    fu.addEventListener("click", async () => {
+      try {
+        const r = await api("/app/marketing/consult/prepare", { method: "POST", body: "{}" });
+        window.toast44(r.drafts_added ? `${r.drafts_added} email drafts in Preview. You send them yourself.` : "Already in Preview.");
+      } catch (e) { window.toast44(`Couldn't prepare: ${e.message}`, "err"); }
+    });
+    row.appendChild(fu);
     s.appendChild(row);
     return s;
   }
