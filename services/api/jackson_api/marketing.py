@@ -250,6 +250,14 @@ def this_week(db, tenant_id) -> dict:
         "Draft a free branded demo for each prospect who says yes on a call (you send it)",
         "Track calls, answers, interest, consults, demos and closes: real numbers only",
         f"Watch the stop rule: {p['stop']}")]
+    from .portfolio import slots as demo_slots  # ADR-180: the demos only Steady can name
+
+    demos = demo_slots(db, tenant_id)
+    filled = sum(d["filled"] for d in demos)
+    if filled < len(demos):
+        items.append({"who": "you", "what": f"Fill in your Base44 demos on the sales kit card "
+                      f"({filled} of {len(demos)} done): name and link; each is shown as a "
+                      "DEMO"})
     if s["numbers"]["drafts_waiting"]:
         items.append({"who": "you", "what": f"Later: {s['numbers']['drafts_waiting']} "
                       "Steady Ventures draft(s) wait in Preview (posts and Instantly emails)"})

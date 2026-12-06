@@ -112,3 +112,14 @@ def test_offer_page_lists_filled_demos_labelled_demo(client, world, make_token):
     assert "<h2>Demos</h2>" in after and after.count("<b>DEMO</b>") == 1
     assert "Barbershop booking" in after and escape(DEMO_LINE) in after
     assert "Lana McKenna" in after  # the real-build placeholders stay separate
+
+
+def test_week_card_asks_for_the_demos_until_all_four_are_in(client, world, make_token):
+    h = auth(make_token, world.alice)
+    week = client.get(f"/tenants/{world.tenant_a}/app/marketing", headers=h).json()["week"]
+    ask = [x for x in week["items"] if "Base44 demos" in x["what"]]
+    assert len(ask) == 1 and ask[0]["who"] == "you" and "0 of 4 done" in ask[0]["what"]
+    for n in (1, 2, 3, 4):
+        client.put(url(world, f"/{n}"), headers=h, json=DEMO)
+    week = client.get(f"/tenants/{world.tenant_a}/app/marketing", headers=h).json()["week"]
+    assert not any("Base44 demos" in x["what"] for x in week["items"])
