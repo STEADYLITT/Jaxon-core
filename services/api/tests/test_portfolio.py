@@ -100,3 +100,15 @@ def test_portfolio_on_the_kit_card(client, world, make_token, owner_db, where):
         page.screenshot(path=str(OUT / f"{where}-kit.png"), full_page=False)
         errs = [e for e in errors if "422" not in e]
         assert errs == [], errs
+
+
+def test_offer_page_lists_filled_demos_labelled_demo(client, world, make_token):
+    h = auth(make_token, world.alice)
+    site = f"/tenants/{world.tenant_a}/app/marketing/site.html"
+    before = client.get(site, headers=h).text
+    assert "<h2>Demos</h2>" not in before and "tattoo shop" in before
+    client.put(url(world, "/3"), headers=h, json={**DEMO, "what": ""})
+    after = client.get(site, headers=h).text
+    assert "<h2>Demos</h2>" in after and after.count("<b>DEMO</b>") == 1
+    assert "Barbershop booking" in after and escape(DEMO_LINE) in after
+    assert "Lana McKenna" in after  # the real-build placeholders stay separate

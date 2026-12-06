@@ -73,7 +73,9 @@ def tick(tenant_id: uuid.UUID, key: str, body: TickIn, writer: TenantWriter, db:
 @router.get("/tenants/{tenant_id}/app/marketing/site.html")
 def site(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> Response:
     """The one-page offer site, a DRAFT that isn't published anywhere (noindex)."""
-    return Response(mk.site_html(), media_type="text/html; charset=utf-8",
+    from .portfolio import slots
+
+    return Response(mk.site_html(demos=slots(db, tenant_id)), media_type="text/html; charset=utf-8",
                     headers={"Content-Disposition":
                              'attachment; filename="steady-ventures-offer-DRAFT.html"',
                              "X-Robots-Tag": "noindex"})
