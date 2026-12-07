@@ -11,7 +11,7 @@
   const $$ = (n) => "$" + Math.round(n).toLocaleString("en-US");
   const link = (u, t) => { const a = el("a", "re-link", t); a.href = u; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; };
 
-  function leadRow(ld, onEdit) {
+  function leadRow(ld, onEdit, onTrace) {
     const li = el("li", `re-lead${ld.status === "watch" ? " watch" : ""}`);
     li.dataset.lead = ld.id;
     const h = el("p", "re-lh");
@@ -50,7 +50,9 @@
     watch.addEventListener("click", () => onEdit(ld.id, { status: ld.status === "watch" ? "new" : "watch" }));
     const dis = el("button", "btn44 ghost re-dismiss", "Dismiss");
     dis.addEventListener("click", () => onEdit(ld.id, { status: "dismissed" }));
-    [arv, reh, sv, open, watch, dis].forEach((x) => row.appendChild(x));
+    const tr = el("button", "btn44 ghost re-trace", "Trace owner");
+    tr.addEventListener("click", () => onTrace && onTrace(ld.id));
+    [arv, reh, sv, open, tr, watch, dis].forEach((x) => row.appendChild(x));
     li.appendChild(row);
     return li;
   }
@@ -88,6 +90,112 @@
     return d;
   }
 
+  // ADR-193: skip trace, manual and free; paid providers stay MOCK without Steady's yes
+  function txt(cls, ph, v, max) {
+    const i = document.createElement("input");
+    i.type = "text"; i.className = cls; i.placeholder = ph; i.setAttribute("aria-label", ph);
+    i.value = v || ""; i.maxLength = max || 200; return i;
+  }
+  function pick(cls, label, opts, v) {
+    const s = document.createElement("select");
+    s.className = cls; s.setAttribute("aria-label", label);
+    opts.forEach(([k, t]) => { const o = document.createElement("option"); o.value = k; o.textContent = t; s.appendChild(o); });
+    if (v) s.value = v; return s;
+  }
+  function traceItem(t, save, ask, open) {
+    const d = el("details", "re-ti");
+    d.dataset.lead = t.lead_id;
+    if (open) d.open = true;
+    d.appendChild(el("summary", "", `${t.address} · ${t.status.replace("_", " ")} · ${t.contacts.length} contact(s)`));
+    if (t.owner_on_list) d.appendChild(el("p", "meta", `Owner as the list printed it: ${t.owner_on_list}`));
+    const st = pick("re-t-status", "Trace status", [["queued", "Queued"], ["tracing", "Tracing"], ["found", "Found"], ["not_found", "Not found"], ["closed", "Closed"]], t.status);
+    st.addEventListener("change", () => save(t.lead_id, { status: st.value }));
+    const bd = el("button", "btn44 ghost re-bd", "Ask BatchData (paid)");
+    bd.addEventListener("click", () => ask(t.lead_id, "batchdata"));
+    const r0 = el("div", "re-row"); [st, bd].forEach((x) => r0.appendChild(x)); d.appendChild(r0);
+    const ol = el("ol", "re-steps");
+    t.checklist.forEach((c) => {
+      const have = t.steps[c.key] || {};
+      const li = el("li", `re-step${have.done ? " done" : ""}`);
+      li.dataset.step = c.key;
+      const h = el("p", "", `${c.priority ? "Start here: " : ""}${c.what} `);
+      if (c.url) h.appendChild(link(c.url, "open"));
+      li.appendChild(h);
+      li.appendChild(el("p", "meta", c.hint ? `${c.look_for} ${c.hint}` : c.look_for));
+      const done = document.createElement("input");
+      done.type = "checkbox"; done.className = "re-s-done"; done.checked = !!have.done; done.setAttribute("aria-label", `${c.what} done`);
+      const found = txt("re-s-found", "What you found", have.found, 500);
+      const where = txt("re-s-where", "Where (page, document, docket #)", have.where, 300);
+      const b = el("button", "btn44 ghost re-s-save", "Save");
+      b.addEventListener("click", () => save(t.lead_id, { steps: { [c.key]: { done: done.checked, found: found.value, where: where.value } } }));
+      const r = el("div", "re-row"); [done, found, where, b].forEach((x) => r.appendChild(x));
+      li.appendChild(r);
+      ol.appendChild(li);
+    });
+    d.appendChild(ol);
+    d.appendChild(el("h4", "", "Contacts found"));
+    const cl = el("ul", "re-contacts");
+    if (!t.contacts.length) cl.appendChild(el("li", "meta", "None yet. Add only what a public record shows, with where you found it."));
+    t.contacts.forEach((c) => {
+      const a = c.allowed;
+      const li = el("li", "re-contact");
+      li.appendChild(el("p", "", `${c.name} (${c.role})${c.phone ? ` · ${c.phone}` : ""}${c.email ? ` · ${c.email}` : ""}${c.mail ? ` · ${c.mail}` : ""}`));
+      li.appendChild(el("p", "meta", `Source: ${c.source}. DNC: ${c.dnc}${c.dnc_checked ? ` (checked ${c.dnc_checked})` : ""}. Consent: ${c.consent}.`));
+      li.appendChild(el("p", `re-ok meta`, `Mail ${a.mail ? "OK" : "no address"} · Call ${a.call ? "OK" : "NO"} · Text ${a.text ? "OK" : "NO"}${a.why.length ? ` (${a.why.join("; ")})` : ""}`));
+      const rm = el("button", "btn44 ghost re-c-rm", "Remove");
+      rm.addEventListener("click", () => save(t.lead_id, { remove_contact: c.id }));
+      li.appendChild(rm);
+      cl.appendChild(li);
+    });
+    d.appendChild(cl);
+    const f = el("div", "re-cform");
+    const name = txt("re-c-name", "Name as the record shows it", "", 120);
+    const role = pick("re-c-role", "Role", [["owner", "Owner"], ["heir", "Heir"], ["executor", "Executor / administrator"], ["attorney", "Attorney"], ["other", "Other"]]);
+    const phone = txt("re-c-phone", "Phone", "", 30);
+    const email = txt("re-c-email", "Email", "", 120);
+    const mail = txt("re-c-mail", "Mailing address", "");
+    const src = txt("re-c-src", "Where you found it", "", 300);
+    const dnc = pick("re-c-dnc", "Do-Not-Call", [["unknown", "DNC: not checked"], ["clear", "DNC: checked, not listed"], ["listed", "DNC: on a list"]]);
+    const chk = txt("re-c-chk", "DNC checked on (date)", "", 20);
+    const con = pick("re-c-consent", "Text consent", [["none", "No text consent"], ["written", "Written text consent"]]);
+    const add = el("button", "btn44 re-c-add", "Add contact");
+    add.addEventListener("click", () => save(t.lead_id, { contact: { name: name.value, role: role.value, phone: phone.value, email: email.value, mail: mail.value, source: src.value, dnc: dnc.value, dnc_checked: chk.value, consent: con.value } }));
+    [name, role, phone, email, mail, src, dnc, chk, con, add].forEach((x) => f.appendChild(x));
+    d.appendChild(f);
+    return d;
+  }
+  function skipSection() {
+    const box = el("div", "re-skip");
+    let openId = null;
+    const render = (b) => {
+      box.textContent = "";
+      box.appendChild(el("h4", "", `Skip trace queue (${b.queue.length})`));
+      box.appendChild(el("p", "meta", b.never));
+      const pv = el("ul", "re-prov");
+      b.providers.forEach((p) => pv.appendChild(el("li", "meta", `${p.name}: ${p.status}. Cost: ${p.cost}.`)));
+      box.appendChild(pv);
+      const rl = el("details", "re-trules");
+      rl.appendChild(el("summary", "", "Contact rules (have a lawyer verify)"));
+      const ul = el("ul", ""); b.rules.forEach((r) => ul.appendChild(el("li", "meta", r))); rl.appendChild(ul);
+      box.appendChild(rl);
+      if (!b.queue.length) box.appendChild(el("p", "meta", "Nothing queued. Press Trace owner on a lead."));
+      b.queue.forEach((t) => box.appendChild(traceItem(t, save, ask, t.lead_id === openId)));
+    };
+    const save = async (id, body) => {
+      openId = id;
+      try { render(await api(`/app/re/skip/${id}`, { method: "PUT", body: JSON.stringify(body) })); window.toast44("Saved."); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+    };
+    const ask = async (id, key) => {
+      try { const o = await api(`/app/re/skip/${id}/provider/${key}`, { method: "POST", body: "{}" }); window.toast44(o.note || "Done."); } catch (e) { window.toast44(`${e.message}`, "err"); }
+    };
+    box.load = () => api("/app/re/skip").then(render).catch((e) => { box.textContent = `Couldn't load skip trace: ${e.message}`; });
+    box.queue = async (id) => {
+      openId = id;
+      try { const o = await api("/app/re/skip/queue", { method: "POST", body: JSON.stringify({ lead_id: id }) }); render(o.board); window.toast44(o.already ? "Already on the trace queue." : "Added to the trace queue."); box.scrollIntoView({ block: "start" }); } catch (e) { window.toast44(`Not queued: ${e.message}`, "err"); }
+    };
+    return box;
+  }
+
   window.reHubCard = function () {
     const c = el("section", "c44 re192");
     c.id = "rehub192";
@@ -118,6 +226,8 @@
     c.appendChild(box);
     const body = el("div", "re-body");
     c.appendChild(body);
+    const skip = skipSection();
+    c.appendChild(skip);
     let guidesNode = null;
 
     const render = (h) => {
@@ -141,13 +251,13 @@
       const edit = async (id, b) => {
         try { render(await api(`/app/re/hub/leads/${id}`, { method: "PUT", body: JSON.stringify(b) })); window.toast44("Saved."); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
       };
-      h.best.forEach((ld) => ol.appendChild(leadRow(ld, edit)));
+      h.best.forEach((ld) => ol.appendChild(leadRow(ld, edit, skip.queue)));
       body.appendChild(ol);
       if (h.leads.length > h.best.length) {
         const more = el("details", "re-more");
         more.appendChild(el("summary", "", `All ${h.leads.length} leads, ranked`));
         const all = el("ol", "re-all");
-        h.leads.slice(10).forEach((ld) => all.appendChild(leadRow(ld, edit)));
+        h.leads.slice(10).forEach((ld) => all.appendChild(leadRow(ld, edit, skip.queue)));
         more.appendChild(all);
         body.appendChild(more);
       }
@@ -177,6 +287,7 @@
     });
     api("/app/re/guides").then((g) => { guidesNode = guideList(g); if (last) render(last); }).catch(() => {});
     load();
+    skip.load();
     return c;
   };
 })();

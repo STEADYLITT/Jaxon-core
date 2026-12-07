@@ -1007,3 +1007,15 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #rehub192 .re-guides, #rehub192 .re-more { margin-top: .8rem; }
 #rehub192 .re-county { margin: .3rem 0 .3rem .5rem; overflow-wrap: anywhere; }
 #rehub192 summary { cursor: pointer; font-weight: 600; }
+
+/* ADR-193: skip trace */
+#rehub192 .re-skip { margin-top: 16px; border-top: 1px solid var(--line, #2a3340); padding-top: 12px; }
+#rehub192 .re-ti { margin: 8px 0; }
+#rehub192 .re-ti > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; }
+#rehub192 .re-steps { padding-left: 18px; }
+#rehub192 .re-step.done > p:first-child { text-decoration: line-through; opacity: .7; }
+#rehub192 .re-step input[type=checkbox] { width: 24px; height: 24px; }
+#rehub192 .re-cform { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; margin-top: 8px; }
+#rehub192 .re-cform input, #rehub192 .re-cform select, #rehub192 .re-step input[type=text] { min-height: 44px; min-width: 0; }
+#rehub192 .re-contact { margin-bottom: 8px; }
+#rehub192 .re-row input.re-s-done { flex: 0 0 24px; }

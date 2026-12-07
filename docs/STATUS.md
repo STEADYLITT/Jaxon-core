@@ -28,6 +28,11 @@ Research and drafts only: nothing is offered, sent, called, bought or charged. B
   - "Sheriff sales this week" from any calendar you paste.
   - County source guides for 17 PA counties: sheriff page, tax claim bureau, legal journal, wills, assessment, deeds, dockets, with the next click. Official pages only; confirm on the page.
   - Nothing is scraped, looked up about a person, called, mailed or bid. Screenshots: `docs/console-shots/192-re-hub/`.
+- **Skip trace, manual and free (ADR-193)**: "Trace owner" on any hub lead puts it on a queue under the hub.
+  - Each lead gets a checklist of public records with the official links: assessment (owner and mailing address), Recorder of Deeds, court dockets, Register of Wills, tax claim and legal notices. The right one goes first (wills for probate, dockets for foreclosure).
+  - Record what you found and where (required). Add contacts only from a record, with the source.
+  - Each contact has a Do-Not-Call flag (with the date checked) and text consent. Jackson shows Mail / Call / Text OK or NO: calls only after a DNC check in the last 31 days, texts only with written consent. "Have a lawyer verify" is on the rules.
+  - BatchData is **MOCK** (no key): it returns no one. With a key, each paid lookup still waits for your yes in Approvals with the cost first. Screenshots: `docs/console-shots/193-skip-trace/`.
 
 ## Dec 5 (overnight, running log)
 
