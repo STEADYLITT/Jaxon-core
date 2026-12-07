@@ -94,6 +94,8 @@ def test_flip_card_runs_and_saves(client, world, make_token, where):
     with console(client, world, make_token(world.alice), viewport=SIZES[where]) as (page, errors):
         page.evaluate("location.hash = 'home'")
         page.wait_for_selector("#flip186 .fl-run")
+        assert page.input_value("#flip186 .fl-terms") == "flat"  # ADR-207: our structure
+        page.select_option("#flip186 .fl-terms", "split")  # this deal uses a profit split
         for k, v in DEAL.items():
             if k == "rehab_scope":
                 page.fill("#flip186 .fl-scope", v)
