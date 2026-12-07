@@ -4,8 +4,18 @@ looked up about a person, called, mailed, bid or bought."""
 import uuid
 
 from fastapi import APIRouter, HTTPException
+from fastapi.responses import PlainTextResponse, Response
 
-from . import flip, re_brief, re_guides, re_hub, re_outreach, re_skip, re_wholesale
+from . import (
+    flip,
+    re_brief,
+    re_guides,
+    re_hub,
+    re_intake,
+    re_outreach,
+    re_skip,
+    re_wholesale,
+)
 from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
 
@@ -232,3 +242,148 @@ def wholesale_packet(tenant_id: uuid.UUID, lead_id: str, body: dict, writer: Ten
 @router.get(P + "/brief")
 def brief(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     return re_brief.brief(db, tenant_id)
+
+
+# --- ADR-206: address + upload intake, the property record, manual deal entry ---
+
+def _bad(e: Exception) -> HTTPException:
+    return HTTPException(422, {"code": "bad_input", "message": str(e)})
+
+
+@router.get(P + "/intake")
+def intake_board(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return re_intake.board(db, tenant_id)
+
+
+@router.post(P + "/intake", status_code=201)
+def intake_add(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    """One address or a list (one per line). Free public sources only; nothing is bought."""
+    try:
+        out = re_intake.intake(db, tenant_id, writer.user_id, body)
+    except (flip.Refused, KeyError) as e:
+        raise _bad(e) from None
+    audit(db, tenant_id, writer.user_id, "re.intake", "Tenant", tenant_id,
+          properties=[p["id"] for p in out])
+    db.commit()
+    return {"properties": out}
+
+
+@router.post(P + "/intake/manual", status_code=201)
+def intake_manual(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    """A deal Steady found without Jackson (source manual): same analysis, same Deal Desk."""
+    try:
+        out = re_intake.manual(db, tenant_id, writer.user_id, body)
+    except (flip.Refused, KeyError) as e:
+        raise _bad(e) from None
+    audit(db, tenant_id, writer.user_id, "re.manual_deal", "Tenant", tenant_id,
+          property=out["property"]["id"], deal=out["deal"]["id"])
+    db.commit()
+    return out
+
+
+@router.post(P + "/intake/sellers", status_code=201)
+def intake_seller(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        s = re_intake.save_seller(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise _bad(e) from None
+    db.commit()
+    return s
+
+
+@router.get(P + "/intake/{prop_id}")
+def intake_view(tenant_id: uuid.UUID, prop_id: str, member: TenantMember, db: DB) -> dict:
+    try:
+        return re_intake.view(db, tenant_id, prop_id)
+    except KeyError:
+        raise HTTPException(404, "no such property") from None
+
+
+@router.put(P + "/intake/{prop_id}")
+def intake_edit(tenant_id: uuid.UUID, prop_id: str, body: dict, writer: TenantWriter,
+                db: DB) -> dict:
+    try:
+        out = re_intake.update(db, tenant_id, writer.user_id, prop_id, body)
+    except KeyError:
+        raise HTTPException(404, "no such property or seller") from None
+    except flip.Refused as e:
+        raise _bad(e) from None
+    db.commit()
+    return out
+
+
+@router.post(P + "/intake/{prop_id}/files", status_code=201)
+def intake_upload(tenant_id: uuid.UUID, prop_id: str, body: dict, writer: TenantWriter,
+                  db: DB) -> dict:
+    """{name, media_type, data (base64), note}. Photos, PDFs or text, 10 MB each."""
+    try:
+        f = re_intake.add_file(db, tenant_id, writer.user_id, prop_id, body)
+    except KeyError:
+        raise HTTPException(404, "no such property") from None
+    except flip.Refused as e:
+        raise _bad(e) from None
+    audit(db, tenant_id, writer.user_id, "re.file_added", "Tenant", tenant_id,
+          property=prop_id, kind=f["kind"], size=f["size"])
+    db.commit()
+    return f
+
+
+@router.get(P + "/intake/{prop_id}/files/{file_id}")
+def intake_file(tenant_id: uuid.UUID, prop_id: str, file_id: str, member: TenantMember,
+                db: DB) -> Response:
+    try:
+        f = re_intake.get_file(db, tenant_id, prop_id, file_id)
+    except KeyError:
+        raise HTTPException(404, "no such file") from None
+    return Response(f.data, media_type=f.media_type, headers={
+        "Cache-Control": "private, max-age=300", "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": ("inline" if f.kind == "photo" else "attachment")
+        + f'; filename="{f.name.replace(chr(34), "")}"'})
+
+
+@router.delete(P + "/intake/{prop_id}/files/{file_id}")
+def intake_file_remove(tenant_id: uuid.UUID, prop_id: str, file_id: str,
+                       writer: TenantWriter, db: DB) -> dict:
+    try:
+        re_intake.remove_file(db, tenant_id, prop_id, file_id)
+    except KeyError:
+        raise HTTPException(404, "no such file") from None
+    db.commit()
+    return {"removed": file_id}
+
+
+@router.post(P + "/intake/{prop_id}/scope", status_code=202)
+def intake_scope(tenant_id: uuid.UUID, prop_id: str, writer: TenantWriter, db: DB) -> dict:
+    try:
+        out = re_intake.request_scope(db, tenant_id, writer, prop_id)
+    except KeyError:
+        raise HTTPException(404, "no such property") from None
+    except flip.Refused as e:
+        raise HTTPException(409, {"code": "refused", "message": str(e)}) from None
+    db.commit()
+    return out
+
+
+@router.get(P + "/intake/{prop_id}/report.md")
+def intake_report(tenant_id: uuid.UUID, prop_id: str, member: TenantMember,
+                  db: DB) -> PlainTextResponse:
+    try:
+        v = re_intake.view(db, tenant_id, prop_id)
+    except KeyError:
+        raise HTTPException(404, "no such property") from None
+    return PlainTextResponse(re_intake.report_md(v), media_type="text/markdown")
+
+
+@router.post(P + "/intake/{prop_id}/deal")
+def intake_deal(tenant_id: uuid.UUID, prop_id: str, writer: TenantWriter, db: DB,
+                body: dict | None = None) -> dict:
+    """Send the record's numbers to the Flip Deal Desk, where the investor memo lives."""
+    try:
+        deal = re_intake.to_deal(db, tenant_id, writer.user_id, prop_id, body or {})
+    except KeyError:
+        raise HTTPException(404, "no such property") from None
+    except flip.Refused as e:
+        raise _bad(e) from None
+    out = {"deal": deal, "property": re_intake.view(db, tenant_id, prop_id)}
+    db.commit()
+    return out

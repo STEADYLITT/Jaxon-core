@@ -1034,3 +1034,26 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #rehub192 .re-match.fits { color: #6ee7b7; }
 #rehub192 .re-flag { color: #fbbf24; }
 #rehub192 .re-bd-add > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+/* ADR-206: property intake */
+#intake206 textarea, #intake206 input[type=text], #intake206 input:not([type]), #intake206 select { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+#intake206 .re-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+#intake206 .re-row > * { flex: 1 1 160px; min-width: 0; }
+#intake206 .in-props { list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: .35rem; }
+#intake206 .in-prop { overflow-wrap: anywhere; }
+#intake206 .in-open { background: none; border: 0; color: #8fd8ff; padding: 0; font: inherit; text-align: left; cursor: pointer; text-decoration: underline; }
+#intake206 .in-detail { margin-top: .8rem; border-top: 1px solid var(--line, #2a3340); padding-top: .8rem; }
+#intake206 .in-nums { list-style: none; padding: 0; margin: .5rem 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+@media (min-width: 900px) { #intake206 .in-nums { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+#intake206 .in-nums li { display: grid; gap: .1rem; padding: .55rem .65rem; border-radius: 12px; background: #0d1524; border: 1px solid rgba(143, 216, 255, .14); min-width: 0; }
+#intake206 .in-nums .v { font-weight: 700; color: #f2f8ff; overflow-wrap: anywhere; }
+#intake206 .in-nums .k { font-size: .74rem; color: #8a97ab; }
+#intake206 .in-nums .n { font-size: .68rem; color: #6c7a8f; overflow-wrap: anywhere; }
+#intake206 .in-fact { display: grid; gap: .15rem; margin: .3rem 0; }
+#intake206 .in-thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: .5rem; margin: .5rem 0; }
+#intake206 .in-file { display: grid; gap: .2rem; min-width: 0; }
+#intake206 .in-file img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: #0d1524; }
+#intake206 .in-file span, #intake206 p, #intake206 li { overflow-wrap: anywhere; }
+#intake206 .in-mock { color: #f3c969; }
+#intake206 details { margin: .5rem 0; }
+#intake206 .in-clist li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+#intake206 .in-clist .in-c-rm { padding: 2px 10px; font-size: 12px; }
