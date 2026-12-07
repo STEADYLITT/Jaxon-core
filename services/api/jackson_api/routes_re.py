@@ -3,7 +3,7 @@ looked up about a person, called, mailed, bid or bought."""
 
 import uuid
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse, Response
 
 from . import (
@@ -12,6 +12,7 @@ from . import (
     re_calls,
     re_data,
     re_email,
+    re_funnel,
     re_gate,
     re_guides,
     re_hub,
@@ -681,3 +682,110 @@ def mail_mailed(tenant_id: uuid.UUID, batch_id: str, body: dict, writer: TenantW
           batch=batch_id, mailed=out["mailed"], cost_cents=out["cost_cents"])
     db.commit()
     return out
+
+
+# --- ADR-203: the live seller form, instant follow-up, marketing money only after a yes ---
+
+@router.get(P + "/funnel")
+def funnel(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return re_funnel.overview(db, tenant_id)
+
+
+@router.put(P + "/funnel/settings")
+def funnel_settings(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    """Putting the form live is the owner's own decision."""
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner puts the seller form live")
+    try:
+        st = re_funnel.set_settings(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.funnel_settings", "Tenant", tenant_id,
+          form_on=st["form_on"], auto_text=st["auto_text"])
+    out = re_funnel.overview(db, tenant_id)
+    db.commit()
+    return out
+
+
+@router.post(P + "/funnel/spend", status_code=202)
+def funnel_spend(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        out = re_funnel.request_spend(db, tenant_id, writer, body)
+    except flip.Refused as e:
+        raise HTTPException(409, {"code": "not_allowed", "message": str(e)}) from None
+    db.commit()
+    return out
+
+
+@router.post(P + "/funnel/paid")
+def funnel_paid(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        out = re_funnel.record_paid(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise HTTPException(409, {"code": "not_allowed", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.marketing_paid", "Tenant", tenant_id,
+          test=str(body.get("test")), amount=out["recorded"])
+    db.commit()
+    return out
+
+
+# The public seller form: no login. The long random key in the URL is the credential, and
+# the page exists only while the owner has the form switched on.
+_FORM_PAGE = ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta "
+              "name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>{t}"
+              "</title></head><body><main><h1>{t}</h1><p>{b}</p></main></body></html>")
+
+
+def _form_settings(db, tenant_id: uuid.UUID, key: str) -> dict | None:
+    import hmac
+
+    bind_tenant(db, tenant_id)
+    st = re_funnel.settings(db, tenant_id)
+    if not (st["form_on"] and st["key"] and hmac.compare_digest(st["key"], key)):
+        return None
+    return st
+
+
+@router.get("/f/{tenant_id}/{key}", include_in_schema=False)
+def seller_page(tenant_id: uuid.UUID, key: str, db: DB):
+    from fastapi.responses import HTMLResponse
+
+    st = _form_settings(db, tenant_id, key)
+    if st is None:
+        return HTMLResponse(_FORM_PAGE.format(t="Page not found", b="This page isn't "
+                                              "available."), status_code=404)
+    return HTMLResponse(re_funnel.live_page(tenant_id, st),
+                        headers={"X-Robots-Tag": "noindex"})
+
+
+@router.post("/f/{tenant_id}/{key}", include_in_schema=False)
+async def seller_submit(tenant_id: uuid.UUID, key: str, request: Request, db: DB):
+    from urllib.parse import parse_qs
+
+    from fastapi.responses import HTMLResponse
+
+    st = _form_settings(db, tenant_id, key)
+    if st is None:
+        return HTMLResponse(_FORM_PAGE.format(t="Page not found", b="This page isn't "
+                                              "available."), status_code=404)
+    raw = (await request.body())[:20_000].decode("utf-8", "replace")
+    form = {k: v[0] for k, v in parse_qs(raw).items()}
+    try:
+        out = re_funnel.capture(db, tenant_id, form)
+    except flip.Refused as e:
+        db.rollback()
+        return HTMLResponse(_FORM_PAGE.format(t="Please check the form", b=str(e)),
+                            status_code=422)
+    if out.get("lead"):
+        audit(db, tenant_id, None, "re.form_lead", "Tenant", tenant_id,
+              lead_id=out["lead"]["lead_id"], text_consent=out["lead"]["text_consent"])
+        db.commit()
+        bind_tenant(db, tenant_id)
+        try:  # the lead is saved; a follow-up that can't be queued never fails the page
+            re_funnel.queue_text(db, tenant_id, out["lead"])
+            db.commit()
+        except Exception:  # noqa: BLE001
+            db.rollback()
+    return HTMLResponse(_FORM_PAGE.format(
+        t="Thanks, we got it", b="We'll be in touch soon about your property. If you "
+        "ticked the box, we may text you; reply STOP any time."))

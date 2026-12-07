@@ -517,6 +517,59 @@
     return box;
   }
 
+  // ADR-203: the live seller form, instant follow-up, marketing money only after a yes
+  function funnelSection() {
+    const box = el("div", "re-funnel");
+    const render = (o) => {
+      box.textContent = "";
+      box.appendChild(el("h4", "", "Seller marketing"));
+      const ul = el("ul", "re-frules"); o.rules.forEach((r) => ul.appendChild(el("li", "meta", r))); box.appendChild(ul);
+      const st = o.settings;
+      const row = el("div", "re-row re-fset");
+      const cb = (cls, label, on) => { const w = el("label", `meta ${cls}`); const i = document.createElement("input"); i.type = "checkbox"; i.checked = !!on; w.appendChild(i); w.appendChild(document.createTextNode(` ${label}`)); w.input = i; return w; };
+      const on = cb("re-f-on", "Seller form is live", st.form_on);
+      const auto = cb("re-f-auto", "Queue the first text at once (still gated, still needs your yes)", st.auto_text);
+      const nm = txt("re-f-name", "Your name on follow-ups", st.your_name, 100);
+      const co = txt("re-f-co", "Company on the page", st.company, 100);
+      const ph = txt("re-f-phone", "Phone on the page", st.phone, 40);
+      const save = el("button", "btn44 ghost re-f-save", "Save (owner)");
+      save.addEventListener("click", async () => {
+        try { render(await api("/app/re/funnel/settings", { method: "PUT", body: JSON.stringify({ form_on: on.input.checked, auto_text: auto.input.checked, your_name: nm.value, company: co.value, phone: ph.value }) })); window.toast44("Saved."); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+      });
+      [on, auto, nm, co, ph, save].forEach((x) => row.appendChild(x));
+      box.appendChild(row);
+      if (o.page) {
+        const p = el("p", "meta re-f-page"); p.appendChild(document.createTextNode("Live page: "));
+        const a = el("a", "", `${location.origin}${o.page}`); a.href = o.page; a.target = "_blank"; a.rel = "noopener"; p.appendChild(a);
+        box.appendChild(p);
+      } else box.appendChild(el("p", "meta re-f-page", "The form is off: nothing is public."));
+      box.appendChild(el("p", "meta", `Form leads today: ${o.leads_today} (most ${o.max_per_day} a day).`));
+      if (o.leads.length) { const l = el("ul", "re-fleads"); o.leads.forEach((x) => l.appendChild(el("li", "meta", `${x.at} · ${x.name} · ${x.address} · ${x.text_consent ? "texts OK (consent recorded)" : "no text consent"}`))); box.appendChild(l); }
+      box.appendChild(el("h5", "", `Marketing tests · ${o.marketing}`));
+      o.tests.forEach((t) => {
+        const d = el("div", "re-ftest"); d.dataset.test = t.key; d.dataset.verdict = t.verdict;
+        d.appendChild(el("p", "", `${t.key}: ${t.what}`));
+        d.appendChild(el("p", "meta", `Round 1: $${t.budget.toLocaleString()} · approved $${t.approved.toLocaleString()} · paid $${t.spent.toLocaleString()} · open $${t.open.toLocaleString()} · ${t.verdict}: ${t.why}`));
+        const r = el("div", "re-row");
+        const amt = txt("re-f-amt", "$ amount", "", 9); amt.inputMode = "decimal";
+        const what = txt("re-f-what", "What it buys", "", 200);
+        const ask = el("button", "btn44 ghost re-f-ask", "Ask for a yes");
+        ask.addEventListener("click", async () => {
+          try { const x = await api("/app/re/funnel/spend", { method: "POST", body: JSON.stringify({ test: t.key, amount: amt.value, what: what.value }) }); window.toast44(x.how); } catch (e) { window.toast44(`Not asked: ${e.message}`, "err"); }
+        });
+        const paid = el("button", "btn44 ghost re-f-paid", "Record what I paid");
+        paid.addEventListener("click", async () => {
+          try { await api("/app/re/funnel/paid", { method: "POST", body: JSON.stringify({ test: t.key, amount: amt.value, what: what.value }) }); window.toast44("Recorded."); box.load(); } catch (e) { window.toast44(`Not recorded: ${e.message}`, "err"); }
+        });
+        [amt, what, ask, paid].forEach((x) => r.appendChild(x));
+        d.appendChild(r);
+        box.appendChild(d);
+      });
+    };
+    box.load = () => api("/app/re/funnel").then(render).catch((e) => { box.textContent = `Couldn't load seller marketing: ${e.message}`; });
+    return box;
+  }
+
   // ADR-194: seller outreach drafts into Preview; Jackson never calls, texts or mails
   function outreachSection() {
     const box = el("div", "re-out");
@@ -809,6 +862,8 @@
     c.appendChild(callBox);
     const mailBox = mailSection();
     c.appendChild(mailBox);
+    const funnelBox = funnelSection();
+    c.appendChild(funnelBox);
     c.appendChild(outreachSection());
     c.appendChild(wholesaleSection());
     let guidesNode = null;
@@ -876,6 +931,7 @@
     emailBox.load();
     callBox.load();
     mailBox.load();
+    funnelBox.load();
     return c;
   };
 })();

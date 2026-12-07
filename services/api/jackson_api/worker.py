@@ -170,6 +170,7 @@ def default_handlers() -> dict[str, Handler]:
     from .preview import improve_handler as preview_improve
     from .re_calls import dial_handler as re_dial
     from .re_data import batch_handler as re_data_batch
+    from .re_funnel import spend_handler as re_spend
     from .re_intake import scope_handler as re_photo_scope
     from .realestate import comps_handler as property_comps
     from .realestate import skip_trace_handler as skip_trace
@@ -213,6 +214,7 @@ def default_handlers() -> dict[str, Handler]:
             "community_sync": community_sync, "community_announce": community_announce,
             "course_publish": course_publish, "property_comps": property_comps,
             "skip_trace": skip_trace, "re_data_batch": re_data_batch, "re_dial": re_dial,
+            "re_spend": re_spend,
             "ad_draft": ad_draft,
             "ad_activate": ad_activate,
             "ad_pause": ad_pause, "ad_creative": ad_creative, "ad_insights": ad_insights,

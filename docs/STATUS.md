@@ -83,6 +83,12 @@ Jackson works as a real estate team that buys houses. Every send or call still g
   - **Opt-outs:** an opt-out now also blocks mail to that owner's mailing address.
   - **No vendor connected:** Jackson never prints or mails.
   - **Screenshots:** `docs/console-shots/202-re-mail/`.
+- **Seller marketing: live form, instant follow-up, money only after a yes (ADR-203)**
+  - **Where:** "Seller marketing" in the Lead Hub.
+  - **The form:** off until you (the owner) turn it on with your company and phone. Then the landing page is live at a long private link, and its form really works. Each seller who fills it in becomes a Lead Hub lead ("Seller form") with their consent record: whether they ticked the text box, when and how.
+  - **Instant follow-up:** the first text (only if they ticked the box) and email go into Preview at once, filled in. Tick "Queue the first text at once" and Jackson also asks to send it; it still needs texts on, the gate (DNC check, consent, A2P, 8 a.m.-9 p.m.) and your yes.
+  - **Small tests from the money you enter (none is assumed; $0 until you type a budget or a % of finder fees):** for each test (mail, Google search ads, Facebook/Instagram, driving for dollars, opted-in calls), "Ask for a yes" with an amount and what it buys. Refused over the test's round-1 budget, over what's left, or once a test hits its kill rule. Each ask waits in Approvals. Jackson buys nothing: you pay, then "Record what I paid", up to what you approved.
+  - **Screenshots:** `docs/console-shots/203-re-funnel/`.
 
 ## Dec 8: the investor portal API (ADR-209)
 

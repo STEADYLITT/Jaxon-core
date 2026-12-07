@@ -42,6 +42,7 @@ LIST_TYPES = {  # key: (label, distress points)
     "d4d": ("Driving for dollars", 6),
     "mls": ("MLS export (Akeem's own access)", 4),
     "wholesalers": ("Wholesaler deal", 4),
+    "seller_form": ("Seller form on our site (they asked us to contact them)", 15),
 }
 SCORE_RULE = ("Score out of 100, Jackson's ranking rule, not a valuation: deal math up to "
               "50 (margin of ARV, price under the 70% max), distress up to 30 (each list "

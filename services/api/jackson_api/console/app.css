@@ -1088,6 +1088,12 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #rehub192 .re-mail .re-row input, #rehub192 .re-mail .re-row select { flex: 1 1 140px; min-width: 0; }
 #rehub192 .re-mb { margin-top: 10px; padding: 8px; border: 1px solid var(--line, #2a3340); border-radius: 8px; }
 #rehub192 .re-mb h5, #rehub192 .re-mpieces li { overflow-wrap: anywhere; }
+/* ADR-203: seller marketing */
+#rehub192 .re-funnel { margin-top: 16px; border-top: 1px solid var(--line, #2a3340); padding-top: 12px; }
+#rehub192 .re-funnel .re-row input { flex: 1 1 140px; min-width: 0; }
+#rehub192 .re-ftest { margin: 8px 0; padding: 8px; border: 1px solid var(--line, #2a3340); border-radius: 8px; }
+#rehub192 .re-ftest p, #rehub192 .re-f-page, #rehub192 .re-fleads li { overflow-wrap: anywhere; }
+#rehub192 .re-ftest[data-verdict=kill] { opacity: .7; }
 /* ADR-206: property intake */
 #intake206 textarea, #intake206 input[type=text], #intake206 input:not([type]), #intake206 select { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
 #intake206 .re-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
