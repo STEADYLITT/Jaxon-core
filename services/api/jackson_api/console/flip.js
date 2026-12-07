@@ -240,6 +240,150 @@
     return d;
   }
 
+  // ADR-188: the pipeline board and the investor fund, from what Steady enters
+  function fundBox(f, onSave) {
+    const s = el("div", "fl-fund");
+    s.appendChild(el("h4", "", "Investor fund"));
+    const k = el("div", "kpi44");
+    [["Made available", $$(f.total)], ["Committed", $$(f.committed)], ["Deployed", $$(f.deployed)],
+      ["Available", $$(f.available)], ["Returned to her", $$(f.returned)]].forEach(([l, v]) => {
+      const x = el("div", "kpi"); x.appendChild(el("span", "v", v)); x.appendChild(el("span", "k", l)); k.appendChild(x);
+    });
+    s.appendChild(k);
+    s.appendChild(el("p", `meta fl-fund-line${f.over ? " over" : ""}`, f.line));
+    s.appendChild(el("p", "meta", f.rule));
+    const i = document.createElement("input");
+    i.type = "text"; i.inputMode = "decimal"; i.className = "fl-fund-total";
+    i.placeholder = "Amount she made available ($)"; i.setAttribute("aria-label", "Amount she made available");
+    i.value = f.entered ? String(f.total) : "";
+    s.appendChild(i);
+    const b = el("button", "btn44 ghost fl-fund-save", "Save amount");
+    b.addEventListener("click", () => onSave(i.value));
+    const row = el("div", "pv-row"); row.appendChild(b); s.appendChild(row);
+    return s;
+  }
+
+  function marketingBox(m, onBudget, onSpend, onDrop) {
+    const s = el("div", "fl-mkt");
+    s.appendChild(el("h4", "", "Marketing budget (separate from her deal money)"));
+    const k = el("div", "kpi44");
+    [["Budget", $$(m.budget)], ["Spent", $$(m.spent)], ["Left", $$(m.remaining)]].forEach(([l, v]) => {
+      const x = el("div", "kpi"); x.appendChild(el("span", "v", v)); x.appendChild(el("span", "k", l)); k.appendChild(x);
+    });
+    s.appendChild(k);
+    s.appendChild(el("p", `meta fl-mkt-line${m.over ? " over" : ""}`, m.line));
+    s.appendChild(el("p", "meta", m.rule));
+    const inp = (cls, ph) => { const i = document.createElement("input"); i.type = "text"; i.className = cls; i.placeholder = ph; i.setAttribute("aria-label", ph); return i; };
+    const b = inp("fl-mkt-budget", "Marketing budget ($)");
+    b.inputMode = "decimal"; b.value = m.entered ? String(m.budget) : "";
+    const bs = el("button", "btn44 ghost fl-mkt-save", "Save budget");
+    bs.addEventListener("click", () => onBudget(b.value));
+    const r1 = el("div", "fl-lk-row"); r1.appendChild(b); r1.appendChild(bs); s.appendChild(r1);
+    const amt = inp("fl-spend-amt", "Spent ($)"); amt.inputMode = "decimal";
+    const what = inp("fl-spend-what", "On what (e.g. 1,000 postcards)");
+    const test = inp("fl-spend-test", "Test name (optional)");
+    const add = el("button", "btn44 ghost fl-spend-add", "Record spend");
+    add.addEventListener("click", () => onSpend({ amount: amt.value, what: what.value, test: test.value }));
+    const r2 = el("div", "fl-lk-row"); [amt, what, test, add].forEach((x) => r2.appendChild(x)); s.appendChild(r2);
+    if (m.spend.length) {
+      const ul = el("ul", "fl-spends");
+      m.spend.slice().reverse().forEach((x) => {
+        const li = el("li", "", `${x.at} · ${$$(x.amount)} · ${x.what}${x.test ? ` (${x.test})` : ""} `);
+        const rm = el("button", "btn44 ghost fl-spend-rm", "Remove");
+        rm.addEventListener("click", () => onDrop(x.id));
+        li.appendChild(rm); ul.appendChild(li);
+      });
+      s.appendChild(ul);
+    }
+    return s;
+  }
+
+  function boardCard(d, stages, onMove) {
+    const li = el("li", "fl-bcard");
+    li.dataset.deal = d.id;
+    li.appendChild(el("b", "", d.address));
+    const ret = d.est_investor_return_pct == null ? "–" : `${d.est_investor_return_pct}%`;
+    let line = `Estimate: ${d.verdict}, profit ${$$(d.est_profit)}, her return ${ret}`;
+    if (d.decision) line += ` · her answer: ${d.decision.toUpperCase()}`;
+    if (d.committed) line += ` · committed ${$$(d.committed)}`;
+    if (d.deployed) line += ` · deployed ${$$(d.deployed)}`;
+    if (d.returned) line += ` · returned ${$$(d.returned)}`;
+    if (d.sale_minus_buy_and_rehab != null) line += ` · actual sale − buy − rehab: ${$$(d.sale_minus_buy_and_rehab)}`;
+    li.appendChild(el("p", "meta", line));
+    const sel = document.createElement("select");
+    sel.className = "fl-stage"; sel.setAttribute("aria-label", "Stage");
+    stages.forEach((s) => { const o = document.createElement("option"); o.value = s.key; o.textContent = s.label; sel.appendChild(o); });
+    sel.value = d.stage;
+    const dec = document.createElement("select");
+    dec.className = "fl-decision"; dec.setAttribute("aria-label", "Her answer");
+    [["", "Her answer: not yet"], ["yes", "She said YES"], ["no", "She said NO"]].forEach(([v, t]) => {
+      const o = document.createElement("option"); o.value = v; o.textContent = t; dec.appendChild(o);
+    });
+    dec.value = d.decision || "";
+    const num = (cls, ph, v) => {
+      const i = document.createElement("input");
+      i.type = "text"; i.inputMode = "decimal"; i.className = cls; i.placeholder = ph;
+      i.setAttribute("aria-label", ph); i.value = v == null ? "" : String(v);
+      return i;
+    };
+    const com = num("fl-committed", "Her money committed ($)", d.committed);
+    const dep = num("fl-deployed", "Her money deployed ($)", d.deployed);
+    const ret2 = num("fl-returned", "Paid back to her ($)", d.returned);
+    const act = d.actuals || {};
+    const cp = num("fl-act-contract", "Actual contract price ($)", act.contract_price);
+    const rs = num("fl-act-rehab", "Actual rehab spent ($)", act.rehab_spent);
+    const sp = num("fl-act-sale", "Actual sale price ($)", act.sale_price);
+    const g = el("div", "fl-bgrid");
+    [sel, dec, com, dep, ret2, cp, rs, sp].forEach((x) => g.appendChild(x));
+    li.appendChild(g);
+    const save = el("button", "btn44 ghost fl-move", "Update");
+    save.addEventListener("click", () => onMove(d.id, {
+      stage: sel.value, decision: dec.value, committed: com.value, deployed: dep.value, returned: ret2.value,
+      actuals: { contract_price: cp.value, rehab_spent: rs.value, sale_price: sp.value },
+    }));
+    const row = el("div", "pv-row"); row.appendChild(save); li.appendChild(row);
+    return li;
+  }
+
+  function boardSection() {
+    const s = el("div", "fl-board");
+    s.appendChild(el("h4", "", "Deal pipeline"));
+    const body = el("div", "fl-bbody");
+    s.appendChild(body);
+    const render = (b) => {
+      body.textContent = "";
+      body.appendChild(fundBox(b.fund, async (v) => {
+        try { render(await api("/app/flip/fund", { method: "PUT", body: JSON.stringify({ total: v }) })); window.toast44("Saved."); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+      }));
+      const call = async (path, method, payload) => {
+        try { render(await api(path, { method, body: payload ? JSON.stringify(payload) : undefined })); window.toast44("Saved. Nothing was spent or sent."); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+      };
+      body.appendChild(marketingBox(b.marketing,
+        (v) => call("/app/flip/marketing", "PUT", { budget: v }),
+        (x) => call("/app/flip/marketing/spend", "POST", x),
+        (id) => call(`/app/flip/marketing/spend/${id}`, "DELETE")));
+      const stages = b.columns.map((c) => ({ key: c.key, label: c.label }));
+      const cols = el("div", "fl-cols");
+      b.columns.forEach((c) => {
+        const col = el("section", "fl-col");
+        col.dataset.stage = c.key;
+        col.appendChild(el("p", "fl-col-h", `${c.label} (${c.deals.length})`));
+        const ul = el("ol", "fl-col-list");
+        c.deals.forEach((d) => ul.appendChild(boardCard(d, stages, async (id, body2) => {
+          try {
+            render(await api(`/app/flip/deals/${id}/stage`, { method: "PUT", body: JSON.stringify(body2) }));
+            window.toast44("Updated. Nothing was offered, signed or sent.");
+          } catch (e) { window.toast44(`Not updated: ${e.message}`, "err"); }
+        })));
+        col.appendChild(ul);
+        cols.appendChild(col);
+      });
+      body.appendChild(cols);
+    };
+    s.reload = () => api("/app/flip/board").then(render).catch((e) => { body.textContent = `Couldn't load the board: ${e.message}`; });
+    return s;
+  }
+
   window.flipDownload = async function (path, name) {
     try {
       const r = await fetch(`/tenants/${encodeURIComponent(state.tenant)}${path}`,
@@ -278,8 +422,11 @@
     c.appendChild(list);
     const pa = el("p", "meta fl-pa", "");
     c.appendChild(pa);
+    const bd = boardSection();
+    c.appendChild(bd);
 
-    const reload = () => api("/app/flip/deals").then((r) => {
+    const reload = () => { bd.reload(); return loadDeals(); };
+    const loadDeals = () => api("/app/flip/deals").then((r) => {
       list.textContent = "";
       pa.textContent = r.pa_note;
       if (!r.deals.length) list.appendChild(el("li", "meta", "No deals saved yet."));

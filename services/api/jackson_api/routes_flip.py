@@ -120,3 +120,71 @@ def memo_preview(tenant_id: uuid.UUID, deal_id: str, writer: TenantWriter, db: D
             "message": "The memo waits in Preview. Send it to her yourself; Jackson never "
                        "sends it." if made else "This version of the memo is already in "
                        "Preview."}
+
+
+@router.get(P + "/board")
+def board(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-188: the deal pipeline and the investor fund, from what Steady entered."""
+    return flip.board(db, tenant_id)
+
+
+@router.put(P + "/deals/{deal_id}/stage")
+def stage(tenant_id: uuid.UUID, deal_id: str, body: dict, writer: TenantWriter,
+          db: DB) -> dict:
+    try:
+        flip.move(db, tenant_id, writer.user_id, deal_id, body)
+    except KeyError:
+        raise HTTPException(404, "no such deal") from None
+    except flip.Refused as e:
+        raise _refused(e) from None
+    audit(db, tenant_id, writer.user_id, "flip.deal_moved", "Tenant", tenant_id,
+          deal=deal_id, stage=body.get("stage"))
+    out = flip.board(db, tenant_id)  # before commit: the tenant binding ends with it
+    db.commit()
+    return out
+
+
+@router.put(P + "/fund")
+def fund(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        flip.set_fund(db, tenant_id, writer.user_id, body.get("total"))
+    except flip.Refused as e:
+        raise _refused(e) from None
+    audit(db, tenant_id, writer.user_id, "flip.fund_set", "Tenant", tenant_id)
+    out = flip.board(db, tenant_id)
+    db.commit()
+    return out
+
+
+def _mk(db, tenant_id, writer, what, fn) -> dict:
+    try:
+        fn()
+    except KeyError:
+        raise HTTPException(404, "no such entry") from None
+    except flip.Refused as e:
+        raise _refused(e) from None
+    audit(db, tenant_id, writer.user_id, f"flip.marketing_{what}", "Tenant", tenant_id)
+    out = flip.board(db, tenant_id)
+    db.commit()
+    return out
+
+
+@router.put(P + "/marketing")
+def marketing_budget(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    """The separate marketing budget line, as Steady enters it."""
+    return _mk(db, tenant_id, writer, "budget",
+               lambda: flip.set_marketing(db, tenant_id, writer.user_id, body.get("budget")))
+
+
+@router.post(P + "/marketing/spend")
+def marketing_spend(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    """Record money Steady already spent. Jackson spends nothing."""
+    return _mk(db, tenant_id, writer, "spend",
+               lambda: flip.add_spend(db, tenant_id, writer.user_id, body))
+
+
+@router.delete(P + "/marketing/spend/{spend_id}")
+def marketing_unspend(tenant_id: uuid.UUID, spend_id: str, writer: TenantWriter,
+                      db: DB) -> dict:
+    return _mk(db, tenant_id, writer, "spend_removed",
+               lambda: flip.drop_spend(db, tenant_id, writer.user_id, spend_id))

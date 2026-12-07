@@ -13,6 +13,9 @@ Research and drafts only: nothing is offered, sent, called, bought or charged. B
   - Pennsylvania-aware: county, transfer tax (Philadelphia 4.578% since July 2025; elsewhere 2% unless you type your municipality's rate), and closing, selling and holding defaults you can change. Type the annual property tax from the county assessment page.
   - Everything is labelled "ESTIMATE, verify with Akeem's comps and a contractor bid".
 - **Investor deal memo (ADR-187)**: each saved deal has "Download memo" and "Memo to Preview". The memo is one page: the address, her money in and terms, the numbers, her projected return %, the rehab scope, the timeline, risks, what-ifs (ARV 10% lower, rehab 20% over, 3 months longer), how she gets repaid, and Yes/No. Her return is always called "projected". The personal-guarantee section is a marked `[LAWYER-APPROVED GUARANTEE WORDING]` spot for your lawyer's exact words. It ends with "not a promise of any return". You send it yourself.
+- **Deal pipeline + investor fund (ADR-188)**: on the same card. Deals sit in Found → Analyzing → Offer made → Under contract → Rehab → Listed → Sold (or Passed). Record her yes or no, the money committed (only after her yes) and the actual prices. The fund tracker shows made available, committed and available, from what you enter only. Type her $250k once to start it.
+  - The fund shows made available, committed, deployed, available and returned to her. All are $0 until you enter them; her money is only counted after you record her yes.
+  - A separate **marketing budget** line (e.g. the $50k): you enter the budget and record each spend after you pay it. Jackson never spends.
 
 ## Dec 5 (overnight, running log)
 
