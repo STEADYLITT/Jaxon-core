@@ -3,7 +3,7 @@ sends, calls, buys or charges. Every number is the user's own estimate."""
 
 import uuid
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 
 from . import flip
 from .deps import DB, TenantMember, TenantWriter
@@ -91,3 +91,32 @@ def research(tenant_id: uuid.UUID, body: dict, member: TenantMember) -> dict:
         return flip_research.research(body)
     except flip.Refused as e:
         raise _refused(e) from None
+
+
+@router.get(P + "/deals/{deal_id}/memo.md")
+def memo(tenant_id: uuid.UUID, deal_id: str, member: TenantMember, db: DB) -> Response:
+    """ADR-187: the one-page investor memo, a draft Steady sends himself."""
+    try:
+        d = flip.get(db, tenant_id, deal_id)
+    except KeyError:
+        raise HTTPException(404, "no such deal") from None
+    return Response(flip.memo_md(d), media_type="text/markdown; charset=utf-8",
+                    headers={"Content-Disposition":
+                             f'attachment; filename="deal-memo-{deal_id}-DRAFT.md"'})
+
+
+@router.post(P + "/deals/{deal_id}/memo")
+def memo_preview(tenant_id: uuid.UUID, deal_id: str, writer: TenantWriter, db: DB) -> dict:
+    try:
+        d = flip.get(db, tenant_id, deal_id)
+    except KeyError:
+        raise HTTPException(404, "no such deal") from None
+    c, made = flip.memo_draft(db, tenant_id, d)
+    cid = str(c.id)
+    audit(db, tenant_id, writer.user_id, "flip.memo_prepared", "Tenant", tenant_id,
+          deal=deal_id, made=made)
+    db.commit()
+    return {"content_id": cid, "added": made,
+            "message": "The memo waits in Preview. Send it to her yourself; Jackson never "
+                       "sends it." if made else "This version of the memo is already in "
+                       "Preview."}

@@ -63,6 +63,7 @@ def clean(raw: dict) -> dict:
          "notes": str(raw.get("notes") or "").strip()[:2000],
          "rehab_scope": str(raw.get("rehab_scope") or "").strip()[:2000],
          "source": " ".join(str(raw.get("source") or "").split())[:200],
+         "repayment": str(raw.get("repayment") or "").strip()[:1000],
          "investor_terms": raw.get("investor_terms") or "split"}
     if len(d["address"]) < 5:
         raise Refused("address: the property's street address")
@@ -235,3 +236,130 @@ def remove(db, tenant_id, deal_id: str) -> None:
     for r in rows:
         r.status = "superseded"
     db.flush()
+
+
+# --- ADR-187: the investor deal memo (a draft Steady sends himself) ---
+
+MEMO_TAG = "ADR-187"
+MEMO_DISCLAIMER = ("These are projections built from our own estimates. They are not a "
+                   "promise of any return: costs, timelines and the sale price can come in "
+                   "differently, and you could lose money. Nothing is final until we both "
+                   "sign a written agreement.")
+GUARANTEE_PLACEHOLDER = "[LAWYER-APPROVED GUARANTEE WORDING]"
+GUARANTEE_NOTE = ("Steady's personal guarantee goes here, in the exact words his lawyer "
+                  "approves. Jackson does not write that promise.")
+STANDARD_RISKS = [
+    "Rehab can cost more than the estimate (hidden damage, permits, contractor delays).",
+    "The house can take longer to sell, which adds holding costs.",
+    "The sale price can come in under the ARV estimate.",
+    "Inspection or title problems can delay or stop the purchase.",
+]
+
+
+def _what_if(d: dict) -> list[str]:
+    """Sensitivity from the same inputs: no new numbers are invented."""
+    out = []
+    for label, change in (("ARV comes in 10% lower", {"arv": d["arv"] * 0.9}),
+                          ("rehab runs 20% over", {"rehab": d["rehab"] * 1.2}),
+                          ("the sale takes 3 more months",
+                           {"months": (d["months"] or 0) + 3})):
+        a = analyze({**d, **change})
+        inv = a["investor"]["return_pct"]
+        out.append(f"If {label}: projected profit ${a['profit']:,}; investor return "
+                   f"{'n/a' if inv is None else f'{inv}%'}.")
+    return out
+
+
+def _repayment(d: dict, a: dict) -> str:
+    """How her money comes back: what Steady typed, else the plain shape of the terms."""
+    if d.get("repayment"):
+        return d["repayment"]
+    inv = a["investor"]
+    if d["investor_terms"] == "split":
+        return (f"From the sale proceeds at closing: first your ${inv['capital']:,} back, then "
+                f"your {d['investor_split_pct'] or 0:g}% share of the profit (projected "
+                f"${inv['profit']:,}). _[Confirm the order of payment and any deadline.]_")
+    return (f"From the sale proceeds at closing: your ${inv['capital']:,} back plus the "
+            f"interest and points (projected ${inv['profit']:,} over {a['months'] or 0:g} "
+            f"months). _[Confirm whether interest is paid monthly or at the sale, and any "
+            f"deadline.]_")
+
+
+def memo_md(deal: dict) -> str:
+    d, a = deal["inputs"], deal["analysis"]
+    inv = a["investor"]
+    c = a["costs"]
+    terms = (f"{d['investor_split_pct'] or 0:g}% of the profit" if d["investor_terms"] ==
+             "split" else f"{d['investor_rate_pct'] or 0:g}% a year interest plus "
+             f"{d['investor_points_pct'] or 0:g} point(s)")
+
+    def pct(x):
+        return "n/a" if x is None else f"{x}%"
+
+    lines = [
+        f"# Deal memo: {d['address']}", "",
+        "_DRAFT for Steady to review and send himself. Jackson does not send it._", "",
+        f"**The ask:** your yes or no on this deal. Your money in: ${inv['capital']:,}. "
+        + (f"Terms: {terms}. **Projected return: {pct(inv['return_pct'])}** "
+        f"(${inv['profit']:,}, projected"
+        + (f", over about {a['months']:g} months)." if a["months"] else ").")), "",
+        "## The numbers (our estimates)", "",
+        "| | |", "|---|---|",
+        f"| Purchase price ({a['price_is']}) | ${c['purchase']:,} |",
+        f"| After-repair value (ARV), our estimate | ${int(d['arv']):,} |",
+        f"| Rehab | ${c['rehab']:,} |",
+        f"| Buying closing costs | ${c['closing_buy']:,} |",
+        f"| Holding ({a['months']:g} months) | ${c['holding']:,} |",
+        f"| Selling costs | ${c['selling']:,} |",
+    ]
+    if c["extra"]:
+        lines.append(f"| Other costs | ${c['extra']:,} |")
+    if c["financing"]:
+        lines.append(f"| Your interest and points | ${c['financing']:,} |")
+    lines += [
+        f"| **Total cost** | **${a['total_cost']:,}** |",
+        f"| **Projected profit** | **${a['profit']:,}** |",
+        f"| Your money in | ${inv['capital']:,} |",
+        f"| **Your projected return** | **{pct(inv['return_pct'])}** "
+        f"(${inv['profit']:,}) |",
+        f"| Your projected return, per year | {pct(inv['annualized_pct'])} |",
+        f"| 70% rule max offer | ${a['mao_70']:,} |", "",
+        "## Rehab scope", "", d.get("rehab_scope") or "_[Scope from Akeem / contractor]_",
+        "", "## Timeline", "",
+        f"About {a['months']:g} months from purchase to sale (our estimate)." if a["months"]
+        else "_[Timeline: months from purchase to sale]_", "",
+        "## Risks", ""]
+    lines += [f"- {f}" for f in a["flags"]] + [f"- {r}" for r in STANDARD_RISKS]
+    if inv["loss_note"]:
+        lines.append(f"- {inv['loss_note']}")
+    lines += ["", "## What if", ""] + [f"- {w}" for w in _what_if(d)]
+    lines += ["", "## Repayment", "", _repayment(d, a), "",
+              "## Personal guarantee", "", f"**{GUARANTEE_PLACEHOLDER}**", "",
+              f"_{GUARANTEE_NOTE}_"]
+    lines += ["", "## Your decision", "", "- [ ] Yes, go ahead", "- [ ] No, pass", "",
+              f"_{MEMO_DISCLAIMER}_", ""]
+    return "\n".join(lines)
+
+
+def memo_draft(db, tenant_id, deal: dict):
+    """The memo as an email draft in Preview, once per version of the numbers."""
+    from .models import ContentItem
+    from .preview import sha
+
+    body = memo_md(deal)
+    title = f"Deal memo: {deal['inputs']['address']} ({MEMO_TAG})"[:200]
+    have = db.scalars(select(ContentItem).where(
+        ContentItem.tenant_id == tenant_id, ContentItem.title == title,
+        ContentItem.status.in_(("draft", "in_review", "approved")))).all()
+    for c in have:
+        if sha(c.body) == sha(body):
+            return c, False
+        c.status = "rejected"  # older numbers: superseded by this version
+    c = ContentItem(tenant_id=tenant_id, business_id=None, channel="email", kind="memo",
+                    title=title, body=body, hashtags=[], assets=[], status="in_review",
+                    review={"passed": True, "template": True,
+                            "note": "Your memo to send the investor yourself; Jackson "
+                                    "never sends it"})
+    db.add(c)
+    db.flush()
+    return c, True

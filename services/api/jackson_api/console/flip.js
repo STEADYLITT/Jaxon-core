@@ -54,16 +54,20 @@
     scope.className = "fl-scope"; scope.placeholder = "Rehab scope (roof, kitchen, 2 baths, HVAC…)";
     scope.setAttribute("aria-label", "Rehab scope"); scope.maxLength = 2000;
     f.appendChild(scope);
+    const repay = document.createElement("textarea");
+    repay.className = "fl-repay"; repay.placeholder = "How she gets repaid (blank = her money back, then her share, from the sale at closing)";
+    repay.setAttribute("aria-label", "Repayment arrangement"); repay.maxLength = 1000;
+    f.appendChild(repay);
     const sync = () => f.querySelectorAll("[data-only]").forEach((x) => { x.hidden = x.dataset.only !== terms.value; });
     terms.addEventListener("change", sync); sync();
     const read = () => {
-      const b = { investor_terms: terms.value, rehab_scope: scope.value };
+      const b = { investor_terms: terms.value, rehab_scope: scope.value, repayment: repay.value };
       Object.entries(inputs).forEach(([k, i]) => { if (i.value.trim() !== "") b[k] = i.value.trim(); });
       return b;
     };
     const load = (d) => {
       Object.entries(inputs).forEach(([k, i]) => { i.value = d[k] == null ? "" : String(d[k]); });
-      terms.value = d.investor_terms || "split"; scope.value = d.rehab_scope || ""; sync();
+      terms.value = d.investor_terms || "split"; scope.value = d.rehab_scope || ""; repay.value = d.repayment || ""; sync();
     };
     // fill only blank fields: what Steady typed always wins
     const fill = (d) => Object.entries(d).forEach(([k, v]) => { if (inputs[k] && inputs[k].value.trim() === "") inputs[k].value = String(v); });
@@ -103,9 +107,19 @@
     const row = el("div", "pv-row");
     const open = el("button", "btn44 ghost fl-open", "Open");
     open.addEventListener("click", () => onLoad(d));
+    // ADR-187: the one-page investor memo (a draft you send her yourself)
+    const memo = el("button", "btn44 ghost fl-memo-dl", "Download memo");
+    memo.addEventListener("click", () => window.flipDownload(`/app/flip/deals/${d.id}/memo.md`, `deal-memo-${d.id}-DRAFT.md`));
+    const mp = el("button", "btn44 ghost fl-memo-pv", "Memo to Preview");
+    mp.addEventListener("click", async () => {
+      try {
+        const r = await api(`/app/flip/deals/${d.id}/memo`, { method: "POST", body: "{}" });
+        window.toast44(r.message);
+      } catch (e) { window.toast44(`Couldn't prepare: ${e.message}`, "err"); }
+    });
     const del = el("button", "btn44 ghost fl-del", "Remove");
     del.addEventListener("click", () => onDelete(d));
-    row.appendChild(open); row.appendChild(del);
+    row.appendChild(open); row.appendChild(memo); row.appendChild(mp); row.appendChild(del);
     li.appendChild(row);
     return li;
   }
@@ -225,6 +239,19 @@
     d.appendChild(el("p", "meta", "The base numbers are filled into the form below. Change any of them; Run the numbers uses what's in the form."));
     return d;
   }
+
+  window.flipDownload = async function (path, name) {
+    try {
+      const r = await fetch(`/tenants/${encodeURIComponent(state.tenant)}${path}`,
+        { headers: { Authorization: `Bearer ${await bearer()}` } });
+      if (!r.ok) throw new Error(String(r.status));
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(new Blob([await r.text()], { type: "text/markdown" }));
+      a.download = name;
+      document.body.appendChild(a); a.click(); a.remove();
+      window.toast44("Downloaded. It's a draft; nothing was sent.");
+    } catch (e) { window.toast44(`Couldn't download: ${e.message}`, "err"); }
+  };
 
   window.flipCard = function () {
     const c = el("section", "c44 fl186");

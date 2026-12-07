@@ -12,6 +12,7 @@ Research and drafts only: nothing is offered, sent, called, bought or charged. B
   - Rehab comes from cosmetic / mid / heavy $/sqft rates you can change, with a line-item split.
   - Pennsylvania-aware: county, transfer tax (Philadelphia 4.578% since July 2025; elsewhere 2% unless you type your municipality's rate), and closing, selling and holding defaults you can change. Type the annual property tax from the county assessment page.
   - Everything is labelled "ESTIMATE, verify with Akeem's comps and a contractor bid".
+- **Investor deal memo (ADR-187)**: each saved deal has "Download memo" and "Memo to Preview". The memo is one page: the address, her money in and terms, the numbers, her projected return %, the rehab scope, the timeline, risks, what-ifs (ARV 10% lower, rehab 20% over, 3 months longer), how she gets repaid, and Yes/No. Her return is always called "projected". The personal-guarantee section is a marked `[LAWYER-APPROVED GUARANTEE WORDING]` spot for your lawyer's exact words. It ends with "not a promise of any return". You send it yourself.
 
 ## Dec 5 (overnight, running log)
 
