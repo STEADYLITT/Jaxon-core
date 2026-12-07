@@ -54,7 +54,9 @@
     tr.addEventListener("click", () => onTrace && onTrace(ld.id));
     const lt = el("button", "btn44 ghost re-letter", "Letter draft");
     lt.addEventListener("click", () => window.reDraft && window.reDraft({ lead_id: ld.id, channel: "letter" }));
-    [arv, reh, sv, open, tr, lt, watch, dis].forEach((x) => row.appendChild(x));
+    const ws = el("button", "btn44 ghost re-ws", "Wholesale");
+    ws.addEventListener("click", () => window.reWholesale && window.reWholesale(ld));
+    [arv, reh, sv, open, tr, lt, ws, watch, dis].forEach((x) => row.appendChild(x));
     li.appendChild(row);
     return li;
   }
@@ -236,6 +238,102 @@
     return box;
   }
 
+  // ADR-195: wholesale: buyers, matching, fee math, deal packet (Act 52 gate)
+  function wholesaleSection() {
+    const box = el("div", "re-wsale");
+    let cur = null;
+    const lic = el("div", "re-lic");
+    const blist = el("ul", "re-buyers");
+    const deal = el("div", "re-wdeal");
+    const head = el("h4", "", "Wholesale");
+    const rules = el("ul", "re-wrules");
+    const renderOv = (o) => {
+      rules.textContent = ""; o.rules.forEach((r) => rules.appendChild(el("li", "meta", r)));
+      lic.textContent = "";
+      const L = o.license;
+      lic.appendChild(el("p", `meta re-lic-state${L.licensed ? " ok" : ""}`, L.licensed ? `Licensee on record: ${L.name}, PA license ${L.license_no}${L.broker ? `, ${L.broker}` : ""}.` : "No licensee recorded: deal packets are INTERNAL ONLY (Act 52)."));
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.className = "re-lic-on"; cb.checked = L.licensed; cb.setAttribute("aria-label", "A PA licensee markets our contracts");
+      const lab = el("label", "re-cb"); lab.appendChild(cb); lab.appendChild(document.createTextNode(" A PA licensee markets our contracts"));
+      const nm = txt("re-lic-name", "Licensee name", L.name, 120), no = txt("re-lic-no", "PA license #", L.license_no, 40), br = txt("re-lic-broker", "Broker", L.broker, 120);
+      const sv = el("button", "btn44 ghost re-lic-save", "Save licensee");
+      sv.addEventListener("click", async () => { try { renderOv(await api("/app/re/wholesale/license", { method: "PUT", body: JSON.stringify({ licensed: cb.checked, name: nm.value, license_no: no.value, broker: br.value }) })); window.toast44("Saved."); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); } });
+      const r = el("div", "re-row"); [lab, nm, no, br, sv].forEach((x) => r.appendChild(x)); lic.appendChild(r);
+      blist.textContent = "";
+      if (!o.buyers.length) blist.appendChild(el("li", "meta", "No buyers yet. Add investors you know who agreed to get deals."));
+      o.buyers.forEach((b) => {
+        const li = el("li", "re-buyer");
+        const crit = [b.counties.length ? b.counties.join("/") : "any county", b.zips.length ? `ZIP ${b.zips.join(",")}` : "", b.max_price ? `up to ${$$(b.max_price)}` : "", b.max_rehab ? `rehab up to ${$$(b.max_rehab)}` : "", b.min_beds ? `${b.min_beds}+ beds` : "", b.strategy].filter(Boolean).join(" · ");
+        li.appendChild(el("span", "", `${b.name}${b.company ? ` (${b.company})` : ""}: ${crit}`));
+        const rm = el("button", "btn44 ghost re-b-rm", "Remove");
+        rm.addEventListener("click", async () => { try { renderOv(await api(`/app/re/wholesale/buyers/${b.id}`, { method: "DELETE" })); } catch (e) { window.toast44(e.message, "err"); } });
+        li.appendChild(rm); blist.appendChild(li);
+      });
+    };
+    const f = el("div", "re-cform re-bform");
+    const bn = txt("re-b-name", "Buyer name", "", 120), bc = txt("re-b-co", "Company", "", 120), be = txt("re-b-email", "Email", "", 120), bp = txt("re-b-phone", "Phone", "", 30);
+    const bco = txt("re-b-counties", "Counties (comma separated)", ""), bz = txt("re-b-zips", "ZIPs (optional)", "");
+    const bmax = txt("re-b-max", "Max price", "", 12), brh = txt("re-b-rehab", "Max rehab", "", 12), bbd = txt("re-b-beds", "Min beds", "", 3);
+    const bst = pick("re-b-strat", "Strategy", [["any", "Any strategy"], ["flip", "Flip"], ["rental", "Rental"], ["brrrr", "BRRRR"]]);
+    const pof = txt("re-b-pof", "Proof of funds seen (what, when)", "", 120);
+    const oi = document.createElement("input"); oi.type = "checkbox"; oi.className = "re-b-optin"; oi.setAttribute("aria-label", "Agreed to get deals");
+    const oil = el("label", "re-cb"); oil.appendChild(oi); oil.appendChild(document.createTextNode(" Agreed to get deals from us"));
+    const ba = el("button", "btn44 re-b-add", "Add buyer");
+    ba.addEventListener("click", async () => {
+      try {
+        renderOv(await api("/app/re/wholesale/buyers", { method: "POST", body: JSON.stringify({ name: bn.value, company: bc.value, email: be.value, phone: bp.value, counties: bco.value, zips: bz.value, max_price: bmax.value, max_rehab: brh.value, min_beds: bbd.value, strategy: bst.value, proof_of_funds: pof.value, opted_in: oi.checked }) }));
+        [bn, bc, be, bp, bco, bz, bmax, brh, bbd, pof].forEach((x) => { x.value = ""; }); oi.checked = false;
+        window.toast44("Buyer added.");
+        if (cur) run();
+      } catch (e) { window.toast44(`Not added: ${e.message}`, "err"); }
+    });
+    [bn, bc, be, bp, bco, bz, bmax, brh, bbd, bst, pof, oil, ba].forEach((x) => f.appendChild(x));
+    const contract = txt("re-w-contract", "Your contract price", "", 12), fee = txt("re-w-fee", "Assignment fee (blank = half the room)", "", 12);
+    const go = el("button", "btn44 re-w-run", "Run the numbers");
+    const out = el("div", "re-w-out");
+    const run = async () => {
+      if (!cur) return;
+      const b = { contract: contract.value || undefined, fee: fee.value || undefined };
+      try {
+        const v = await api(`/app/re/wholesale/deal/${cur.id}`, { method: "POST", body: JSON.stringify(b) });
+        out.textContent = "";
+        const c = v.calc;
+        const k = el("div", "kpi44");
+        [["Buyer price", $$(c.buyer_price)], ["Your fee", $$(c.fee)], ["Room under 70%", $$(c.room_under_70)], ["Buyer profit", $$(c.buyer.profit)]].forEach(([l, val]) => { const x = el("div", "kpi"); x.appendChild(el("span", "v", val)); x.appendChild(el("span", "k", l)); k.appendChild(x); });
+        out.appendChild(k);
+        out.appendChild(el("p", "meta", `${c.label}. Buyer's 70% max ${$$(c.buyer_mao_70)}; buyer margin ${c.buyer.margin_pct}% (${c.buyer.verdict}); ${c.buyer.assumed}.`));
+        out.appendChild(el("p", "meta", `Assignment: you get ${$$(c.assignment.you_get)}. Double close: about ${$$(c.double_close.you_get)} after ${$$(c.double_close.extra_cost)} more buying costs. ${c.double_close.note}`));
+        c.flags.forEach((x) => out.appendChild(el("p", "re-flag", x)));
+        out.appendChild(el("h5", "", "Buyer matches"));
+        const ml = el("ul", "re-matches");
+        if (!v.matches.length) ml.appendChild(el("li", "meta", "No buyers on the list yet."));
+        v.matches.forEach((m) => ml.appendChild(el("li", `re-match${m.fits ? " fits" : ""}`, `${m.fits ? "FITS" : "NO"}: ${m.name}${m.company ? ` (${m.company})` : ""}. ${[...m.fit, ...m.miss.map((x) => `✗ ${x}`), ...m.unknown.map((x) => `? ${x}`)].join("; ")}`)));
+        out.appendChild(ml);
+        const pre = el("pre", "re-draft re-packet", v.packet);
+        const dl = el("button", "btn44 ghost re-p-dl", "Download packet");
+        dl.addEventListener("click", () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([v.packet], { type: "text/markdown" })); a.download = `deal-packet-${cur.id}-DRAFT.md`; a.click(); URL.revokeObjectURL(a.href); });
+        const pv = el("button", "btn44 ghost re-p-pv", "Packet to Preview");
+        pv.addEventListener("click", async () => { try { const o = await api(`/app/re/wholesale/deal/${cur.id}/packet`, { method: "POST", body: JSON.stringify(b) }); window.toast44(`${o.added ? "Packet is in Preview" : "Already in Preview"}${o.internal_only ? " (INTERNAL ONLY: no licensee yet)" : ""}. Jackson won't send it.`); } catch (e) { window.toast44(e.message, "err"); } });
+        const r = el("div", "re-row"); [dl, pv].forEach((x) => r.appendChild(x));
+        out.appendChild(r); out.appendChild(pre);
+      } catch (e) { out.textContent = `Can't run it yet: ${e.message}`; }
+    };
+    go.addEventListener("click", run);
+    const dr = el("div", "re-row"); [contract, fee, go].forEach((x) => dr.appendChild(x));
+    deal.appendChild(el("p", "meta re-w-lead", "Press Wholesale on a lead to run the fee math and match buyers."));
+    deal.appendChild(dr); deal.appendChild(out);
+    window.reWholesale = (ld) => {
+      cur = ld;
+      deal.querySelector(".re-w-lead").textContent = `${ld.address}${ld.arv ? ` · ARV ${$$(ld.arv)}` : " · type ARV on the lead first"}${ld.rehab != null ? ` · rehab ${$$(ld.rehab)}` : ""}`;
+      contract.value = ld.price ? String(ld.price) : "";
+      fee.value = "";
+      run(); box.scrollIntoView({ block: "start" });
+    };
+    const bd = el("details", "re-bd-add"); bd.appendChild(el("summary", "", "Add a buyer")); bd.appendChild(f);
+    [head, rules, lic, el("h5", "", "Buyers"), blist, bd, el("h5", "", "Deal"), deal].forEach((x) => box.appendChild(x));
+    api("/app/re/wholesale").then(renderOv).catch((e) => { lic.textContent = `Couldn't load wholesale: ${e.message}`; });
+    return box;
+  }
+
   window.reHubCard = function () {
     const c = el("section", "c44 re192");
     c.id = "rehub192";
@@ -269,6 +367,7 @@
     const skip = skipSection();
     c.appendChild(skip);
     c.appendChild(outreachSection());
+    c.appendChild(wholesaleSection());
     let guidesNode = null;
 
     const render = (h) => {
