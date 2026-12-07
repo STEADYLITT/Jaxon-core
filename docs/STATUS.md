@@ -2,6 +2,39 @@
 
 _Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
 
+## Morning summary for Steady (Dec 8): real estate in Jackson
+
+**In one line:** Jackson now has a full real-estate side on Home: a morning brief, a lead hub that takes any list, the address-first analyzer, manual skip tracing, seller outreach drafts, a wholesale desk and the flip deal desk with your fund tracker. Nothing was posted, sent, called, mailed, bid, bought or charged, and no Railway setting or paid key was added.
+
+**What exists (Home, top to bottom):**
+1. **Real Estate This Morning**: what to do first today, from your real data.
+2. **Flip Deal Desk**: type an address; Philadelphia gets public sold comps with links, everywhere gets PA closing/transfer-tax/holding defaults; low/base/high, 70% rule, profit, ROI, the investor's projected return; investor memo (download/Preview, guarantee left for your lawyer); pipeline Found → Sold; $250k fund and $50k marketing line (type them when the money arrives); seller-lead landing page and follow-up drafts; PA lead source steps for Akeem.
+3. **Real Estate Lead Hub**: paste or upload any list (MLS export, sheriff, tax, foreclosure, probate, code, absentee, driving for dollars). Duplicates merge, leads are scored and ranked, sheriff sales this week are listed, 17 PA county guides point at the official pages.
+   - Under it: **Skip trace** (free public-record checklist, contacts with source, DNC and consent flags), **Outreach drafts** (letters, texts, call scripts that follow the DNC/consent rules) and **Wholesale** (buyers, matching, assignment fee vs double close, deal packet).
+
+**What is MOCK or limited:**
+- BatchData (skip trace and comps by API): MOCK, no key. It returns no one.
+- Comps: only Philadelphia (the city's free records). Other counties need your or Akeem's ARV.
+- County guides were checked from search results because the build sandbox couldn't open county sites; each says "confirm on the page".
+- Every legal line (Act 52 disclosures, opt-out, TCPA, the memo's guarantee) is a [BRACKET] marked **have a lawyer verify**. Wholesale packets are INTERNAL ONLY until you record a PA licensee.
+
+**Your first three steps this morning:**
+1. When the money lands, type the $250k in the Deal Desk fund and the $50k in the marketing line.
+2. Paste a list into the Lead Hub: this week's sheriff-sale list for your county, or Akeem's MLS export.
+3. Type ARV and rehab on the top lead, or press "Find public comps" for Philadelphia leads.
+
+**Needs your yes (none added; costs not verified, so check pricing):**
+
+| Service | What it adds | Keys (names only) | Cost |
+|---|---|---|---|
+| BatchData skip trace | owner phones and emails by API | `BATCHDATA_API_TOKEN`, `BATCHDATA_CENTS_PER_RECORD` | per matched record, by plan: check pricing |
+| BatchData property search (or ATTOM) | sold comps in every PA county | same key | per record, by plan: check pricing |
+| FTC Do-Not-Call registry account | required before any cold call | none (an account) | first few area codes free, more per area code: check pricing |
+| Twilio (or another SMS provider) | texts to people who gave written consent | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | per message plus 10DLC registration: check pricing |
+| Direct mail vendor | mail the letters at volume | the vendor's API key | per piece: check pricing |
+| Ads from the $50k line | traffic to the landing page | existing ad connectors | your test budgets from the funnel plan |
+| PA real estate lawyer | Act 52, TCPA, guarantee and outreach wording | none | their fee |
+
 ## Dec 7: Flip Deal Desk (Pennsylvania fix-and-flip), Steady's priority
 
 Research and drafts only: nothing is offered, sent, called, bought or charged. BatchData stays MOCK. Every number is Steady's or Akeem's own estimate; Jackson never invents comps, ARVs or prices.
@@ -42,6 +75,7 @@ Research and drafts only: nothing is offered, sent, called, bought or charged. B
   - **Matching**: each buyer shows FITS or NO, with what fits, what misses and what's unknown.
   - **Fee calculator**: your contract price, the end buyer's 70% max, the room under it, your fee (blank = half the room), the buyer's projected profit with PA defaults, and assignment vs double close (the second closing's costs).
   - **Deal packet**: download or Preview. **INTERNAL ONLY** until you record a PA licensee (Act 52: marketing or assigning a contract needs a license). Disclosures are brackets marked have a lawyer verify. Screenshots: `docs/console-shots/195-wholesale/`.
+- **Real Estate This Morning (ADR-196)**: the first real-estate card on Home. New leads, best five deals, sheriff sales this week, pipeline by stage, trace queue, drafts waiting, fund and marketing ($0 until entered), and up to six "Do next" items from your real data. "Needs your yes" lists the paid services, with keys and costs; none is added. Screenshots: `docs/console-shots/196-re-brief/`.
 
 ## Dec 5 (overnight, running log)
 

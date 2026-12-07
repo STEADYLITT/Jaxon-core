@@ -334,6 +334,54 @@
     return box;
   }
 
+  // ADR-196: Real Estate morning brief on Home
+  window.reBriefCard = function () {
+    const c = el("section", "c44 re192 re-brief");
+    c.id = "rebrief196";
+    c.appendChild(el("h3", "", "REAL ESTATE THIS MORNING"));
+    const body = el("div", "re-body");
+    c.appendChild(body);
+    const go = (id) => { const t = document.getElementById(id); if (t) t.scrollIntoView({ block: "start" }); };
+    api("/app/re/brief").then((b) => {
+      const k = el("div", "kpi44");
+      [["New leads", String(b.leads.new)], ["Leads", String(b.leads.total)], ["Sheriff sales this week", String(b.sales_this_week.length)], ["Deals in pipeline", String(b.pipeline.deals)]].forEach(([l, v]) => {
+        const x = el("div", "kpi"); x.appendChild(el("span", "v", v)); x.appendChild(el("span", "k", l)); k.appendChild(x);
+      });
+      body.appendChild(k);
+      body.appendChild(el("h4", "", "Do next"));
+      const nx = el("ol", "re-next");
+      (b.next.length ? b.next : ["Nothing waiting. Import a new list when you have one."]).forEach((t) => nx.appendChild(el("li", "", t)));
+      body.appendChild(nx);
+      if (b.best.length) {
+        body.appendChild(el("h4", "", "Best deals"));
+        const ol = el("ol", "re-bb");
+        b.best.forEach((d) => ol.appendChild(el("li", "", `${d.score} · ${d.address}${d.verdict ? ` · ${d.verdict}, profit ${$$(d.profit)}` : ` · ${d.needs}`}${d.sale_date ? ` · sale ${d.sale_date}` : ""}`)));
+        body.appendChild(ol);
+      }
+      if (b.sales_this_week.length) {
+        body.appendChild(el("h4", "", "Sheriff sales this week"));
+        const ul = el("ul", "re-sales");
+        b.sales_this_week.forEach((s2) => ul.appendChild(el("li", "", `${s2.sale_date} · ${s2.address}`)));
+        body.appendChild(ul);
+      }
+      const st = b.pipeline.stages.filter((x) => x.n).map((x) => `${x.label} ${x.n}`).join(" · ");
+      body.appendChild(el("p", "meta re-pipe", `Pipeline: ${st || "no deals saved yet"}. Trace queue: ${b.trace.queued} queued, ${b.trace.tracing} tracing, ${b.trace.found} found.`));
+      body.appendChild(el("p", "meta re-fund", `Investor fund: ${b.fund.line}`));
+      body.appendChild(el("p", "meta re-mkt", `Marketing: ${b.marketing.line}`));
+      const r = el("div", "re-row");
+      [["Lead Hub", "rehub192"], ["Deal Desk", "flip186"]].forEach(([l, id]) => { const x = el("button", "btn44 ghost", l); x.addEventListener("click", () => go(id)); r.appendChild(x); });
+      body.appendChild(r);
+      const ny = el("details", "re-yes");
+      ny.appendChild(el("summary", "", `Needs your yes (${b.needs_yes.length} paid services, none added)`));
+      const ul = el("ul", "");
+      b.needs_yes.forEach((n) => ul.appendChild(el("li", "meta", `${n.what}: ${n.why}. Keys: ${n.keys}. Cost: ${n.cost}.`)));
+      ny.appendChild(ul);
+      body.appendChild(ny);
+      body.appendChild(el("p", "meta", b.rule));
+    }).catch((e) => { body.textContent = `Couldn't load the brief: ${e.message}`; });
+    return c;
+  };
+
   window.reHubCard = function () {
     const c = el("section", "c44 re192");
     c.id = "rehub192";
