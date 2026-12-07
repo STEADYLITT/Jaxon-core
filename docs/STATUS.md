@@ -2,6 +2,19 @@
 
 _Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
 
+## Dec 8: the money on each deal (ADR-208)
+
+**What it does:** press **Money** on a deal in the Deal Desk:
+- **Split:** her payout, LLC 1 (the fee, paid via Akeem's brokerage), LLC 2 (the sale side), and what Steady and Akeem each get. Ownership is 50/50 until you change it, and the split shows NOT AGREED until you tick that everyone agreed.
+- **Tax set-aside** per person: an estimate, not tax advice.
+- **Refi-hold:** keep the house and refinance instead of selling.
+- **Ledger:** one account per deal with a running balance and a CSV for your CPA.
+- **Investor agreement DRAFT** for your lawyer.
+
+On your example: LLC 1 $10,000, LLC 2 $51,600 after selling costs, $30,800 each.
+
+**Still yours to fill:** the lender's rate, rent and taxes for the refi; your real tax brackets (the 24% is a placeholder); every bracket in the agreement.
+
 ## Dec 8: the investor waterfall (ADR-207)
 
 **What it does:** the Flip Deal Desk now defaults to **our structure**:

@@ -180,6 +180,73 @@
     return p;
   }
 
+  // ADR-208: split, ledger, tax set-aside, refi-hold, agreement draft for one deal
+  function moneyPanel(m, reload) {
+    const p = el("div", "fl-money");
+    p.appendChild(el("h4", "", `Money: ${m.address}`));
+    const s = m.split;
+    const k = el("div", "kpi44");
+    [["investor", "Investor payout", s.investor], ["brokerage", "Brokerage keeps", s.brokerage], ["llc1", "LLC 1 (fee entity)", s.llc1], ["llc2", "LLC 2 (rehab/sale)", s.llc2],
+      ["steady", "Steady (both LLCs)", s.people.steady.total], ["akeem", "Akeem (both LLCs)", s.people.akeem.total]].forEach(([key, l, v]) => {
+      const x = el("div", "kpi"); x.dataset.k = key; x.appendChild(el("span", "v", $$(v))); x.appendChild(el("span", "k", l)); k.appendChild(x);
+    });
+    p.appendChild(k);
+    p.appendChild(el("p", s.agreed ? "meta" : "meta fl-note", s.agreed_words));
+    p.appendChild(el("p", "meta", s.path));
+    const num = (cls, ph, v) => { const i = document.createElement("input"); i.type = "text"; i.inputMode = "decimal"; i.className = cls; i.placeholder = ph; i.setAttribute("aria-label", ph); i.value = v == null ? "" : String(v); return i; };
+    const o = m.settings.ownership;
+    const g = el("div", "fl-bgrid");
+    const o1 = num("fl-o1", "LLC 1: Steady %", o.llc1.steady), o2 = num("fl-o2", "LLC 2: Steady %", o.llc2.steady), bk = num("fl-bk", "Brokerage keeps % of fee", m.settings.brokerage_keep_pct);
+    [o1, o2, bk].forEach((x) => g.appendChild(x));
+    p.appendChild(g);
+    const ag = document.createElement("label"); ag.className = "fl-agree";
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!s.agreed; ag.appendChild(cb); ag.appendChild(document.createTextNode(" Everyone agreed to these splits (Steady records it)"));
+    p.appendChild(ag);
+    const put = async (body, msg) => { try { await api(`/app/flip/deals/${m.deal_id}/money`, { method: "PUT", body: JSON.stringify(body) }); window.toast44(msg); reload(); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); } };
+    const sv = el("button", "btn44 ghost fl-money-save", "Save split");
+    sv.addEventListener("click", () => put({ ownership: { llc1: { steady: o1.value, akeem: 100 - Number(o1.value) }, llc2: { steady: o2.value, akeem: 100 - Number(o2.value) } }, brokerage_keep_pct: bk.value, split_agreed: cb.checked }, "Saved."));
+    const r1 = el("div", "pv-row"); r1.appendChild(sv); p.appendChild(r1);
+    // tax set-aside
+    const t = m.tax;
+    p.appendChild(el("h4", "", `Tax set-aside (ESTIMATE, ${t.rate_pct}%)`));
+    p.appendChild(table(["Who", "Income", "Set aside", "Federal", "SE", "PA", "Local"], ["steady", "akeem"].map((w) => { const x = t.people[w]; return [w === "steady" ? "Steady" : "Akeem", $$(x.income), $$(x.set_aside), $$(x.parts.federal), $$(x.parts.self_employment), $$(x.parts.pa), $$(x.parts.local)]; }), "fl-tax"));
+    p.appendChild(el("p", "meta", `${t.not_advice} ${t.s_corp_note} Transfer tax: about ${$$(t.transfer_tax.buy_side)} when you buy and ${$$(t.transfer_tax.sell_side)} when you sell.`));
+    // refi-hold
+    const r = m.refi;
+    p.appendChild(el("h4", "", "Refi-hold instead of selling"));
+    p.appendChild(el("p", "meta", `Pay her off at ${r.days} days: ${$$(r.payoff)} (${r.payoff_why}). Loan ${r.ltv_pct}% of ${$$(r.appraisal)} = ${$$(r.loan)}, closing ${$$(r.closing)}: ${r.cash_short ? `SHORT ${$$(r.cash_short)}` : `cash left ${$$(r.cash_left)}`}. ${r.monthly_payment == null ? "" : `Payment ${$$(r.monthly_payment)}/mo`}${r.cash_flow_monthly == null ? "" : `, cash flow ${$$(r.cash_flow_monthly)}/mo`}${r.need.length ? ` Needs: ${r.need.join(", ")}.` : ""}`));
+    const rg = el("div", "fl-bgrid");
+    const rf = { days: num("fl-r-days", "Days to refinance", m.settings.refi.days), ltv_pct: num("fl-r-ltv", "LTV %", m.settings.refi.ltv_pct), rate_pct: num("fl-r-rate", "Lender rate %", m.settings.refi.rate_pct), rent_monthly: num("fl-r-rent", "Rent $/mo", m.settings.refi.rent_monthly), taxes_ins_monthly: num("fl-r-ti", "Taxes + insurance $/mo", m.settings.refi.taxes_ins_monthly) };
+    Object.values(rf).forEach((x) => rg.appendChild(x));
+    p.appendChild(rg);
+    const rb = el("button", "btn44 ghost fl-refi-save", "Run refi");
+    rb.addEventListener("click", () => { const b = {}; Object.entries(rf).forEach(([kk, i]) => { b[kk] = i.value.trim(); }); put({ refi: b }, "Refi re-run."); });
+    const r2 = el("div", "pv-row"); r2.appendChild(rb); p.appendChild(r2);
+    p.appendChild(el("p", "meta", r.note));
+    // ledger
+    const lg = m.ledger;
+    p.appendChild(el("h4", "", `Ledger: balance ${$$(lg.balance)}`));
+    p.appendChild(el("p", "meta", `${lg.account}. ${lg.rule}`));
+    const rows = lg.entries.map((e) => { const x = el("button", "btn44 ghost fl-l-rm", "Remove"); x.addEventListener("click", async () => { try { await api(`/app/flip/deals/${m.deal_id}/ledger/${e.id}`, { method: "DELETE" }); reload(); } catch (er) { window.toast44(`Couldn't remove: ${er.message}`, "err"); } }); return [e.date, e.label, e.direction === "in" ? `+${$$(e.amount)}` : `-${$$(e.amount)}`, $$(e.balance), e.party, x]; });
+    p.appendChild(table(["Date", "What", "Amount", "Balance", "Who", ""], rows, "fl-ledger"));
+    const lgf = el("div", "fl-bgrid");
+    const ld = document.createElement("input"); ld.type = "date"; ld.className = "fl-l-date"; ld.value = new Date().toISOString().slice(0, 10); ld.setAttribute("aria-label", "Date");
+    const lk = document.createElement("select"); lk.className = "fl-l-kind"; lk.setAttribute("aria-label", "What");
+    Object.entries(Object.assign({}, lg.kinds.in, lg.kinds.out)).forEach(([v, tx]) => { const op = document.createElement("option"); op.value = v; op.textContent = tx; lk.appendChild(op); });
+    const la = num("fl-l-amount", "Amount ($)", ""), lp = document.createElement("input");
+    lp.type = "text"; lp.className = "fl-l-party"; lp.placeholder = "Paid to / from"; lp.setAttribute("aria-label", "Paid to or from"); lp.maxLength = 120;
+    [ld, lk, la, lp].forEach((x) => lgf.appendChild(x));
+    p.appendChild(lgf);
+    const lb = el("button", "btn44 ghost fl-l-add", "Add to ledger");
+    lb.addEventListener("click", async () => { try { await api(`/app/flip/deals/${m.deal_id}/ledger`, { method: "POST", body: JSON.stringify({ date: ld.value, kind: lk.value, amount: la.value, party: lp.value }) }); window.toast44("Added."); reload(); } catch (e) { window.toast44(`Not added: ${e.message}`, "err"); } });
+    const csv = el("button", "btn44 ghost fl-l-csv", "CSV for the CPA");
+    csv.addEventListener("click", () => window.flipDownload(`/app/flip/deals/${m.deal_id}/ledger.csv`, `deal-ledger-${m.deal_id}.csv`));
+    const agr = el("button", "btn44 ghost fl-agreement", "Investor agreement DRAFT");
+    agr.addEventListener("click", () => window.flipDownload(`/app/flip/deals/${m.deal_id}/agreement.md`, `investor-agreement-${m.deal_id}-DRAFT.md`));
+    const r3 = el("div", "pv-row"); [lb, csv, agr].forEach((x) => r3.appendChild(x)); p.appendChild(r3);
+    return p;
+  }
+
   // ADR-207: Steady's defaults: fee schedule, return tiers, minimum team profit
   function wfSettings() {
     const d = el("details", "fl-wfs");
@@ -227,7 +294,14 @@
     });
     const del = el("button", "btn44 ghost fl-del", "Remove");
     del.addEventListener("click", () => onDelete(d));
-    row.appendChild(open); row.appendChild(memo); row.appendChild(mp); row.appendChild(del);
+    row.appendChild(open); row.appendChild(memo); row.appendChild(mp);
+    if (a.waterfall) {
+      // ADR-208: the money on this deal
+      const mo = el("button", "btn44 ghost fl-money-open", "Money");
+      mo.addEventListener("click", () => window.flipMoney && window.flipMoney(d.id));
+      row.appendChild(mo);
+    }
+    row.appendChild(del);
     li.appendChild(row);
     return li;
   }
@@ -635,6 +709,12 @@
     c.appendChild(el("h4", "", "Saved deals"));
     const list = el("ol", "fl-deals");
     c.appendChild(list);
+    const money = el("div", "fl-money-box");
+    c.appendChild(money);
+    window.flipMoney = (id) => {
+      const load = () => api(`/app/flip/deals/${id}/money`).then((m) => { money.textContent = ""; money.appendChild(moneyPanel(m, load)); }).catch((e) => { window.toast44(`Couldn't load: ${e.message}`, "err"); });
+      return load().then(() => money.scrollIntoView({ block: "start" }));
+    };
     const pa = el("p", "meta fl-pa", "");
     c.appendChild(pa);
     const bd = boardSection();

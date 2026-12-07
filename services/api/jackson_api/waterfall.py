@@ -22,11 +22,10 @@ from .models import MemoryRecord
 EST = "Steady to set, estimate"
 PROJECTED = ("Projected from our own estimates, not a promise of any return. Costs, timing "
              "and the sale price can come in differently.")
-FEE_NOTE = ("[LAWYER-VERIFY] The finder/wholesale fee is a plain line item the investor "
-            "agrees to in writing. Pennsylvania licensing (the Real Estate Licensing and "
-            "Registration Act, including Act 52 of 2018 on wholesaling) may apply, and Akeem "
-            "is a licensee: have a PA real estate lawyer confirm how the fee is paid and "
-            "disclosed. Not legal advice.")
+FEE_NOTE = ("Fee paid via licensed brokerage (Akeem's PA brokerage), then split to the "
+            "team's fee entity; the investor agrees to it in writing as a plain line item. "
+            "Small note [LAWYER-VERIFY]: a PA lawyer confirms the disclosure wording (PA "
+            "licensing, Act 52). Not legal advice.")
 FINANCING_NOTE = ("Buyers using a mortgage often need 30-45 days from contract to closing on "
                   "their own, so a 60-day plan leaves little room. Check the plan against "
                   "Akeem's comps (days on market) and your contractor's real availability.")

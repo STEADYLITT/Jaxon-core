@@ -349,7 +349,7 @@ def flat_memo_md(deal: dict) -> str:
     if c["paid_by"] == "investor":
         lines.append(f"| Holding costs, funded up front | {_m(c['holding'])} |")
     lines += [
-        f"| Finder/wholesale fee to Jackson's team (paid at closing, off the top) | "
+        f"| Finder/wholesale fee (paid at closing via licensed brokerage, off the top) | "
         f"{_m(f['amount'])} ({f['pct_of_funded']}% of your money in"
         + (f"; {f['pct_of_spread']}% of the projected spread" if f["pct_of_spread"] is not None
            else "") + ") |",
@@ -392,7 +392,8 @@ def flat_memo_md(deal: dict) -> str:
               d.get("rehab_scope") or "_[Scope from Akeem / contractor]_", "",
               "## Risks", ""]
     lines += [f"- {x}" for x in STANDARD_RISKS]
-    lines += ["", "## The fee", "", f"_{f['note']}_", "",
+    lines += ["", "## The fee", "", "Fee paid via licensed brokerage.", "",
+              f"_{f['note']}_", "",
               "## Personal guarantee", "", f"**{GUARANTEE_PLACEHOLDER}**", "",
               f"_{GUARANTEE_NOTE}_", "", "## Your decision", "",
               "- [ ] Yes, go ahead (I agree to the fee above in writing)", "- [ ] No, pass", "",
