@@ -168,6 +168,7 @@ def default_handlers() -> dict[str, Handler]:
     from .payouts import import_handler as payouts_import
     from .planner import plan_handler  # lazy: planner imports TaskResult from here
     from .preview import improve_handler as preview_improve
+    from .re_calls import dial_handler as re_dial
     from .re_data import batch_handler as re_data_batch
     from .re_intake import scope_handler as re_photo_scope
     from .realestate import comps_handler as property_comps
@@ -211,7 +212,8 @@ def default_handlers() -> dict[str, Handler]:
             "voice_generate": voice_generate, "web_research": web_research,
             "community_sync": community_sync, "community_announce": community_announce,
             "course_publish": course_publish, "property_comps": property_comps,
-            "skip_trace": skip_trace, "re_data_batch": re_data_batch, "ad_draft": ad_draft,
+            "skip_trace": skip_trace, "re_data_batch": re_data_batch, "re_dial": re_dial,
+            "ad_draft": ad_draft,
             "ad_activate": ad_activate,
             "ad_pause": ad_pause, "ad_creative": ad_creative, "ad_insights": ad_insights,
             "repo_push": repo_push, "clip_scout": clip_scout,

@@ -1073,6 +1073,16 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #rehub192 .re-em summary { overflow-wrap: anywhere; cursor: pointer; }
 #rehub192 .re-em pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 #rehub192 .re-emode[data-mode=MOCK] { color: var(--warn, #e0b44c); }
+/* ADR-201: call sheet */
+#rehub192 .re-calls { margin-top: 16px; border-top: 1px solid var(--line, #2a3340); padding-top: 12px; }
+#rehub192 .re-crow { margin: 8px 0; padding: 8px; border: 1px solid var(--line, #2a3340); border-radius: 8px; }
+#rehub192 .re-crow summary { overflow-wrap: anywhere; cursor: pointer; }
+#rehub192 .re-crow pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#rehub192 .re-cdisp { flex-wrap: wrap; gap: 6px; }
+#rehub192 .re-c-words { width: 100%; box-sizing: border-box; margin: .3rem 0; }
+#rehub192 .re-crow .re-row input { flex: 1 1 160px; min-width: 0; }
+#rehub192 .re-c-dial { display: inline-block; margin: .3rem 0; text-decoration: none; }
+#rehub192 .re-cmode[data-mode=MOCK] { color: var(--warn, #e0b44c); }
 /* ADR-206: property intake */
 #intake206 textarea, #intake206 input[type=text], #intake206 input:not([type]), #intake206 select { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
 #intake206 .re-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }

@@ -9,6 +9,7 @@ from fastapi.responses import PlainTextResponse, Response
 from . import (
     flip,
     re_brief,
+    re_calls,
     re_data,
     re_email,
     re_gate,
@@ -582,5 +583,52 @@ def intake_deal(tenant_id: uuid.UUID, prop_id: str, writer: TenantWriter, db: DB
     except flip.Refused as e:
         raise _bad(e) from None
     out = {"deal": deal, "property": re_intake.view(db, tenant_id, prop_id)}
+    db.commit()
+    return out
+
+
+# --- ADR-201: the call sheet; texts and AI-voice calls (Twilio) each with a yes ---
+
+@router.get(P + "/calls")
+def calls(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    _fresh(db, tenant_id)
+    return re_calls.overview(db, tenant_id)
+
+
+@router.put(P + "/calls/settings")
+def calls_settings(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    """The kill switch and per-day caps for texts and AI calls are the owner's own."""
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner switches texts and AI calls on or off")
+    try:
+        st = re_calls.set_settings(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.dial_settings", "Tenant", tenant_id, **st)
+    out = re_calls.overview(db, tenant_id)
+    db.commit()
+    return out
+
+
+@router.post(P + "/calls/log", status_code=201)
+def calls_log(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        e = re_calls.log_call(db, tenant_id, writer.user_id, body)
+    except KeyError:
+        raise HTTPException(404, "no such lead or contact") from None
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    db.commit()
+    return e
+
+
+@router.post(P + "/calls/send", status_code=202)
+def calls_send(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        out = re_calls.request(db, tenant_id, writer, body)
+    except KeyError:
+        raise HTTPException(404, "no such lead or contact") from None
+    except flip.Refused as e:
+        raise HTTPException(409, {"code": "not_allowed", "message": str(e)}) from None
     db.commit()
     return out

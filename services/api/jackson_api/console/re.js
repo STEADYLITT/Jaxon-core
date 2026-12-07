@@ -396,6 +396,75 @@
     return box;
   }
 
+  // ADR-201: the call sheet (people dial); texts and AI calls through Twilio, each with a yes
+  function callSection() {
+    const box = el("div", "re-calls");
+    const render = (o) => {
+      box.textContent = "";
+      box.appendChild(el("h4", "", "Call sheet"));
+      const mode = el("p", "meta re-cmode", o.mode === "LIVE" ? "Twilio LIVE: approved texts and AI calls really go out." : "Twilio MOCK: no Twilio keys yet, so approved texts and AI calls are recorded but nothing leaves.");
+      mode.dataset.mode = o.mode; box.appendChild(mode);
+      const ul = el("ul", "re-crules"); o.rules.forEach((r) => ul.appendChild(el("li", "meta", r))); box.appendChild(ul);
+      const st = o.settings;
+      const row = el("div", "re-row re-cset");
+      const cb = (cls, label, on) => { const w = el("label", `meta ${cls}`); const i = document.createElement("input"); i.type = "checkbox"; i.checked = !!on; w.appendChild(i); w.appendChild(document.createTextNode(` ${label}`)); w.input = i; return w; };
+      const tOn = cb("re-c-texts", `Texts on (${o.today.texts} today)`, st.texts_on);
+      const tCap = txt("re-c-tcap", "Texts per day (0-200)", String(st.texts_per_day || ""), 3);
+      const aOn = cb("re-c-ai", `AI calls on (${o.today.ai_calls} today)`, st.ai_calls_on);
+      const aCap = txt("re-c-acap", "AI calls per day (0-50)", String(st.ai_calls_per_day || ""), 2);
+      const save = el("button", "btn44 ghost re-c-save", "Save (owner)");
+      save.addEventListener("click", async () => {
+        try { render(await api("/app/re/calls/settings", { method: "PUT", body: JSON.stringify({ texts_on: tOn.input.checked, texts_per_day: tCap.value || 0, ai_calls_on: aOn.input.checked, ai_calls_per_day: aCap.value || 0 }) })); window.toast44("Saved."); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+      });
+      [tOn, tCap, aOn, aCap, save].forEach((x) => row.appendChild(x));
+      box.appendChild(row);
+      const ob = el("details", "re-cobj"); ob.appendChild(el("summary", "", `Objection answers (${o.objections.length})`));
+      o.objections.forEach((x) => { ob.appendChild(el("p", "", `"${x.q}"`)); ob.appendChild(el("p", "meta", x.a)); });
+      box.appendChild(ob);
+      if (!o.sheet.length) box.appendChild(el("p", "meta re-cnone", "No one to call yet: trace an owner and record a phone number with its Do-Not-Call check."));
+      o.sheet.forEach((r, i) => {
+        const d = el("details", "re-crow"); d.dataset.contact = r.contact_id; if (i === 0) d.open = true;
+        d.appendChild(el("summary", "", `${r.callback_due ? "CALL BACK NOW · " : ""}${r.name} · ${r.address} · score ${r.score}${r.tries ? ` · ${r.tries} tr${r.tries === 1 ? "y" : "ies"}, last: ${r.last.disposition.replace(/_/g, " ")}` : ""}`));
+        if (r.gate.ok) {
+          const a = el("a", "btn44 re-c-dial", `Dial ${r.phone}`); a.href = `tel:${r.dial || r.phone}`; d.appendChild(a);
+        } else {
+          d.appendChild(el("p", "meta re-block re-c-blocked", `Don't dial: ${r.gate.blocked_by.join("; ")}`));
+        }
+        if (r.facts.length) d.appendChild(el("p", "meta", r.facts.join(" · ")));
+        const sc = el("details", "re-cscript"); sc.appendChild(el("summary", "", "Script")); sc.appendChild(el("pre", "re-draft", r.script)); d.appendChild(sc);
+        const note = txt("re-c-note", "Note", "", 500);
+        const when = document.createElement("input"); when.type = "datetime-local"; when.className = "re-c-when"; when.setAttribute("aria-label", "Callback time");
+        const nr = el("div", "re-row"); [note, when].forEach((x) => nr.appendChild(x)); d.appendChild(nr);
+        const btns = el("div", "re-row re-cdisp");
+        o.dispositions.forEach((x) => {
+          const b = el("button", `btn44 ghost re-c-d re-c-d-${x.key}`, x.label);
+          b.addEventListener("click", async () => {
+            try { await api("/app/re/calls/log", { method: "POST", body: JSON.stringify({ lead_id: r.lead_id, contact_id: r.contact_id, disposition: x.key, note: note.value, callback_at: when.value }) }); window.toast44(x.key === "do_not_call" ? "Opted out on every channel, for good." : "Logged."); box.load(); } catch (e) { window.toast44(`Not logged: ${e.message}`, "err"); }
+          });
+          btns.appendChild(b);
+        });
+        d.appendChild(btns);
+        const words = document.createElement("textarea"); words.className = "re-c-words"; words.rows = 3; words.placeholder = "Exact words for a text or AI call (who you are, your company, and how to opt out)"; d.appendChild(words);
+        const sr = el("div", "re-row");
+        [["text", "Text (needs your yes)"], ["ai_call", "AI call (needs your yes)"]].forEach(([ch, label]) => {
+          const b = el("button", `btn44 ghost re-c-send-${ch}`, label);
+          b.addEventListener("click", async () => {
+            try { const x = await api("/app/re/calls/send", { method: "POST", body: JSON.stringify({ lead_id: r.lead_id, contact_id: r.contact_id, channel: ch, body: words.value }) }); window.toast44(x.how); } catch (e) { window.toast44(`Not queued: ${e.message}`, "err"); }
+          });
+          sr.appendChild(b);
+        });
+        d.appendChild(sr);
+        box.appendChild(d);
+      });
+      const lg = el("details", "re-clog"); lg.appendChild(el("summary", "", `Call log (${o.log.length}) · sent texts and AI calls (${o.sent.length})`));
+      o.log.forEach((x) => lg.appendChild(el("p", "meta", `${x.at} · ${x.name} · ${x.address} · ${x.disposition.replace(/_/g, " ")}${x.callback_at ? ` · call back ${x.callback_at}` : ""}${x.note ? ` · ${x.note}` : ""}`)));
+      o.sent.forEach((x) => lg.appendChild(el("p", "meta", `${x.at} · ${x.channel === "text" ? "text" : "AI call"} · ${x.address} · ${x.backend}`)));
+      box.appendChild(lg);
+    };
+    box.load = () => api("/app/re/calls").then(render).catch((e) => { box.textContent = `Couldn't load the call sheet: ${e.message}`; });
+    return box;
+  }
+
   // ADR-194: seller outreach drafts into Preview; Jackson never calls, texts or mails
   function outreachSection() {
     const box = el("div", "re-out");
@@ -684,6 +753,8 @@
     c.appendChild(gateBox);
     const emailBox = emailSection();
     c.appendChild(emailBox);
+    const callBox = callSection();
+    c.appendChild(callBox);
     c.appendChild(outreachSection());
     c.appendChild(wholesaleSection());
     let guidesNode = null;
@@ -749,6 +820,7 @@
     data.load();
     gateBox.load();
     emailBox.load();
+    callBox.load();
     return c;
   };
 })();

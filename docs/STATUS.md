@@ -68,6 +68,14 @@ Jackson works as a real estate team that buys houses. Every send or call still g
   - **Replies:** paste a reply and press Log reply. "Stop" or "unsubscribe" suppresses them everywhere; anything else moves the lead to Replied.
   - **MOCK until you add:** `RESEND_API_KEY`, `RESEND_FROM` (sending), `UNSUBSCRIBE_SECRET`, `PUBLIC_BASE_URL` (unsubscribe links), `RESEND_WEBHOOK_SECRET` (bounces and complaints). Also type your mailing address once (sales kit card).
   - **Screenshots:** `docs/console-shots/200-re-email/`.
+- **Call sheet; texts and AI calls through Twilio (ADR-201)**
+  - **Where:** "Call sheet" in the Lead Hub.
+  - **Call sheet:** owners with a phone, ranked: callbacks due first, then the best leads. Each row shows the property facts, the script, objection answers, and whether the call gate passes right now. "Dial" shows only when it passes; otherwise it says why not.
+  - **Log every call:** no answer, voicemail, not interested, call back (with a time), interested, appointment, wrong number, do not call. "Do not call" opts them out everywhere. Calls feed the pipeline board.
+  - **Texts and AI calls:** off until you (the owner) switch each on with a per-day cap. Each one needs the exact words, passes the gate when asked and again before it goes, and waits in Approvals showing who (name and last 4 digits), what (the words) and when.
+  - **AI calls:** only with written consent and your lawyer's review recorded (the FCC treats AI voices as artificial voice). Cold consumers: a person dials, or send a letter.
+  - **MOCK until you add:** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and finish 10DLC/A2P registration (then record it in the gate panel).
+  - **Screenshots:** `docs/console-shots/201-re-calls/`.
 
 ## Dec 8: the investor portal API (ADR-209)
 
