@@ -204,12 +204,21 @@ DEFAULTS = {  # Jackson's starting assumptions; every one is editable and labell
 }
 
 
+def _target_first() -> tuple:
+    from .re_market import TARGET_COUNTIES
+
+    return TARGET_COUNTIES + tuple(c for c in PA_COUNTIES if c not in TARGET_COUNTIES)
+
+
 def county_for(address: str, picked: str | None) -> str | None:
     if picked:
         if picked not in PA_COUNTIES:
             raise ValueError("county")
         return picked
-    return "Philadelphia" if in_philadelphia(address) else None
+    if in_philadelphia(address):
+        return "Philadelphia"
+    from .re_market import county_from_address  # ADR-214: the six target counties by ZIP
+    return county_from_address(address)
 
 
 def pa_defaults(address: str, county: str | None, price: float | None,
@@ -242,6 +251,17 @@ def pa_defaults(address: str, county: str | None, price: float | None,
                                        " + property tax: type the annual tax from the "
                                        "county assessment page"),
     ]
+    from . import re_market  # ADR-214: what's known for the target counties
+
+    hit = re_market.local_rtt(address, county) if local_rtt is None else None
+    if hit:
+        why.insert(1, f"Inside {hit['town']} city limits the local share is {hit['pct']:g}% "
+                      f"({hit['words']}; {hit['source']}). Many {hit['town']} mailing "
+                      "addresses are in a township: type your municipality's rate.")
+    if local_rtt is None and county in re_market.COUNTY_RTT_NOTE:
+        why.insert(1, re_market.COUNTY_RTT_NOTE[county])
+    if not tax_m and re_market.tax_help(county):
+        why[-1] = why[-1] + ". " + re_market.tax_help(county)
     if (local_rtt is None and not philly and county == "Allegheny"
             and "PITTSBURGH" in address.upper()):
         why.insert(1, f"Inside City of Pittsburgh limits the local rate is "
@@ -280,7 +300,7 @@ def research(raw: dict, client: httpx.Client | None = None) -> dict:
     out = {"address": address, "label": LABEL, "scope": scope,
            "scopes": {k: v["label"] for k, v in SCOPES.items()},
            "pa": pa_defaults(address, county, asking, annual_tax, local_rtt),
-           "counties": PA_COUNTIES}
+           "counties": _target_first()}
     if in_philadelphia(address):
         c = philly_comps(address, sqft, client)
         sqft = sqft or c.get("sqft")

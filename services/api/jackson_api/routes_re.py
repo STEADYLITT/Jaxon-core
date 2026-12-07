@@ -19,6 +19,7 @@ from . import (
     re_hub,
     re_intake,
     re_mail,
+    re_market,
     re_outcomes,
     re_outreach,
     re_pipeline,
@@ -41,9 +42,50 @@ def _fresh(db, tenant_id) -> None:
 
 
 @router.get(P + "/hub")
-def hub(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+def hub(tenant_id: uuid.UUID, member: TenantMember, db: DB, sort: str = "score") -> dict:
     _fresh(db, tenant_id)
-    return re_hub.hub(db, tenant_id)
+    return re_hub.hub(db, tenant_id, sort=sort)
+
+
+# --- ADR-214: target counties, the county source checklist, neighborhood medians ---
+
+@router.get(P + "/market")
+def market(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return re_market.settings(db, tenant_id)
+
+
+@router.put(P + "/market")
+def market_save(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        out = re_market.save_settings(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.market_saved", "Tenant", tenant_id,
+          counties=out["counties"], zips=sorted(out["zip_medians"]))
+    db.commit()
+    return out
+
+
+@router.get(P + "/market/sources")
+def market_sources(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return re_market.checklist(db, tenant_id)
+
+
+@router.post(P + "/market/sources/{county}/{source}")
+def market_confirm(tenant_id: uuid.UUID, county: str, source: str, body: dict,
+                   writer: TenantWriter, db: DB) -> dict:
+    """Steady opened the link and it's the right page (or it isn't any more)."""
+    ok = body.get("ok") is True
+    try:
+        out = re_market.confirm_source(db, tenant_id, writer.user_id, county, source, ok)
+    except KeyError:
+        raise HTTPException(404, "no such county source") from None
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.source_confirmed" if ok else
+          "re.source_unconfirmed", "Tenant", tenant_id, county=county, source=source)
+    db.commit()
+    return out
 
 
 @router.get(P + "/guides")

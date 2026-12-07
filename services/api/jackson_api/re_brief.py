@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import func, select
 
-from . import flip, re_hub, re_skip, re_wholesale
+from . import flip, re_hub, re_market, re_skip, re_wholesale
 from .models import ContentItem
 
 NEEDS_YES = [  # paid services this would use; Jackson adds none without Steady's yes
@@ -54,6 +54,8 @@ def brief(db, tenant_id, today: date | None = None) -> dict:
     new = [ld for ld in h["leads"] if (ld.get("added") or "") >= yday]
     best = [{"id": ld["id"], "address": ld["address"], "score": ld["score"],
              "sources": ld["sources"], "sale_date": ld.get("sale_date"),
+             "county": ld["market"]["county"], "miles": ld["market"]["miles"],
+             "band": ld["market"]["band"],
              "verdict": (ld.get("analysis") or {}).get("verdict"),
              "profit": (ld.get("analysis") or {}).get("profit"),
              "needs": None if ld.get("analysis") else "type ARV and rehab"}
@@ -64,10 +66,18 @@ def brief(db, tenant_id, today: date | None = None) -> dict:
               for c in b["columns"]]
     lic = re_wholesale.license_info(db, tenant_id)
     drafts = _drafts(db, tenant_id)
+    mk = h["market"]
+    cl = re_market.checklist(db, tenant_id)
+    near = sorted((ld for ld in h["leads"] if ld["market"]["in_target"]),
+                  key=re_market.sort_key("distance"))[:3]
     nxt = []
     if not h["total"]:
-        nxt.append("Import a list in the Lead Hub: a sheriff-sale calendar, a tax list or "
-                   "Akeem's MLS export.")
+        nxt.append(f"Import a list in the Lead Hub from your target counties "
+                   f"({', '.join(mk['counties'])}): a sheriff-sale list, a tax claim "
+                   "list or Akeem's MLS export.")
+    if cl["confirmed"] < cl["links"]:
+        nxt.append(f"Open and confirm the county source links in the Lead Hub: "
+                   f"{cl['confirmed']} of {cl['links']} confirmed so far.")
     for s in h["sales_this_week"][:3]:
         nxt.append(f"Sheriff sale {s['sale_date']}: {s['address']}. Confirm it's still on "
                    "the county's list before anything else.")
@@ -93,6 +103,14 @@ def brief(db, tenant_id, today: date | None = None) -> dict:
         "leads": {"total": h["total"], "new": len(new), "counts": {
             k: v for k, v in h["counts"].items() if v}},
         "best": best, "sales_this_week": h["sales_this_week"],
+        "market": {"counties": mk["counties"], "by_county": mk["by_county"],
+                   "outside": mk["outside"], "unplaced": mk["unplaced"],
+                   "nearest": [{"id": ld["id"], "address": ld["address"],
+                                "miles": ld["market"]["miles"],
+                                "county": ld["market"]["county"],
+                                "band": ld["market"]["band"]} for ld in near],
+                   "links": cl["links"], "confirmed": cl["confirmed"],
+                   "dist_rule": mk["dist_rule"]},
         "trace": sk["counts"], "drafts": drafts,
         "pipeline": {"stages": stages, "deals": sum(s["n"] for s in stages)},
         "fund": {k: b["fund"][k] for k in ("total", "entered", "committed", "deployed",

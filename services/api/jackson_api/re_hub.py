@@ -27,7 +27,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import select
 
-from . import flip
+from . import flip, re_market
 from .flip_leads import LEAD_KEY
 from .flip_leads import parse as simple_parse
 from .models import MemoryRecord
@@ -210,7 +210,7 @@ def _lead(r: MemoryRecord) -> dict:
 
 
 def _save(db, tenant_id, user_id, lead: dict, old: MemoryRecord | None = None) -> None:
-    body = {k: v for k, v in lead.items() if k not in ("id", "score", "why")}
+    body = {k: v for k, v in lead.items() if k not in ("id", "score", "why", "market")}
     if old is not None:
         old.status = "superseded"
     db.add(MemoryRecord(tenant_id=tenant_id, kind="project_state", epistemic="fact",
@@ -300,6 +300,8 @@ def import_rows(db, tenant_id, user_id, text: str, list_type: str,
               "source": list_type, "added": today, "updated": today, "status": "new"}
         if county and not ld.get("county"):
             ld["county"] = county
+        if not ld.get("county"):  # ADR-214: from the ZIP or town in the six-county table
+            ld["county"] = re_market.county_from_address(ld["address"])
         ld["analysis"] = analyze_lead(ld)
         _save(db, tenant_id, user_id, ld)
         have.append((None, ld))
@@ -308,26 +310,40 @@ def import_rows(db, tenant_id, user_id, text: str, list_type: str,
     return {"read": len(rows), "added": added, "merged": merged}
 
 
-def hub(db, tenant_id, today: date | None = None) -> dict:
+def hub(db, tenant_id, today: date | None = None, sort: str = "score") -> dict:
     today = today or datetime.now(UTC).date()
+    if sort not in re_market.SORTS:
+        sort = "score"
+    st = re_market.settings(db, tenant_id)
     leads = []
     for r in _rows(db, tenant_id):
         ld = _lead(r)
         ld["score"], ld["why"] = score(ld, today)
+        ld["market"] = re_market.market_of(ld, st)
         leads.append(ld)
     live = [ld for ld in leads if ld["status"] != "dismissed"]
-    live.sort(key=lambda x: (-x["score"], x["address"]))
+    live.sort(key=re_market.sort_key(sort))
     week = today + timedelta(days=7)
     sales = sorted((ld for ld in leads if ld.get("sale_date") and
                     today.isoformat() <= ld["sale_date"] <= week.isoformat()),
                    key=lambda x: x["sale_date"])
     counts = {k: sum(1 for ld in live if k in ld["sources"]) for k in LIST_TYPES}
-    return {"leads": live, "best": live[:10], "sales_this_week": sales,
+    best = live[:10] if sort == "score" else sorted(live, key=re_market.sort_key("score"))[:10]
+    return {"leads": live, "best": best, "sales_this_week": sales,
             "new_today": sum(1 for ld in live if ld.get("added") == today.isoformat()),
             "counts": counts, "total": len(live),
             "dismissed": len(leads) - len(live),
             "list_types": [{"key": k, "label": v[0]} for k, v in LIST_TYPES.items()],
             "score_rule": SCORE_RULE,
+            "sort": sort, "sorts": [{"key": k, "label": v} for k, v in
+                                    re_market.SORTS.items()],
+            "market": {"counties": st["counties"], "default": st["default"],
+                       "by_county": {c: sum(1 for ld in live if ld["market"]["county"] == c)
+                                     for c in st["counties"]},
+                       "outside": sum(1 for ld in live if ld["market"]["in_target"] is False),
+                       "unplaced": sum(1 for ld in live if not ld["market"]["county"]),
+                       "dist_rule": re_market.DIST_RULE, "band_rule": re_market.BAND_RULE,
+                       "zip_medians": st["zip_medians"]},
             "rules": ["Plug in any list by paste or CSV upload. Duplicates merge by address.",
                       "MLS rows only from Akeem's own export; nothing is scraped.",
                       "Owner names stay exactly as the list printed them. Nothing is "

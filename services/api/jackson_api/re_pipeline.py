@@ -40,7 +40,16 @@ from datetime import UTC, date, datetime
 
 from sqlalchemy import func, select
 
-from . import flip, re_email, re_gate, re_hub, re_outreach, re_skip, wholesaler
+from . import (
+    flip,
+    re_email,
+    re_gate,
+    re_hub,
+    re_market,
+    re_outreach,
+    re_skip,
+    wholesaler,
+)
 from .models import ContentItem, MemoryRecord, Tenant
 
 RUN_KEY = "re:run:"
@@ -258,9 +267,14 @@ def run(db, tenant_id, user_id, today: date | None = None, client=None,
         raise Stopped("Global Stop is on: the pipeline doesn't run until you turn it off")
     steps = []
     h = re_hub.hub(db, tenant_id, today)
-    steps.append({"key": "ingested", "did": f"{h['new_today']} lead(s) added today",
-                  "note": "Lists come in by paste or CSV in the Lead Hub. No automatic "
-                          "feeds are connected."})
+    mk = h["market"]
+    inside = sum(mk["by_county"].values())
+    steps.append({"key": "ingested", "did": f"{h['new_today']} lead(s) added today; "
+                  f"{inside} of {h['total']} in your target counties "
+                  f"({', '.join(mk['counties'])})",
+                  "note": "Lists come in by paste or CSV in the Lead Hub, from the county "
+                          "source checklist. No automatic feeds are connected and no county "
+                          "site is scraped (ADR-214)."})
     stacked = sum(1 for ld in h["leads"] if len(set(ld.get("sources") or [])) > 1)
     steps.append({"key": "unique", "did": f"{h['total']} unique address(es), {stacked} "
                   "on more than one list", "note": "Duplicates merge by address on import."})
@@ -274,9 +288,13 @@ def run(db, tenant_id, user_id, today: date | None = None, client=None,
                   "note": "Other counties: type ARV and rehab, or wait for property data "
                           "(ADR-198, needs your cap)."})
     h = re_hub.hub(db, tenant_id, today)
-    hot = [ld for ld in h["leads"] if ld["score"] >= HOT]
-    steps.append({"key": "hot", "did": f"{len(hot)} lead(s) scored {HOT} or more",
-                  "note": re_hub.SCORE_RULE})
+    hot = sorted((ld for ld in h["leads"] if ld["score"] >= HOT),
+                 key=re_market.sort_key("distance"))  # ADR-214: target counties, nearest first
+    steps.append({"key": "hot", "did": f"{len(hot)} lead(s) scored {HOT} or more, "
+                  f"{sum(1 for ld in hot if ld['market']['in_target'])} in your target "
+                  "counties",
+                  "note": re_hub.SCORE_RULE + " Trace order: target counties first, then "
+                          "closest to Harrisburg."})
     queued = 0
     for ld in hot:
         if queued >= TRACE_PER_DAY:

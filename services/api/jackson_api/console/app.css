@@ -1188,3 +1188,11 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 body:not([data-city="on"]) .city-only { display: none !important; }
 .home-sec { font-size: 13px; letter-spacing: .12em; margin: 4px 0 2px; opacity: .8; }
 .views-city { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+/* ADR-214: target counties and the source checklist */
+#rehub192 .re-mk-head { font-weight: 600; margin: 4px 0 8px; }
+#rehub192 .re-mk.out { opacity: .75; }
+#remarket214 .re-mk-items { padding-left: 18px; }
+#remarket214 .re-mk-item { margin: 0 0 12px; overflow-wrap: anywhere; }
+#remarket214 .re-mk-item.st-unverified .re-mk-st { color: var(--warn, #e0b44c); font-weight: 600; }
+#remarket214 .re-mk-item.st-confirmed .re-mk-st { color: var(--ok, #2fb67c); font-weight: 600; }
+#remarket214 .re-mk-zip input { min-width: 0; flex: 1 1 140px; }

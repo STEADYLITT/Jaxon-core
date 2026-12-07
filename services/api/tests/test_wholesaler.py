@@ -61,11 +61,16 @@ def test_assignment_fee_on_a_non_flat_deal(client, world, make_token):
 
 def test_buy_box_and_other_buyers(client, world, make_token):
     h = auth(make_token, world.alice)
-    nc = _deal(client, world, h)  # no county typed: unknown, not a miss
+    # no county typed and the town isn't in the six-county table: unknown, not a miss
+    nc = _deal(client, world, h, address="12 Market St, Somewhere, PA")
     bb0 = {"counties": "York"}
     client.put(u(world, "/buybox"), headers=h, json=bb0)
     w0 = client.get(u(world, f"/deals/{nc}/wholesale"), headers=h).json()["buybox"]
     assert "county not known: type it on the deal" in w0["unknown"] and w0["fits"]
+    # ADR-214: a York address gets its county from the town, so it counts as in the box
+    yk = _deal(client, world, h)
+    w1 = client.get(u(world, f"/deals/{yk}/wholesale"), headers=h).json()["buybox"]
+    assert "county York in York" in w1["fit"] and not any("county" in x for x in w1["unknown"])
     client.put(u(world, "/buybox"), headers=h, json={"counties": ""})
     did = _deal(client, world, h, property_type="sfh", county="York County")
     w = client.get(u(world, f"/deals/{did}/wholesale"), headers=h).json()

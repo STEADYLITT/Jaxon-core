@@ -1,6 +1,38 @@
 # Jackson OS: status
 
-_Last updated: 8 December 2026: fixed-return funding and the protected return gate (ADR-213). The fee is the Jackson sourcing service fee (ADR-212). Real Estate is Home (ADR-210). Earlier: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
+_Last updated: 8 December 2026: target market is south-central PA (ADR-214). Before that: fixed-return funding and the protected return gate (ADR-213). The fee is the Jackson sourcing service fee (ADR-212). Real Estate is Home (ADR-210). Earlier: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
+
+## Dec 8: your target market, south-central PA (ADR-214)
+Six counties are now the default everywhere in real estate: **Cumberland** (Mechanicsburg,
+Camp Hill, Shippensburg), **Dauphin** (Harrisburg), **Perry**, **York**, **Lancaster** and
+**Franklin** (Chambersburg).
+- **Lead Hub**
+  - Each lead shows its county, miles to Harrisburg and price band, each with where it
+    came from.
+  - "Rank" sorts by score, by distance or by price band. Target counties always come first.
+  - A county you don't type is filled from the ZIP.
+- **Source checklist** (Lead Hub, "Target counties and source checklist")
+  - 6 counties × 6 sources: sheriff sale, tax claim/upset sale, delinquent tax, probate,
+    code violations, lis pendens via the Prothonotary.
+  - Each has the official link and how to get the list (PDF or HTML to copy and paste,
+    search-only, or call or ask).
+  - **All 33 links are UNVERIFIED.** The build machine couldn't open the county sites, so
+    they were found by search. Open each one and press Confirm.
+  - Perry has almost nothing online. No county publishes a code-violation list: ask each
+    borough's codes office.
+- **Price bands**
+  - Type a ZIP's median sale price (from Akeem's MLS) to set its neighborhood band.
+  - Until then, the band is the lead's own ARV or list price, and it says so.
+- **Analyzer**
+  - The county comes from the ZIP, and the county list starts with your six.
+  - The annual-tax line links the county's tax lookup page.
+  - Lancaster City's transfer-tax split is shown with its source. Other municipal rates
+    weren't confirmed, so it uses 1% + 1% until you type the real one.
+- **Daily run and morning brief**
+  - Both count leads per target county. The run traces closest-to-Harrisburg first.
+  - The brief shows the three closest leads and how many links you've confirmed.
+- Still paste-based and MOCK for paid data. Nothing is scraped, no lead or comp is made
+  up, and nothing is sent, called, mailed or bought.
 
 ## Dec 8: fixed-return funding and the protected return gate (ADR-213)
 

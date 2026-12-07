@@ -27,6 +27,14 @@
     if (ld.owner) bits.push(`owner on list: ${ld.owner}`);
     bits.push(ld.sources.join(" + "));
     li.appendChild(el("p", "meta", bits.join(" · ")));
+    const m = ld.market;
+    if (m) {  // ADR-214: where it is and its price band, each with its basis
+      const mb = [];
+      if (m.county) mb.push(`${m.county} County${m.in_target ? "" : " (outside your target counties)"}`);
+      if (m.miles != null) mb.push(`${m.miles} mi to Harrisburg (${m.located_from})`); else mb.push(`distance unknown: ${m.located_from}`);
+      if (m.band) mb.push(`price band ${m.band} (${m.band_basis})`);
+      li.appendChild(el("p", `meta re-mk${m.in_target === false ? " out" : ""}`, mb.join(" · ")));
+    }
     const a = ld.analysis;
     if (a) li.appendChild(el("p", `re-an v-${a.verdict.replace(/ /g, "-")}`, `${a.verdict.toUpperCase()}: profit ${$$(a.profit)}, margin ${a.margin_pct}%, 70% max ${$$(a.mao_70)}`));
     li.appendChild(el("p", "meta re-why", ld.why.join("; ")));
@@ -92,6 +100,74 @@
     });
     d.appendChild(el("p", "meta", g.other));
     return d;
+  }
+
+  // ADR-214: the target-county source checklist. Every link UNVERIFIED until Steady confirms.
+  function marketSection(onChange) {
+    const d = el("details", "re-market");
+    d.id = "remarket214";
+    const sum = el("summary", "", "Target counties and source checklist");
+    d.appendChild(sum);
+    const body = el("div", "re-mk-body");
+    d.appendChild(body);
+    const opened = new Set();
+    const render = (k) => {
+      body.querySelectorAll(".re-mk-county").forEach((x) => { if (x.open) opened.add(x.dataset.county); else opened.delete(x.dataset.county); });
+      body.textContent = "";
+      sum.textContent = `Target counties and source checklist (${k.confirmed} of ${k.links} links confirmed)`;
+      body.appendChild(el("p", "meta", k.rule));
+      k.counties.forEach((c) => {
+        const s = el("details", "re-mk-county");
+        s.dataset.county = c.county;
+        s.open = opened.has(c.county);
+        s.appendChild(el("summary", "", `${c.county} County${c.towns && c.towns.length ? ` (${c.towns.join(", ")})` : ""}`));
+        if (c.note) s.appendChild(el("p", "meta", c.note));
+        const ul = el("ul", "re-mk-items");
+        c.items.forEach((it) => {
+          const li = el("li", `re-mk-item st-${it.status.replace(/ /g, "-").toLowerCase()}`);
+          li.dataset.source = it.key;
+          const top = el("p", "");
+          top.appendChild(el("b", "", it.label));
+          top.appendChild(el("span", "re-mk-st", ` ${it.status}${it.confirmed_at ? ` ${it.confirmed_at}` : ""} `));
+          if (it.url) top.appendChild(link(it.url, it.where || "open"));
+          li.appendChild(top);
+          li.appendChild(el("p", "meta", `How: ${it.how}${it.note ? `. ${it.note}` : ""}`));
+          if (it.url) {
+            const b = el("button", "btn44 ghost re-mk-confirm", it.status === "confirmed" ? "Un-confirm" : "Confirm link works");
+            b.addEventListener("click", async () => {
+              try {
+                render(await api(`/app/re/market/sources/${encodeURIComponent(c.county)}/${it.key}`, { method: "POST", body: JSON.stringify({ ok: it.status !== "confirmed" }) }));
+                window.toast44(it.status === "confirmed" ? "Marked unverified." : "Confirmed.");
+              } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+            });
+            li.appendChild(b);
+          }
+          ul.appendChild(li);
+        });
+        s.appendChild(ul);
+        body.appendChild(s);
+      });
+      const zr = el("div", "re-row re-mk-zip");
+      const zi = document.createElement("input"); zi.type = "text"; zi.className = "re-mk-zipin"; zi.placeholder = "ZIP"; zi.maxLength = 5; zi.setAttribute("aria-label", "ZIP");
+      const zm = document.createElement("input"); zm.type = "text"; zm.inputMode = "decimal"; zm.className = "re-mk-med"; zm.placeholder = "Neighborhood median sale price"; zm.setAttribute("aria-label", "Neighborhood median sale price");
+      const zn = document.createElement("input"); zn.type = "text"; zn.className = "re-mk-note"; zn.placeholder = "Where it's from (e.g. Akeem's MLS, 12 months)"; zn.setAttribute("aria-label", "Source of the median");
+      const zb = el("button", "btn44 ghost re-mk-save", "Save median");
+      zb.addEventListener("click", async () => {
+        const z = zi.value.trim();
+        try {
+          await api("/app/re/market", { method: "PUT", body: JSON.stringify({ zip_medians: { [z]: zm.value.trim() || null }, zip_notes: { [z]: zn.value.trim() } }) });
+          zi.value = ""; zm.value = ""; zn.value = "";
+          window.toast44(`Median saved for ${z}.`);
+          onChange();
+        } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+      });
+      [zi, zm, zn, zb].forEach((x) => zr.appendChild(x));
+      body.appendChild(el("h5", "", "Neighborhood price bands"));
+      body.appendChild(el("p", "meta", "Type a ZIP's median sale price from Akeem's MLS or a public source you trust. Until you do, a lead's band is its own ARV or list price, and it says so."));
+      body.appendChild(zr);
+    };
+    const load = () => api("/app/re/market/sources").then(render).catch((e) => { body.textContent = `Couldn't load the checklist: ${e.message}`; });
+    return { node: d, load };
   }
 
   // ADR-193: skip trace, manual and free; paid providers stay MOCK without Steady's yes
@@ -717,7 +793,15 @@
       if (b.best.length) {
         body.appendChild(el("h4", "", "Best deals"));
         const ol = el("ol", "re-bb");
-        b.best.forEach((d) => ol.appendChild(el("li", "", `${d.score} · ${d.address}${d.verdict ? ` · ${d.verdict}, profit ${$$(d.profit)}` : ` · ${d.needs}`}${d.sale_date ? ` · sale ${d.sale_date}` : ""}`)));
+        b.best.forEach((d) => ol.appendChild(el("li", "", `${d.score} · ${d.address}${d.verdict ? ` · ${d.verdict}, profit ${$$(d.profit)}` : ` · ${d.needs}`}${d.sale_date ? ` · sale ${d.sale_date}` : ""}${d.miles != null ? ` · ${d.miles} mi` : ""}`)));
+        body.appendChild(ol);
+      }
+      const mk = b.market;
+      body.appendChild(el("p", "meta re-bmk", `Target counties: ${mk.counties.map((c) => `${c} ${mk.by_county[c] || 0}`).join(" · ")}. Source links confirmed: ${mk.confirmed} of ${mk.links}.`));
+      if (mk.nearest.length) {
+        body.appendChild(el("h4", "", "Closest to Harrisburg"));
+        const ol = el("ol", "re-near");
+        mk.nearest.forEach((d) => ol.appendChild(el("li", "", `${d.address} · ${d.miles} mi · ${d.county}${d.band ? ` · ${d.band}` : ""}`)));
         body.appendChild(ol);
       }
       if (b.sales_this_week.length) {
@@ -962,7 +1046,11 @@
     const sel = document.createElement("select");
     sel.className = "re-type"; sel.setAttribute("aria-label", "List type");
     const county = document.createElement("input");
-    county.type = "text"; county.className = "re-county-in"; county.placeholder = "County (optional)"; county.setAttribute("aria-label", "County"); county.maxLength = 40;
+    county.type = "text"; county.className = "re-county-in"; county.placeholder = "County (blank: from the ZIP)"; county.setAttribute("aria-label", "County"); county.maxLength = 40;
+    county.setAttribute("list", "re-county-list");
+    const cl = document.createElement("datalist"); cl.id = "re-county-list";
+    const sortSel = document.createElement("select");
+    sortSel.className = "re-sort"; sortSel.setAttribute("aria-label", "Rank leads by");
     const ta = document.createElement("textarea");
     ta.className = "re-text"; ta.setAttribute("aria-label", "Paste a list");
     ta.placeholder = "Paste a CSV export (Address, Price, Sqft, Owner, Sale Date…) or lines like:\n12/14/2026, 123 Main St, Philadelphia, PA 19121, $45,000";
@@ -977,7 +1065,7 @@
     });
     const imp = el("button", "btn44 re-import", "Import list");
     const res = el("button", "btn44 ghost re-research", "Find public comps (Philadelphia)");
-    const r1 = el("div", "re-row"); [sel, county].forEach((x) => r1.appendChild(x));
+    const r1 = el("div", "re-row"); [sel, county, cl].forEach((x) => r1.appendChild(x));
     const r2 = el("div", "re-row"); [file, imp, res].forEach((x) => r2.appendChild(x));
     box.appendChild(r1); box.appendChild(ta); box.appendChild(r2);
     c.appendChild(box);
@@ -1000,10 +1088,16 @@
     c.appendChild(outreachSection());
     c.appendChild(wholesaleSection());
     let guidesNode = null;
+    const mkt = marketSection(() => load());
 
     const render = (h) => {
       if (!sel.options.length) h.list_types.forEach((t) => { const o = document.createElement("option"); o.value = t.key; o.textContent = t.label; sel.appendChild(o); });
+      if (!sortSel.options.length) h.sorts.forEach((t) => { const o = document.createElement("option"); o.value = t.key; o.textContent = `Rank: ${t.label}`; sortSel.appendChild(o); });
+      sortSel.value = h.sort;
+      if (!cl.options.length) h.market.counties.forEach((c) => { const o = document.createElement("option"); o.value = c; cl.appendChild(o); });
       body.textContent = "";
+      const mk = h.market;
+      body.appendChild(el("p", "re-mk-head", `Target counties: ${mk.counties.map((c) => `${c} ${mk.by_county[c] || 0}`).join(" · ")}${mk.outside ? ` · outside ${mk.outside}` : ""}${mk.unplaced ? ` · no county yet ${mk.unplaced}` : ""}`));
       const k = el("div", "kpi44");
       [["Leads", String(h.total)], ["New today", String(h.new_today)], ["Sheriff sales this week", String(h.sales_this_week.length)], ["Best score", h.best.length ? String(h.best[0].score) : "–"]].forEach(([l, v]) => {
         const x = el("div", "kpi"); x.appendChild(el("span", "v", v)); x.appendChild(el("span", "k", l)); k.appendChild(x);
@@ -1024,21 +1118,26 @@
       };
       h.best.forEach((ld) => ol.appendChild(leadRow(ld, edit, skip.queue)));
       body.appendChild(ol);
-      if (h.leads.length > h.best.length) {
+      if (h.leads.length) {
         const more = el("details", "re-more");
+        if (h.sort !== "score") more.open = true;
         more.appendChild(el("summary", "", `All ${h.leads.length} leads, ranked`));
+        const sr = el("div", "re-row"); sr.appendChild(sortSel); more.appendChild(sr);
+        more.appendChild(el("p", "meta", `${mk.dist_rule} ${mk.band_rule}`));
         const all = el("ol", "re-all");
-        h.leads.slice(10).forEach((ld) => all.appendChild(leadRow(ld, edit, skip.queue)));
+        (h.sort === "score" ? h.leads.slice(10) : h.leads).forEach((ld) => all.appendChild(leadRow(ld, edit, skip.queue)));
         more.appendChild(all);
         body.appendChild(more);
       }
+      body.appendChild(mkt.node);
       const rl = el("ul", "re-rules");
       h.rules.forEach((t) => rl.appendChild(el("li", "meta", t)));
       body.appendChild(rl);
       if (guidesNode) body.appendChild(guidesNode);
     };
     let last = null;
-    const load = () => api("/app/re/hub").then((h) => { last = h; render(h); }).catch((e) => { body.textContent = `Couldn't load the hub: ${e.message}`; });
+    const load = () => api(`/app/re/hub?sort=${encodeURIComponent(sortSel.value || "score")}`).then((h) => { last = h; render(h); }).catch((e) => { body.textContent = `Couldn't load the hub: ${e.message}`; });
+    sortSel.addEventListener("change", () => load());
     imp.addEventListener("click", async () => {
       try {
         const o = await api("/app/re/hub/import", { method: "POST", body: JSON.stringify({ text: ta.value, list_type: sel.value, county: county.value.trim() || null }) });
@@ -1058,6 +1157,7 @@
     });
     api("/app/re/guides").then((g) => { guidesNode = guideList(g); if (last) render(last); }).catch(() => {});
     load();
+    mkt.load();
     skip.load();
     data.load();
     gateBox.load();
