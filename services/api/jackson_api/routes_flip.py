@@ -79,3 +79,15 @@ def delete(tenant_id: uuid.UUID, deal_id: str, writer: TenantWriter, db: DB) -> 
           deal=deal_id)
     db.commit()
     return {"removed": deal_id}
+
+
+@router.post(P + "/research")
+def research(tenant_id: uuid.UUID, body: dict, member: TenantMember) -> dict:
+    """ADR-190: address first. Proposes ARV from sold comps it actually found in free public
+    records (with links), a rehab range by scope and a timeline, all labelled ESTIMATE and
+    editable. Saves nothing and calls no paid service."""
+    from . import flip_research
+    try:
+        return flip_research.research(body)
+    except flip.Refused as e:
+        raise _refused(e) from None

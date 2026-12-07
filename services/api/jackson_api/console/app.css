@@ -942,3 +942,19 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #flip186 .fl-deal { margin: .5rem 0; overflow-wrap: anywhere; }
 #flip186 .kpi .v { font-size: 1.15rem; white-space: nowrap; }
 #flip186 .kpi { padding: .6rem .7rem; min-width: 0; }
+
+/* ADR-190: address-first lookup */
+#flip186 .fl-lookup { border: 1px dashed rgba(143, 216, 255, .25); border-radius: 12px; padding: .6rem; margin: .5rem 0; }
+#flip186 .fl-lk-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .3rem 0; }
+#flip186 .fl-lk-addr { flex: 1 1 220px; min-width: 0; }
+#flip186 .fl-lk-sqft { flex: 0 1 120px; min-width: 0; }
+#flip186 .fl-lk-rate { flex: 0 1 90px; min-width: 0; }
+#flip186 .fl-lk-county, #flip186 .fl-lk-tax, #flip186 .fl-lk-rtt { flex: 1 1 150px; min-width: 0; }
+#flip186 .fl-pa-h { font-weight: 600; margin-bottom: .2rem; }
+#flip186 .fl-pa-why { margin: 0 0 .4rem; padding-left: 1.1rem; }
+#flip186 .fl-label { font-weight: 700; color: #ffd37a; margin: .5rem 0 .3rem; }
+#flip186 .fl-nocomps { color: #ffd37a; }
+#flip186 .fl-tw { overflow-x: auto; max-width: 100%; }
+#flip186 .fl-t { border-collapse: collapse; font-size: .8rem; margin: .3rem 0; }
+#flip186 .fl-t th, #flip186 .fl-t td { text-align: left; padding: .2rem .5rem; border-bottom: 1px solid rgba(143, 216, 255, .12); white-space: nowrap; }
+#flip186 .fl-t a { color: #8fd8ff; }
