@@ -33,6 +33,10 @@ Research and drafts only: nothing is offered, sent, called, bought or charged. B
   - Record what you found and where (required). Add contacts only from a record, with the source.
   - Each contact has a Do-Not-Call flag (with the date checked) and text consent. Jackson shows Mail / Call / Text OK or NO: calls only after a DNC check in the last 31 days, texts only with written consent. "Have a lawyer verify" is on the rules.
   - BatchData is **MOCK** (no key): it returns no one. With a key, each paid lookup still waits for your yes in Approvals with the cost first. Screenshots: `docs/console-shots/193-skip-trace/`.
+- **Seller outreach drafts (ADR-194)**: letters, texts and call scripts for nine lead types (probate, foreclosure, sheriff, tax, code, absentee, driving for dollars, MLS, any owner), under the hub.
+  - "Letter draft" on any lead, to "Property Owner". On a traced contact: Letter (needs a mailing address), Call script (needs a DNC check in the last 31 days), Text draft (also needs written consent). Jackson refuses the rest and says why.
+  - Honest wording: a cash offer is usually less than listing; foreclosure letters point to free HUD counselors; no "highest price", "guaranteed" or "stop foreclosure". MLS homes: listing agent only.
+  - Act 52, opt-out and TCPA lines are [BRACKETS] marked **have a lawyer verify**. Drafts go to Preview; Jackson never calls, texts or mails. Screenshots: `docs/console-shots/194-outreach/`.
 
 ## Dec 5 (overnight, running log)
 

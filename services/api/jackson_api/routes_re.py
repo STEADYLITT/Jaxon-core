@@ -5,7 +5,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException
 
-from . import flip, re_guides, re_hub, re_skip
+from . import flip, re_guides, re_hub, re_outreach, re_skip
 from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
 
@@ -112,3 +112,29 @@ def skip_provider(tenant_id: uuid.UUID, lead_id: str, key: str, writer: TenantWr
         return re_skip.run_provider(db, tenant_id, lead_id, key)
     except KeyError:
         raise HTTPException(404, "no such provider or lead") from None
+
+
+# --- ADR-194: seller outreach drafts; Jackson never calls, texts, mails or posts ---
+
+@router.get(P + "/outreach")
+def outreach_templates(tenant_id: uuid.UUID, member: TenantMember) -> dict:
+    return re_outreach.templates()
+
+
+@router.post(P + "/outreach/draft")
+def outreach_draft(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    """One letter, text or call script for a hub lead, into Preview. DNC and consent from
+    the trace record decide whether a text or call draft can be made for a person."""
+    try:
+        out = re_outreach.draft(db, tenant_id, str(body.get("lead_id") or ""),
+                                str(body.get("channel") or ""),
+                                body.get("contact_id") or None)
+    except KeyError:
+        raise HTTPException(404, "no such lead or contact") from None
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    if out["added"]:
+        audit(db, tenant_id, writer.user_id, "re.outreach_drafted", "Tenant", tenant_id,
+              lead_id=body.get("lead_id"), channel=body.get("channel"))
+    db.commit()
+    return out

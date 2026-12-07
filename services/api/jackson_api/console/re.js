@@ -52,7 +52,9 @@
     dis.addEventListener("click", () => onEdit(ld.id, { status: "dismissed" }));
     const tr = el("button", "btn44 ghost re-trace", "Trace owner");
     tr.addEventListener("click", () => onTrace && onTrace(ld.id));
-    [arv, reh, sv, open, tr, watch, dis].forEach((x) => row.appendChild(x));
+    const lt = el("button", "btn44 ghost re-letter", "Letter draft");
+    lt.addEventListener("click", () => window.reDraft && window.reDraft({ lead_id: ld.id, channel: "letter" }));
+    [arv, reh, sv, open, tr, lt, watch, dis].forEach((x) => row.appendChild(x));
     li.appendChild(row);
     return li;
   }
@@ -142,6 +144,14 @@
       li.appendChild(el("p", "", `${c.name} (${c.role})${c.phone ? ` · ${c.phone}` : ""}${c.email ? ` · ${c.email}` : ""}${c.mail ? ` · ${c.mail}` : ""}`));
       li.appendChild(el("p", "meta", `Source: ${c.source}. DNC: ${c.dnc}${c.dnc_checked ? ` (checked ${c.dnc_checked})` : ""}. Consent: ${c.consent}.`));
       li.appendChild(el("p", `re-ok meta`, `Mail ${a.mail ? "OK" : "no address"} · Call ${a.call ? "OK" : "NO"} · Text ${a.text ? "OK" : "NO"}${a.why.length ? ` (${a.why.join("; ")})` : ""}`));
+      const orow = el("div", "re-row");
+      [["letter", "Letter", a.mail], ["text", "Text draft", a.text], ["call", "Call script", a.call]].forEach(([ch, label, okd]) => {
+        if (!okd) return;
+        const b = el("button", `btn44 ghost re-o-${ch}`, label);
+        b.addEventListener("click", () => window.reDraft && window.reDraft({ lead_id: t.lead_id, contact_id: c.id, channel: ch }));
+        orow.appendChild(b);
+      });
+      li.appendChild(orow);
       const rm = el("button", "btn44 ghost re-c-rm", "Remove");
       rm.addEventListener("click", () => save(t.lead_id, { remove_contact: c.id }));
       li.appendChild(rm);
@@ -196,6 +206,36 @@
     return box;
   }
 
+  // ADR-194: seller outreach drafts into Preview; Jackson never calls, texts or mails
+  function outreachSection() {
+    const box = el("div", "re-out");
+    box.appendChild(el("h4", "", "Seller outreach drafts"));
+    const shown = el("pre", "re-draft re-shown");
+    shown.hidden = true;
+    window.reDraft = async (b) => {
+      try {
+        const o = await api("/app/re/outreach/draft", { method: "POST", body: JSON.stringify(b) });
+        shown.hidden = false; shown.textContent = `${o.title}\n\n${o.body}`;
+        window.toast44(o.added ? "Draft is in Preview. Jackson won't send it." : "That draft is already in Preview.");
+        box.scrollIntoView({ block: "start" });
+      } catch (e) { window.toast44(`No draft: ${e.message}`, "err"); }
+    };
+    api("/app/re/outreach").then((t) => {
+      const ul = el("ul", "re-orules"); t.rules.forEach((r) => ul.appendChild(el("li", "meta", r))); box.insertBefore(ul, shown);
+      const d = el("details", "re-tpl");
+      d.appendChild(el("summary", "", `Templates for every lead type (${t.templates.length})`));
+      t.templates.forEach((x) => {
+        const s2 = el("details", "re-tpl-type"); s2.dataset.type = x.type;
+        s2.appendChild(el("summary", "", x.label));
+        [["Letter", x.letter], ["Text", x.text], ["Call script", x.call]].forEach(([l, b]) => { s2.appendChild(el("h5", "", l)); s2.appendChild(el("pre", "re-draft", b)); });
+        d.appendChild(s2);
+      });
+      box.insertBefore(d, shown);
+    }).catch(() => {});
+    box.appendChild(shown);
+    return box;
+  }
+
   window.reHubCard = function () {
     const c = el("section", "c44 re192");
     c.id = "rehub192";
@@ -228,6 +268,7 @@
     c.appendChild(body);
     const skip = skipSection();
     c.appendChild(skip);
+    c.appendChild(outreachSection());
     let guidesNode = null;
 
     const render = (h) => {
