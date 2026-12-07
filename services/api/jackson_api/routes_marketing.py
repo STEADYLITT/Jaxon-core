@@ -220,3 +220,17 @@ def objections(tenant_id: uuid.UUID, member: TenantMember) -> Response:
     return Response(sheet_md(), media_type="text/markdown; charset=utf-8",
                     headers={"Content-Disposition":
                              'attachment; filename="steady-ventures-objections.md"'})
+
+
+@router.post("/tenants/{tenant_id}/app/marketing/posts/prepare")
+def posts_prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """ADR-183: organic post drafts for custom builds and the AI sales coach."""
+    from .offer_tests import ensure_posts
+
+    made = ensure_posts(db, tenant_id)
+    audit(db, tenant_id, writer.user_id, "marketing.posts_prepared", "Tenant", tenant_id,
+          drafts=made)
+    db.commit()
+    return {"drafts_added": made,
+            "message": "The posts wait in Preview. Each needs the real booking link and "
+                       "your yes."}
