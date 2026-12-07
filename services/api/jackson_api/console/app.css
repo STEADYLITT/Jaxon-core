@@ -1019,3 +1019,8 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #rehub192 .re-cform input, #rehub192 .re-cform select, #rehub192 .re-step input[type=text] { min-height: 44px; min-width: 0; }
 #rehub192 .re-contact { margin-bottom: 8px; }
 #rehub192 .re-row input.re-s-done { flex: 0 0 24px; }
+
+/* ADR-194: outreach drafts */
+#rehub192 .re-out { margin-top: 16px; border-top: 1px solid var(--line, #2a3340); padding-top: 12px; }
+#rehub192 pre.re-draft { white-space: pre-wrap; word-break: break-word; font: inherit; font-size: .9rem; background: rgba(255,255,255,.04); padding: 10px; border-radius: 8px; }
+#rehub192 .re-tpl summary, #rehub192 .re-tpl-type summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
