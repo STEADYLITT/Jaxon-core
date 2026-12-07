@@ -250,6 +250,12 @@ def this_week(db, tenant_id) -> dict:
         "Draft a free branded demo for each prospect who says yes on a call (you send it)",
         "Track calls, answers, interest, consults, demos and closes: real numbers only",
         f"Watch the stop rule: {p['stop']}")]
+    from .booking import link as booking_link  # ADR-184: one link fills every draft
+    from .booking import waiting as booking_waiting
+
+    if booking_link(db, tenant_id) is None:
+        items.append({"who": "you", "what": "Paste your booking link on the sales kit card "
+                      f"({booking_waiting(db, tenant_id)} draft(s) wait for it)"})
     from .portfolio import slots as demo_slots  # ADR-180: the demos only Steady can name
 
     demos = demo_slots(db, tenant_id)

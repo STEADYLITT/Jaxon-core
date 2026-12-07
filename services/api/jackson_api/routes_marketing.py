@@ -7,6 +7,8 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from . import marketing as mk
+from .booking import fill as _fill
+from .booking import link as booking_link
 from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
 
@@ -28,6 +30,7 @@ def prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
     """The plans as pending ideas and Steady Ventures' first drafts in Preview (once)."""
     ideas = mk.ensure(db, tenant_id)
     drafts = mk.ensure_drafts(db, tenant_id, writer.user_id)
+    _fill(db, tenant_id)
     audit(db, tenant_id, writer.user_id, "marketing.prepared", "Tenant", tenant_id,
           ideas=ideas, drafts=drafts)
     db.commit()
@@ -38,6 +41,7 @@ def prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
 @router.post("/tenants/{tenant_id}/app/marketing/sprint")
 def start(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
     mk.ensure_drafts(db, tenant_id, writer.user_id)
+    _fill(db, tenant_id)
     out = mk.start_sprint(db, tenant_id, writer.user_id)
     audit(db, tenant_id, writer.user_id, "marketing.sprint_started", "Tenant", tenant_id)
     db.commit()
@@ -75,7 +79,8 @@ def site(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> Response:
     """The one-page offer site, a DRAFT that isn't published anywhere (noindex)."""
     from .portfolio import slots
 
-    return Response(mk.site_html(demos=slots(db, tenant_id)), media_type="text/html; charset=utf-8",
+    return Response(mk.site_html(booking_link(db, tenant_id), demos=slots(db, tenant_id)),
+                    media_type="text/html; charset=utf-8",
                     headers={"Content-Disposition":
                              'attachment; filename="steady-ventures-offer-DRAFT.html"',
                              "X-Robots-Tag": "noindex"})
@@ -95,6 +100,7 @@ def tests_prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
     from . import offer_tests as ot
 
     made = ot.ensure_drafts(db, tenant_id)
+    _fill(db, tenant_id)
     audit(db, tenant_id, writer.user_id, "marketing.tests_prepared", "Tenant", tenant_id,
           drafts=made)
     counts = ot.counts(db, tenant_id)  # before commit: the tenant binding ends with it
@@ -170,7 +176,7 @@ def portfolio_clear(tenant_id: uuid.UUID, slot: int, writer: TenantWriter, db: D
 def portfolio_page(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> Response:
     from . import portfolio as pf
 
-    return Response(pf.page_html(pf.slots(db, tenant_id)),
+    return Response(pf.page_html(pf.slots(db, tenant_id), booking_link(db, tenant_id)),
                     media_type="text/html; charset=utf-8",
                     headers={"Content-Disposition":
                              'attachment; filename="steady-ventures-demos-DRAFT.html"',
@@ -192,6 +198,7 @@ def consult_prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
     from .consult_kit import ensure_drafts
 
     made = ensure_drafts(db, tenant_id)
+    _fill(db, tenant_id)
     audit(db, tenant_id, writer.user_id, "marketing.consult_prepared", "Tenant", tenant_id,
           drafts=made)
     db.commit()
@@ -205,6 +212,7 @@ def emails_prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
     from .offer_emails import ensure_drafts
 
     made = ensure_drafts(db, tenant_id)
+    _fill(db, tenant_id)
     audit(db, tenant_id, writer.user_id, "marketing.emails_prepared", "Tenant", tenant_id,
           drafts=made)
     db.commit()
@@ -228,9 +236,40 @@ def posts_prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
     from .offer_tests import ensure_posts
 
     made = ensure_posts(db, tenant_id)
+    _fill(db, tenant_id)
     audit(db, tenant_id, writer.user_id, "marketing.posts_prepared", "Tenant", tenant_id,
           drafts=made)
     db.commit()
     return {"drafts_added": made,
             "message": "The posts wait in Preview. Each needs the real booking link and "
-                       "your yes."}
+                       "your yes." if booking_link(db, tenant_id) is None else
+                       "The posts wait in Preview with your booking link. Each needs your "
+                       "yes."}
+
+
+class BookingIn(BaseModel):
+    url: str = Field(max_length=400)
+
+
+@router.get("/tenants/{tenant_id}/app/marketing/booking")
+def booking(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-184: Steady's booking link and how many drafts still wait for it."""
+    from . import booking as bk
+
+    return {"link": bk.link(db, tenant_id), "waiting": bk.waiting(db, tenant_id),
+            "note": "Paste it once: every Steady Ventures draft gets it. Nothing is posted "
+                    "or sent; changed drafts need your yes in Preview again."}
+
+
+@router.put("/tenants/{tenant_id}/app/marketing/booking")
+def booking_save(tenant_id: uuid.UUID, body: BookingIn, writer: TenantWriter, db: DB) -> dict:
+    from . import booking as bk
+
+    try:
+        out = bk.save(db, tenant_id, writer.user_id, body.url)
+    except bk.Refused as e:
+        raise HTTPException(422, {"code": "not_a_link", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "marketing.booking_link_saved", "Tenant", tenant_id,
+          filled=out["filled"])
+    db.commit()
+    return out

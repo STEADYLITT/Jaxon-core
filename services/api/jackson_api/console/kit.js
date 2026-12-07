@@ -168,6 +168,32 @@
     return s;
   }
 
+  // ADR-184: paste the booking link once; every Steady Ventures draft gets it
+  function bookingSection(b) {
+    const s = el("div", "kt-booking");
+    s.appendChild(el("h4", "", "Your booking link"));
+    const line = (x) => x.link
+      ? `Saved. ${x.waiting} draft(s) still wait for it.`
+      : `Not pasted yet: ${x.waiting} draft(s) wait for it.`;
+    const meta = el("p", "meta kt-booking-state", `${line(b)} ${b.note}`);
+    s.appendChild(meta);
+    const i = field("kt-booking-url", "https:// your booking page", b.link, 300);
+    s.appendChild(i);
+    const row = el("div", "pv-row");
+    const save = el("button", "btn44 kt-booking-save", "Save and fill the drafts");
+    save.addEventListener("click", async () => {
+      try {
+        const r = await api("/app/marketing/booking", { method: "PUT",
+          body: JSON.stringify({ url: i.value }) });
+        meta.textContent = `${line({ link: r.link, waiting: r.waiting })} ${b.note}`;
+        window.toast44(`Saved. ${r.filled} draft(s) now carry your link; each needs your yes in Preview.`);
+      } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+    });
+    row.appendChild(save);
+    s.appendChild(row);
+    return s;
+  }
+
   window.kitCard = function (reload) {
     const c = el("section", "c44 kt175");
     c.id = "kt175";
@@ -175,8 +201,9 @@
     const body = el("div", "kt-body");
     body.appendChild(el("p", "meta", "Loading…"));
     c.appendChild(body);
-    api("/app/marketing/tests").then((t) => {
+    Promise.all([api("/app/marketing/tests"), api("/app/marketing/booking")]).then(([t, b]) => {
       body.textContent = "";
+      body.appendChild(bookingSection(b));
       body.appendChild(testsSection(t, reload));
       body.appendChild(proposalSection());
       return api("/app/marketing/portfolio").then((p) => body.appendChild(portfolioSection(p)));

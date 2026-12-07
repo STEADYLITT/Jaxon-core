@@ -400,7 +400,7 @@ def post_now(tenant_id: uuid.UUID, cid: uuid.UUID, body: PostIn, writer: TenantW
             PLACEHOLDER in (c.body or "") or has_placeholder(c.body)):
         raise HTTPException(409, {"code": "checkout_placeholder", "message": "a link in "
                                   "this post is still a PLACEHOLDER: paste the real link first "
-                                  "(checkout: Home, Reality test; booking: Steady Ventures)"})
+                                  "(checkout: Home, Reality test; booking: Home, sales kit card)"})
     from .community_preview import COMMUNITY
     from .community_preview import configured as community_configured
 
