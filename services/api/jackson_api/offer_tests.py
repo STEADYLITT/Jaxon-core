@@ -237,3 +237,37 @@ def plan_md() -> str:
                                    SOURCES + [S_MCTB_PRICE, S_TCPA, S_COACH_PRICE,
                                               S_FTC_REVIEWS]]
     return "\n".join(lines) + "\n"
+
+
+POST_TAG = "ADR-183"
+POST_OFFERS = ("custom-builds", "sales-coach")  # the missed-call bundle has posts (ADR-162)
+
+
+def ensure_posts(db, tenant_id) -> int:
+    """ADR-183: organic Facebook post drafts for custom builds and the AI sales coach, one
+    per angle (4 each), in Preview. Not held: they are ordinary posts. They carry the
+    booking-link placeholder, so they can't go out until Steady pastes the real link and
+    approves each one."""
+    b = _biz(db, tenant_id)
+    if b is None:
+        return 0
+    have = set(db.scalars(select(ContentItem.title).where(
+        ContentItem.tenant_id == tenant_id, ContentItem.business_id == b.id)).all())
+    made = 0
+    for o in OFFERS:
+        if o["key"] not in POST_OFFERS:
+            continue
+        for i, a in enumerate(o["angles"], 1):
+            title = f"{o['offer']} post {i}: {a['name']} ({POST_TAG})"
+            if title in have:
+                continue
+            body = (f"{a['hook']}\n\n{o['promise']}\n\nFree 15-minute consult:\n\n{LINK}")
+            db.add(ContentItem(
+                tenant_id=tenant_id, business_id=b.id, channel="facebook", kind="post",
+                title=title, body=body, hashtags=[], assets=[], status="in_review",
+                review={"passed": True, "template": True,
+                        "note": "Organic post draft; goes out only after your yes"}))
+            made += 1
+    if made:
+        db.flush()
+    return made

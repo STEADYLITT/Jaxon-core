@@ -66,6 +66,15 @@
       } catch (e) { window.toast44(`Couldn't prepare: ${e.message}`, "err"); }
     });
     row.appendChild(em);
+    // ADR-183: organic post drafts for custom builds and the sales coach
+    const po = el("button", "btn44 ghost kt-posts-prepare", "Posts to Preview");
+    po.addEventListener("click", async () => {
+      try {
+        const r = await api("/app/marketing/posts/prepare", { method: "POST", body: "{}" });
+        window.toast44(r.drafts_added ? `${r.drafts_added} post drafts in Preview.` : "Already in Preview.");
+      } catch (e) { window.toast44(`Couldn't prepare: ${e.message}`, "err"); }
+    });
+    row.appendChild(po);
     s.appendChild(row);
     return s;
   }
