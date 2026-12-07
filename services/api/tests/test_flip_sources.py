@@ -76,14 +76,7 @@ def test_sources_on_the_card(client, world, make_token, where):
         page.wait_for_selector("#flip186 .fl-src[data-source=wholesalers]")
         page.click("#flip186 .fl-src[data-source=mls] .fl-src-done")
         page.wait_for_selector("#flip186 .fl-src[data-source=mls] >> text=Last done:")
-        page.select_option("#flip186 .fl-lead-src", "d4d")
-        page.fill("#flip186 .fl-lead-text", "45 Pine Rd, York, PA 17401, $120,000")
-        page.click("#flip186 .fl-lead-add")
-        page.wait_for_selector("text=1 lead(s) added.")
-        page.click("#flip186 .fl-lead-go")
-        assert page.input_value("#flip186 input[name=address]") == "45 Pine Rd, York, PA 17401"
-        assert page.input_value("#flip186 input[name=asking_price]") == "120000"
-        assert page.input_value("#flip186 input[name=arv]") == ""
+        page.wait_for_selector("#flip186 .fl-to-hub")  # ADR-192: lists go to the Lead Hub
         page.locator("#flip186 .fl-sources").scroll_into_view_if_needed()
         OUT.mkdir(parents=True, exist_ok=True)
         page.screenshot(path=str(OUT / f"{where}.png"))
