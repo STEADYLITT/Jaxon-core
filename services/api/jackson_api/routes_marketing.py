@@ -197,3 +197,16 @@ def consult_prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
     db.commit()
     return {"drafts_added": made,
             "message": "The three follow-up emails wait in Preview. You send them yourself."}
+
+
+@router.post("/tenants/{tenant_id}/app/marketing/emails/prepare")
+def emails_prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """ADR-181: cold-email sequences for custom builds and the AI sales coach (drafts)."""
+    from .offer_emails import ensure_drafts
+
+    made = ensure_drafts(db, tenant_id)
+    audit(db, tenant_id, writer.user_id, "marketing.emails_prepared", "Tenant", tenant_id,
+          drafts=made)
+    db.commit()
+    return {"drafts_added": made,
+            "message": "The email drafts wait in Preview. Load them into Instantly yourself."}
