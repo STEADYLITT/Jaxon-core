@@ -465,6 +465,58 @@
     return box;
   }
 
+  // ADR-202: direct mail batches; every piece waits in Preview, Steady mails them
+  function mailSection() {
+    const box = el("div", "re-mail");
+    const render = (o) => {
+      box.textContent = "";
+      box.appendChild(el("h4", "", "Direct mail (letters, postcards)"));
+      const ul = el("ul", "re-mrules"); o.rules.forEach((r) => ul.appendChild(el("li", "meta", r))); box.appendChild(ul);
+      box.appendChild(el("p", "meta", `${o.owners_with_mail} traced owner(s) with a mailing address of record.${o.postal_address ? "" : " Type your mailing address once (sales kit card) so the letters can carry it."}`));
+      const r1 = el("div", "re-row");
+      const fmt = document.createElement("select"); fmt.className = "re-m-fmt"; fmt.setAttribute("aria-label", "Letter or postcard");
+      o.formats.forEach((f) => { const op = document.createElement("option"); op.value = f.key; op.textContent = f.label; fmt.appendChild(op); });
+      const who = txt("re-m-name", "Your name", "", 100);
+      const co = txt("re-m-co", "Company", "", 100);
+      const ph = txt("re-m-phone", "Phone for replies", "", 40);
+      const most = txt("re-m-most", `Most pieces (1-${o.max})`, "", 3); most.inputMode = "numeric";
+      [fmt, who, co, ph, most].forEach((x) => r1.appendChild(x)); box.appendChild(r1);
+      const go = el("button", "btn44 re-m-go", "Make mail batch (into Preview)");
+      go.addEventListener("click", async () => {
+        try {
+          const x = await api("/app/re/mail/batch", { method: "POST", body: JSON.stringify({ format: fmt.value, sender_name: who.value, company: co.value, phone: ph.value, most: most.value || 50 }) });
+          await box.load();
+          if (x.left_out.length) { const lo = el("ul", "re-mleft"); x.left_out.forEach((y) => lo.appendChild(el("li", "meta re-block", `Left out: ${y.name} · ${y.address} · ${y.why.join("; ")}`))); box.appendChild(lo); }
+          window.toast44(x.batch ? `${x.batch.pieces.length} piece(s) in Preview. Approve them, then mail them.` : `No batch: ${x.why}`, x.batch ? undefined : "err");
+        } catch (e) { window.toast44(`No batch: ${e.message}`, "err"); }
+      });
+      box.appendChild(go);
+      o.batches.forEach((b) => {
+        const c = el("div", "re-mb"); c.dataset.batch = b.id; c.dataset.status = b.status;
+        c.appendChild(el("h5", "", `${b.label} batch ${b.id} · ${b.status} · ${b.pieces.length} piece(s): ${b.waiting} waiting for your yes, ${b.approved} approved to mail, ${b.mailed_n} mailed`));
+        const row = el("div", "re-row");
+        const dl = el("button", "btn44 ghost re-m-csv", "Download CSV (for you or a mail vendor)");
+        dl.addEventListener("click", () => window.flipDownload(`/app/re/mail/batch/${b.id}.csv`, `mail-batch-${b.id}.csv`));
+        row.appendChild(dl);
+        if (b.approved) {
+          const cost = txt("re-m-cost", "Real cost per piece, $", "", 6);
+          const mk = el("button", "btn44 re-m-mailed", `Mark ${b.approved} mailed`);
+          mk.addEventListener("click", async () => {
+            try { const x = await api(`/app/re/mail/batch/${b.id}/mailed`, { method: "POST", body: JSON.stringify({ cost_per_piece: cost.value }) }); window.toast44(`${x.mailed} marked mailed.`); box.load(); } catch (e) { window.toast44(`Not marked: ${e.message}`, "err"); }
+          });
+          [cost, mk].forEach((x) => row.appendChild(x));
+        }
+        c.appendChild(row);
+        const ul2 = el("ul", "re-mpieces");
+        b.pieces.forEach((p) => ul2.appendChild(el("li", "meta", `${p.name} · ${p.mail} · ${p.address} · ${p.mailed ? `mailed ${p.mailed_on}` : p.preview.replace("_", " ")}`)));
+        c.appendChild(ul2);
+        box.appendChild(c);
+      });
+    };
+    box.load = () => api("/app/re/mail").then(render).catch((e) => { box.textContent = `Couldn't load direct mail: ${e.message}`; });
+    return box;
+  }
+
   // ADR-194: seller outreach drafts into Preview; Jackson never calls, texts or mails
   function outreachSection() {
     const box = el("div", "re-out");
@@ -755,6 +807,8 @@
     c.appendChild(emailBox);
     const callBox = callSection();
     c.appendChild(callBox);
+    const mailBox = mailSection();
+    c.appendChild(mailBox);
     c.appendChild(outreachSection());
     c.appendChild(wholesaleSection());
     let guidesNode = null;
@@ -821,6 +875,7 @@
     gateBox.load();
     emailBox.load();
     callBox.load();
+    mailBox.load();
     return c;
   };
 })();

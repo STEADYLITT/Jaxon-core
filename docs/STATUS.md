@@ -76,6 +76,13 @@ Jackson works as a real estate team that buys houses. Every send or call still g
   - **AI calls:** only with written consent and your lawyer's review recorded (the FCC treats AI voices as artificial voice). Cold consumers: a person dials, or send a letter.
   - **MOCK until you add:** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and finish 10DLC/A2P registration (then record it in the gate panel).
   - **Screenshots:** `docs/console-shots/201-re-calls/`.
+- **Direct mail: letters and postcards (ADR-202)**
+  - **Where:** "Direct mail" in the Lead Hub.
+  - **How:** pick letter or postcard, type your name, company and phone, press "Make mail batch". Every traced owner with a mailing address goes through the gate for mail; anyone who fails is listed with the reason. Mail needs no consent, so it is the default for cold owners.
+  - **Your yes:** every piece waits in Preview. Download the CSV and mail the approved pieces yourself (or through a mail vendor). Then press "Mark mailed" and type what one piece really cost. Only approved pieces are marked; they show as Sent on the board with that cost.
+  - **Opt-outs:** an opt-out now also blocks mail to that owner's mailing address.
+  - **No vendor connected:** Jackson never prints or mails.
+  - **Screenshots:** `docs/console-shots/202-re-mail/`.
 
 ## Dec 8: the investor portal API (ADR-209)
 

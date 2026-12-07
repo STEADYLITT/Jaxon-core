@@ -16,6 +16,7 @@ from . import (
     re_guides,
     re_hub,
     re_intake,
+    re_mail,
     re_outreach,
     re_pipeline,
     re_skip,
@@ -630,5 +631,53 @@ def calls_send(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -
         raise HTTPException(404, "no such lead or contact") from None
     except flip.Refused as e:
         raise HTTPException(409, {"code": "not_allowed", "message": str(e)}) from None
+    db.commit()
+    return out
+
+
+# --- ADR-202: direct mail batches (letters, postcards) for Steady to mail after his yes ---
+
+@router.get(P + "/mail")
+def mail(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return re_mail.overview(db, tenant_id)
+
+
+@router.post(P + "/mail/batch")
+def mail_batch(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        out = re_mail.build(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    if out["batch"]:
+        audit(db, tenant_id, writer.user_id, "re.mail_batch", "Tenant", tenant_id,
+              batch=out["batch"]["id"], pieces=len(out["batch"]["pieces"]),
+              left_out=len(out["left_out"]))
+    db.commit()
+    return out
+
+
+@router.get(P + "/mail/batch/{batch_id}.csv")
+def mail_csv(tenant_id: uuid.UUID, batch_id: str, member: TenantMember, db: DB):
+    from fastapi.responses import Response
+
+    try:
+        text = re_mail.csv_for(db, tenant_id, batch_id)
+    except KeyError:
+        raise HTTPException(404, "no such batch") from None
+    return Response(text, media_type="text/csv", headers={
+        "Content-Disposition": f'attachment; filename="mail-batch-{batch_id}.csv"'})
+
+
+@router.post(P + "/mail/batch/{batch_id}/mailed")
+def mail_mailed(tenant_id: uuid.UUID, batch_id: str, body: dict, writer: TenantWriter,
+                db: DB) -> dict:
+    try:
+        out = re_mail.mark_mailed(db, tenant_id, writer.user_id, batch_id, body)
+    except KeyError:
+        raise HTTPException(404, "no such batch") from None
+    except flip.Refused as e:
+        raise HTTPException(409, {"code": "not_allowed", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.mail_mailed", "Tenant", tenant_id,
+          batch=batch_id, mailed=out["mailed"], cost_cents=out["cost_cents"])
     db.commit()
     return out

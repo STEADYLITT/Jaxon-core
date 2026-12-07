@@ -181,6 +181,11 @@ def consent_ok(c: dict) -> tuple[bool, str]:
     return True, f"written consent {c['consent_at']}: {c['consent_how'][:80]}"
 
 
+def mail_key(mail: str | None) -> str | None:
+    v = " ".join(str(mail or "").lower().replace(",", " ").split())
+    return f"mail:{v}" if v else None
+
+
 def suppressed(db, tenant_id, c: dict, channel: str) -> bool:
     ch = {"mail": None, "email": "email", "text": "sms", "call": "call",
           "ai_call": "call"}[channel]
@@ -189,6 +194,8 @@ def suppressed(db, tenant_id, c: dict, channel: str) -> bool:
         addrs.append(("email", crm.norm_email(c["email"])))
     if c.get("phone"):
         addrs.append(("phone", crm.norm_phone(c["phone"])))
+    if c.get("mail"):  # ADR-202: a mail-only owner's opt-out covers the postal address
+        addrs.append(("mail", mail_key(c["mail"])))
     for kind, a in addrs:
         if not a:
             continue
@@ -357,7 +364,8 @@ def opt_out(db, tenant_id, user_id, lead_id: str, contact_id: str, text: str = "
                 "asked to stop, press Opt out"}
     lead, c = _find(db, tenant_id, lead_id, contact_id)
     added = 0
-    for a in (crm.norm_phone(c.get("phone")), crm.norm_email(c.get("email"))):
+    for a in (crm.norm_phone(c.get("phone")), crm.norm_email(c.get("email")),
+              mail_key(c.get("mail"))):
         if a and not crm.is_suppressed(db, tenant_id, "all", a):
             from .models import Suppression
 

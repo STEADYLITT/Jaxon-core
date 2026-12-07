@@ -133,7 +133,8 @@ def test_opt_out_is_immediate_permanent_and_audited(client, world, make_token, o
     assert r.json()["opted_out"] is False
     r = client.post(u(world, "/gate/opt-out"), headers=h,
                     json={**ids, "text": "Please don't call me", "how": "reply"})
-    assert r.json() == {"opted_out": True, "suppressed": 2, "address": lead["address"]}
+    # phone, email and (ADR-202) the mailing address
+    assert r.json() == {"opted_out": True, "suppressed": 3, "address": lead["address"]}
     for ch in ("call", "text", "email", "mail"):
         r = client.post(u(world, "/gate/check"), headers=h, json={**ids, "channel": ch})
         assert r.status_code == 200 and not r.json()["ok"]

@@ -49,7 +49,8 @@ COST_KEY = "re:cost:"
 HOT = 50  # score at or above this is worth tracing (the hub's ranking rule, not a valuation)
 TRACE_PER_DAY = 5  # new leads put on the manual trace queue per daily run
 DRAFTS_PER_DAY = 10  # letters drafted into Preview per daily run
-SELLER_KINDS = ("seller_letter", "seller_text", "seller_call", "seller_email")
+SELLER_KINDS = ("seller_letter", "seller_postcard", "seller_text", "seller_call",
+                "seller_email")
 OUTCOMES = {  # kind: label
     "sent": "Sent (letter mailed, email sent, call made or text sent)",
     "replied": "Seller replied",
