@@ -989,3 +989,21 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #flip186 .fl-v-scale { color: #8ff0b0; font-weight: 700; }
 #flip186 .fl-v-kill { color: #ff8a8a; font-weight: 700; }
 #flip186 .fl-v-watch, #flip186 .fl-v-keep-testing { color: #ffd37a; }
+
+/* ADR-192: Real Estate Lead Hub */
+#rehub192 .re-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .35rem 0; }
+#rehub192 .re-row input, #rehub192 .re-row select { flex: 1 1 140px; min-width: 0; }
+#rehub192 .re-text { width: 100%; min-height: 90px; box-sizing: border-box; }
+#rehub192 .re-best, #rehub192 .re-all { padding-left: 1.2rem; }
+#rehub192 .re-lead { margin: .6rem 0; overflow-wrap: anywhere; }
+#rehub192 .re-lead.watch b { color: #8fd8ff; }
+#rehub192 .re-lh { display: flex; gap: .5rem; align-items: baseline; margin: 0; }
+#rehub192 .re-score { font-weight: 800; color: #8ff0b0; min-width: 2ch; }
+#rehub192 .re-an { margin: .2rem 0; font-weight: 600; }
+#rehub192 .v-loses-money { color: #ff8a8a; }
+#rehub192 .v-thin { color: #ffd37a; }
+#rehub192 .v-works-on-these-estimates { color: #8ff0b0; }
+#rehub192 .re-link { color: #8fd8ff; }
+#rehub192 .re-guides, #rehub192 .re-more { margin-top: .8rem; }
+#rehub192 .re-county { margin: .3rem 0 .3rem .5rem; overflow-wrap: anywhere; }
+#rehub192 summary { cursor: pointer; font-weight: 600; }

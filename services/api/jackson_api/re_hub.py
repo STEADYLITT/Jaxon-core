@@ -1,0 +1,392 @@
+"""ADR-192: the Real Estate Lead Source Hub. One inbox for every list Steady and Akeem
+bring in:
+- MLS exports from Akeem's own licensed access;
+- sheriff-sale, tax-sale, foreclosure / lis pendens, probate and code-violation lists;
+- absentee owners and driving-for-dollars notes.
+
+Each row is de-duplicated by address. A lead on several lists keeps every source, which
+counts as stacked distress. Each lead runs through the analyzer when it has the numbers,
+and gets a score and a rank; the top ten make the daily best-deals list.
+
+Rule Zero:
+- Every value comes from the pasted list or from Steady's own typing.
+- ARV is only proposed from public sold comps (ADR-190), each with its link.
+- Owner names are kept only as the list printed them.
+- Nothing is scraped. MLS data arrives only by Akeem's own export; public records only by
+  the official pages the county guides point to.
+
+Nothing is called, mailed, bid or bought.
+"""
+
+import csv
+import io
+import json
+import re
+import uuid
+from datetime import UTC, date, datetime, timedelta
+
+from sqlalchemy import select
+
+from . import flip
+from .flip_leads import LEAD_KEY
+from .flip_leads import parse as simple_parse
+from .models import MemoryRecord
+
+LIST_TYPES = {  # key: (label, distress points)
+    "sheriff": ("Sheriff sale list", 15),
+    "foreclosure": ("Foreclosure / lis pendens / pre-foreclosure", 15),
+    "tax": ("Tax-delinquent / tax sale (Tax Claim Bureau)", 12),
+    "probate": ("Probate / estate notice", 12),
+    "code": ("Code violations / unsafe building", 10),
+    "absentee": ("Absentee owner", 6),
+    "d4d": ("Driving for dollars", 6),
+    "mls": ("MLS export (Akeem's own access)", 4),
+    "wholesalers": ("Wholesaler deal", 4),
+}
+SCORE_RULE = ("Score out of 100, Jackson's ranking rule, not a valuation: deal math up to "
+              "50 (margin of ARV, price under the 70% max), distress up to 30 (each list "
+              "the address is on; stacked lists add up), urgency up to 10 (sale date within "
+              "30 or 60 days), data up to 10 (price, size and ARV known).")
+MAX_ROWS = 2000
+
+_SUFFIX = {"STREET": "ST", "AVENUE": "AVE", "ROAD": "RD", "DRIVE": "DR", "LANE": "LN",
+           "PLACE": "PL", "BOULEVARD": "BLVD", "COURT": "CT", "TERRACE": "TER",
+           "CIRCLE": "CIR", "PARKWAY": "PKWY", "HIGHWAY": "HWY", "PIKE": "PIKE",
+           "NORTH": "N", "SOUTH": "S", "EAST": "E", "WEST": "W"}
+_ENDS = {"ST", "AVE", "RD", "DR", "LN", "PL", "BLVD", "CT", "TER", "CIR", "PKWY", "HWY",
+         "PIKE", "WAY", "ALY", "ROW", "SQ"}
+
+COLS = {  # header words -> field
+    "address": ("property address", "site address", "situs", "street address", "address",
+                "location", "street"),
+    "city": ("municipality", "city", "town", "township"),
+    "zip": ("zip code", "zip", "postal"),
+    "price": ("list price", "asking", "price", "opening bid", "upset price", "upset",
+              "minimum bid"),
+    "sqft": ("total livable area", "living area", "sqft", "sq ft", "square feet", "gla"),
+    "beds": ("bedrooms", "beds", "br"),
+    "baths": ("bathrooms", "baths", "ba"),
+    "year_built": ("year built", "yr built", "built"),
+    "owner": ("owner name", "owner", "defendant", "decedent", "estate of", "taxpayer"),
+    "sale_date": ("sale date", "auction date", "sale"),
+    "case": ("docket", "case number", "case no", "case", "writ"),
+    "dom": ("days on market", "dom", "cdom"),
+    "arv": ("arv", "after repair value"),
+    "rehab": ("rehab", "repair estimate", "repairs"),
+    "judgment": ("judgment amount", "judgment", "debt"),
+    "county": ("county",),
+    "notes": ("notes", "remarks", "comments", "violation", "description"),
+}
+_NUM = ("price", "sqft", "beds", "baths", "year_built", "dom", "arv", "rehab", "judgment")
+
+
+def norm_key(address: str) -> str:
+    """'45 Pine Road, York, PA 17401' and '45 PINE RD YORK PA' match: the street part up to
+    its suffix, plus the ZIP when there is one."""
+    a = re.sub(r"[^A-Z0-9 ]", " ", (address or "").upper())
+    words = [_SUFFIX.get(w, w) for w in a.split()]
+    zips = [w for w in words if re.fullmatch(r"\d{5}", w) and w != (words[0] if words else "")]
+    street = []
+    for w in words:
+        street.append(w)
+        if w in _ENDS and len(street) > 1:
+            break
+    else:
+        street = [w for w in words if w not in ("PA", "PENNSYLVANIA") and w not in zips]
+    return " ".join(street) + (f"|{zips[-1]}" if zips else "")
+
+
+def _same(k1: str, k2: str) -> bool:
+    s1, _, z1 = k1.partition("|")
+    s2, _, z2 = k2.partition("|")
+    return s1 == s2 and (not z1 or not z2 or z1 == z2)
+
+
+def _num(v) -> float | None:
+    s = re.sub(r"[^\d.]", "", str(v or ""))
+    try:
+        return float(s) if s and s != "." else None
+    except ValueError:
+        return None
+
+
+_MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul",
+                                       "aug", "sep", "oct", "nov", "dec"), 1)}
+
+
+def parse_date(s: str) -> str | None:
+    s = (s or "").strip()
+    m = re.search(r"(\d{4})-(\d{1,2})-(\d{1,2})", s)
+    try:
+        if m:
+            return date(int(m[1]), int(m[2]), int(m[3])).isoformat()
+        m = re.search(r"(\d{1,2})/(\d{1,2})/(\d{2,4})", s)
+        if m:
+            y = int(m[3]) + (2000 if len(m[3]) == 2 else 0)
+            return date(y, int(m[1]), int(m[2])).isoformat()
+        m = re.search(r"([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(\d{4})", s)
+        if m and m[1].lower() in _MONTHS:
+            return date(int(m[3]), _MONTHS[m[1].lower()], int(m[2])).isoformat()
+    except ValueError:
+        return None
+    return None
+
+
+def parse_rows(text: str) -> list[dict]:
+    """A CSV or tab export with a header row (any of the COLS words), else the simple
+    'address, $price' lines of ADR-189. Only what the list printed is kept."""
+    text = (text or "").strip()
+    if not text:
+        return []
+    first = text.splitlines()[0]
+    delim = "\t" if first.count("\t") > first.count(",") else ","
+    head = [h.strip().lower() for h in next(csv.reader([first], delimiter=delim))]
+    cols = {}
+    for field, words in COLS.items():
+        for w in words:  # longest phrases first; a column is used once
+            i = next((i for i, h in enumerate(head) if (h == w or w in h) and
+                      i not in cols.values()), None)
+            if i is not None:
+                cols[field] = i
+                break
+    if "address" not in cols:  # plain lines; a leading date is the sale date
+        out = []
+        for ln in text.splitlines():
+            first, _, rest = ln.partition(",")
+            if "\t" in ln and not rest:
+                first, _, rest = ln.partition("\t")
+            when = parse_date(first) if rest else None
+            for r in simple_parse(rest if when else ln):
+                row = {"address": r["address"]}
+                if r["price"]:
+                    row["price"] = r["price"]
+                if when:
+                    row["sale_date"] = when
+                out.append(row)
+        return out[:MAX_ROWS]
+    out = []
+    for row in csv.reader(io.StringIO("\n".join(text.splitlines()[1:])), delimiter=delim):
+        def get(f, row=row):
+            i = cols.get(f)
+            return row[i].strip() if i is not None and i < len(row) else ""
+        addr = get("address")
+        if len(addr) < 5 or not any(ch.isdigit() for ch in addr):
+            continue
+        for extra in ("city", "zip"):
+            if get(extra) and get(extra).lower() not in addr.lower():
+                addr = f"{addr}, {get(extra)}"
+        r = {"address": " ".join(addr.split())[:200]}
+        for f in _NUM:
+            n = _num(get(f))
+            if n is not None:
+                r[f] = round(n, 1) if f == "baths" else round(n)
+        for f in ("owner", "case", "notes", "county"):
+            if get(f):
+                r[f] = " ".join(get(f).split())[:300]
+        if get("sale_date"):
+            r["sale_date"] = parse_date(get("sale_date"))
+        out.append(r)
+        if len(out) >= MAX_ROWS:
+            break
+    return out
+
+
+# --- storage: each lead is a MemoryRecord; edits supersede ---
+
+def _rows(db, tenant_id):
+    return db.scalars(select(MemoryRecord).where(
+        MemoryRecord.tenant_id == tenant_id, MemoryRecord.key.like(f"{LEAD_KEY}%"),
+        MemoryRecord.status == "active").order_by(MemoryRecord.created_at)).all()
+
+
+def _lead(r: MemoryRecord) -> dict:
+    d = json.loads(r.content)
+    d.setdefault("sources", [d["source"]] if d.get("source") else [])
+    d["id"] = r.key.removeprefix(LEAD_KEY)
+    d.setdefault("key", norm_key(d["address"]))
+    d.setdefault("status", "new")
+    return d
+
+
+def _save(db, tenant_id, user_id, lead: dict, old: MemoryRecord | None = None) -> None:
+    body = {k: v for k, v in lead.items() if k not in ("id", "score", "why")}
+    if old is not None:
+        old.status = "superseded"
+    db.add(MemoryRecord(tenant_id=tenant_id, kind="project_state", epistemic="fact",
+                        key=f"{LEAD_KEY}{lead['id']}", impact="low", source_type="owner",
+                        created_by_user=user_id, content=json.dumps(body),
+                        supersedes_id=old.id if old is not None else None))
+
+
+def analyze_lead(ld: dict) -> dict | None:
+    """The ADR-186 math when the lead has a price, an ARV and a rehab number."""
+    price = ld.get("price")
+    arv = ld.get("arv")
+    rehab = ld.get("rehab")
+    if not (price and arv and rehab is not None):
+        return None
+    try:
+        a = flip.analyze(flip.clean({"address": ld["address"], "asking_price": price,
+                                     "arv": arv, "rehab": rehab,
+                                     "selling_pct": ld.get("selling_pct") or 8,
+                                     "months": ld.get("months") or 6}))
+    except flip.Refused:
+        return None
+    return {"profit": a["profit"], "margin_pct": a["margin_pct"], "mao_70": a["mao_70"],
+            "mao_profit_first": a["mao_profit_first"], "roi_pct": a["roi_pct"],
+            "verdict": a["verdict"], "flags": a["flags"][:4],
+            "assumed": "selling 8% and 6 months unless set; other costs blank (flagged)"}
+
+
+def score(ld: dict, today: date | None = None) -> tuple[int, list[str]]:
+    today = today or datetime.now(UTC).date()
+    why, pts = [], 0
+    a = ld.get("analysis")
+    if a:
+        m = max(0.0, min(a["margin_pct"], 25.0))
+        p = round(m * 2)  # 25% margin of ARV = 50
+        if ld.get("price") and ld["price"] <= a["mao_70"]:
+            p = min(50, p + 10)
+            why.append("price at or under the 70% max")
+        pts += p
+        why.append(f"deal math {p}/50 (margin {a['margin_pct']}%)")
+    else:
+        why.append("deal math 0/50: needs price, ARV and rehab")
+    d = sum(LIST_TYPES.get(s, ("", 0))[1] for s in set(ld.get("sources") or []))
+    d = min(d, 30)
+    pts += d
+    if d:
+        why.append(f"distress {d}/30 ({', '.join(sorted(set(ld['sources'])))})")
+    if ld.get("sale_date"):
+        try:
+            days = (date.fromisoformat(ld["sale_date"]) - today).days
+        except ValueError:
+            days = None
+        if days is not None and 0 <= days <= 30:
+            pts += 10
+            why.append(f"sale in {days} day(s)")
+        elif days is not None and 30 < days <= 60:
+            pts += 5
+            why.append(f"sale in {days} days")
+    data = sum(3 for k in ("price", "sqft", "arv") if ld.get(k)) + (1 if ld.get("rehab") else 0)
+    pts += data
+    return min(pts, 100), why
+
+
+def import_rows(db, tenant_id, user_id, text: str, list_type: str,
+                county: str | None = None) -> dict:
+    if list_type not in LIST_TYPES:
+        raise KeyError(list_type)
+    rows = parse_rows(text)
+    have = [(r, _lead(r)) for r in _rows(db, tenant_id)]
+    added = merged = 0
+    today = datetime.now(UTC).date().isoformat()
+    for row in rows:
+        k = norm_key(row["address"])
+        hit = next(((r, ld) for r, ld in have if _same(ld["key"], k)), None)
+        if hit:
+            r, ld = hit
+            new = {**ld, "sources": sorted(set(ld["sources"]) | {list_type}), "updated": today}
+            for f, v in row.items():  # fill blanks only; what was there stays
+                if f != "address" and v not in (None, "") and new.get(f) in (None, ""):
+                    new[f] = v
+            new["analysis"] = analyze_lead(new)
+            _save(db, tenant_id, user_id, new, r)
+            have = [(x, y) for x, y in have if x is not r]
+            merged += 1
+            continue
+        ld = {**row, "id": uuid.uuid4().hex[:12], "key": k, "sources": [list_type],
+              "source": list_type, "added": today, "updated": today, "status": "new"}
+        if county and not ld.get("county"):
+            ld["county"] = county
+        ld["analysis"] = analyze_lead(ld)
+        _save(db, tenant_id, user_id, ld)
+        have.append((None, ld))
+        added += 1
+    db.flush()
+    return {"read": len(rows), "added": added, "merged": merged}
+
+
+def hub(db, tenant_id, today: date | None = None) -> dict:
+    today = today or datetime.now(UTC).date()
+    leads = []
+    for r in _rows(db, tenant_id):
+        ld = _lead(r)
+        ld["score"], ld["why"] = score(ld, today)
+        leads.append(ld)
+    live = [ld for ld in leads if ld["status"] != "dismissed"]
+    live.sort(key=lambda x: (-x["score"], x["address"]))
+    week = today + timedelta(days=7)
+    sales = sorted((ld for ld in leads if ld.get("sale_date") and
+                    today.isoformat() <= ld["sale_date"] <= week.isoformat()),
+                   key=lambda x: x["sale_date"])
+    counts = {k: sum(1 for ld in live if k in ld["sources"]) for k in LIST_TYPES}
+    return {"leads": live, "best": live[:10], "sales_this_week": sales,
+            "new_today": sum(1 for ld in live if ld.get("added") == today.isoformat()),
+            "counts": counts, "total": len(live),
+            "dismissed": len(leads) - len(live),
+            "list_types": [{"key": k, "label": v[0]} for k, v in LIST_TYPES.items()],
+            "score_rule": SCORE_RULE,
+            "rules": ["Plug in any list by paste or CSV upload. Duplicates merge by address.",
+                      "MLS rows only from Akeem's own export; nothing is scraped.",
+                      "Owner names stay exactly as the list printed them. Nothing is "
+                      "looked up about a person here (skip tracing is separate)."]}
+
+
+def update(db, tenant_id, user_id, lead_id: str, raw: dict) -> dict:
+    rows = [r for r in _rows(db, tenant_id) if r.key == f"{LEAD_KEY}{lead_id}"]
+    if not rows:
+        raise KeyError(lead_id)
+    ld = _lead(rows[-1])
+    if "status" in raw:
+        if raw["status"] not in ("new", "watch", "dismissed", "deal"):
+            raise flip.Refused("status: new, watch, dismissed or deal")
+        ld["status"] = raw["status"]
+    for f, hi in (("arv", 50_000_000), ("rehab", 10_000_000), ("price", 50_000_000),
+                  ("sqft", 50_000)):
+        if f in raw:
+            v = flip._num(raw[f], f, 0, hi)
+            ld[f] = round(v) if v is not None else None
+            if f == "arv":
+                ld["arv_is"] = "your estimate" if v is not None else None
+    if "notes" in raw:
+        ld["notes"] = " ".join(str(raw["notes"] or "").split())[:300]
+    ld["analysis"] = analyze_lead(ld)
+    ld["updated"] = datetime.now(UTC).date().isoformat()
+    _save(db, tenant_id, user_id, ld, rows[-1])
+    db.flush()
+    return ld
+
+
+def research(db, tenant_id, user_id, limit: int = 20, client=None) -> dict:
+    """Propose ARV and a mid-scope rehab for Philadelphia leads with no ARV, from public
+    sold comps only (ADR-190). Other counties: nothing is proposed."""
+    from . import flip_research as fr
+
+    done = found = 0
+    for r in _rows(db, tenant_id):
+        if done >= limit:
+            break
+        ld = _lead(r)
+        if ld.get("arv") or ld["status"] == "dismissed" or not fr.in_philadelphia(
+                ld["address"]) or ld.get("researched"):
+            continue
+        done += 1
+        c = fr.philly_comps(ld["address"], ld.get("sqft"), client)
+        sqft = ld.get("sqft") or c.get("sqft")
+        rng = fr.arv_range(c["comps"], sqft)
+        ld["researched"] = datetime.now(UTC).date().isoformat()
+        ld["research_note"] = c["note"] or f"{len(c['comps'])} public comp(s)"
+        ld["comps"] = c["comps"][:8]
+        if rng:
+            found += 1
+            ld.update(arv=rng["base"], arv_range=[rng["low"], rng["high"]],
+                      arv_is=f"ESTIMATE from {rng['from']} public sold comps",
+                      sqft=round(sqft))
+            if ld.get("rehab") is None:
+                ld["rehab"] = fr.rehab_range("mid", sqft)["base"]
+                ld["rehab_is"] = "ESTIMATE: mid scope at $50/sqft"
+        ld["analysis"] = analyze_lead(ld)
+        _save(db, tenant_id, user_id, ld, r)
+    db.flush()
+    return {"looked_up": done, "arv_found": found}

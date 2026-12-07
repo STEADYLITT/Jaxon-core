@@ -483,43 +483,7 @@
         ol.appendChild(li);
       });
       body.appendChild(ol);
-      // the lead inbox
-      body.appendChild(el("h4", "", "Lead inbox"));
-      body.appendChild(el("p", "meta", "Paste rows of 'address, $price' or a CSV export with Address and Price columns. Addresses only: nothing is looked up."));
-      const sel = document.createElement("select");
-      sel.className = "fl-lead-src"; sel.setAttribute("aria-label", "Lead source");
-      r.sources.forEach((x) => { const o = document.createElement("option"); o.value = x.key; o.textContent = x.title; sel.appendChild(o); });
-      const ta = document.createElement("textarea");
-      ta.className = "fl-lead-text"; ta.setAttribute("aria-label", "Paste leads");
-      ta.placeholder = "45 Pine Rd, York, PA 17401, $120,000";
-      body.appendChild(sel); body.appendChild(ta);
-      const add = el("button", "btn44 ghost fl-lead-add", "Add leads");
-      add.addEventListener("click", async () => {
-        try {
-          const o = await api("/app/flip/leads", { method: "POST", body: JSON.stringify({ text: ta.value, source: sel.value }) });
-          ta.value = "";
-          window.toast44(`${o.added} lead(s) added${o.skipped ? `, ${o.skipped} already in the inbox` : ""}.`);
-          render({ ...r, leads: o.leads });
-        } catch (e) { window.toast44(`Not added: ${e.message}`, "err"); }
-      });
-      const row = el("div", "pv-row"); row.appendChild(add); body.appendChild(row);
-      const ul = el("ol", "fl-leads");
-      if (!r.leads.length) ul.appendChild(el("li", "meta", "No leads yet."));
-      r.leads.slice().reverse().forEach((ld) => {
-        const li = el("li", "fl-lead");
-        li.appendChild(el("b", "", ld.address));
-        const src = (r.sources.find((x) => x.key === ld.source) || {}).title || ld.source;
-        li.appendChild(el("p", "meta", `${ld.price ? `asking ${$$(ld.price)} · ` : ""}${src} · added ${ld.added}`));
-        const go = el("button", "btn44 ghost fl-lead-go", "Analyze");
-        go.addEventListener("click", () => onAnalyze(ld, src));
-        const rm = el("button", "btn44 ghost fl-lead-rm", "Remove");
-        rm.addEventListener("click", async () => {
-          try { await api(`/app/flip/leads/${ld.id}`, { method: "DELETE" }); render({ ...r, leads: r.leads.filter((x) => x.id !== ld.id) }); } catch (e) { window.toast44(`Couldn't remove: ${e.message}`, "err"); }
-        });
-        const rr = el("div", "pv-row"); rr.appendChild(go); rr.appendChild(rm); li.appendChild(rr);
-        ul.appendChild(li);
-      });
-      body.appendChild(ul);
+      body.appendChild(el("p", "meta fl-to-hub", "Paste or upload lists in the Real Estate Lead Hub card below: it merges duplicates, runs the numbers and ranks the best deals."));
     };
     s.reload = () => api("/app/flip/sources").then(render).catch((e) => { body.textContent = `Couldn't load the sources: ${e.message}`; });
     return s;
@@ -573,6 +537,10 @@
     });
     c.appendChild(srcs);
     srcs.reload();
+    window.flipOpen = (d) => {
+      editing = null; save.textContent = "Save deal"; out.textContent = "";
+      f.load(d); c.scrollIntoView({ block: "start" });
+    };
     const fn = funnelSection();
     c.appendChild(fn);
     fn.reload();

@@ -23,6 +23,11 @@ Research and drafts only: nothing is offered, sent, called, bought or charged. B
   - 3 follow-up texts and 3 emails that go to Preview, which Jackson refuses to send;
   - a $50k test plan: $10k across five small tests, $40k reserve, with kill and scale rules built from your profit per deal. Record spend with the test name and type in leads, appointments and contracts, and each test shows KEEP TESTING, KILL, WATCH or SCALE.
   - Nothing is published, sent or spent.
+- **Real Estate Lead Hub (ADR-192)**: a new card on Home. Paste or upload any list (Akeem's MLS export, sheriff sale, tax sale, foreclosure / lis pendens, probate, code violations, absentee owners, driving-for-dollars notes). The same house on two lists merges into one lead. Each lead is scored out of 100 (deal math, how many distress lists, sale date soon, data known; the rule is printed) and the best ten show first.
+  - Type ARV and rehab on a lead and the analyzer runs. In Philadelphia, "Find public comps" proposes an ARV from the city's sold records, with links. "Open in Deal Desk" fills the analyzer.
+  - "Sheriff sales this week" from any calendar you paste.
+  - County source guides for 17 PA counties: sheriff page, tax claim bureau, legal journal, wills, assessment, deeds, dockets, with the next click. Official pages only; confirm on the page.
+  - Nothing is scraped, looked up about a person, called, mailed or bid. Screenshots: `docs/console-shots/192-re-hub/`.
 
 ## Dec 5 (overnight, running log)
 
