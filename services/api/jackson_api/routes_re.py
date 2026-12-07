@@ -5,7 +5,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException
 
-from . import flip, re_guides, re_hub, re_outreach, re_skip, re_wholesale
+from . import flip, re_brief, re_guides, re_hub, re_outreach, re_skip, re_wholesale
 from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
 
@@ -225,3 +225,10 @@ def wholesale_packet(tenant_id: uuid.UUID, lead_id: str, body: dict, writer: Ten
               lead_id=lead_id)
     db.commit()
     return {**out, "packet": view["packet"]}
+
+
+# --- ADR-196: the Real Estate morning brief on Home ---
+
+@router.get(P + "/brief")
+def brief(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return re_brief.brief(db, tenant_id)
