@@ -16,6 +16,7 @@ Research and drafts only: nothing is offered, sent, called, bought or charged. B
 - **Deal pipeline + investor fund (ADR-188)**: on the same card. Deals sit in Found → Analyzing → Offer made → Under contract → Rehab → Listed → Sold (or Passed). Record her yes or no, the money committed (only after her yes) and the actual prices. The fund tracker shows made available, committed and available, from what you enter only. Type her $250k once to start it.
   - The fund shows made available, committed, deployed, available and returned to her. All are $0 until you enter them; her money is only counted after you record her yes.
   - A separate **marketing budget** line (e.g. the $50k): you enter the budget and record each spend after you pay it. Jackson never spends.
+- **Pennsylvania lead sources for Akeem (ADR-189)**: seven public sources, each with exact next steps, a caution and its source link: MLS saved searches, sheriff sales (Philadelphia/Bid4Assets, Allegheny), Tax Claim Bureau upset/judicial/repository lists, probate estate notices, code violations (OpenDataPhilly, WPRDC, Right-to-Know), driving for dollars, and licensed wholesalers (Act 52). "Mark done today" for each. A lead inbox takes pasted addresses or a CSV export, and "Analyze" puts one in the form for your own estimates.
 
 ## Dec 5 (overnight, running log)
 

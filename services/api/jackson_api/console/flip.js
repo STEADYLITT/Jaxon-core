@@ -384,6 +384,84 @@
     return s;
   }
 
+  // ADR-189: Pennsylvania lead sources for Akeem (public only) and the paste-in lead inbox
+  function sourcesSection(onAnalyze) {
+    const s = el("div", "fl-sources");
+    s.appendChild(el("h4", "", "Where Akeem finds deals (Pennsylvania, public sources)"));
+    const body = el("div", "");
+    s.appendChild(body);
+    const render = (r) => {
+      body.textContent = "";
+      const rules = el("ul", "fl-rules");
+      r.rules.forEach((t) => rules.appendChild(el("li", "meta", t)));
+      body.appendChild(rules);
+      const ol = el("ol", "fl-src-list");
+      r.sources.forEach((x) => {
+        const li = el("li", "fl-src");
+        li.dataset.source = x.key;
+        li.appendChild(el("b", "", x.title));
+        li.appendChild(el("p", "meta", `${x.who} · ${x.cadence} · ${x.where}`));
+        const st = el("ol", "fl-steps");
+        x.steps.forEach((t) => st.appendChild(el("li", "", t)));
+        li.appendChild(st);
+        li.appendChild(el("p", "meta", x.note));
+        x.links.forEach((u) => {
+          const a = el("a", "fl-link", u.replace(/^https:\/\//, "").split("/")[0]);
+          a.href = u; a.target = "_blank"; a.rel = "noopener noreferrer";
+          li.appendChild(a);
+        });
+        const last = el("p", "meta fl-last", x.last_done ? `Last done: ${x.last_done.slice(0, 10)}${x.last_note ? ` (${x.last_note})` : ""}` : "Not done yet.");
+        li.appendChild(last);
+        const b = el("button", "btn44 ghost fl-src-done", "Mark done today");
+        b.addEventListener("click", async () => {
+          try { render({ ...(await api(`/app/flip/sources/${x.key}/done`, { method: "POST", body: "{}" })), leads: r.leads }); window.toast44("Marked done."); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+        });
+        const row = el("div", "pv-row"); row.appendChild(b); li.appendChild(row);
+        ol.appendChild(li);
+      });
+      body.appendChild(ol);
+      // the lead inbox
+      body.appendChild(el("h4", "", "Lead inbox"));
+      body.appendChild(el("p", "meta", "Paste rows of 'address, $price' or a CSV export with Address and Price columns. Addresses only: nothing is looked up."));
+      const sel = document.createElement("select");
+      sel.className = "fl-lead-src"; sel.setAttribute("aria-label", "Lead source");
+      r.sources.forEach((x) => { const o = document.createElement("option"); o.value = x.key; o.textContent = x.title; sel.appendChild(o); });
+      const ta = document.createElement("textarea");
+      ta.className = "fl-lead-text"; ta.setAttribute("aria-label", "Paste leads");
+      ta.placeholder = "45 Pine Rd, York, PA 17401, $120,000";
+      body.appendChild(sel); body.appendChild(ta);
+      const add = el("button", "btn44 ghost fl-lead-add", "Add leads");
+      add.addEventListener("click", async () => {
+        try {
+          const o = await api("/app/flip/leads", { method: "POST", body: JSON.stringify({ text: ta.value, source: sel.value }) });
+          ta.value = "";
+          window.toast44(`${o.added} lead(s) added${o.skipped ? `, ${o.skipped} already in the inbox` : ""}.`);
+          render({ ...r, leads: o.leads });
+        } catch (e) { window.toast44(`Not added: ${e.message}`, "err"); }
+      });
+      const row = el("div", "pv-row"); row.appendChild(add); body.appendChild(row);
+      const ul = el("ol", "fl-leads");
+      if (!r.leads.length) ul.appendChild(el("li", "meta", "No leads yet."));
+      r.leads.slice().reverse().forEach((ld) => {
+        const li = el("li", "fl-lead");
+        li.appendChild(el("b", "", ld.address));
+        const src = (r.sources.find((x) => x.key === ld.source) || {}).title || ld.source;
+        li.appendChild(el("p", "meta", `${ld.price ? `asking ${$$(ld.price)} · ` : ""}${src} · added ${ld.added}`));
+        const go = el("button", "btn44 ghost fl-lead-go", "Analyze");
+        go.addEventListener("click", () => onAnalyze(ld, src));
+        const rm = el("button", "btn44 ghost fl-lead-rm", "Remove");
+        rm.addEventListener("click", async () => {
+          try { await api(`/app/flip/leads/${ld.id}`, { method: "DELETE" }); render({ ...r, leads: r.leads.filter((x) => x.id !== ld.id) }); } catch (e) { window.toast44(`Couldn't remove: ${e.message}`, "err"); }
+        });
+        const rr = el("div", "pv-row"); rr.appendChild(go); rr.appendChild(rm); li.appendChild(rr);
+        ul.appendChild(li);
+      });
+      body.appendChild(ul);
+    };
+    s.reload = () => api("/app/flip/sources").then(render).catch((e) => { body.textContent = `Couldn't load the sources: ${e.message}`; });
+    return s;
+  }
+
   window.flipDownload = async function (path, name) {
     try {
       const r = await fetch(`/tenants/${encodeURIComponent(state.tenant)}${path}`,
@@ -424,6 +502,14 @@
     c.appendChild(pa);
     const bd = boardSection();
     c.appendChild(bd);
+    const srcs = sourcesSection((ld, src) => {
+      editing = null; save.textContent = "Save deal"; out.textContent = "";
+      f.load({ address: ld.address, asking_price: ld.price, source: src });
+      window.toast44("Address in the form. Add your own ARV and rehab estimates, then Run the numbers.");
+      c.scrollIntoView({ block: "start" });
+    });
+    c.appendChild(srcs);
+    srcs.reload();
 
     const reload = () => { bd.reload(); return loadDeals(); };
     const loadDeals = () => api("/app/flip/deals").then((r) => {
