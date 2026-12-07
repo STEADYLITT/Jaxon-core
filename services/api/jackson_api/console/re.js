@@ -820,6 +820,71 @@
     return c;
   };
 
+  // ADR-204: the outcomes dashboard. Real rows and real money only; blanks stay blank.
+  window.reOutcomesCard = function () {
+    const c = el("section", "c44 re192 re-out204");
+    c.id = "reout204";
+    c.appendChild(el("h3", "", "REAL ESTATE OUTCOMES"));
+    c.appendChild(el("p", "meta", "Is it working? Leads to closed deals, what each step cost, which channels and lists pay off, and her fund. Only real rows and money really spent."));
+    const body = el("div", "re-body");
+    c.appendChild(body);
+    const money = (ct) => ct == null ? "—" : "$" + (ct / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const pct = (p) => p == null ? "—" : `${p}%`;
+    const table = (cls, head, rows) => {
+      const w = el("div", "re-tw"); const t = el("table", cls);
+      const tr = el("tr", ""); head.forEach((h) => tr.appendChild(el("th", "", h))); t.appendChild(tr);
+      rows.forEach((r) => { const x = el("tr", ""); r.forEach((v) => x.appendChild(el("td", "", String(v)))); t.appendChild(x); });
+      w.appendChild(t); return w;
+    };
+    const render = (o) => {
+      body.textContent = "";
+      const ol = el("ol", "re-ofun");
+      o.funnel.forEach((f) => {
+        const li = el("li", `re-of${f.n ? "" : " zero"}`); li.dataset.k = f.key; li.title = f.from;
+        li.appendChild(el("span", "v", String(f.n)));
+        li.appendChild(el("span", "k", f.label));
+        li.appendChild(el("span", "n", f.of_prev_pct == null ? " " : `${pct(f.of_prev_pct)} of previous`));
+        ol.appendChild(li);
+      });
+      body.appendChild(ol);
+      if (o.empty) body.appendChild(el("p", "meta re-oempty", "Nothing yet: import a list in the Lead Hub and log what happens. Every number here starts at 0."));
+      const m = o.money;
+      const mp = el("div", "re-omoney");
+      mp.appendChild(el("h4", "", `Spent ${money(m.spent_cents)}`));
+      mp.appendChild(el("p", "meta", `Pipeline ${money(m.pipeline_cents)} · marketing ${money(m.marketing_cents)} (${m.marketing_line})`));
+      const per = el("ul", "re-oper");
+      m.per.forEach((p) => { const li = el("li", ""); li.dataset.k = p.key; li.appendChild(el("span", "v", money(p.cents))); li.appendChild(el("span", "k", p.label)); per.appendChild(li); });
+      mp.appendChild(per);
+      if (m.closed_profit != null) mp.appendChild(el("p", "meta re-oprofit", `Closed deals: sale minus buy and rehab $${m.closed_profit.toLocaleString("en-US")} (${m.closed_with_actuals} deal(s) with actuals entered).`));
+      body.appendChild(mp);
+      body.appendChild(el("h4", "", "Channels"));
+      if (o.channels.length) body.appendChild(table("re-ochan", ["Channel", "Contacted", "Replied", "Reply rate", "Appointments"], o.channels.map((x) => [x.channel.replace("_", " "), x.contacted, x.replied, pct(x.reply_pct), x.appointment])));
+      else body.appendChild(el("p", "meta re-ochan-none", "No sends logged yet."));
+      body.appendChild(el("h4", "", "Lists"));
+      if (o.sources.length) body.appendChild(table("re-osrc", ["List", "Leads", "Contacted", "Replied", "Appts", "Contracts"], o.sources.map((x) => [x.label, x.leads, x.contacted, x.replied, x.appointment, x.contract])));
+      else body.appendChild(el("p", "meta", "No leads yet."));
+      body.appendChild(el("h4", "", "Last 8 weeks"));
+      body.appendChild(table("re-oweeks", ["Week of", "Leads", "Contacted", "Replied", "Appts", "Contracts"], o.weeks.map((w) => [w.start.slice(5), w.leads, w.contacted, w.replied, w.appointment, w.contract])));
+      const f = o.fund;
+      const fd = el("div", "re-ofund");
+      fd.appendChild(el("h4", "", "Her fund"));
+      fd.appendChild(el("p", "meta", f.line));
+      if (f.entered) {
+        const bar = el("div", "re-obar"); const used = f.total ? Math.min(100, Math.round(100 * Math.max(f.committed, f.deployed) / f.total)) : 0;
+        const fill = el("span", ""); fill.style.width = `${used}%`; bar.appendChild(fill); fd.appendChild(bar);
+      }
+      body.appendChild(fd);
+      if (o.recent.length) {
+        const ul = el("ul", "re-orecent");
+        o.recent.forEach((e) => ul.appendChild(el("li", "meta", `${e.date} · ${e.kind} · ${e.channel.replace("_", " ")} · ${e.address}`)));
+        body.appendChild(ul);
+      }
+      const rl = el("ul", "re-rules"); o.rules.forEach((t) => rl.appendChild(el("li", "meta", t))); body.appendChild(rl);
+    };
+    api("/app/re/outcomes").then(render).catch((e) => { body.textContent = `Couldn't load outcomes: ${e.message}`; });
+    return c;
+  };
+
   window.reHubCard = function () {
     const c = el("section", "c44 re192");
     c.id = "rehub192";

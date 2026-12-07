@@ -89,6 +89,11 @@ Jackson works as a real estate team that buys houses. Every send or call still g
   - **Instant follow-up:** the first text (only if they ticked the box) and email go into Preview at once, filled in. Tick "Queue the first text at once" and Jackson also asks to send it; it still needs texts on, the gate (DNC check, consent, A2P, 8 a.m.-9 p.m.) and your yes.
   - **Small tests from the money you enter (none is assumed; $0 until you type a budget or a % of finder fees):** for each test (mail, Google search ads, Facebook/Instagram, driving for dollars, opted-in calls), "Ask for a yes" with an amount and what it buys. Refused over the test's round-1 budget, over what's left, or once a test hits its kill rule. Each ask waits in Approvals. Jackson buys nothing: you pay, then "Record what I paid", up to what you approved.
   - **Screenshots:** `docs/console-shots/203-re-funnel/`.
+- **Real Estate outcomes dashboard (ADR-204)**
+  - **Where:** "REAL ESTATE OUTCOMES" on Home, under the pipeline.
+  - **What it shows:** leads, contacted, replied, appointments, offers, contracts and deals closed, each with the % of the step before; money spent (pipeline steps plus marketing you recorded) and the cost per lead, contact, appointment, contract and closed deal; reply rate by channel; which lists bring replies and contracts; the last 8 weeks; her $250k fund.
+  - **Real numbers only:** each lead counts once per stage. A cost per X stays "—" until X is at least 1. Closed deals and profit come from deals you marked sold with actuals on the Deal Desk. Today everything reads 0.
+  - **Screenshots:** `docs/console-shots/204-re-outcomes/`.
 
 ## Dec 8: the investor portal API (ADR-209)
 

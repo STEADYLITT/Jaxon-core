@@ -1094,6 +1094,22 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #rehub192 .re-ftest { margin: 8px 0; padding: 8px; border: 1px solid var(--line, #2a3340); border-radius: 8px; }
 #rehub192 .re-ftest p, #rehub192 .re-f-page, #rehub192 .re-fleads li { overflow-wrap: anywhere; }
 #rehub192 .re-ftest[data-verdict=kill] { opacity: .7; }
+/* ADR-204: Real Estate outcomes */
+#reout204 .re-ofun, #reout204 .re-oper { list-style: none; padding: 0; margin: 0 0 .8rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+@media (min-width: 600px) { #reout204 .re-ofun { grid-template-columns: repeat(4, minmax(0, 1fr)); } #reout204 .re-oper { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { #reout204 .re-ofun { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+#reout204 .re-of, #reout204 .re-oper li { display: grid; gap: .1rem; padding: .55rem .65rem; border-radius: 12px; background: #0d1524; border: 1px solid rgba(143, 216, 255, .14); min-width: 0; }
+#reout204 .re-of.zero { opacity: .62; }
+#reout204 .v { font-size: 1.2rem; font-weight: 700; color: #f2f8ff; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+#reout204 .k { font-size: .74rem; color: #8a97ab; overflow-wrap: anywhere; }
+#reout204 .n { font-size: .68rem; color: #6c7a8f; }
+#reout204 .re-tw { max-width: 100%; overflow-x: auto; margin-bottom: .8rem; }
+#reout204 table { border-collapse: collapse; font-size: .8rem; min-width: 100%; }
+#reout204 th, #reout204 td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid rgba(143, 216, 255, .1); font-variant-numeric: tabular-nums; }
+#reout204 th { color: #8a97ab; font-weight: 600; }
+#reout204 .re-obar { height: 10px; border-radius: 6px; background: #0d1524; border: 1px solid rgba(143, 216, 255, .14); overflow: hidden; }
+#reout204 .re-obar span { display: block; height: 100%; background: #4fb3ff; }
+#reout204 .re-orecent li, #reout204 p { overflow-wrap: anywhere; }
 /* ADR-206: property intake */
 #intake206 textarea, #intake206 input[type=text], #intake206 input:not([type]), #intake206 select { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
 #intake206 .re-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }

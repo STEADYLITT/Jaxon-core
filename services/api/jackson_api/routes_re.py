@@ -18,6 +18,7 @@ from . import (
     re_hub,
     re_intake,
     re_mail,
+    re_outcomes,
     re_outreach,
     re_pipeline,
     re_skip,
@@ -789,3 +790,11 @@ async def seller_submit(tenant_id: uuid.UUID, key: str, request: Request, db: DB
     return HTMLResponse(_FORM_PAGE.format(
         t="Thanks, we got it", b="We'll be in touch soon about your property. If you "
         "ticked the box, we may text you; reply STOP any time."))
+
+
+# --- ADR-204: the outcomes dashboard; real rows and real money only ---
+
+@router.get(P + "/outcomes")
+def outcomes_dashboard(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    _fresh(db, tenant_id)
+    return re_outcomes.dashboard(db, tenant_id)
