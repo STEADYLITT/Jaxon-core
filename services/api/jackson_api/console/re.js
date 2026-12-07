@@ -208,6 +208,49 @@
     return box;
   }
 
+  // ADR-198: paid data (BatchData) inside Steady's per-run and daily cap; MOCK without a key
+  function dataSection(getLeads) {
+    const box = el("div", "re-data");
+    const money = (ct) => "$" + (ct / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const render = (d) => {
+      box.textContent = "";
+      box.appendChild(el("h4", "", "Paid data (BatchData)"));
+      const st = el("p", `meta re-dmode ${d.mode}`, d.line);
+      st.dataset.mode = d.mode;
+      box.appendChild(st);
+      box.appendChild(el("p", "meta", `Price: ${d.cents_per_record != null ? `${d.cents_per_record}¢ per record` : "not set"} · Spent today: ${money(d.spent_today_cents)}${d.cap ? ` · Left today: ${money(d.left_today_cents)}` : ""} · Fallback: ${d.fallback}`));
+      const cap = el("div", "re-row re-cap");
+      const per = document.createElement("input"); per.type = "number"; per.min = "0"; per.step = "1"; per.className = "re-cap-run"; per.placeholder = "Per run $"; per.setAttribute("aria-label", "Per-run cap in dollars");
+      const day = document.createElement("input"); day.type = "number"; day.min = "0"; day.step = "1"; day.className = "re-cap-day"; day.placeholder = "Per day $"; day.setAttribute("aria-label", "Daily cap in dollars");
+      if (d.cap) { per.value = String(d.cap.per_run_cents / 100); day.value = String(d.cap.daily_cents / 100); }
+      const save = el("button", "btn44 ghost re-cap-save", d.cap ? "Change cap" : "Set cap (owner)");
+      save.addEventListener("click", async () => {
+        try { render(await api("/app/re/data/cap", { method: "PUT", body: JSON.stringify({ per_run: per.value, daily: day.value }) })); window.toast44(per.value && Number(per.value) > 0 ? "Cap saved. Every run still needs your yes." : "Paid data is off."); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+      });
+      [per, day, save].forEach((x) => cap.appendChild(x));
+      box.appendChild(cap);
+      if (d.mode === "ready") {
+        const r = el("div", "re-row re-drun");
+        const kind = document.createElement("select"); kind.className = "re-d-kind"; kind.setAttribute("aria-label", "What to look up");
+        d.kinds.forEach((k) => { const o = document.createElement("option"); o.value = k.key; o.textContent = k.label; kind.appendChild(o); });
+        const n = document.createElement("input"); n.type = "number"; n.min = "1"; n.max = String(d.max_batch); n.value = "5"; n.className = "re-d-n"; n.setAttribute("aria-label", "How many top leads");
+        const est = el("span", "meta re-d-est");
+        const upd = () => { const recs = Number(n.value || 0) * (kind.value === "comps" ? d.comps_per_lead : 1); est.textContent = `est. ${money(recs * d.cents_per_record)} for the top ${n.value || 0} lead(s)`; };
+        kind.addEventListener("change", upd); n.addEventListener("input", upd); upd();
+        const go = el("button", "btn44 re-d-go", "Ask for this run");
+        go.addEventListener("click", async () => {
+          const ids = getLeads().slice(0, Number(n.value || 0)).map((l) => l.id);
+          try { const o = await api("/app/re/data/run", { method: "POST", body: JSON.stringify({ kind: kind.value, lead_ids: ids }) }); window.toast44(`Waiting for your yes in Approvals: est. ${money(o.estimate_cents)}. ${o.how}`); } catch (e) { window.toast44(`Not started: ${e.message}`, "err"); }
+        });
+        [kind, n, est, go].forEach((x) => r.appendChild(x));
+        box.appendChild(r);
+      }
+      box.appendChild(el("p", "meta", d.never));
+    };
+    box.load = () => api("/app/re/data").then(render).catch((e) => { box.textContent = `Couldn't load paid data: ${e.message}`; });
+    return box;
+  }
+
   // ADR-194: seller outreach drafts into Preview; Jackson never calls, texts or mails
   function outreachSection() {
     const box = el("div", "re-out");
@@ -490,6 +533,8 @@
     c.appendChild(body);
     const skip = skipSection();
     c.appendChild(skip);
+    const data = dataSection(() => (last ? last.leads : []));
+    c.appendChild(data);
     c.appendChild(outreachSection());
     c.appendChild(wholesaleSection());
     let guidesNode = null;
@@ -552,6 +597,7 @@
     api("/app/re/guides").then((g) => { guidesNode = guideList(g); if (last) render(last); }).catch(() => {});
     load();
     skip.load();
+    data.load();
     return c;
   };
 })();

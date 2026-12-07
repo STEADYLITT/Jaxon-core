@@ -1051,6 +1051,12 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #repipe197 .re-o-note { flex: 1 1 200px; }
 #repipe197 .re-row { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; margin: .35rem 0; }
 #repipe197 .re-row input, #repipe197 .re-row select { flex: 1 1 140px; min-width: 0; }
+
+/* ADR-198: paid data inside the cap */
+#rehub192 .re-data { margin-top: 16px; border-top: 1px solid var(--line, #2a3340); padding-top: 12px; }
+#rehub192 .re-dmode[data-mode="MOCK"] { color: #ffd24a; }
+#rehub192 .re-dmode[data-mode="ready"] { color: #7dffb0; }
+#rehub192 .re-d-est { flex: 1 1 160px; }
 /* ADR-206: property intake */
 #intake206 textarea, #intake206 input[type=text], #intake206 input:not([type]), #intake206 select { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
 #intake206 .re-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }

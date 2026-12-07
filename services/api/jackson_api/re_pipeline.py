@@ -98,14 +98,16 @@ def _put(db, tenant_id, user_id, key: str, body: dict, old: MemoryRecord | None 
 # --- costs: written by paid steps (ADR-198 onward); none today ---
 
 def add_cost(db, tenant_id, user_id, stage: str, cents: int, what: str,
-             records: int = 0) -> dict:
+             records: int = 0, provider: str | None = None) -> dict:
     """Record real money spent at a stage. Only a step that actually paid calls this."""
     if stage not in {s[0] for s in STAGES}:
         raise flip.Refused(f"no such stage: {stage}")
     if cents < 0:
         raise flip.Refused("a cost can't be negative")
     c = {"id": uuid.uuid4().hex[:12], "stage": stage, "cents": int(cents),
-         "records": int(records), "what": what[:300], "date": _now().date().isoformat()}
+         "records": int(records), "what": what[:300], "date": _now().date().isoformat(),
+         "provider": provider,
+         "per_record_cents": round(cents / records, 2) if records else None}
     _put(db, tenant_id, user_id, f"{COST_KEY}{c['id']}", c)
     db.flush()
     return c

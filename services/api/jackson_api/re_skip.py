@@ -103,7 +103,8 @@ class BatchDataProvider(Provider):
             "(BATCHDATA_CENTS_PER_RECORD); check pricing on batchdata.com before saying yes")
 
     def status(self) -> str:
-        return "MOCK: no key" if not RE.configured() else "key set: each run needs your yes"
+        return ("MOCK: no key" if not RE.configured() else
+                "key set: runs only inside your cap (Paid data, ADR-198) and after your yes")
 
     def trace(self, lead: dict) -> dict:
         if not RE.configured():
@@ -111,8 +112,9 @@ class BatchDataProvider(Provider):
                     "note": "MOCK: BatchData isn't connected, so nothing was looked up and "
                             "no one is shown. Use the free checklist below."}
         return {"provider": self.key, "mock": False, "people": [], "needs_yes": True,
-                "note": "BatchData is connected, but a paid lookup only runs from Approvals "
-                        "after your yes, with the cost shown first. Nothing was looked up."}
+                "note": "BatchData is connected. A paid lookup runs only from Paid data, "
+                        "inside your per-run and daily cap, and after your yes in Approvals "
+                        "with the cost shown first. Nothing was looked up."}
 
 
 PROVIDERS: dict[str, Provider] = {p.key: p for p in (Manual(), BatchDataProvider())}

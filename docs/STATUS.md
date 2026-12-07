@@ -28,6 +28,22 @@ Jackson works as a real estate team that buys houses. Every send or call still g
   - **Logging outcomes:** you or Akeem record sent, replied, appointment, offer, contract or dead per lead.
   - **Global Stop** stops the run.
   - **Screenshots:** `docs/console-shots/197-re-pipeline/`.
+- **Paid data: BatchData skip trace and comps, inside your cap (ADR-198)**
+  - **Where:** a section in the Lead Hub.
+  - **MOCK until you add the keys:** `BATCHDATA_API_TOKEN` and `BATCHDATA_CENTS_PER_RECORD` in Railway. Then only you (the owner) set two caps:
+    - a per-run cap;
+    - a hard daily cap.
+  - **No cap, no lookups.**
+  - **Each run:**
+    - shows records × price first;
+    - must fit both caps;
+    - goes to Approvals: skip trace asks first for the personal-data yes, then for the spend yes.
+  - **Spend:** lands in the ledger and on the pipeline board, with the cost per record.
+  - **Do-Not-Call flags:**
+    - numbers BatchData marks as Do-Not-Call or litigator are kept and marked "listed";
+    - every other number stays "unknown" until the compliance scrub.
+  - **Free fallback:** the manual public-record checklist.
+  - **Screenshots:** `docs/console-shots/198-re-data/`.
 
 ## Dec 8: the investor portal API (ADR-209)
 

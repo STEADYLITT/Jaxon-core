@@ -9,6 +9,7 @@ from fastapi.responses import PlainTextResponse, Response
 from . import (
     flip,
     re_brief,
+    re_data,
     re_guides,
     re_hub,
     re_intake,
@@ -17,6 +18,7 @@ from . import (
     re_skip,
     re_wholesale,
 )
+from .db import bind_tenant
 from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
 
@@ -24,8 +26,16 @@ router = APIRouter()
 P = "/tenants/{tenant_id}/app/re"
 
 
+def _fresh(db, tenant_id) -> None:
+    """ADR-198: apply finished paid-data results (the worker only adds rows)."""
+    if re_data.apply_inbox(db, tenant_id):
+        db.commit()
+        bind_tenant(db, tenant_id)  # the tenant scope ends with the transaction
+
+
 @router.get(P + "/hub")
 def hub(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    _fresh(db, tenant_id)
     return re_hub.hub(db, tenant_id)
 
 
@@ -83,6 +93,7 @@ def edit(tenant_id: uuid.UUID, lead_id: str, body: dict, writer: TenantWriter,
 
 @router.get(P + "/skip")
 def skip_board(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    _fresh(db, tenant_id)
     return re_skip.board(db, tenant_id)
 
 
@@ -242,6 +253,7 @@ def wholesale_packet(tenant_id: uuid.UUID, lead_id: str, body: dict, writer: Ten
 
 @router.get(P + "/brief")
 def brief(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    _fresh(db, tenant_id)
     return re_brief.brief(db, tenant_id)
 
 
@@ -249,6 +261,7 @@ def brief(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
 
 @router.get(P + "/pipeline")
 def pipeline(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    _fresh(db, tenant_id)
     return re_pipeline.board(db, tenant_id)
 
 
@@ -286,6 +299,46 @@ def pipeline_outcome(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db:
           lead_id=ev["lead_id"], kind=ev["kind"], channel=ev["channel"])
     out = re_pipeline.board(db, tenant_id)
     out["logged"] = ev
+    db.commit()
+    return out
+
+
+# --- ADR-198: paid property data and skip trace (BatchData), inside Steady's caps ---
+
+@router.get(P + "/data")
+def data_status(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    _fresh(db, tenant_id)
+    return re_data.status(db, tenant_id)
+
+
+@router.put(P + "/data/cap")
+def data_cap(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    """The budget cap is the owner's own yes: an admin can't set or raise it."""
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner sets the paid-data cap")
+    try:
+        cap = re_data.set_cap(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.data_cap_set", "Tenant", tenant_id,
+          per_run_cents=(cap or {}).get("per_run_cents", 0),
+          daily_cents=(cap or {}).get("daily_cents", 0))
+    out = re_data.status(db, tenant_id)
+    db.commit()
+    return out
+
+
+@router.post(P + "/data/run", status_code=202)
+def data_run(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        out = re_data.start(db, tenant_id, writer, str(body.get("kind") or ""),
+                            list(body.get("lead_ids") or []))
+    except KeyError:
+        raise HTTPException(404, "no such lead") from None
+    except flip.Refused as e:
+        raise HTTPException(409, {"code": "not_allowed", "message": str(e)}) from None
+    except Exception as e:  # noqa: BLE001 - a bad address, said plainly
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
     db.commit()
     return out
 
