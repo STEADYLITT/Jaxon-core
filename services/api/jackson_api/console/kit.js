@@ -57,6 +57,15 @@
     dl.addEventListener("click", () => download("/app/marketing/tests.md",
       "steady-ventures-ad-tests-DRAFT.md", "text/markdown"));
     row.appendChild(dl);
+    // ADR-181: cold-email sequences for custom builds and the sales coach (you load them)
+    const em = el("button", "btn44 ghost kt-emails-prepare", "Cold emails to Preview");
+    em.addEventListener("click", async () => {
+      try {
+        const r = await api("/app/marketing/emails/prepare", { method: "POST", body: "{}" });
+        window.toast44(r.drafts_added ? `${r.drafts_added} email drafts in Preview. Load them into Instantly yourself.` : "Already in Preview.");
+      } catch (e) { window.toast44(`Couldn't prepare: ${e.message}`, "err"); }
+    });
+    row.appendChild(em);
     s.appendChild(row);
     return s;
   }
