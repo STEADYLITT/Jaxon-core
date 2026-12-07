@@ -5,7 +5,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException
 
-from . import flip, re_guides, re_hub, re_outreach, re_skip
+from . import flip, re_guides, re_hub, re_outreach, re_skip, re_wholesale
 from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
 
@@ -138,3 +138,90 @@ def outreach_draft(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: D
               lead_id=body.get("lead_id"), channel=body.get("channel"))
     db.commit()
     return out
+
+
+# --- ADR-195: wholesale side; Act 52 license gate; packets are drafts, never sent ---
+
+def _bad(e: flip.Refused) -> HTTPException:
+    return HTTPException(422, {"code": "bad_input", "message": str(e)})
+
+
+@router.get(P + "/wholesale")
+def wholesale(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return re_wholesale.overview(db, tenant_id)
+
+
+@router.put(P + "/wholesale/license")
+def wholesale_license(tenant_id: uuid.UUID, body: dict, writer: TenantWriter,
+                      db: DB) -> dict:
+    try:
+        re_wholesale.set_license(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise _bad(e) from None
+    audit(db, tenant_id, writer.user_id, "re.license_recorded", "Tenant", tenant_id,
+          licensed=bool(body.get("licensed")))
+    out = re_wholesale.overview(db, tenant_id)
+    db.commit()
+    return out
+
+
+@router.post(P + "/wholesale/buyers")
+def wholesale_buyer(tenant_id: uuid.UUID, body: dict, writer: TenantWriter,
+                    db: DB) -> dict:
+    try:
+        re_wholesale.save_buyer(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise _bad(e) from None
+    out = re_wholesale.overview(db, tenant_id)
+    db.commit()
+    return out
+
+
+@router.delete(P + "/wholesale/buyers/{buyer_id}")
+def wholesale_drop(tenant_id: uuid.UUID, buyer_id: str, writer: TenantWriter,
+                   db: DB) -> dict:
+    try:
+        re_wholesale.drop_buyer(db, tenant_id, buyer_id)
+    except KeyError:
+        raise HTTPException(404, "no such buyer") from None
+    out = re_wholesale.overview(db, tenant_id)
+    db.commit()
+    return out
+
+
+@router.post(P + "/wholesale/calc")
+def wholesale_calc(tenant_id: uuid.UUID, body: dict, member: TenantMember) -> dict:
+    try:
+        return re_wholesale.calc(body)
+    except flip.Refused as e:
+        raise _bad(e) from None
+
+
+@router.post(P + "/wholesale/deal/{lead_id}")
+def wholesale_deal(tenant_id: uuid.UUID, lead_id: str, body: dict, member: TenantMember,
+                   db: DB) -> dict:
+    """Fee math, buyer matches and the packet for a hub lead."""
+    try:
+        return re_wholesale.deal_view(db, tenant_id, lead_id, body)
+    except KeyError:
+        raise HTTPException(404, "no such lead") from None
+    except flip.Refused as e:
+        raise _bad(e) from None
+
+
+@router.post(P + "/wholesale/deal/{lead_id}/packet")
+def wholesale_packet(tenant_id: uuid.UUID, lead_id: str, body: dict, writer: TenantWriter,
+                     db: DB) -> dict:
+    """The deal packet into Preview. INTERNAL ONLY without a recorded licensee."""
+    try:
+        view = re_wholesale.deal_view(db, tenant_id, lead_id, body)
+    except KeyError:
+        raise HTTPException(404, "no such lead") from None
+    except flip.Refused as e:
+        raise _bad(e) from None
+    out = re_wholesale.packet_to_preview(db, tenant_id, view)
+    if out["added"]:
+        audit(db, tenant_id, writer.user_id, "re.packet_drafted", "Tenant", tenant_id,
+              lead_id=lead_id)
+    db.commit()
+    return {**out, "packet": view["packet"]}

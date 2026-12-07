@@ -37,6 +37,11 @@ Research and drafts only: nothing is offered, sent, called, bought or charged. B
   - "Letter draft" on any lead, to "Property Owner". On a traced contact: Letter (needs a mailing address), Call script (needs a DNC check in the last 31 days), Text draft (also needs written consent). Jackson refuses the rest and says why.
   - Honest wording: a cash offer is usually less than listing; foreclosure letters point to free HUD counselors; no "highest price", "guaranteed" or "stop foreclosure". MLS homes: listing agent only.
   - Act 52, opt-out and TCPA lines are [BRACKETS] marked **have a lawyer verify**. Drafts go to Preview; Jackson never calls, texts or mails. Screenshots: `docs/console-shots/194-outreach/`.
+- **Wholesale (ADR-195)**: a "Wholesale" button on each hub lead and a section under the hub.
+  - **Buyers list**: investors you know who agreed to get deals, with their counties, ZIPs, max price, max rehab, min beds and strategy. No public sign-up page is published.
+  - **Matching**: each buyer shows FITS or NO, with what fits, what misses and what's unknown.
+  - **Fee calculator**: your contract price, the end buyer's 70% max, the room under it, your fee (blank = half the room), the buyer's projected profit with PA defaults, and assignment vs double close (the second closing's costs).
+  - **Deal packet**: download or Preview. **INTERNAL ONLY** until you record a PA licensee (Act 52: marketing or assigning a contract needs a license). Disclosures are brackets marked have a lawyer verify. Screenshots: `docs/console-shots/195-wholesale/`.
 
 ## Dec 5 (overnight, running log)
 
