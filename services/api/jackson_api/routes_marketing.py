@@ -257,6 +257,8 @@ def booking(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     from . import booking as bk
 
     return {"link": bk.link(db, tenant_id), "waiting": bk.waiting(db, tenant_id),
+            "address": bk.address(db, tenant_id),
+            "address_waiting": bk.waiting(db, tenant_id, bk.ADDRESS),
             "note": "Paste it once: every Steady Ventures draft gets it. Nothing is posted "
                     "or sent; changed drafts need your yes in Preview again."}
 
@@ -271,5 +273,24 @@ def booking_save(tenant_id: uuid.UUID, body: BookingIn, writer: TenantWriter, db
         raise HTTPException(422, {"code": "not_a_link", "message": str(e)}) from None
     audit(db, tenant_id, writer.user_id, "marketing.booking_link_saved", "Tenant", tenant_id,
           filled=out["filled"])
+    db.commit()
+    return out
+
+
+class AddressIn(BaseModel):
+    address: str = Field(max_length=400)
+
+
+@router.put("/tenants/{tenant_id}/app/marketing/address")
+def address_save(tenant_id: uuid.UUID, body: AddressIn, writer: TenantWriter, db: DB) -> dict:
+    """ADR-185: the mailing address every commercial email must show, typed once."""
+    from . import booking as bk
+
+    try:
+        out = bk.save_address(db, tenant_id, writer.user_id, body.address)
+    except bk.Refused as e:
+        raise HTTPException(422, {"code": "not_an_address", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "marketing.postal_address_saved", "Tenant",
+          tenant_id, filled=out["filled"])
     db.commit()
     return out

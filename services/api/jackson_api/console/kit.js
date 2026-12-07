@@ -191,6 +191,26 @@
     });
     row.appendChild(save);
     s.appendChild(row);
+    // ADR-185: the mailing address every sales email must show, typed once
+    const aline = (x) => x.address
+      ? `Address saved. ${x.address_waiting} email draft(s) still wait for it.`
+      : `No mailing address yet: ${x.address_waiting} email draft(s) need one (the law asks for it in every sales email).`;
+    const ameta = el("p", "meta kt-address-state", aline(b));
+    s.appendChild(ameta);
+    const a = field("kt-address", "Mailing address (street or PO box, city, ZIP)", b.address, 200);
+    s.appendChild(a);
+    const arow = el("div", "pv-row");
+    const asave = el("button", "btn44 ghost kt-address-save", "Save the address");
+    asave.addEventListener("click", async () => {
+      try {
+        const r = await api("/app/marketing/address", { method: "PUT",
+          body: JSON.stringify({ address: a.value }) });
+        ameta.textContent = aline({ address: r.address, address_waiting: r.waiting });
+        window.toast44(`Saved. ${r.filled} draft(s) now show your address; each needs your yes in Preview.`);
+      } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+    });
+    arow.appendChild(asave);
+    s.appendChild(arow);
     return s;
   }
 
