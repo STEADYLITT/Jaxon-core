@@ -105,6 +105,11 @@
       } catch (e) { window.toast44(`Couldn't prepare: ${e.message}`, "err"); }
     });
     row.appendChild(fu);
+    // ADR-182: objection answers for custom builds and the sales coach
+    const ob = el("button", "btn44 ghost kt-objections-dl", "Download objection answers");
+    ob.addEventListener("click", () => download("/app/marketing/objections.md",
+      "steady-ventures-objections.md", "text/markdown"));
+    row.appendChild(ob);
     s.appendChild(row);
     return s;
   }
