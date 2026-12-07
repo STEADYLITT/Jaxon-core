@@ -188,3 +188,56 @@ def marketing_unspend(tenant_id: uuid.UUID, spend_id: str, writer: TenantWriter,
                       db: DB) -> dict:
     return _mk(db, tenant_id, writer, "spend_removed",
                lambda: flip.drop_spend(db, tenant_id, writer.user_id, spend_id))
+
+
+@router.get(P + "/sources")
+def sources(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """ADR-189: Pennsylvania lead sources for Akeem, public only, each with its next step."""
+    from . import flip_leads as fl
+
+    return {**fl.checklist(db, tenant_id), "leads": fl.leads(db, tenant_id)}
+
+
+@router.post(P + "/sources/{key}/done")
+def source_done(tenant_id: uuid.UUID, key: str, body: dict, writer: TenantWriter,
+                db: DB) -> dict:
+    from . import flip_leads as fl
+
+    try:
+        out = fl.mark_done(db, tenant_id, writer.user_id, key, str(body.get("note") or ""))
+    except KeyError:
+        raise HTTPException(404, "no such source") from None
+    db.commit()
+    return out
+
+
+@router.post(P + "/leads")
+def add_leads(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    """Paste rows (address, price) or a CSV export; addresses only, nothing looked up."""
+    from . import flip_leads as fl
+
+    text = str(body.get("text") or "")
+    if len(text) > 200_000:
+        raise HTTPException(413, "paste at most 200,000 characters")
+    try:
+        out = fl.add_leads(db, tenant_id, writer.user_id, text, str(body.get("source") or ""))
+    except KeyError:
+        raise HTTPException(422, {"code": "bad_input", "message": "source: pick one of "
+                                  "the lead sources"}) from None
+    audit(db, tenant_id, writer.user_id, "flip.leads_added", "Tenant", tenant_id,
+          added=out["added"])
+    out["leads"] = fl.leads(db, tenant_id)
+    db.commit()
+    return out
+
+
+@router.delete(P + "/leads/{lead_id}")
+def drop_lead(tenant_id: uuid.UUID, lead_id: str, writer: TenantWriter, db: DB) -> dict:
+    from . import flip_leads as fl
+
+    try:
+        fl.drop_lead(db, tenant_id, lead_id)
+    except KeyError:
+        raise HTTPException(404, "no such lead") from None
+    db.commit()
+    return {"removed": lead_id}

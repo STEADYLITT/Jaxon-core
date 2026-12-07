@@ -971,3 +971,11 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #flip186 .fl-mkt input { flex: 1 1 140px; min-width: 0; }
 #flip186 .fl-spends { padding-left: 1rem; font-size: .85rem; overflow-wrap: anywhere; }
 #flip186 .fl-fund-total { max-width: 320px; }
+/* ADR-189: PA lead sources + lead inbox */
+#flip186 .fl-src-list, #flip186 .fl-leads { padding-left: 1.2rem; }
+#flip186 .fl-src, #flip186 .fl-lead { margin: .6rem 0; overflow-wrap: anywhere; }
+#flip186 .fl-steps { margin: .3rem 0; padding-left: 1.1rem; font-size: .86rem; }
+#flip186 .fl-rules { padding-left: 1.1rem; }
+#flip186 .fl-link { display: inline-block; margin-right: .6rem; font-size: .8rem; color: #8fd8ff; }
+#flip186 .fl-lead-text { min-height: 80px; margin-top: .3rem; }
+#flip186 .fl-lead-src { margin-top: .3rem; }
