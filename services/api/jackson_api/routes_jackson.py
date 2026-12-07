@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy import func, select
 
 from .deps import DB, TenantMember, TenantWriter
@@ -71,7 +71,7 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
              tz: str | None = None) -> dict:
     """ADR-104: the Jackson app's Home: top message, KPI tiles, recent activity."""
     from . import marketing as mk
-    from . import pilot
+    from . import pilot, ui_views
     from .app44 import home as h
     from .leave_running import status as safe_status
     from .overnight import report
@@ -98,7 +98,22 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
             "preview": preview_counts(db, tenant_id),  # ADR-161
             "marketing": {"week": mk.this_week(db, tenant_id), "sprint": mk.sprint(db, tenant_id),
                           "team": mk.team(db, tenant_id)} if has_sv else None,  # ADR-162
-            "pilot": pilot.status(db, tenant_id) if has_sv else None}  # ADR-164
+            "pilot": pilot.status(db, tenant_id) if has_sv else None,  # ADR-164
+            "views": ui_views.get(db, tenant_id)}  # ADR-210
+
+
+class ViewsIn(BaseModel):
+    city: StrictBool
+
+
+@router.put("/tenants/{tenant_id}/app/views")
+def app_views(tenant_id: uuid.UUID, body: ViewsIn, writer: TenantWriter, db: DB) -> dict:
+    """ADR-210: show or hide the City views. Nothing is deleted either way."""
+    from . import ui_views
+
+    out = ui_views.save(db, tenant_id, writer.user_id, {"city": body.city})
+    db.commit()
+    return out
 
 
 class PivotDecision(BaseModel):

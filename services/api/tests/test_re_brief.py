@@ -26,7 +26,8 @@ def test_empty_brief_is_all_zero(owner_db, world):
     assert b["fund"]["total"] == 0 and not b["fund"]["entered"]
     assert b["marketing"]["budget"] == 0 and "$0 until" in b["marketing"]["line"]
     assert b["next"][0].startswith("Import a list")
-    assert any("$250k" in n for n in b["next"]) and any("$50k" in n for n in b["next"])
+    assert any("$250k" in n for n in b["next"]) and any("Marketing is $0" in n for n in b["next"])
+    assert not any("$50k" in n for n in b["next"])
     assert all(n["cost"] for n in b["needs_yes"]) and not b["licensed"]
     owner_db.rollback()
 

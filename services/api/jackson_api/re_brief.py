@@ -29,7 +29,7 @@ NEEDS_YES = [  # paid services this would use; Jackson adds none without Steady'
      "check pricing", "why": "texts to people who gave written consent"},
     {"what": "Direct mail vendor (letters or postcards)", "keys": "the vendor's API key",
      "cost": "per piece mailed: check pricing", "why": "send the ADR-194 letters at volume"},
-    {"what": "Ads budget from the $50k marketing line (Google, Meta)",
+    {"what": "Ads, only from a marketing budget you enter (Google, Meta)",
      "keys": "existing ad connectors", "cost": "your test budgets from the funnel plan",
      "why": "the landing page needs traffic; every test needs your yes first"},
     {"what": "A PA real estate lawyer's review", "keys": "none",
@@ -83,7 +83,8 @@ def brief(db, tenant_id, today: date | None = None) -> dict:
     if not b["fund"]["entered"]:
         nxt.append("When the investor's $250k arrives, type it once in the Deal Desk fund.")
     if not b["marketing"]["entered"]:
-        nxt.append("When the $50k marketing money arrives, type it in the marketing line.")
+        nxt.append("Marketing is $0 until you enter a budget: use the free lead sources "
+                   "first, or set a % of each finder fee to fund it.")
     if not lic["licensed"]:
         nxt.append("Wholesale packets stay INTERNAL ONLY until you record the PA licensee "
                    "(Act 52).")

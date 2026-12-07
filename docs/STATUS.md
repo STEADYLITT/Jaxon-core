@@ -1,6 +1,16 @@
 # Jackson OS: status
 
-_Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
+_Last updated: 8 December 2026: Real Estate is Home (ADR-210). Earlier: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
+
+## Dec 8: Real Estate is your Home; the City is hidden, not deleted (ADR-210)
+
+**What changed:**
+- **Home opens on REAL ESTATE:** property intake, the morning brief, the Flip Deal Desk and the Lead Hub come first. STU and the other businesses follow under **OTHER BUSINESSES**.
+- **The City is hidden by default.** Nothing was deleted: tick **Show City views** in the Views card at the bottom of Home and the City links come back. `/city` still opens.
+- **Marketing is $0 until you type a budget.** No $50k is assumed anywhere: not in the brief, the funnel plan, the tracker or the memo. With $0, the plan says start with the free sources (Lead Hub lists, driving for dollars, the funnel page).
+- **Optional: fund marketing from finder fees.** Type a % in the marketing tracker (default 0). Once a deal is under contract or later, that % of its fee shows as marketing money. It is an estimate until the fee is actually paid at closing.
+
+Nothing was sent, posted or charged.
 
 ## Dec 8: the investor portal API (ADR-209)
 
@@ -53,7 +63,7 @@ Set your own defaults under "Fee schedule and return tiers". The memo lists ever
 
 **What exists (Home, top to bottom):**
 1. **Real Estate This Morning**: what to do first today, from your real data.
-2. **Flip Deal Desk**: type an address; Philadelphia gets public sold comps with links, everywhere gets PA closing/transfer-tax/holding defaults; low/base/high, 70% rule, profit, ROI, the investor's projected return; investor memo (download/Preview, guarantee left for your lawyer); pipeline Found → Sold; $250k fund and $50k marketing line (type them when the money arrives); seller-lead landing page and follow-up drafts; PA lead source steps for Akeem.
+2. **Flip Deal Desk**: type an address; Philadelphia gets public sold comps with links, everywhere gets PA closing/transfer-tax/holding defaults; low/base/high, 70% rule, profit, ROI, the investor's projected return; investor memo (download/Preview, guarantee left for your lawyer); pipeline Found → Sold; the fund tracker and a marketing line that stays $0 until you type a budget (ADR-210); seller-lead landing page and follow-up drafts; PA lead source steps for Akeem.
 3. **Real Estate Lead Hub**: paste or upload any list (MLS export, sheriff, tax, foreclosure, probate, code, absentee, driving for dollars). Duplicates merge, leads are scored and ranked, sheriff sales this week are listed, 17 PA county guides point at the official pages.
    - Under it: **Skip trace** (free public-record checklist, contacts with source, DNC and consent flags), **Outreach drafts** (letters, texts, call scripts that follow the DNC/consent rules) and **Wholesale** (buyers, matching, assignment fee vs double close, deal packet).
 
@@ -64,7 +74,7 @@ Set your own defaults under "Fee schedule and return tiers". The memo lists ever
 - Every legal line (Act 52 disclosures, opt-out, TCPA, the memo's guarantee) is a [BRACKET] marked **have a lawyer verify**. Wholesale packets are INTERNAL ONLY until you record a PA licensee.
 
 **Your first three steps this morning:**
-1. When the money lands, type the $250k in the Deal Desk fund and the $50k in the marketing line.
+1. When the money lands, type it in the Deal Desk fund. Marketing stays $0 until you type a budget (or a % of finder fees).
 2. Paste a list into the Lead Hub: this week's sheriff-sale list for your county, or Akeem's MLS export.
 3. Type ARV and rehab on the top lead, or press "Find public comps" for Philadelphia leads.
 
@@ -77,7 +87,7 @@ Set your own defaults under "Fee schedule and return tiers". The memo lists ever
 | FTC Do-Not-Call registry account | required before any cold call | none (an account) | first few area codes free, more per area code: check pricing |
 | Twilio (or another SMS provider) | texts to people who gave written consent | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | per message plus 10DLC registration: check pricing |
 | Direct mail vendor | mail the letters at volume | the vendor's API key | per piece: check pricing |
-| Ads from the $50k line | traffic to the landing page | existing ad connectors | your test budgets from the funnel plan |
+| Ads, only from a budget you enter | traffic to the landing page | existing ad connectors | your test budgets from the funnel plan |
 | PA real estate lawyer | Act 52, TCPA, guarantee and outreach wording | none | their fee |
 
 ## Dec 7: Flip Deal Desk (Pennsylvania fix-and-flip), Steady's priority
@@ -93,13 +103,13 @@ Research and drafts only: nothing is offered, sent, called, bought or charged. B
 - **Investor deal memo (ADR-187)**: each saved deal has "Download memo" and "Memo to Preview". The memo is one page: the address, her money in and terms, the numbers, her projected return %, the rehab scope, the timeline, risks, what-ifs (ARV 10% lower, rehab 20% over, 3 months longer), how she gets repaid, and Yes/No. Her return is always called "projected". The personal-guarantee section is a marked `[LAWYER-APPROVED GUARANTEE WORDING]` spot for your lawyer's exact words. It ends with "not a promise of any return". You send it yourself.
 - **Deal pipeline + investor fund (ADR-188)**: on the same card. Deals sit in Found → Analyzing → Offer made → Under contract → Rehab → Listed → Sold (or Passed). Record her yes or no, the money committed (only after her yes) and the actual prices. The fund tracker shows made available, committed and available, from what you enter only. Type her $250k once to start it.
   - The fund shows made available, committed, deployed, available and returned to her. All are $0 until you enter them; her money is only counted after you record her yes.
-  - A separate **marketing budget** line (e.g. the $50k): you enter the budget and record each spend after you pay it. Jackson never spends.
+  - A separate **marketing budget** line ($0 until you enter one; ADR-210): you enter the budget and record each spend after you pay it. Jackson never spends.
 - **Pennsylvania lead sources for Akeem (ADR-189)**: seven public sources, each with exact next steps, a caution and its source link: MLS saved searches, sheriff sales (Philadelphia/Bid4Assets, Allegheny), Tax Claim Bureau upset/judicial/repository lists, probate estate notices, code violations (OpenDataPhilly, WPRDC, Right-to-Know), driving for dollars, and licensed wholesalers (Act 52). "Mark done today" for each. A lead inbox takes pasted addresses or a CSV export, and "Analyze" puts one in the form for your own estimates.
 - **Seller-lead funnel (ADR-191)**, drafts only, on the same card:
   - a "we buy houses" landing page draft to download: noindex, PA-careful wording, no false claims, with [BRACKETS] for what only you, Akeem or his broker can confirm;
   - a lead form with an unchecked, optional text-consent box;
   - 3 follow-up texts and 3 emails that go to Preview, which Jackson refuses to send;
-  - a $50k test plan: $10k across five small tests, $40k reserve, with kill and scale rules built from your profit per deal. Record spend with the test name and type in leads, appointments and contracts, and each test shows KEEP TESTING, KILL, WATCH or SCALE.
+  - a test plan sized to the budget you enter (ADR-210: $0 by default; 20% across five small tests, the rest held in reserve), with kill and scale rules built from your profit per deal. Record spend with the test name and type in leads, appointments and contracts, and each test shows KEEP TESTING, KILL, WATCH or SCALE.
   - Nothing is published, sent or spent.
 - **Real Estate Lead Hub (ADR-192)**: a new card on Home. Paste or upload any list (Akeem's MLS export, sheriff sale, tax sale, foreclosure / lis pendens, probate, code violations, absentee owners, driving-for-dollars notes). The same house on two lists merges into one lead. Each lead is scored out of 100 (deal math, how many distress lists, sale date soon, data known; the rule is printed) and the best ten show first.
   - Type ARV and rehab on a lead and the analyzer runs. In Philadelphia, "Find public comps" proposes an ARV from the city's sold records, with links. "Open in Deal Desk" fills the analyzer.

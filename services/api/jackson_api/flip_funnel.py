@@ -5,7 +5,8 @@ What it holds:
   claims (noindex, with a DRAFT banner; the form posts nowhere);
 - the lead form fields, with a separate, unchecked text-message consent box;
 - follow-up texts and emails that wait in Preview;
-- a $50k marketing plan split into small tests with kill and scale rules.
+- a marketing plan (budget you enter, $0 default: ADR-210) split into small tests
+  with kill and scale rules.
 
 Nothing is published, sent, spent or launched. Jackson refuses to send texts and emails
 (`email_is_yours`); Steady sends them himself after his yes. The plan's thresholds come
@@ -241,10 +242,14 @@ def plan(budget: float, profit_per_deal: float) -> dict:
               "scale": f"When it gets a deal under contract for ${_r(max_cpc):,} or less "
                        "(spend ÷ contracts), double its budget next month, up to 25% of "
                        "what's left in the reserve."} for k, w, s in TESTS]
+    free = ([] if budget else [
+        "No marketing money is assumed. Start with the free sources: the Lead Hub lists "
+        "(sheriff, tax, probate, code), driving for dollars and the funnel page. Size a "
+        "small mail test to whatever budget you enter."])
     return {"budget": _r(budget), "profit_per_deal": _r(profit_per_deal),
             "round1": _r(round1), "reserve": _r(budget - round1),
             "max_cost_per_contract": _r(max_cpc), "tests": tests,
-            "rules": [
+            "rules": free + [
                 f"Round 1 tests five channels with ${_r(round1):,} ({ROUND1_SHARE:.0%} of the "
                 f"budget). The other ${_r(budget - round1):,} stays in reserve until a test "
                 "wins.",
@@ -264,7 +269,7 @@ def get_plan(db, tenant_id) -> dict:
         MemoryRecord.tenant_id == tenant_id, MemoryRecord.key == PLAN_KEY,
         MemoryRecord.status == "active").order_by(MemoryRecord.created_at.desc()).limit(1))
     v = json.loads(r.content) if r is not None else {}
-    out = plan(v.get("budget", 50_000), v.get("profit_per_deal", 30_000))
+    out = plan(v.get("budget", 0), v.get("profit_per_deal", 30_000))  # ADR-210: $0 default
     out["saved"] = r is not None
     out["results"] = v.get("results") or {}
     return out
@@ -272,7 +277,7 @@ def get_plan(db, tenant_id) -> dict:
 
 def set_plan(db, tenant_id, user_id, raw: dict) -> dict:
     cur = get_plan(db, tenant_id)
-    budget = _num(raw.get("budget"), "budget", 1_000, 10_000_000)
+    budget = _num(raw.get("budget"), "budget", 0, 10_000_000)
     profit = _num(raw.get("profit_per_deal"), "profit_per_deal", 1_000, 10_000_000)
     results = dict(cur["results"])
     for k, v in (raw.get("results") or {}).items():

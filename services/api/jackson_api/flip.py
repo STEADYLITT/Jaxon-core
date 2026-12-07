@@ -624,23 +624,38 @@ def marketing(db, tenant_id) -> dict:
     budget = v.get("budget")
     spend = v.get("spend") or []
     spent = sum(x["amount"] for x in spend)
+    # ADR-210: no assumed funding. Optional: a % of each finder fee once the deal is under
+    # contract (the fee is earned at closing), default 0.
+    fee_pct = v.get("fee_pct") or 0
+    from_fees = 0.0
+    if fee_pct:
+        for d in deals(db, tenant_id):
+            w = d["analysis"].get("waterfall")
+            if w and d.get("stage") in ("under_contract", "rehab", "listed", "sold"):
+                from_fees += w["fee"]["amount"] * fee_pct / 100
+    total = (budget or 0) + from_fees
     return {"budget": _r(budget or 0), "entered": budget is not None, "spent": _r(spent),
-            "remaining": _r((budget or 0) - spent), "spend": spend,
-            "over": budget is not None and spent > budget,
-            "line": ("$0 until you enter the marketing budget." if budget is None else
-                     f"${_r(spent):,} spent of ${_r(budget):,}; "
-                     f"${_r(budget - spent):,} left."),
+            "fee_pct": fee_pct, "from_fees": _r(from_fees), "total": _r(total),
+            "remaining": _r(total - spent), "spend": spend,
+            "over": (budget is not None or from_fees > 0) and spent > total,
+            "line": ("$0 until you enter a marketing budget (none is assumed)."
+                     if budget is None and not from_fees else
+                     f"${_r(spent):,} spent of ${_r(total):,}"
+                     + (f" (incl. ${_r(from_fees):,} from {fee_pct:g}% of finder fees)"
+                        if from_fees else "") + f"; ${_r(total - spent):,} left."),
             "rule": "A separate line from her deal money. Spend is what you record after "
                     "you've paid it; Jackson never spends or launches anything."}
 
 
-def set_marketing(db, tenant_id, user_id, budget) -> None:
+def set_marketing(db, tenant_id, user_id, budget, fee_pct=None) -> None:
     b = _num(budget, "budget", 0)
-    if b is None:
+    f = _num(fee_pct, "fee_pct", 0, 100)
+    if b is None and f is None:
         raise Refused("budget: the marketing budget in dollars")
     r = _mk_row(db, tenant_id)
     v = json.loads(r.content) if r is not None else {}
-    _mk_save(db, tenant_id, user_id, {**v, "budget": b})
+    _mk_save(db, tenant_id, user_id, {**v, **({"budget": b} if b is not None else {}),
+                                      **({"fee_pct": f} if f is not None else {})})
 
 
 def add_spend(db, tenant_id, user_id, raw: dict) -> None:

@@ -1,5 +1,6 @@
 """ADR-156: More opens on the first-sale page (with one-tap links to the rest of More),
-and on a phone the ONE next step is the very first thing on Home."""
+and on a phone the ONE next step leads the other businesses. ADR-210: Real Estate is first
+on Home on every screen."""
 
 import os
 
@@ -31,9 +32,9 @@ def test_on_a_phone_the_next_step_is_first_on_home(client, world, make_token, st
         page.evaluate("location.hash = 'home'")
         page.wait_for_selector("#tab-home #next-top #next44")
         first = page.evaluate("document.querySelector('#tab-home').firstElementChild.id")
-        assert first == "next-top"
-        box = page.locator("#next44").bounding_box()
-        assert box["y"] < 260 and box["y"] + box["height"] < 844  # on screen without scrolling
+        assert first == "re210"  # ADR-210: Real Estate leads Home
+        after = page.evaluate("document.querySelector('#other210').nextElementSibling.id")
+        assert after == "next-top"  # the ONE next step leads the other businesses
         assert page.locator("#next44").count() == 1  # not shown twice
         assert page.locator("#reality44 #next44").count() == 0
         assert page.locator("#next44 .nx-go a").first.is_visible()
@@ -46,13 +47,15 @@ def test_on_a_phone_the_next_step_is_first_on_home(client, world, make_token, st
         assert errors == [], errors
 
 
-def test_on_desktop_home_still_opens_with_overnight(client, world, make_token, started):
+def test_on_desktop_other_businesses_open_with_overnight(client, world, make_token, started):
     with console(client, world, make_token(world.alice), viewport=DESKTOP) as (page, errors):
         page.evaluate("location.hash = 'home'")
         page.wait_for_selector("#reality44 #next44")
         assert page.locator("#next-top").count() == 0
         first = page.evaluate("document.querySelector('#tab-home').firstElementChild.id")
-        assert first == "night49"
+        assert first == "re210"  # ADR-210
+        after = page.evaluate("document.querySelector('#other210').nextElementSibling.id")
+        assert after == "night49"
         assert errors == [], errors
 
 

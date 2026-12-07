@@ -1076,3 +1076,8 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #flip186 .fl-portal summary { cursor: pointer; margin: .6rem 0; }
 #flip186 .fl-landed li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; overflow-wrap: anywhere; }
 #flip186 .fl-share.on { border-color: rgba(125, 255, 176, .5); }
+
+/* ADR-210: City views only when turned on; Real Estate leads Home */
+body:not([data-city="on"]) .city-only { display: none !important; }
+.home-sec { font-size: 13px; letter-spacing: .12em; margin: 4px 0 2px; opacity: .8; }
+.views-city { display: flex; gap: 8px; align-items: center; cursor: pointer; }

@@ -492,7 +492,7 @@
     const s = el("div", "fl-mkt");
     s.appendChild(el("h4", "", "Marketing budget (separate from her deal money)"));
     const k = el("div", "kpi44");
-    [["Budget", $$(m.budget)], ["Spent", $$(m.spent)], ["Left", $$(m.remaining)]].forEach(([l, v]) => {
+    [["Budget", $$(m.budget)], ["From finder fees", $$(m.from_fees)], ["Spent", $$(m.spent)], ["Left", $$(m.remaining)]].forEach(([l, v]) => {
       const x = el("div", "kpi"); x.appendChild(el("span", "v", v)); x.appendChild(el("span", "k", l)); k.appendChild(x);
     });
     s.appendChild(k);
@@ -504,6 +504,12 @@
     const bs = el("button", "btn44 ghost fl-mkt-save", "Save budget");
     bs.addEventListener("click", () => onBudget(b.value));
     const r1 = el("div", "fl-lk-row"); r1.appendChild(b); r1.appendChild(bs); s.appendChild(r1);
+    // ADR-210: optionally fund marketing from a % of each finder fee (default 0)
+    const fp = inp("fl-mkt-feepct", "% of each finder fee to marketing (default 0)");
+    fp.inputMode = "decimal"; fp.value = m.fee_pct ? String(m.fee_pct) : "";
+    const fs = el("button", "btn44 ghost fl-mkt-feesave", "Save %");
+    fs.addEventListener("click", () => onBudget(null, fp.value));
+    const r1b = el("div", "fl-lk-row"); r1b.appendChild(fp); r1b.appendChild(fs); s.appendChild(r1b);
     const amt = inp("fl-spend-amt", "Spent ($)"); amt.inputMode = "decimal";
     const what = inp("fl-spend-what", "On what (e.g. 1,000 postcards)");
     const test = inp("fl-spend-test", "Test name (optional)");
@@ -585,7 +591,7 @@
         try { render(await api(path, { method, body: payload ? JSON.stringify(payload) : undefined })); window.toast44("Saved. Nothing was spent or sent."); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
       };
       body.appendChild(marketingBox(b.marketing,
-        (v) => call("/app/flip/marketing", "PUT", { budget: v }),
+        (v, pct) => call("/app/flip/marketing", "PUT", pct == null ? { budget: v } : { fee_pct: pct }),
         (x) => call("/app/flip/marketing/spend", "POST", x),
         (id) => call(`/app/flip/marketing/spend/${id}`, "DELETE")));
       const stages = b.columns.map((c) => ({ key: c.key, label: c.label }));

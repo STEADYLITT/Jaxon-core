@@ -206,7 +206,8 @@ def _mk(db, tenant_id, writer, what, fn) -> dict:
 def marketing_budget(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
     """The separate marketing budget line, as Steady enters it."""
     return _mk(db, tenant_id, writer, "budget",
-               lambda: flip.set_marketing(db, tenant_id, writer.user_id, body.get("budget")))
+               lambda: flip.set_marketing(db, tenant_id, writer.user_id, body.get("budget"),
+                                          body.get("fee_pct")))
 
 
 @router.post(P + "/marketing/spend")
