@@ -5,7 +5,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, Response
 
-from . import flip
+from . import flip, waterfall
 from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
 
@@ -26,12 +26,45 @@ def deals(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
 
 
 @router.post(P + "/analyze")
-def analyze(tenant_id: uuid.UUID, body: dict, member: TenantMember) -> dict:
+def analyze(tenant_id: uuid.UUID, body: dict, member: TenantMember, db: DB) -> dict:
     """Run the numbers without saving (try a different offer price)."""
     try:
-        return flip.analyze(flip.clean(body))
+        return flip.analyze(flip.clean({**body,
+                                        "wf_settings": waterfall.settings(db, tenant_id)}))
     except flip.Refused as e:
         raise _refused(e) from None
+
+
+# --- ADR-207: the investor waterfall calculator and Steady's defaults ---
+
+@router.post(P + "/waterfall")
+def waterfall_calc(tenant_id: uuid.UUID, body: dict, member: TenantMember, db: DB) -> dict:
+    """Purchase, rehab, sale price (+ fee, return %, days, costs): the full waterfall."""
+    st = waterfall.settings(db, tenant_id)
+    try:
+        raw = {**{k: st[k] for k in waterfall.SETTING_KEYS if k in st}, **body}
+        if st.get("tiers") and not body.get("tiers"):
+            raw["tiers"] = st["tiers"]
+        return waterfall.compute(waterfall.clean(raw))
+    except flip.Refused as e:
+        raise _refused(e) from None
+
+
+@router.get(P + "/waterfall/settings")
+def waterfall_settings(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return waterfall.settings_view(db, tenant_id)
+
+
+@router.put(P + "/waterfall/settings")
+def waterfall_settings_put(tenant_id: uuid.UUID, body: dict, writer: TenantWriter,
+                           db: DB) -> dict:
+    try:
+        out = waterfall.save_settings(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise _refused(e) from None
+    audit(db, tenant_id, writer.user_id, "flip.waterfall_settings", "Tenant", tenant_id)
+    db.commit()
+    return out
 
 
 @router.post(P + "/deals", status_code=201)

@@ -2,6 +2,26 @@
 
 _Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
 
+## Dec 8: the investor waterfall (ADR-207)
+
+**What it does:** the Flip Deal Desk now defaults to **our structure**:
+- She funds purchase + rehab + the finder fee. The fee comes off the top at closing.
+- At the sale, she gets her money back plus a flat return %.
+
+Your example matches exactly: $150,000 funded, $140,000 buys and rehabs, a $172,500 payout to her, and $77,500 to the team before selling/holding costs. Each deal shows:
+- the fee (suggested at 10% of the spread, $5k floor and $20k cap, or your own number), as % of her money and % of the spread;
+- her flat return and what it is as a yearly rate (15% over 60 days ≈ 91%, flagged very high);
+- team profit after selling and holding costs;
+- the sale price where she is still paid in full;
+- a −5/−10/−15% table showing what your personal guarantee would owe;
+- a +15% rehab overrun line;
+- a 60-day stage plan with the FITS 60 DAYS check, and 45/60/90/120-day sensitivity;
+- a solver grid of team profit by fee × return %.
+
+Set your own defaults under "Fee schedule and return tiers". The memo lists every cost, the fee and the downside table, all as projected. Deal Desk committed money includes the fee.
+
+**For your lawyer:** the fee note is marked [LAWYER-VERIFY] (PA licensing, Act 52, Akeem's license). The guarantee wording stays a placeholder.
+
 ## Dec 8: property intake (ADR-206), Steady's priority today
 
 **What it does:** on Home, **Property intake**: type one address or paste a list. Each property gets facts, comps (with source and date), an ARV range with confidence, a rehab estimate, timeline, the 70% max offer, an inspector/contractor checklist and "what we still need". Upload photos, PDFs and notes per property; press **Draft the scope from the photos** for a room-by-room scope with cost ranges labelled ESTIMATE FROM PHOTOS ONLY, plus what an inspector must check. Download a one-page report, send it to the Deal Desk, group several properties under one seller, and enter a deal by hand (source: manual).

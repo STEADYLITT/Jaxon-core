@@ -29,13 +29,31 @@
     ["source", "Where Akeem found it (optional)", "text"],
   ];
 
+  // ADR-207: our structure. She funds purchase + rehab + the finder fee; at the sale she
+  // gets her money back plus a flat return %. Blank = Steady's defaults (estimates).
+  const WF = [
+    ["fee", "Finder/wholesale fee ($, blank = suggested from the schedule)"],
+    ["return_pct", "Her flat return (%, blank = tier default)"],
+    ["days", "Timeline (days, blank = 60)"],
+    ["scope", "Rehab scope", [["mid", "Mid (kitchen, baths, floors)"], ["cosmetic", "Cosmetic"], ["heavy", "Heavy"]]],
+    ["commission_pct", "Agent commission on the sale (%, blank = 5)"],
+    ["transfer_tax_pct", "Seller's PA transfer tax (%, blank = 1)"],
+    ["closing_sell", "Seller closing costs ($, blank = 1,500)"],
+    ["taxes_annual", "Property taxes ($ a year)"],
+    ["insurance_annual", "Insurance ($ a year)"],
+    ["utilities_monthly", "Utilities ($ a month)"],
+    ["costs_paid_by", "Selling and holding costs are paid", [["sale", "From the sale, before team profit"], ["team", "By the team during the hold"], ["investor", "By her, funded up front"]]],
+    ["overrun_pct", "Rehab overrun to test (%, blank = 15)"],
+    ["min_team_profit", "Least the team should make ($, blank = your default)"],
+  ];
+
   function form() {
     const f = el("div", "fl-form");
     const inputs = {};
     const terms = document.createElement("select");
     terms.className = "fl-terms";
     terms.setAttribute("aria-label", "Investor terms");
-    [["split", "Investor gets a share of the profit"], ["interest", "Investor gets interest + points"]]
+    [["flat", "Fee + flat return (our structure)"], ["split", "Investor gets a share of the profit"], ["interest", "Investor gets interest + points"]]
       .forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; terms.appendChild(o); });
     FIELDS.forEach(([k, label, kind, req, only]) => {
       const w = el("label", `fl-f fl-${k}`);
@@ -50,6 +68,21 @@
       f.appendChild(w);
       if (k === "investor_capital") f.appendChild(terms);
     });
+    const wfIn = {};
+    WF.forEach(([k, label, opts]) => {
+      const w = el("label", `fl-f fl-wf-${k}`);
+      w.dataset.only = "flat";
+      w.appendChild(el("span", "fl-l", label));
+      let i;
+      if (opts) {
+        i = document.createElement("select");
+        opts.forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; i.appendChild(o); });
+      } else { i = document.createElement("input"); i.type = "text"; i.inputMode = "decimal"; i.maxLength = 20; }
+      i.name = `wf_${k}`;
+      w.appendChild(i);
+      wfIn[k] = i;
+      f.appendChild(w);
+    });
     const scope = document.createElement("textarea");
     scope.className = "fl-scope"; scope.placeholder = "Rehab scope (roof, kitchen, 2 baths, HVAC…)";
     scope.setAttribute("aria-label", "Rehab scope"); scope.maxLength = 2000;
@@ -63,11 +96,17 @@
     const read = () => {
       const b = { investor_terms: terms.value, rehab_scope: scope.value, repayment: repay.value };
       Object.entries(inputs).forEach(([k, i]) => { if (i.value.trim() !== "") b[k] = i.value.trim(); });
+      if (terms.value === "flat") {
+        b.wf = {};
+        Object.entries(wfIn).forEach(([k, i]) => { if (String(i.value).trim() !== "") b.wf[k] = String(i.value).trim(); });
+      }
       return b;
     };
     const load = (d) => {
       Object.entries(inputs).forEach(([k, i]) => { i.value = d[k] == null ? "" : String(d[k]); });
-      terms.value = d.investor_terms || "split"; scope.value = d.rehab_scope || ""; repay.value = d.repayment || ""; sync();
+      const w = d.wf || {};
+      Object.entries(wfIn).forEach(([k, i]) => { i.value = w[k] == null ? (i.tagName === "SELECT" ? i.options[0].value : "") : String(w[k]); });
+      terms.value = d.investor_terms || "flat"; scope.value = d.rehab_scope || ""; repay.value = d.repayment || ""; sync();
     };
     // fill only blank fields: what Steady typed always wins
     const fill = (d) => Object.entries(d).forEach(([k, v]) => { if (inputs[k] && inputs[k].value.trim() === "") inputs[k].value = String(v); });
@@ -94,8 +133,77 @@
       a.flags.forEach((t) => ul.appendChild(el("li", "", t)));
       r.appendChild(ul);
     }
+    if (a.waterfall) r.appendChild(wfPanel(a.waterfall));
     r.appendChild(el("p", "meta fl-est", `${a.inputs_are}: every number above comes from what you typed. ${a.not_advice}`));
     return r;
+  }
+
+  function wfPanel(w) {
+    const p = el("div", "fl-wf");
+    p.appendChild(el("h4", "", "Investor waterfall (projected)"));
+    const k = el("div", "kpi44");
+    [["funds", "She funds (incl. fee)", $$(w.funds_required)], ["fee", "Fee off the top", $$(w.fee_off_top)],
+      ["net", "Buys and rehabs", $$(w.net_deployed)], ["payout", "Her payout at the sale", $$(w.investor_payout)],
+      ["gross", "Team before costs (incl. fee)", $$(w.team_gross)], ["team", "Team after costs", $$(w.team_profit)],
+      ["breakeven", "She's paid in full down to", $$(w.breakeven.her_payback)], ["zero", "Team breaks even at", $$(w.breakeven.team_zero)]].forEach(([key, l, v]) => {
+      const x = el("div", "kpi"); x.dataset.k = key; x.appendChild(el("span", "v", v)); x.appendChild(el("span", "k", l)); k.appendChild(x);
+    });
+    p.appendChild(k);
+    const f = w.fee, rt = w.return;
+    p.appendChild(el("p", "meta", `Fee ${$$(f.amount)} (${f.is}${f.is === "suggested" ? `: ${f.suggested.why}` : ""}) = ${f.pct_of_funded}% of her money in${f.pct_of_spread == null ? "" : `, ${f.pct_of_spread}% of the ${$$(f.suggested.spread)} spread`}. ${f.schedule_label}.`));
+    p.appendChild(el("p", "meta", `Her return: flat ${rt.pct}% (${rt.is}${rt.is === "tier default" ? `: ${rt.tier.why}` : ""}) = ${$$(rt.usd)}; about ${rt.annualized_simple_pct}% a year simple over ${w.inputs.days} days${rt.very_high ? " (very high)" : ""}.`));
+    p.appendChild(el("p", "meta", `Costs: selling ${$$(w.costs.selling)}, holding ${$$(w.costs.holding)}, paid ${w.costs.paid_by_words}. Rehab ${w.overrun.pct}% over (+${$$(w.overrun.extra)}) is paid by ${w.overrun.who_pays}: team after costs ${$$(w.overrun.team_profit)}.`));
+    if (w.warnings.length) { const ul = el("ul", "fl-flags"); w.warnings.forEach((t) => ul.appendChild(el("li", "", t))); p.appendChild(ul); }
+    p.appendChild(el("p", "meta fl-note", f.note));
+    const t = w.timeline;
+    const tm = el("div", "fl-wf-time");
+    tm.appendChild(el("b", "", t.fit));
+    const ol = el("ul", "");
+    t.stages.forEach((x) => ol.appendChild(el("li", "meta", `${x.stage}: ${x.days[0]}-${x.days[1]} days`)));
+    ol.appendChild(el("li", "meta", `Planned: ${w.inputs.days} days (typical ${t.total[0]}-${t.total[1]})`));
+    tm.appendChild(ol);
+    tm.appendChild(el("p", "meta", t.warning));
+    p.appendChild(tm);
+    p.appendChild(el("h4", "", "If the sale comes in lower"));
+    p.appendChild(table(["Drop", "Sale", "To her", "Guarantee owes", "Team"], w.downside.map((x) => [`-${x.drop_pct}%`, $$(x.sale_price), $$(x.to_her), $$(x.guarantee_owed), $$(x.team)]), "fl-wf-down"));
+    p.appendChild(el("p", "meta", w.guarantee));
+    p.appendChild(el("h4", "", "Timeline sensitivity"));
+    p.appendChild(table(["Days", "Holding", "Her % a year", "Team"], w.sensitivity.map((x) => [String(x.days), $$(x.holding), `${x.annualized_pct}%`, $$(x.team)]), "fl-wf-sens"));
+    const sv = w.solver;
+    const sd = el("details", "fl-wf-solver");
+    sd.appendChild(el("summary", "", `Solver: highest return keeping the team at ${$$(sv.min_team_profit)} is ${sv.max_return_pct == null ? "n/a" : sv.max_return_pct + "%"}`));
+    sd.appendChild(el("p", "meta", sv.max_return_why));
+    sd.appendChild(table(["Fee \\ return"].concat(sv.returns.map((x) => `${x}%`)), sv.grid.map((row) => [$$(row.fee)].concat(row.cells.map((c) => $$(c.team)))), "fl-wf-grid"));
+    sd.appendChild(el("p", "meta", sv.best ? `Best mix: ${$$(sv.best.fee)} fee + ${sv.best.return_pct}% return, team ${$$(sv.best.team)}. ${sv.best_why}` : sv.best_why));
+    p.appendChild(sd);
+    p.appendChild(el("p", "meta fl-est", w.projected));
+    return p;
+  }
+
+  // ADR-207: Steady's defaults: fee schedule, return tiers, minimum team profit
+  function wfSettings() {
+    const d = el("details", "fl-wfs");
+    d.appendChild(el("summary", "", "Fee schedule and return tiers (Steady to set, estimate)"));
+    const g = el("div", "fl-bgrid");
+    const F = [["fee_pct_of_spread", "Fee % of spread"], ["fee_floor", "Fee floor ($)"], ["fee_cap", "Fee cap ($)"], ["min_team_profit", "Least team profit ($)"],
+      ["cosmetic", "Return %: cosmetic"], ["mid", "Return %: mid"], ["heavy", "Return %: heavy"], ["per_extra_30_days", "+% per 30 days past 60"]];
+    const ins = {};
+    F.forEach(([k, l]) => { const i = document.createElement("input"); i.type = "text"; i.inputMode = "decimal"; i.className = `fl-wfs-${k}`; i.placeholder = l; i.setAttribute("aria-label", l); ins[k] = i; g.appendChild(i); });
+    d.appendChild(g);
+    const fill = (v) => { const e = v.effective; ["fee_pct_of_spread", "fee_floor", "fee_cap", "min_team_profit"].forEach((k) => { ins[k].value = e[k]; }); ["cosmetic", "mid", "heavy"].forEach((k) => { ins[k].value = e.tiers.by_scope[k]; }); ins.per_extra_30_days.value = e.tiers.per_extra_30_days; };
+    const b = el("button", "btn44 ghost fl-wfs-save", "Save defaults");
+    b.addEventListener("click", async () => {
+      try {
+        const v = await api("/app/flip/waterfall/settings", { method: "PUT", body: JSON.stringify({
+          fee_pct_of_spread: ins.fee_pct_of_spread.value, fee_floor: ins.fee_floor.value, fee_cap: ins.fee_cap.value, min_team_profit: ins.min_team_profit.value,
+          tiers: { by_scope: { cosmetic: ins.cosmetic.value, mid: ins.mid.value, heavy: ins.heavy.value }, per_extra_30_days: ins.per_extra_30_days.value } }) });
+        fill(v); window.toast44("Saved. New and re-saved deals use these.");
+      } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+    });
+    const row = el("div", "pv-row"); row.appendChild(b); d.appendChild(row);
+    d.appendChild(el("p", "meta", "Every deal can still override its own fee and return %."));
+    api("/app/flip/waterfall/settings").then(fill).catch(() => {});
+    return d;
   }
 
   function dealRow(d, onLoad, onDelete) {
@@ -304,6 +412,7 @@
     li.appendChild(el("b", "", d.address));
     const ret = d.est_investor_return_pct == null ? "–" : `${d.est_investor_return_pct}%`;
     let line = `Estimate: ${d.verdict}, profit ${$$(d.est_profit)}, her return ${ret}`;
+    if (d.funds_required) line += ` · she funds ${$$(d.funds_required)} (incl. ${$$(d.fee)} fee)`;
     if (d.decision) line += ` · her answer: ${d.decision.toUpperCase()}`;
     if (d.committed) line += ` · committed ${$$(d.committed)}`;
     if (d.deployed) line += ` · deployed ${$$(d.deployed)}`;
@@ -326,7 +435,7 @@
       i.setAttribute("aria-label", ph); i.value = v == null ? "" : String(v);
       return i;
     };
-    const com = num("fl-committed", "Her money committed ($)", d.committed);
+    const com = num("fl-committed", d.funds_required ? `Her money committed ($, incl. fee: ${Math.round(d.funds_required).toLocaleString("en-US")})` : "Her money committed ($)", d.committed);
     const dep = num("fl-deployed", "Her money deployed ($)", d.deployed);
     const ret2 = num("fl-returned", "Paid back to her ($)", d.returned);
     const act = d.actuals || {};
@@ -515,6 +624,7 @@
       f.fill(fill);
     }));
     c.appendChild(f.node);
+    c.appendChild(wfSettings());
     const out = el("div", "fl-out");
     const row = el("div", "pv-row");
     const run = el("button", "btn44 fl-run", "Run the numbers");
