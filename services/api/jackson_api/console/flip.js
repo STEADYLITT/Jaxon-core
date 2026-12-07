@@ -65,7 +65,9 @@
       Object.entries(inputs).forEach(([k, i]) => { i.value = d[k] == null ? "" : String(d[k]); });
       terms.value = d.investor_terms || "split"; scope.value = d.rehab_scope || ""; sync();
     };
-    return { node: f, read, load };
+    // fill only blank fields: what Steady typed always wins
+    const fill = (d) => Object.entries(d).forEach(([k, v]) => { if (inputs[k] && inputs[k].value.trim() === "") inputs[k].value = String(v); });
+    return { node: f, read, load, fill };
   }
 
   function result(a) {
@@ -108,6 +110,122 @@
     return li;
   }
 
+  // ADR-190: address first. Jackson proposes ARV (from sold comps it found, with links),
+  // a rehab range by scope and a timeline; every number lands in the form, editable.
+  function lookup(f, onFill) {
+    const box = el("div", "fl-lookup");
+    box.appendChild(el("h4", "", "Start from the address"));
+    const row = el("div", "fl-lk-row");
+    const addr = document.createElement("input");
+    addr.type = "text"; addr.className = "fl-lk-addr"; addr.maxLength = 200;
+    addr.placeholder = "Street, city, PA ZIP"; addr.setAttribute("aria-label", "Property address to look up");
+    const sqft = document.createElement("input");
+    sqft.type = "text"; sqft.className = "fl-lk-sqft"; sqft.inputMode = "decimal"; sqft.maxLength = 8;
+    sqft.placeholder = "Sqft (optional)"; sqft.setAttribute("aria-label", "Living area in square feet");
+    const scope = document.createElement("select");
+    scope.className = "fl-lk-scope"; scope.setAttribute("aria-label", "Rehab scope");
+    [["cosmetic", "Cosmetic rehab"], ["mid", "Mid rehab"], ["heavy", "Heavy rehab"]].forEach(([v, t]) => {
+      const o = document.createElement("option"); o.value = v; o.textContent = t; scope.appendChild(o);
+    });
+    scope.value = "mid";
+    const rates = ["low", "base", "high"].map((k) => {
+      const i = document.createElement("input");
+      i.type = "text"; i.inputMode = "decimal"; i.maxLength = 6; i.className = `fl-lk-rate fl-lk-${k}`;
+      i.placeholder = `$/sqft ${k}`; i.setAttribute("aria-label", `Rehab dollars per sqft, ${k}`);
+      return i;
+    });
+    const go = el("button", "btn44 fl-lk-go", "Look it up");
+    const county = document.createElement("select");
+    county.className = "fl-lk-county"; county.setAttribute("aria-label", "County");
+    const o0 = document.createElement("option"); o0.value = ""; o0.textContent = "County (auto)"; county.appendChild(o0);
+    const tax = document.createElement("input");
+    tax.type = "text"; tax.className = "fl-lk-tax"; tax.inputMode = "decimal"; tax.maxLength = 9;
+    tax.placeholder = "Annual property tax ($)"; tax.setAttribute("aria-label", "Annual property tax");
+    const rtt = document.createElement("input");
+    rtt.type = "text"; rtt.className = "fl-lk-rtt"; rtt.inputMode = "decimal"; rtt.maxLength = 6;
+    rtt.placeholder = "Local transfer tax %"; rtt.setAttribute("aria-label", "Local transfer tax percent");
+    [addr, sqft, scope, county, tax, rtt].forEach((x) => row.appendChild(x));
+    box.appendChild(row);
+    const rr = el("div", "fl-lk-row fl-lk-rates");
+    rr.appendChild(el("span", "meta", "Rehab $/sqft (blank = defaults):"));
+    rates.forEach((x) => rr.appendChild(x));
+    rr.appendChild(go);
+    box.appendChild(rr);
+    const res = el("div", "fl-lk-out");
+    box.appendChild(res);
+    go.addEventListener("click", async () => {
+      const body = { ...f.read(), address: addr.value.trim(), scope: scope.value };
+      if (sqft.value.trim()) body.sqft = sqft.value.trim();
+      if (county.value) body.county = county.value;
+      if (tax.value.trim()) body.annual_tax = tax.value.trim();
+      if (rtt.value.trim()) body.local_transfer_tax_pct = rtt.value.trim();
+      if (rates.some((i) => i.value.trim())) body.per_sqft = { low: rates[0].value.trim(), base: rates[1].value.trim(), high: rates[2].value.trim() };
+      go.disabled = true; go.textContent = "Looking…";
+      try {
+        const r = await api("/app/flip/research", { method: "POST", body: JSON.stringify(body) });
+        if (county.options.length === 1) r.counties.forEach((c) => { const o = document.createElement("option"); o.value = c; o.textContent = c; county.appendChild(o); });
+        if (r.pa.county) county.value = r.pa.county;
+        res.textContent = ""; res.appendChild(research(r));
+        onFill(r);
+      } catch (e) { window.toast44(`Couldn't look it up: ${e.message}`, "err"); }
+      finally { go.disabled = false; go.textContent = "Look it up"; }
+    });
+    return box;
+  }
+
+  function table(head, rows, cls) {
+    const t = el("table", `fl-t ${cls || ""}`);
+    const tr = el("tr");
+    head.forEach((h) => tr.appendChild(el("th", "", h)));
+    t.appendChild(tr);
+    rows.forEach((r) => {
+      const x = el("tr");
+      r.forEach((v) => { const td = el("td"); if (v instanceof Node) td.appendChild(v); else td.textContent = v; x.appendChild(td); });
+      t.appendChild(x);
+    });
+    const w = el("div", "fl-tw"); w.appendChild(t); return w;
+  }
+
+  function research(r) {
+    const d = el("div", "fl-research");
+    d.appendChild(el("p", "fl-label", r.label.toUpperCase()));
+    const c = r.comps;
+    if (c.comps.length) {
+      d.appendChild(el("p", "meta", `${c.comps.length} sold comp(s) found in ${c.source}${c.subject ? `; subject ${c.subject.address}, ${c.subject.sqft} sqft` : ""}. Open each record to check it.`));
+      d.appendChild(table(["Address", "Sold", "Date", "Sqft", "$/sqft"], c.comps.map((x) => {
+        const a = el("a", "", x.address); a.href = x.link; a.target = "_blank"; a.rel = "noopener";
+        return [a, $$(x.sale_price), x.sale_date, String(x.sqft), $$(x.per_sqft)];
+      }), "fl-comps"));
+    }
+    if (c.note) d.appendChild(el("p", "fl-nocomps", c.note));
+    if (r.arv) d.appendChild(el("p", "", `ARV range: ${$$(r.arv.low)} / ${$$(r.arv.base)} / ${$$(r.arv.high)} (low / base / high, from the comps' $/sqft ${$$(r.arv.per_sqft.low)}–${$$(r.arv.per_sqft.high)} × ${r.sqft} sqft).`));
+    if (r.rehab) {
+      d.appendChild(el("p", "", `Rehab, ${r.rehab.label}: ${$$(r.rehab.low)} / ${$$(r.rehab.base)} / ${$$(r.rehab.high)} at $${r.rehab.per_sqft.low}/$${r.rehab.per_sqft.base}/$${r.rehab.per_sqft.high} per sqft (assumptions you can change above).`));
+      d.appendChild(table(["Line item (base)", "Share", "$"], r.rehab.items.map((i) => [i.item, `${Math.round(i.share * 100)}%`, $$(i.base)]), "fl-items"));
+    } else if (r.rehab_note) d.appendChild(el("p", "meta", r.rehab_note));
+    d.appendChild(el("p", "", `Timeline: ${r.months.low} / ${r.months.base} / ${r.months.high} months for this scope.`));
+    const pa = r.pa;
+    d.appendChild(el("p", "fl-pa-h", `Pennsylvania${pa.county ? `, ${pa.county} County` : ""}: closing ${pa.closing_buy_pct}%${pa.closing_buy ? ` (${$$(pa.closing_buy)})` : ""}, selling ${pa.selling_pct}%, holding ${$$(pa.holding_monthly)}/month.`));
+    const pul = el("ul", "fl-pa-why");
+    pa.why.forEach((t) => pul.appendChild(el("li", "meta", t)));
+    d.appendChild(pul);
+    d.appendChild(el("p", "meta", pa.label));
+    const cases = r.cases || {};
+    if (Object.keys(cases).length) {
+      d.appendChild(table(["Case", "Max offer 70%", "Profit", "ROI", "Investor return"], ["low", "base", "high"].filter((k) => cases[k]).map((k) => {
+        const a = cases[k];
+        if (a.error) return [k, "–", a.error, "–", "–"];
+        return [k, $$(a.mao_70), $$(a.profit), a.roi_pct == null ? "–" : `${a.roi_pct}%`, a.investor.return_pct == null ? "–" : `${a.investor.return_pct}%`];
+      }), "fl-cases"));
+      d.appendChild(el("p", "meta", r.cases_note));
+    } else if (Object.keys(r.mao_70 || {}).length) {
+      d.appendChild(table(["Case", "ARV", "Rehab", "Max offer 70%"], ["low", "base", "high"].filter((k) => r.mao_70[k]).map((k) => [k, $$(r.mao_70[k].arv), $$(r.mao_70[k].rehab), $$(r.mao_70[k].mao_70)]), "fl-cases"));
+      d.appendChild(el("p", "meta", "Type the asking price to see profit, ROI and the investor's return for each case."));
+    }
+    d.appendChild(el("p", "meta", "The base numbers are filled into the form below. Change any of them; Run the numbers uses what's in the form."));
+    return d;
+  }
+
   window.flipCard = function () {
     const c = el("section", "c44 fl186");
     c.id = "flip186";
@@ -115,6 +233,11 @@
     c.appendChild(el("p", "meta", "Type a property's numbers: your estimates, never Jackson's. Jackson runs the max offer (70% rule and profit-first), costs, profit, ROI and the investor's projected return, and flags thin deals. Nothing is offered, sent or bought."));
     const f = form();
     let editing = null;
+    c.appendChild(lookup(f, (r) => {
+      const fill = { address: r.address };
+      Object.entries(r.prefill).forEach(([k, v]) => { if (v != null) fill[k] = v; });
+      f.fill(fill);
+    }));
     c.appendChild(f.node);
     const out = el("div", "fl-out");
     const row = el("div", "pv-row");

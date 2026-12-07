@@ -7,6 +7,11 @@ _Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before tha
 Research and drafts only: nothing is offered, sent, called, bought or charged. BatchData stays MOCK. Every number is Steady's or Akeem's own estimate; Jackson never invents comps, ARVs or prices.
 
 - **Deal analyzer (ADR-186)**: Home, "Flip Deal Desk" card. Type a property's numbers. Jackson shows the max offer by the 70% rule and profit-first, the total cost, projected profit, ROI, and the investor's return % (profit split or interest + points, plus annualized). It flags thin or losing deals and blank costs. Deals are saved with history.
+- **Address first (ADR-190)**: on the same card, type an address and press "Look it up". Jackson fills ARV, rehab and months into the form (all editable) and shows low / base / high cases.
+  - In Philadelphia, the ARV comes from sold comps found in the city's free property records, each with a link. Anywhere else, Jackson says it found no comps and leaves ARV for you to type.
+  - Rehab comes from cosmetic / mid / heavy $/sqft rates you can change, with a line-item split.
+  - Pennsylvania-aware: county, transfer tax (Philadelphia 4.578% since July 2025; elsewhere 2% unless you type your municipality's rate), and closing, selling and holding defaults you can change. Type the annual property tax from the county assessment page.
+  - Everything is labelled "ESTIMATE, verify with Akeem's comps and a contractor bid".
 
 ## Dec 5 (overnight, running log)
 
