@@ -10,6 +10,7 @@ from . import (
     flip,
     re_brief,
     re_data,
+    re_gate,
     re_guides,
     re_hub,
     re_intake,
@@ -339,6 +340,57 @@ def data_run(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> 
         raise HTTPException(409, {"code": "not_allowed", "message": str(e)}) from None
     except Exception as e:  # noqa: BLE001 - a bad address, said plainly
         raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    db.commit()
+    return out
+
+
+
+# --- ADR-199: the compliance gate every outbound passes ---
+
+@router.get(P + "/gate")
+def gate(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return re_gate.overview(db, tenant_id)
+
+
+@router.put(P + "/gate/settings")
+def gate_settings(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    """The owner's own attestations (A2P registered, wholesaling, lawyer on AI calls)."""
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner records these")
+    try:
+        st = re_gate.set_settings(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.gate_settings", "Tenant", tenant_id,
+          a2p_registered=st["a2p_registered"], wholesaling=st["wholesaling"],
+          ai_voice_lawyer_ok=st["ai_voice_lawyer_ok"])
+    out = re_gate.overview(db, tenant_id)
+    db.commit()
+    return out
+
+
+@router.post(P + "/gate/check")
+def gate_check(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        out = re_gate.check(db, tenant_id, writer.user_id, str(body.get("lead_id") or ""),
+                            str(body.get("contact_id") or ""), str(body.get("channel") or ""),
+                            body.get("body"), body.get("subject"))
+    except KeyError:
+        raise HTTPException(404, "no such lead or contact") from None
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    db.commit()
+    return out
+
+
+@router.post(P + "/gate/opt-out")
+def gate_opt_out(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        out = re_gate.opt_out(db, tenant_id, writer.user_id, str(body.get("lead_id") or ""),
+                              str(body.get("contact_id") or ""), str(body.get("text") or ""),
+                              str(body.get("how") or "said so"))
+    except KeyError:
+        raise HTTPException(404, "no such lead or contact") from None
     db.commit()
     return out
 

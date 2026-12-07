@@ -40,7 +40,7 @@ from datetime import UTC, date, datetime
 
 from sqlalchemy import func, select
 
-from . import flip, re_hub, re_outreach, re_skip
+from . import flip, re_gate, re_hub, re_outreach, re_skip
 from .models import ContentItem, MemoryRecord, Tenant
 
 RUN_KEY = "re:run:"
@@ -164,6 +164,7 @@ def counts(db, tenant_id, today: date | None = None) -> dict:
     leads = [re_hub._lead(r) for r in re_hub._rows(db, tenant_id)]
     live = [ld for ld in leads if ld["status"] != "dismissed"]
     traces = re_skip.board(db, tenant_id, today)["queue"]
+    by_id = {ld["id"]: ld for ld in leads}
     contacts = [c for t in traces for c in t["contacts"]]
     drafts = _seller_drafts(db, tenant_id)
     ev = outcomes(db, tenant_id)
@@ -176,8 +177,8 @@ def counts(db, tenant_id, today: date | None = None) -> dict:
         "analyzed": sum(1 for ld in live if ld.get("analysis")),
         "hot": sum(1 for ld in live if re_hub.score(ld, today)[0] >= HOT),
         "traced": sum(1 for t in traces if t["status"] == "found"),
-        "cleared": sum(1 for c in contacts if any(
-            c["allowed"][k] for k in ("mail", "call", "text"))),
+        "cleared": sum(1 for t in traces for c in t["contacts"]
+                       if re_gate.cleared(db, tenant_id, by_id.get(t["lead_id"], t), c)),
         "queued": drafts.get("in_review", 0) + drafts.get("draft", 0),
         "approved": drafts.get("approved", 0) + drafts.get("scheduled", 0)
         + drafts.get("published", 0),
@@ -279,14 +280,16 @@ def run(db, tenant_id, user_id, today: date | None = None, client=None,
     sk = re_skip.board(db, tenant_id, today)
     drafted = 0
     cleared = blocked = 0
+    leads = {ld["id"]: ld for ld in h["leads"]}
     for tr in sk["queue"]:
         for c in tr["contacts"]:
-            ok = c["allowed"]
-            if any(ok[k] for k in ("mail", "call", "text")):
+            lead = leads.get(tr["lead_id"], tr)
+            if re_gate.cleared(db, tenant_id, lead, c):
                 cleared += 1
             else:
                 blocked += 1
-            if ok["mail"] and drafted < DRAFTS_PER_DAY:
+            mail_ok = re_gate.evaluate(db, tenant_id, lead, c, "mail")["ok"]
+            if mail_ok and drafted < DRAFTS_PER_DAY:
                 try:
                     if re_outreach.draft(db, tenant_id, tr["lead_id"], "letter",
                                          c["id"])["added"]:
@@ -295,8 +298,8 @@ def run(db, tenant_id, user_id, today: date | None = None, client=None,
                     pass
     steps.append({"key": "cleared", "did": f"{cleared} contact(s) may be contacted on at "
                   f"least one channel, {blocked} blocked",
-                  "note": "Mail needs an address of record; calls a Do-Not-Call check in "
-                          "31 days; texts also written consent."})
+                  "note": "Checked by the compliance gate (ADR-199): opt-outs, Do-Not-Call "
+                          "in 31 days, consent, A2P, CAN-SPAM. Blocked ones say why there."})
     steps.append({"key": "queued", "did": f"{drafted} letter draft(s) added to Preview",
                   "note": "Letters only: a cold channel that needs no consent. Texts and "
                           "call scripts are drafted by hand per contact."})

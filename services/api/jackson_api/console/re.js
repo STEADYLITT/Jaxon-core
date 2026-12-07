@@ -154,6 +154,28 @@
         orow.appendChild(b);
       });
       li.appendChild(orow);
+      // ADR-199: the compliance gate, per channel, with why it blocks
+      const grow = el("div", "re-row re-gate-row");
+      const gout = el("ul", "re-gate-out");
+      [["mail", "Gate: letter"], ["email", "email"], ["text", "text"], ["call", "call"], ["ai_call", "AI call"]].forEach(([ch, label]) => {
+        const b = el("button", `btn44 ghost re-g-${ch}`, label);
+        b.addEventListener("click", async () => {
+          try {
+            const o = await api("/app/re/gate/check", { method: "POST", body: JSON.stringify({ lead_id: t.lead_id, contact_id: c.id, channel: ch }) });
+            gout.textContent = "";
+            gout.appendChild(el("li", o.ok ? "re-pass" : "re-block", `${o.ok ? "PASSES" : "BLOCKED"}: ${ch.replace("_", " ")}`));
+            o.checks.forEach((x) => gout.appendChild(el("li", `meta ${x.ok ? "re-pass" : "re-block"}`, `${x.ok ? "✓" : "✗"} ${x.label}: ${x.why}`)));
+          } catch (e) { window.toast44(`Gate: ${e.message}`, "err"); }
+        });
+        grow.appendChild(b);
+      });
+      const oo = el("button", "btn44 ghost re-c-optout", "Opt out");
+      oo.addEventListener("click", async () => {
+        try { const o = await api("/app/re/gate/opt-out", { method: "POST", body: JSON.stringify({ lead_id: t.lead_id, contact_id: c.id, how: "marked by hand" }) }); window.toast44(o.opted_out ? "Opted out on every channel, for good." : o.why); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+      });
+      grow.appendChild(oo);
+      li.appendChild(grow);
+      li.appendChild(gout);
       const rm = el("button", "btn44 ghost re-c-rm", "Remove");
       rm.addEventListener("click", () => save(t.lead_id, { remove_contact: c.id }));
       li.appendChild(rm);
@@ -170,9 +192,13 @@
     const dnc = pick("re-c-dnc", "Do-Not-Call", [["unknown", "DNC: not checked"], ["clear", "DNC: checked, not listed"], ["listed", "DNC: on a list"]]);
     const chk = txt("re-c-chk", "DNC checked on (date)", "", 20);
     const con = pick("re-c-consent", "Text consent", [["none", "No text consent"], ["written", "Written text consent"]]);
+    const cAt = txt("re-c-cat", "Consent given on (date)", "", 20);
+    const cHow = txt("re-c-chow", "How consent was given (form, signed note…)", "", 200);
+    const kind = pick("re-c-kind", "Consumer or business", [["consumer", "Consumer"], ["business", "Business"]]);
+    const tz = txt("re-c-tz", "Time zone (e.g. America/New_York)", "", 40);
     const add = el("button", "btn44 re-c-add", "Add contact");
-    add.addEventListener("click", () => save(t.lead_id, { contact: { name: name.value, role: role.value, phone: phone.value, email: email.value, mail: mail.value, source: src.value, dnc: dnc.value, dnc_checked: chk.value, consent: con.value } }));
-    [name, role, phone, email, mail, src, dnc, chk, con, add].forEach((x) => f.appendChild(x));
+    add.addEventListener("click", () => save(t.lead_id, { contact: { name: name.value, role: role.value, phone: phone.value, email: email.value, mail: mail.value, source: src.value, dnc: dnc.value, dnc_checked: chk.value, consent: con.value, consent_at: cAt.value, consent_how: cHow.value, kind: kind.value, tz: tz.value } }));
+    [name, role, phone, email, mail, src, dnc, chk, con, cAt, cHow, kind, tz, add].forEach((x) => f.appendChild(x));
     d.appendChild(f);
     return d;
   }
@@ -248,6 +274,39 @@
       box.appendChild(el("p", "meta", d.never));
     };
     box.load = () => api("/app/re/data").then(render).catch((e) => { box.textContent = `Couldn't load paid data: ${e.message}`; });
+    return box;
+  }
+
+  // ADR-199: the compliance gate panel: owner attestations, registry, rules, decision log
+  function gateSection() {
+    const box = el("div", "re-gate");
+    const render = (g) => {
+      box.textContent = "";
+      box.appendChild(el("h4", "", "Compliance gate (every outbound)"));
+      const ul = el("ul", "re-grules"); g.rules.forEach((r) => ul.appendChild(el("li", "meta", r))); box.appendChild(ul);
+      box.appendChild(el("p", "meta re-greg", g.registry.line));
+      const st = g.settings;
+      const row = el("div", "re-row re-gset");
+      const cb = (cls, label, on) => { const w = el("label", `meta ${cls}`); const i = document.createElement("input"); i.type = "checkbox"; i.checked = !!on; w.appendChild(i); w.appendChild(document.createTextNode(` ${label}`)); w.input = i; return w; };
+      const a2p = cb("re-g-a2p", "Texting number is 10DLC/A2P registered", st.a2p_registered);
+      const camp = txt("re-g-camp", "A2P campaign ID", st.a2p_campaign, 200);
+      const ws = cb("re-g-ws", "We wholesale (assign contracts): require the Act 52 disclosure", st.wholesaling);
+      const ai = cb("re-g-ai", "A lawyer reviewed AI-voice calls", st.ai_voice_lawyer_ok);
+      const note = txt("re-g-ainote", "Who reviewed it, when", st.ai_voice_note, 200);
+      const save = el("button", "btn44 ghost re-g-save", "Save (owner)");
+      save.addEventListener("click", async () => {
+        try { render(await api("/app/re/gate/settings", { method: "PUT", body: JSON.stringify({ a2p_registered: a2p.input.checked, a2p_campaign: camp.value, wholesaling: ws.input.checked, ai_voice_lawyer_ok: ai.input.checked, ai_voice_note: note.value }) })); window.toast44("Saved."); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+      });
+      [a2p, camp, ws, ai, note, save].forEach((x) => row.appendChild(x));
+      box.appendChild(row);
+      const d = el("details", "re-gdisc"); d.appendChild(el("summary", "", "Disclosure placeholders (have a lawyer verify)"));
+      Object.entries(g.disclosures).forEach(([k, v]) => d.appendChild(el("p", "meta", `${k.replace("_", " ")}: ${v}`)));
+      box.appendChild(d);
+      const lg = el("details", "re-glog"); lg.appendChild(el("summary", "", `Decision log (${g.log.length})`));
+      g.log.forEach((x) => lg.appendChild(el("p", "meta", `${x.at} · ${x.action.replace("re.", "")}${x.channel ? ` · ${x.channel}` : ""}${x.address ? ` · ${x.address}` : ""}${x.ok === true ? " · passed" : x.ok === false ? ` · blocked: ${(x.blocked_by || []).join("; ")}` : ""}`)));
+      box.appendChild(lg);
+    };
+    box.load = () => api("/app/re/gate").then(render).catch((e) => { box.textContent = `Couldn't load the gate: ${e.message}`; });
     return box;
   }
 
@@ -535,6 +594,8 @@
     c.appendChild(skip);
     const data = dataSection(() => (last ? last.leads : []));
     c.appendChild(data);
+    const gateBox = gateSection();
+    c.appendChild(gateBox);
     c.appendChild(outreachSection());
     c.appendChild(wholesaleSection());
     let guidesNode = null;
@@ -598,6 +659,7 @@
     load();
     skip.load();
     data.load();
+    gateBox.load();
     return c;
   };
 })();

@@ -229,6 +229,18 @@ def _clean_contact(raw: dict) -> dict:
         raise flip.Refused("phone: 10 digits")
     if c["email"] and "@" not in c["email"]:
         raise flip.Refused("email: that isn't an email address")
+    c["kind"] = raw.get("kind") if raw.get("kind") in ("consumer", "business") else "consumer"
+    tz = s("tz", 40)
+    if tz:
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+        try:
+            ZoneInfo(tz)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise flip.Refused("time zone: like America/New_York") from None
+    c["tz"] = tz
+    c["consent_how"] = s("consent_how", 200)
+    when = str(raw.get("consent_at") or "")
+    c["consent_at"] = re_hub.parse_date(when) if when else None
     c["dnc"] = raw.get("dnc") if raw.get("dnc") in DNC else "unknown"
     c["consent"] = raw.get("consent") if raw.get("consent") in CONSENT else "none"
     when = str(raw.get("dnc_checked") or "")

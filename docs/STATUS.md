@@ -44,6 +44,22 @@ Jackson works as a real estate team that buys houses. Every send or call still g
     - every other number stays "unknown" until the compliance scrub.
   - **Free fallback:** the manual public-record checklist.
   - **Screenshots:** `docs/console-shots/198-re-data/`.
+- **Compliance gate for every outbound (ADR-199)**
+  - **Where:** a panel in the Lead Hub, plus "Gate" buttons on each traced contact for letter, email, text, call and AI call. A blocked check says exactly why.
+  - **What it checks:**
+    - Global Stop;
+    - opt-outs (the internal suppression list);
+    - National and PA Do-Not-Call checked in the last 31 days;
+    - 8 a.m. to 9 p.m. in their time zone;
+    - texts: a written-consent record and your 10DLC/A2P attestation;
+    - email: CAN-SPAM postal address and unsubscribe link;
+    - scripts must say who is calling;
+    - the Act 52 placeholder when you wholesale;
+    - AI calls: consent plus a lawyer's review (the FCC treats AI voices as artificial voice).
+  - **Opt-outs:** "stop", "don't call", "remove me" or the Opt out button suppress that person on every channel at once, for good.
+  - **Registry:** the Do-Not-Call registry adapter is MOCK until you have registry access.
+  - **Log:** every decision is in the audit log, with no phone numbers or emails stored.
+  - **Screenshots:** `docs/console-shots/199-re-gate/`.
 
 ## Dec 8: the investor portal API (ADR-209)
 
