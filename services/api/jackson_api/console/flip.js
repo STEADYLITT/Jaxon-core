@@ -385,6 +385,69 @@
   }
 
   // ADR-189: Pennsylvania lead sources for Akeem (public only) and the paste-in lead inbox
+  // ADR-191: the seller funnel, drafts only: landing page, form, follow-ups, test plan
+  function funnelSection() {
+    const s = el("div", "fl-funnel");
+    s.appendChild(el("h4", "", "Seller-lead funnel (drafts)"));
+    const body = el("div", "fl-fn-body");
+    s.appendChild(body);
+    const render = (r) => {
+      body.textContent = "";
+      body.appendChild(el("p", "meta", `${r.note} ${r.draft}`));
+      const row = el("div", "pv-row");
+      const dl = el("button", "btn44 ghost fl-fn-dl", "Download landing page draft");
+      dl.addEventListener("click", () => window.flipDownload("/app/flip/funnel/landing.html", "we-buy-houses-landing-DRAFT.html"));
+      const fu = el("button", "btn44 ghost fl-fn-fu", "Follow-ups to Preview");
+      fu.addEventListener("click", async () => {
+        try {
+          const x = await api("/app/flip/funnel/followups", { method: "POST", body: "{}" });
+          window.toast44(x.added ? `${x.added} follow-up draft(s) in Preview. Jackson never sends them.` : "Already in Preview.");
+        } catch (e) { window.toast44(`Couldn't prepare: ${e.message}`, "err"); }
+      });
+      row.appendChild(dl); row.appendChild(fu); body.appendChild(row);
+      body.appendChild(el("p", "meta", `Lead form fields: ${r.form.map((f) => f.label.split(".")[0]).join(" · ")}`));
+      body.appendChild(el("p", "meta", r.rules_note));
+      const p = r.plan;
+      body.appendChild(el("p", "fl-label", "MARKETING TEST PLAN"));
+      const k = el("div", "kpi44");
+      [["Budget", $$(p.budget)], ["Round 1 tests", $$(p.round1)], ["Reserve", $$(p.reserve)], ["Max per contract", $$(p.max_cost_per_contract)]].forEach(([l, v]) => {
+        const x = el("div", "kpi"); x.appendChild(el("span", "v", v)); x.appendChild(el("span", "k", l)); k.appendChild(x);
+      });
+      body.appendChild(k);
+      const ul = el("ul", "fl-fn-rules");
+      p.rules.forEach((t) => ul.appendChild(el("li", "", t)));
+      body.appendChild(ul);
+      const inp = (cls, ph, v) => { const i = document.createElement("input"); i.type = "text"; i.inputMode = "decimal"; i.className = cls; i.placeholder = ph; i.setAttribute("aria-label", ph); i.value = v == null ? "" : String(v); return i; };
+      const bud = inp("fl-fn-budget", "Marketing budget ($)", p.budget);
+      const ppd = inp("fl-fn-profit", "Your profit per deal ($, estimate)", p.profit_per_deal);
+      const sv = el("button", "btn44 ghost fl-fn-save", "Save plan");
+      const r1 = el("div", "fl-lk-row"); [bud, ppd, sv].forEach((x) => r1.appendChild(x)); body.appendChild(r1);
+      const v = Object.fromEntries(r.verdicts.map((x) => [x.key, x]));
+      const fields = {};
+      body.appendChild(table(["Test", "Budget", "Spent", "Leads", "Appts", "Contracts", "Verdict"], p.tests.map((t) => {
+        const x = v[t.key];
+        fields[t.key] = ["leads", "appointments", "contracts"].map((f) => inp(`fl-fn-${f}`, `${t.key} ${f}`, x[f]));
+        const verdict = el("span", `fl-v fl-v-${x.verdict.replace(/ /g, "-")}`, x.verdict.toUpperCase());
+        verdict.title = x.why;
+        return [t.key, $$(t.budget), $$(x.spent), ...fields[t.key], verdict];
+      }), "fl-fn-tests"));
+      const dl2 = el("dl", "fl-fn-what");
+      p.tests.forEach((t) => { dl2.appendChild(el("dt", "", `${t.key}: ${t.what}`)); dl2.appendChild(el("dd", "meta", `${t.kill} ${t.scale}`)); });
+      body.appendChild(dl2);
+      body.appendChild(el("p", "meta", "Record spend on the marketing budget line with the test name (mail, ppc, social, d4d, calls); type leads, appointments and contracts here."));
+      sv.addEventListener("click", async () => {
+        const results = {};
+        Object.entries(fields).forEach(([key, [l, a, c2]]) => { results[key] = { leads: l.value, appointments: a.value, contracts: c2.value }; });
+        try {
+          const x = await api("/app/flip/funnel/plan", { method: "PUT", body: JSON.stringify({ budget: bud.value, profit_per_deal: ppd.value, results }) });
+          render({ ...r, plan: x.plan, verdicts: x.verdicts }); window.toast44("Plan saved. Nothing was spent or launched.");
+        } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+      });
+    };
+    s.reload = () => api("/app/flip/funnel").then(render).catch((e) => { body.textContent = `Couldn't load the funnel: ${e.message}`; });
+    return s;
+  }
+
   function sourcesSection(onAnalyze) {
     const s = el("div", "fl-sources");
     s.appendChild(el("h4", "", "Where Akeem finds deals (Pennsylvania, public sources)"));
@@ -505,11 +568,14 @@
     const srcs = sourcesSection((ld, src) => {
       editing = null; save.textContent = "Save deal"; out.textContent = "";
       f.load({ address: ld.address, asking_price: ld.price, source: src });
-      window.toast44("Address in the form. Add your own ARV and rehab estimates, then Run the numbers.");
+      window.toast44("Address in the form. Look it up or type your own ARV and rehab estimates, then Run the numbers.");
       c.scrollIntoView({ block: "start" });
     });
     c.appendChild(srcs);
     srcs.reload();
+    const fn = funnelSection();
+    c.appendChild(fn);
+    fn.reload();
 
     const reload = () => { bd.reload(); return loadDeals(); };
     const loadDeals = () => api("/app/flip/deals").then((r) => {

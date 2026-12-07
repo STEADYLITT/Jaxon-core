@@ -241,3 +241,56 @@ def drop_lead(tenant_id: uuid.UUID, lead_id: str, writer: TenantWriter, db: DB) 
         raise HTTPException(404, "no such lead") from None
     db.commit()
     return {"removed": lead_id}
+
+
+# --- ADR-191: the seller funnel, drafts only ---
+
+@router.get(P + "/funnel")
+def funnel(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    from . import flip_funnel as ff
+
+    p = ff.get_plan(db, tenant_id)
+    spend = flip.marketing(db, tenant_id)["spend"]
+    return {"plan": p, "verdicts": ff.verdicts(p, spend), "form": ff.FORM,
+            "followups": [{"kind": k, "n": n, "when": w, "body": b}
+                          for k, n, w, b in ff.FOLLOWUPS],
+            "rules_note": ff.RULES_NOTE, "draft": ff.DRAFT,
+            "note": "Drafts only. Nothing is published, sent, spent or launched."}
+
+
+@router.get(P + "/funnel/landing.html")
+def landing(tenant_id: uuid.UUID, member: TenantMember) -> Response:
+    """The landing page draft as a file to download. Not published anywhere."""
+    from . import flip_funnel as ff
+
+    return Response(ff.landing_html(), media_type="text/html; charset=utf-8",
+                    headers={"Content-Disposition":
+                             'attachment; filename="we-buy-houses-landing-DRAFT.html"',
+                             "X-Robots-Tag": "noindex, nofollow"})
+
+
+@router.post(P + "/funnel/followups")
+def followups(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """Put the follow-up texts and emails in Preview. Jackson never sends them."""
+    from . import flip_funnel as ff
+
+    out = ff.prepare_followups(db, tenant_id)
+    audit(db, tenant_id, writer.user_id, "flip.followups_prepared", "Tenant", tenant_id,
+          added=out["added"])
+    db.commit()
+    return out
+
+
+@router.put(P + "/funnel/plan")
+def funnel_plan(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    """Budget, profit per deal (his estimate) and each test's results, as he enters them."""
+    from . import flip_funnel as ff
+
+    try:
+        p = ff.set_plan(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise _refused(e) from None
+    audit(db, tenant_id, writer.user_id, "flip.marketing_plan_set", "Tenant", tenant_id)
+    out = {"plan": p, "verdicts": ff.verdicts(p, flip.marketing(db, tenant_id)["spend"])}
+    db.commit()
+    return out

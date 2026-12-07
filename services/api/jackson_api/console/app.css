@@ -979,3 +979,13 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #flip186 .fl-link { display: inline-block; margin-right: .6rem; font-size: .8rem; color: #8fd8ff; }
 #flip186 .fl-lead-text { min-height: 80px; margin-top: .3rem; }
 #flip186 .fl-lead-src { margin-top: .3rem; }
+
+/* ADR-191: seller funnel */
+#flip186 .fl-funnel { margin-top: 1rem; }
+#flip186 .fl-fn-tests input { width: 4.5rem; min-width: 0; }
+#flip186 .fl-fn-budget, #flip186 .fl-fn-profit { flex: 1 1 160px; min-width: 0; }
+#flip186 .fl-fn-what dt { font-weight: 600; margin-top: .4rem; overflow-wrap: anywhere; }
+#flip186 .fl-fn-what dd { margin: 0 0 .3rem; }
+#flip186 .fl-v-scale { color: #8ff0b0; font-weight: 700; }
+#flip186 .fl-v-kill { color: #ff8a8a; font-weight: 700; }
+#flip186 .fl-v-watch, #flip186 .fl-v-keep-testing { color: #ffd37a; }

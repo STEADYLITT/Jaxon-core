@@ -17,6 +17,12 @@ Research and drafts only: nothing is offered, sent, called, bought or charged. B
   - The fund shows made available, committed, deployed, available and returned to her. All are $0 until you enter them; her money is only counted after you record her yes.
   - A separate **marketing budget** line (e.g. the $50k): you enter the budget and record each spend after you pay it. Jackson never spends.
 - **Pennsylvania lead sources for Akeem (ADR-189)**: seven public sources, each with exact next steps, a caution and its source link: MLS saved searches, sheriff sales (Philadelphia/Bid4Assets, Allegheny), Tax Claim Bureau upset/judicial/repository lists, probate estate notices, code violations (OpenDataPhilly, WPRDC, Right-to-Know), driving for dollars, and licensed wholesalers (Act 52). "Mark done today" for each. A lead inbox takes pasted addresses or a CSV export, and "Analyze" puts one in the form for your own estimates.
+- **Seller-lead funnel (ADR-191)**, drafts only, on the same card:
+  - a "we buy houses" landing page draft to download: noindex, PA-careful wording, no false claims, with [BRACKETS] for what only you, Akeem or his broker can confirm;
+  - a lead form with an unchecked, optional text-consent box;
+  - 3 follow-up texts and 3 emails that go to Preview, which Jackson refuses to send;
+  - a $50k test plan: $10k across five small tests, $40k reserve, with kill and scale rules built from your profit per deal. Record spend with the test name and type in leads, appointments and contracts, and each test shows KEEP TESTING, KILL, WATCH or SCALE.
+  - Nothing is published, sent or spent.
 
 ## Dec 5 (overnight, running log)
 
