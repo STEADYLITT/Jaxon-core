@@ -1,7 +1,9 @@
 """ADR-207: the investor waterfall for Jackson's deal structure.
 
-The investor's LLC funds purchase + rehab + Jackson's finder/wholesale fee. The fee comes
-off the top at closing; the rest buys and rehabs the house. At the sale, after selling and
+The investor's LLC funds purchase + rehab + the Jackson sourcing service fee (ADR-212):
+what Steady's service company charges her for using Jackson to find and analyze a deal she
+buys herself. No contract is assigned or sold to her. The fee is a line item off the top;
+the rest buys and rehabs the house. At the sale, after selling and
 holding costs, she gets her money back plus a flat return % (per deal, editable); the team
 keeps the rest, plus the fee it already took. Steady and Akeem personally guarantee her
 payback, so the downside table shows what they would owe her out of pocket.
@@ -22,10 +24,16 @@ from .models import MemoryRecord
 EST = "Steady to set, estimate"
 PROJECTED = ("Projected from our own estimates, not a promise of any return. Costs, timing "
              "and the sale price can come in differently.")
-FEE_NOTE = ("Fee paid via licensed brokerage (Akeem's PA brokerage), then split to the "
-            "team's fee entity; the investor agrees to it in writing as a plain line item. "
-            "Small note [LAWYER-VERIFY]: a PA lawyer confirms the disclosure wording (PA "
-            "licensing, Act 52). Not legal advice.")
+FEE_NAME = "Jackson sourcing service fee"
+FEE_NOTE = ("Jackson sourcing service fee: what Steady's service company charges the investor "
+            "for using Jackson to find and analyze a deal she buys herself. No contract is "
+            "assigned or sold to her. A line item off the top, disclosed to her up front; "
+            "its size varies per deal (the schedule, editable).")
+LICENSING_NOTE = ("Licensing treatment of a per-deal sourcing fee depends on how it is "
+                  "structured; confirm with Akeem.")
+EARNED = {"analysis": "when Jackson delivers the deal analysis",
+          "approval": "when the investor approves the deal",
+          "closing": "at closing"}
 FINANCING_NOTE = ("Buyers using a mortgage often need 30-45 days from contract to closing on "
                   "their own, so a 60-day plan leaves little room. Check the plan against "
                   "Akeem's comps (days on market) and your contractor's real availability.")
@@ -288,7 +296,8 @@ def compute(w: dict) -> dict:
                 "pct_of_funded": round(fee / r["funds"] * 100, 1),
                 "pct_of_spread": round(fee / spread * 100, 1) if spread > 0 else None,
                 "schedule": {k: w[k] for k in FEE_DEFAULTS}, "schedule_label": EST,
-                "note": FEE_NOTE},
+                "name": FEE_NAME, "note": FEE_NOTE,
+                "licensing_note": LICENSING_NOTE},
         "return": {"pct": ret, "is": "your number" if w["return_pct"] is not None else
                    "tier default", "tier": tier, "usd": _r(r["return_usd"]),
                    "annualized_simple_pct": round(annual, 1),

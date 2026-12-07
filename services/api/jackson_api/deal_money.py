@@ -1,10 +1,14 @@
 """ADR-208: the money on each deal, after the waterfall (ADR-207).
 
-- Fee path: the finder fee is paid via Akeem's licensed PA brokerage, which pays the team's
-  fee entity (LLC 1) after any brokerage share.
-- Three-way split: the investor's payout, LLC 1 (fee entity), LLC 2 (rehab/sale entity),
-  and each LLC's Steady/Akeem ownership (editable, default 50/50). Fee splits are never
-  marked agreed unless Steady records it.
+- The fee (ADR-212) is the Jackson sourcing service fee: what Steady's service company (the
+  payee, an editable entity field) charges the investor for using Jackson to find and
+  analyze a deal she buys herself. It is not a sales commission and no contract is
+  assigned or sold to her. Steady sets when it is earned
+  (analysis delivered / investor approval / closing) and whether it is refunded if the deal
+  doesn't close.
+- Three-way split: the investor's payout, the service company (fee payee), LLC 2
+  (rehab/sale entity), and each one's Steady/Akeem ownership (editable, default 50/50).
+  Fee splits are never marked agreed unless Steady records it.
 - Deal ledger: every dollar in and out, one account per deal, running balance, CSV for
   the CPA. Only what Steady enters: nothing is invented or imported.
 - Tax set-aside: an ESTIMATE of what to put aside per person. Not tax advice. We set
@@ -27,29 +31,31 @@ from sqlalchemy import select
 from . import flip
 from .flip import Refused, _num
 from .models import MemoryRecord
+from .waterfall import EARNED, FEE_NAME, FEE_NOTE, LICENSING_NOTE
 
 MONEY_KEY = "flip:money:"
 LEDGER_KEY = "flip:ledger:"
 EST = "Steady to set, estimate"
-PATH_NOTE = ("Fee paid via licensed brokerage (Akeem's PA brokerage), then split to the "
-             "team's fee entity. Small note: have a PA lawyer confirm the disclosure wording.")
 TAX_NOT_ADVICE = ("ESTIMATE, not tax advice. We set money aside; we do not withhold. Your "
                   "CPA decides the real numbers (entity type, brackets, deductions, "
                   "estimated payments).")
 LEDGER_IN = {"investor_funding": "Investor funding", "sale_proceeds": "Sale proceeds",
              "refi_proceeds": "Refinance proceeds", "other_in": "Other money in"}
-LEDGER_OUT = {"fee_to_brokerage": "Finder fee to the brokerage", "purchase": "Purchase",
+LEDGER_OUT = {"sourcing_fee": "Jackson sourcing service fee (to the payee)",
+              "purchase": "Purchase",
               "closing": "Closing costs", "rehab_draw": "Rehab draw",
               "holding": "Holding (taxes, insurance, utilities)",
               "selling": "Selling costs", "investor_payout": "Payout to the investor",
-              "llc1_distribution": "Distribution to LLC 1 (fee entity)",
+              "llc1_distribution": "Distribution from the service company (fee payee)",
               "llc2_distribution": "Distribution to LLC 2 (rehab/sale entity)",
               "other_out": "Other money out"}
 MAX_ENTRIES = 500
 DEFAULTS = {
     "ownership": {"llc1": {"steady": 50.0, "akeem": 50.0},
                   "llc2": {"steady": 50.0, "akeem": 50.0}},
-    "brokerage_keep_pct": 0.0,
+    # ADR-212: the fee's terms. The payee is blank until Steady types his service company.
+    "fee": {"payee": "", "earned_when": "closing", "refund_if_no_close": True},
+    "investor_entity": "",  # blank: a generic [INVESTOR LLC] until Steady types it
     "split_agreed": False,
     "tax": {"federal_pct": 24.0, "se_pct": 15.3, "s_corp": False, "pa_pct": 3.07,
             "local_pct": 1.0, "local_rtt_pct": 1.0},
@@ -111,9 +117,17 @@ def save_settings(db, tenant_id, user_id, deal_id: str, raw: dict) -> dict:
         o = raw["ownership"] or {}
         cur["ownership"] = {k: _pct_pair(o.get(k) or cur["ownership"][k], k.upper())
                             for k in ("llc1", "llc2")}
-    if "brokerage_keep_pct" in raw:
-        cur["brokerage_keep_pct"] = _num(raw["brokerage_keep_pct"], "brokerage_keep_pct",
-                                         0, 100) or 0.0
+    fee = raw.get("fee") or {}
+    if "payee" in fee:
+        cur["fee"]["payee"] = " ".join(str(fee.get("payee") or "").split())[:120]
+    if "earned_when" in fee:
+        if fee["earned_when"] not in EARNED:
+            raise Refused("earned_when: " + ", ".join(EARNED))
+        cur["fee"]["earned_when"] = fee["earned_when"]
+    if "refund_if_no_close" in fee:
+        cur["fee"]["refund_if_no_close"] = fee["refund_if_no_close"] is True
+    if "investor_entity" in raw:
+        cur["investor_entity"] = " ".join(str(raw.get("investor_entity") or "").split())[:120]
     if "split_agreed" in raw:
         cur["split_agreed"] = raw["split_agreed"] is True  # only Steady's explicit yes
         cur["split_agreed_at"] = _now() if cur["split_agreed"] else None
@@ -144,24 +158,34 @@ def _r(x: float) -> int:
 
 
 def split(w: dict, st: dict) -> dict:
-    """Investor, LLC 1 (fee entity), LLC 2 (rehab/sale entity), then each person."""
+    """Investor, the service company (fee payee), LLC 2 (rehab/sale), then each person."""
     fee = w["fee"]["amount"]
-    broker = fee * st["brokerage_keep_pct"] / 100
-    llc1 = fee - broker
+    llc1 = fee  # the whole sourcing fee goes to the payee (the service company)
     llc2 = w["team_profit"] - fee  # the sale side after costs, without the fee
     people = {}
     for who in ("steady", "akeem"):
         a = llc1 * st["ownership"]["llc1"][who] / 100
         b = llc2 * st["ownership"]["llc2"][who] / 100
         people[who] = {"llc1": _r(a), "llc2": _r(b), "total": _r(a + b)}
-    return {"investor": w["investor_payout"], "fee": fee, "brokerage": _r(broker),
+    return {"investor": w["investor_payout"], "fee": fee, "fee_name": FEE_NAME,
+            "payee": st["fee"]["payee"], "terms": fee_terms(st),
             "llc1": _r(llc1), "llc2": _r(llc2), "people": people,
-            "ownership": st["ownership"], "brokerage_keep_pct": st["brokerage_keep_pct"],
+            "ownership": st["ownership"],
             "agreed": bool(st.get("split_agreed")), "agreed_at": st.get("split_agreed_at"),
             "agreed_words": ("Recorded as agreed by Steady" if st.get("split_agreed") else
                              "NOT AGREED: fee and profit splits are a proposal until Steady "
                              "records that everyone agreed."),
-            "path": PATH_NOTE, "projected": True}
+            "path": FEE_NOTE, "licensing_note": LICENSING_NOTE, "projected": True}
+
+
+def fee_terms(st: dict) -> str:
+    """When the fee is earned and what happens if the deal doesn't close, in words."""
+    f = st["fee"]
+    if f["earned_when"] == "closing":
+        return "Earned and paid at closing. If the deal does not close, no fee is owed."
+    return (f"Earned {EARNED[f['earned_when']]}. "
+            + ("Refunded in full if the deal does not close." if f["refund_if_no_close"] else
+               "Not refunded if the deal does not close."))
 
 
 def tax(sp: dict, w: dict, st: dict) -> dict:
@@ -340,12 +364,20 @@ def draws(w: dict, st: dict) -> list[dict]:
                                                if w["funds_required"] - i["purchase"]
                                                - i["rehab"] - w["fee"]["amount"] > 0 else ""),
             "amount": w["funds_required"] - i["rehab"] - w["fee"]["amount"]},
-           {"what": "At closing: finder fee, paid via the licensed brokerage",
+           {"what": f"{FEE_NAME} (off the top, {EARNED[st['fee']['earned_when']]})",
             "amount": w["fee"]["amount"]}]
     for n, p in enumerate(st["draws"], 1):
         out.append({"what": f"Rehab draw {n} ({p:g}%, against finished work)",
                     "amount": _r(i["rehab"] * p / 100)})
     return out
+
+
+def _no_close(st: dict) -> str:
+    f = st["fee"]
+    if f["earned_when"] == "closing":
+        return "no fee is owed (it is earned only at closing)."
+    return ("the fee is refunded in full." if f["refund_if_no_close"] else
+            "the fee is not refunded.")
 
 
 def _m(x) -> str:
@@ -358,12 +390,15 @@ def agreement_md(db, tenant_id, deal_id: str) -> str:
     w = deal["analysis"]["waterfall"]
     i, f, r = w["inputs"], w["fee"], w["return"]
     sp = v["split"]
+    st = v["settings"]
+    inv = st["investor_entity"] or "[INVESTOR LLC]"
+    payee = st["fee"]["payee"] or "[SERVICE COMPANY: Steady to fill]"
     lines = [
         f"# DRAFT investor agreement: {v['address']}", "",
         "**DRAFT, not for signature. Every bracket is for a Pennsylvania real estate lawyer "
         "to fill or rewrite [LAWYER-VERIFY]. Jackson does not send this.**", "",
-        "**Parties:** [INVESTOR NAME], through [INVESTOR LLC] (\"Investor\"); "
-        "[LLC 2 NAME] (\"Company\", the rehab/sale entity); [LLC 1 NAME] (the fee entity); "
+        f"**Parties:** {inv} (\"Investor\"); [LLC 2 NAME] (\"Company\", the rehab/sale "
+        f"entity); {payee} (\"Service Company\", which charges the sourcing service fee); "
         "Steady [LAST NAME] and Akeem [LAST NAME] as guarantors.", "",
         f"1. **Property.** {v['address']}. Investor's LLC is the buyer of record "
         "[LAWYER-VERIFY title and deed arrangement].",
@@ -371,11 +406,13 @@ def agreement_md(db, tenant_id, deal_id: str) -> str:
     ]
     lines += [f"   - {d['what']}: {_m(d['amount'])}" for d in v["draws"]]
     lines += [
-        f"3. **Finder fee.** {_m(f['amount'])}, a plain line item the Investor agrees to "
-        f"here. It is paid at closing via the licensed brokerage [BROKERAGE NAME, PA license "
-        f"#], which pays it to [LLC 1 NAME]"
-        + (f" after keeping {sp['brokerage_keep_pct']:g}%" if sp["brokerage_keep_pct"] else "")
-        + ". [LAWYER-VERIFY brokerage disclosure wording.]",
+        f"3. **{FEE_NAME}.** {_m(f['amount'])}, charged by {payee} for using Jackson to "
+        "find and analyze this deal, which the Investor buys herself. No purchase contract "
+        "is assigned or sold to the Investor. It is a line item off the top of the funding, "
+        "disclosed to the Investor here before anything is signed. "
+        f"**When earned:** {EARNED[st['fee']['earned_when']]}. "
+        f"**If the deal does not close:** {_no_close(st)} "
+        "(Its size varies per deal, from the fee schedule.)",
         f"4. **Return.** At the sale, Investor receives the {_m(w['funds_required'])} back "
         f"plus a flat {r['pct']:g}% ({_m(r['usd'])}), {_m(w['investor_payout'])} in total, "
         "from the sale proceeds after selling costs and before any distribution to the "
@@ -388,15 +425,16 @@ def agreement_md(db, tenant_id, deal_id: str) -> str:
         "[LAWYER-APPROVED GUARANTEE WORDING]",
         "7. **Rehab overruns** are paid by the Company, not from the Investor's funds beyond "
         "the agreed draws.",
-        "8. **Dual role disclosure.** Akeem [LAST NAME] is a Pennsylvania licensed real "
-        "estate [salesperson/broker] with [BROKERAGE NAME]. He is also an owner of [LLC 1 "
-        "NAME] and [LLC 2 NAME] and will receive part of the finder fee and of the "
-        "Company's profit on this deal. [LAWYER-VERIFY RELRA / Act 52 disclosure.]",
+        f"8. **Related parties.** {payee} and the Company are owned by Steady [and "
+        "Akeem], who also manage the rehab and guarantee the Investor's payback. They "
+        "receive the sourcing service fee and the Company's profit on this deal. "
+        "[LAWYER-VERIFY disclosure wording.]",
         "9. **Records.** The deal has its own bank account and ledger; the Investor may see "
         "it on request.",
         "10. **Not a security / no advice.** [LAWYER-VERIFY whether this arrangement needs "
         "securities treatment.] Numbers are projections from our estimates.", "",
         "Signed: ____________ (Investor)   ____________ (Company)   ____________ (Steady)   "
         "____________ (Akeem)   Date: ________", "",
-        f"_Split between the team: {sp['agreed_words']}_", ""]
+        f"_Split between the team: {sp['agreed_words']}_", "",
+        f"_Note for Steady: {LICENSING_NOTE}_", ""]
     return "\n".join(lines)

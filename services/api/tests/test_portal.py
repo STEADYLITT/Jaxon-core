@@ -69,7 +69,8 @@ def test_token_and_sharing(client, world, make_token, live):
     assert [d["id"] for d in ds] == [did]
     p = ds[0]["projected"]
     assert p["you_fund"] == 150_000 and p["fee"] == 10_000 and p["payout_at_sale"] == 172_500
-    assert p["fee_path"] == "Fee paid via licensed brokerage."
+    assert p["fee_name"] == "Jackson sourcing service fee" and "fee_path" not in p
+    assert "No contract is assigned or sold to you" in p["fee_what"]
     assert p["if_the_sale_is_lower"][0]["to_you"] > 0
     # her side only: nothing about the team, taxes, the ledger or the solver
     one = client.get(f"/portal/v1/deals/{did}", headers=H)

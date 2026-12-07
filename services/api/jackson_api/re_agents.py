@@ -227,8 +227,8 @@ def checklist(db, tenant_id) -> dict:
             item("form", "Put the seller form live with your company name and phone",
                  "Steady, on the Seller marketing panel", "$0 (a domain is about $12 a year "
                  "if you want your own)", funnel.get("form_on")),
-            item("budget", "Optional: enter a marketing budget or a % of finder fees so "
-                 "the small tests can ask for a yes (none is assumed)",
+            item("budget", "Optional: enter a marketing budget or a % of Jackson sourcing "
+                 "service fees so the small tests can ask for a yes (none is assumed)",
                  "Steady, on the Flip Deal Desk", "$0 until you enter one; spent only after "
                  "each yes",
                  None),
@@ -241,8 +241,9 @@ def checklist(db, tenant_id) -> dict:
             item("licensee", "Record the PA licensee (Akeem) before any packet goes to "
                  "buyers", "Steady, in the Wholesale section", "$0",
                  bool(re_wholesale.license_info(db, tenant_id).get("name"))),
-            item("related", "Lawyer sign-off on the related-party disclosure, the finder fee "
-                 "via brokerage, the right-to-assign wording and the investor agreement",
+            item("related", "Lawyer sign-off on the related-party disclosure, the "
+                 "sourcing service fee terms, the right-to-assign wording and the investor "
+                 "agreement",
                  "Steady's PA real-estate lawyer", "Rough: part of the lawyer review above",
                  None, note="LAWYER TO VERIFY"),
             item("portal", "Connect the investor portal (the separate Base44 app): a long "

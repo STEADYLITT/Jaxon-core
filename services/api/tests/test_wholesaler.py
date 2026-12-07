@@ -52,7 +52,9 @@ def test_assignment_fee_on_a_non_flat_deal(client, world, make_token):
     did = _deal(client, world, h, investor_terms="split", investor_split_pct=50,
                 assignment_fee=8_000, wf={})
     w = client.get(u(world, f"/deals/{did}/wholesale"), headers=h).json()
-    assert w["wholesaler"]["fee"] == 8_000 and w["wholesaler"]["fee_kind"] == "assignment fee"
+    assert w["wholesaler"]["fee"] == 8_000
+    assert w["wholesaler"]["fee_kind"] == "assignment fee (Akeem wholesales it to another buyer)"
+    assert any("goes through Akeem" in x and "Act 52" in x for x in w["flags"])
     assert client.post(u(world, "/deals"), headers=h, json={
         **DEAL, "property_type": "castle"}).status_code == 422
 
@@ -100,8 +102,9 @@ def test_related_party_and_act52_flags_and_the_split(client, world, make_token):
     assert any(x.startswith("Related party: the buyer is Investor LLC") and "$10,000" in x
                for x in f)
     assert any("RELATED-PARTY DISCLOSURE" in x and "[LAWYER-VERIFY]" in x for x in f)
-    assert any("Akeem holds a Pennsylvania real estate license" in x and "not legal advice"
-               in x for x in f)
+    assert "Licensing treatment of a per-deal sourcing fee depends on how it is structured; " \
+        "confirm with Akeem." in f
+    assert not any("Act 52" in x for x in f)  # the assignment note is for other buyers only
     assert "Fee split: NOT AGREED. Only Steady can record it (Money, on the deal)." in f
     client.put(u(world, f"/deals/{did}/money"), headers=h, json={"split_agreed": "yes"})
     f = client.get(u(world, f"/deals/{did}/wholesale"), headers=h).json()["flags"]
@@ -111,7 +114,7 @@ def test_related_party_and_act52_flags_and_the_split(client, world, make_token):
     assert "Fee split: agreed in writing." in f
     memo = client.get(u(world, f"/deals/{did}/memo.md"), headers=h).text
     assert "## Who receives the fee (related party)" in memo
-    assert "RELATED-PARTY DISCLOSURE" in memo and "Act 52" in memo
+    assert "RELATED-PARTY DISCLOSURE" in memo and "brokerage" not in memo.lower()
 
 
 def test_seller_wording_says_right_to_assign():

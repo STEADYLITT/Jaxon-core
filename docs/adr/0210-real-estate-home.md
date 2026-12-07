@@ -32,11 +32,11 @@ plan and the copy, though no such money exists yet.
   assumed)."
 
 **Fee-funded marketing (optional, default 0%):**
-- `PUT /app/flip/marketing {fee_pct}` (0–100) sets the share of each finder fee that
+- `PUT /app/flip/marketing {fee_pct}` (0–100) sets the share of each Jackson sourcing service fee that
   goes to marketing.
 - The share is counted only for deals under contract or later, from the waterfall fee
   (ADR-207). It is an estimate until the fee is paid at closing.
-- The tracker shows: Budget, From finder fees, Spent, Left.
+- The tracker shows: Budget, From Jackson sourcing service fees, Spent, Left.
 
 ## Consequences
 - STU and the other ventures are one scroll down, unchanged.

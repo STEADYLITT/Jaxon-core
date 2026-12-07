@@ -84,7 +84,7 @@ def brief(db, tenant_id, today: date | None = None) -> dict:
         nxt.append("When the investor's $250k arrives, type it once in the Deal Desk fund.")
     if not b["marketing"]["entered"]:
         nxt.append("Marketing is $0 until you enter a budget: use the free lead sources "
-                   "first, or set a % of each finder fee to fund it.")
+                   "first, or set a % of each Jackson sourcing service fee to fund it.")
     if not lic["licensed"]:
         nxt.append("Wholesale packets stay INTERNAL ONLY until you record the PA licensee "
                    "(Act 52).")

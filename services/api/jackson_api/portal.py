@@ -21,7 +21,7 @@ from datetime import UTC, date, datetime
 
 from sqlalchemy import select
 
-from . import deal_money, flip
+from . import deal_money, flip, waterfall
 from .flip import Refused, _num
 from .models import MemoryRecord
 
@@ -79,7 +79,11 @@ def _her_view(d: dict) -> dict:
             "you_fund": w["funds_required"], "purchase": i["purchase"],
             "rehab": i["rehab"], "fee": f["amount"],
             "fee_pct_of_your_money": f["pct_of_funded"],
-            "fee_path": "Fee paid via licensed brokerage.",
+            "fee_name": waterfall.FEE_NAME,
+            "fee_what": ("What our service company charges you for using Jackson to "
+                         "find and analyze this deal, which you buy yourself. No contract "
+                         "is assigned or sold to you. A line item off the top, shown to "
+                         "you before you decide."),
             "net_into_the_house": w["net_deployed"],
             "flat_return_pct": r["pct"], "flat_return_usd": r["usd"],
             "yearly_rate_simple_pct": r["annualized_simple_pct"],

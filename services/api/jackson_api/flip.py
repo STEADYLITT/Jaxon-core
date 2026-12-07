@@ -336,8 +336,9 @@ def _m(x) -> str:
 
 
 def flat_memo_md(deal: dict) -> str:
-    """ADR-207: the memo for our structure: she funds purchase + rehab + the finder fee,
-    gets her money back plus a flat return at the sale. Every number is projected."""
+    """ADR-207: the memo for our structure: she funds purchase + rehab + the Jackson
+    sourcing service fee, gets her money back plus a flat return at the sale. Every number
+    is projected."""
     d, a = deal["inputs"], deal["analysis"]
     w = a["waterfall"]
     i, f, r, c, t = w["inputs"], w["fee"], w["return"], w["costs"], w["timeline"]
@@ -346,7 +347,7 @@ def flat_memo_md(deal: dict) -> str:
         "_DRAFT for Steady to review and send himself. Jackson does not send it. All numbers "
         "are PROJECTED._", "",
         f"**The ask:** your yes or no on this deal. You fund **{_m(w['funds_required'])}** "
-        f"(purchase, rehab and the finder fee). At the sale you get your "
+        f"(purchase, rehab and the Jackson sourcing service fee). At the sale you get your "
         f"{_m(w['funds_required'])} back plus a flat **{r['pct']:g}%** "
         f"({_m(r['usd'])}): **{_m(w['investor_payout'])} projected**, in about "
         f"{i['days']:g} days.", "",
@@ -358,7 +359,7 @@ def flat_memo_md(deal: dict) -> str:
     if c["paid_by"] == "investor":
         lines.append(f"| Holding costs, funded up front | {_m(c['holding'])} |")
     lines += [
-        f"| Finder/wholesale fee (paid at closing via licensed brokerage, off the top) | "
+        f"| Jackson sourcing service fee (off the top, disclosed up front) | "
         f"{_m(f['amount'])} ({f['pct_of_funded']}% of your money in"
         + (f"; {f['pct_of_spread']}% of the projected spread" if f["pct_of_spread"] is not None
            else "") + ") |",
@@ -403,12 +404,13 @@ def flat_memo_md(deal: dict) -> str:
     lines += [f"- {x}" for x in STANDARD_RISKS]
     from . import wholesaler  # ADR-211: the buyer is a related party
 
-    lines += ["", "## The fee", "", "Fee paid via licensed brokerage.", "",
-              f"_{f['note']}_", "",
+    lines += ["", "## The fee", "", f"{f['note']}", "",
+              "When it is earned and whether it is refunded if the deal doesn't close are "
+              "written in the agreement draft.", "",
               "## Who receives the fee (related party)", "",
-              f"- Fee: {_m(f['amount'])}, received by Jackson, the wholesale company owned "
-              "by Steady and Akeem, who also manage the rehab.",
-              f"- {wholesaler.RELATED}", f"- {wholesaler.ACT52}", "",
+              f"- Fee: {_m(f['amount'])}, received by Steady's service company (the payee on "
+              "the deal's Money panel). Steady and Akeem also manage the rehab.",
+              f"- {wholesaler.RELATED}", "",
               "## Personal guarantee", "", f"**{GUARANTEE_PLACEHOLDER}**", "",
               f"_{GUARANTEE_NOTE}_", "", "## Your decision", "",
               "- [ ] Yes, go ahead (I agree to the fee above in writing)", "- [ ] No, pass", "",
@@ -605,7 +607,7 @@ def board(db, tenant_id) -> dict:
                      f"${_r(returned):,} returned to her." +
                      (" Over-committed: more than she made available." if over else "")),
             "rule": "Only what you enter. Committed: the amount she said yes to on a deal, "
-                    "including the finder fee (purchase + rehab + fee). "
+                    "including the Jackson sourcing service fee (purchase + rehab + fee). "
                     "Deployed: what actually went into the deal. Returned: what has been "
                     "paid back to her. Sold and passed deals stop counting against "
                     "available."}
@@ -639,8 +641,8 @@ def marketing(db, tenant_id) -> dict:
     budget = v.get("budget")
     spend = v.get("spend") or []
     spent = sum(x["amount"] for x in spend)
-    # ADR-210: no assumed funding. Optional: a % of each finder fee once the deal is under
-    # contract (the fee is earned at closing), default 0.
+    # ADR-210: no assumed funding. Optional: a % of each Jackson sourcing service fee once
+    # the deal is under contract, default 0.
     fee_pct = v.get("fee_pct") or 0
     from_fees = 0.0
     if fee_pct:
@@ -656,8 +658,9 @@ def marketing(db, tenant_id) -> dict:
             "line": ("$0 until you enter a marketing budget (none is assumed)."
                      if budget is None and not from_fees else
                      f"${_r(spent):,} spent of ${_r(total):,}"
-                     + (f" (incl. ${_r(from_fees):,} from {fee_pct:g}% of finder fees)"
-                        if from_fees else "") + f"; ${_r(total - spent):,} left."),
+                     + (f" (incl. ${_r(from_fees):,} from {fee_pct:g}% of Jackson "
+                        "sourcing service fees)" if from_fees else "")
+                     + f"; ${_r(total - spent):,} left."),
             "rule": "A separate line from her deal money. Spend is what you record after "
                     "you've paid it; Jackson never spends or launches anything."}
 

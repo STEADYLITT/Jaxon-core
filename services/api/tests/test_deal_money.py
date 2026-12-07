@@ -1,4 +1,4 @@
-"""ADR-208: the money on each deal: fee via the licensed brokerage, three-way split with
+"""ADR-208/212: the money on each deal: the Jackson sourcing service fee, three-way split with
 editable ownership, the per-deal ledger + CSV, the tax set-aside ESTIMATE, refi-hold and
 the investor agreement DRAFT. Fixture numbers only: no real investor data."""
 
@@ -29,19 +29,20 @@ def test_split_fee_path_and_ownership(client, world, make_token):
     m = client.get(u(world, f"/deals/{did}/money"), headers=h).json()
     s = m["split"]
     # team after costs 61,600 = 10,000 fee (LLC 1) + 51,600 sale side (LLC 2)
-    assert s["investor"] == 172_500 and s["fee"] == 10_000 and s["brokerage"] == 0
+    assert s["investor"] == 172_500 and s["fee"] == 10_000 and "brokerage" not in s
     assert s["llc1"] == 10_000 and s["llc2"] == 51_600
     assert s["people"]["steady"] == {"llc1": 5_000, "llc2": 25_800, "total": 30_800}
     assert s["people"]["akeem"]["total"] == 30_800
     assert not s["agreed"] and s["agreed_words"].startswith("NOT AGREED")
-    assert s["path"].startswith("Fee paid via licensed brokerage")
-    # Steady edits ownership and the brokerage share; splits stay unagreed until he says
+    assert s["path"].startswith("Jackson sourcing service fee:")
+    assert "brokerage" not in str(m).lower()
+    # Steady edits ownership; splits stay unagreed until he says
     m = client.put(u(world, f"/deals/{did}/money"), headers=h, json={
         "ownership": {"llc1": {"steady": 60, "akeem": 40}, "llc2": {"steady": 50,
-                                                                    "akeem": 50}},
-        "brokerage_keep_pct": 10}).json()["split"]
-    assert m["brokerage"] == 1_000 and m["llc1"] == 9_000
-    assert m["people"]["steady"]["llc1"] == 5_400 and m["people"]["akeem"]["llc1"] == 3_600
+                                                                    "akeem": 50}}}).json()[
+        "split"]
+    assert m["llc1"] == 10_000
+    assert m["people"]["steady"]["llc1"] == 6_000 and m["people"]["akeem"]["llc1"] == 4_000
     assert not m["agreed"]
     assert client.put(u(world, f"/deals/{did}/money"), headers=h, json={
         "ownership": {"llc1": {"steady": 60, "akeem": 30}}}).status_code == 422
@@ -55,12 +56,13 @@ def test_split_fee_path_and_ownership(client, world, make_token):
                       json={"split_agreed": True}).status_code == 403
 
 
-def test_memo_says_paid_via_brokerage(client, world, make_token):
+def test_memo_names_the_sourcing_fee(client, world, make_token):
     h = auth(make_token, world.alice)
     did = _deal(client, world, h)
     md = client.get(u(world, f"/deals/{did}/memo.md"), headers=h).text
-    assert "Fee paid via licensed brokerage." in md
-    assert "paid at closing via licensed brokerage" in md
+    assert "Jackson sourcing service fee (off the top, disclosed up front)" in md
+    assert "No contract is assigned or sold to her" in md
+    assert "brokerage" not in md.lower() and "finder" not in md.lower()
 
 
 def test_tax_set_aside_is_an_estimate(client, world, make_token):
@@ -102,7 +104,7 @@ def test_ledger_running_balance_and_csv(client, world, make_token):
     did = _deal(client, world, h)
     today = datetime.now(UTC).date()
     for d, k, a in ((today - timedelta(days=9), "investor_funding", 150_000),
-                    (today - timedelta(days=8), "fee_to_brokerage", 10_000),
+                    (today - timedelta(days=8), "sourcing_fee", 10_000),
                     (today - timedelta(days=8), "purchase", 100_000),
                     (today - timedelta(days=2), "rehab_draw", 16_000)):
         r = client.post(u(world, f"/deals/{did}/ledger"), headers=h,
@@ -137,11 +139,14 @@ def test_agreement_draft(client, world, make_token):
     did = _deal(client, world, h)
     md = client.get(u(world, f"/deals/{did}/agreement.md"), headers=h).text
     for s in ("# DRAFT investor agreement", "not for signature", "$150,000",
-              "Rehab draw 1 (40%", "$16,000", "Finder fee.** $10,000",
-              "via the licensed brokerage", "flat 15%", "$172,500", "Target 60 days",
-              "Low sale", "Dual role disclosure", "Akeem", "[LAWYER-VERIFY",
-              "NOT AGREED"):
+              "Rehab draw 1 (40%", "$16,000", "Jackson sourcing service fee.** $10,000",
+              "[SERVICE COMPANY: Steady to fill]", "[INVESTOR LLC]",
+              "No purchase contract is assigned or sold", "**When earned:** at closing",
+              "no fee is owed", "flat 15%", "$172,500", "Target 60 days",
+              "Low sale", "Related parties", "Akeem", "[LAWYER-VERIFY",
+              "NOT AGREED", "confirm with Akeem"):
         assert s in md, s
+    assert "brokerage" not in md.lower() and "finder" not in md.lower()
     split = client.post(u(world, "/deals"), headers=h, json={
         **DEAL, "investor_terms": "split", "investor_split_pct": 50}).json()["id"]
     assert client.get(u(world, f"/deals/{split}/agreement.md"),
@@ -166,7 +171,7 @@ def test_money_on_home(client, world, make_token, where):
         assert "NOT AGREED" in page.inner_text("#flip186 .fl-money")
         assert page.locator("#flip186 .fl-ledger tr").count() == 2
         page.fill("#flip186 .fl-l-amount", "10000")
-        page.select_option("#flip186 .fl-l-kind", "fee_to_brokerage")
+        page.select_option("#flip186 .fl-l-kind", "sourcing_fee")
         page.click("#flip186 .fl-l-add")
         page.wait_for_selector("#flip186 .fl-ledger tr:nth-child(3)")
         assert "$140,000" in page.inner_text("#flip186 .fl-ledger")

@@ -16,7 +16,7 @@ Instant follow-up, inside the rules:
   (consent, A2P, quiet hours) and waits in Approvals like every other text (ADR-201).
 
 The marketing plan (ADR-191) in small tests, money only through Approvals. No budget is
-assumed (ADR-210): it is $0 until Steady types one or sets a % of finder fees.
+assumed (ADR-210): it is $0 until Steady types one or sets a % of Jackson sourcing service fees.
 - Ask to spend: a test name, an amount and what it buys. Refused when the test's verdict
   is "kill", when it is over the test's round-1 budget (or 25% of the reserve for a test
   that earned "scale"), or over what is left of the marketing line.
@@ -244,8 +244,8 @@ def _limits(db, tenant_id, test: str, amount: float) -> None:
     if not any(x["key"] == test for x in p["tests"]):
         raise flip.Refused("test: " + ", ".join(x["key"] for x in p["tests"]))
     if not mk["entered"] and not mk.get("from_fees"):
-        raise flip.Refused("marketing is $0: enter a budget or a % of finder fees first "
-                           "(Flip Deal Desk, marketing line)")
+        raise flip.Refused("marketing is $0: enter a budget or a % of Jackson sourcing "
+                           "service fees first (Flip Deal Desk, marketing line)")
     if not p["budget"] and mk.get("total"):  # ADR-210: sized to the money there is
         p = {**p, **flip_funnel.plan(mk["total"], p["profit_per_deal"])}
     t = next(x for x in p["tests"] if x["key"] == test)  # limits from the sized plan

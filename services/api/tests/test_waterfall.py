@@ -36,7 +36,9 @@ def test_steadys_fixture_exactly():
     assert any("Holding costs" in x for x in w["warnings"])  # not entered: says so
     assert w["fee"]["pct_of_funded"] == 6.7 and w["fee"]["pct_of_spread"] == 10.0
     assert w["fee"]["suggested"]["fee"] == 10_000  # 10% of the $100k spread
-    assert "[LAWYER-VERIFY]" in w["fee"]["note"] and "Act 52" in w["fee"]["note"]
+    assert w["fee"]["name"] == "Jackson sourcing service fee"
+    assert "No contract is assigned or sold to her" in w["fee"]["note"]
+    assert w["fee"]["licensing_note"].endswith("confirm with Akeem.")
     assert w["breakeven"]["her_payback"] == round((172_500 + 1_500) / 0.94)
     assert w["breakeven"]["team_zero"] == round((162_500 + 1_500) / 0.94)
     assert w["projected"].startswith("Projected")
@@ -176,7 +178,7 @@ def test_deal_desk_flat_terms_memo_and_fund(client, world, make_token):
     assert a["investor"]["capital"] == 150_000 and a["investor"]["profit"] == 22_500
     assert a["team_profit"] == a["waterfall"]["team_profit"] == a["profit"]
     md = client.get(u(world, f"/deals/{d['id']}/memo.md"), headers=h).text
-    for s in ("You fund **$150,000**", "$172,500 projected", "Finder/wholesale fee",
+    for s in ("You fund **$150,000**", "$172,500 projected", "Jackson sourcing service fee",
               "6.7% of your money in", "91.2%", "Sale price where you are paid in full",
               "| -15% |", "FITS 60 DAYS", "30-45 days", "[LAWYER-VERIFY]",
               "PROJECTED", "personally guarantee", "agree to the fee above in writing"):
@@ -186,7 +188,7 @@ def test_deal_desk_flat_terms_memo_and_fund(client, world, make_token):
     b = client.get(u(world, "/board"), headers=h).json()
     card = next(c for col in b["columns"] for c in col["deals"] if c["id"] == d["id"])
     assert card["funds_required"] == 150_000 and card["fee"] == 10_000
-    assert "including the finder fee" in b["fund"]["rule"]
+    assert "including the Jackson sourcing service fee" in b["fund"]["rule"]
     client.put(u(world, "/fund"), headers=h, json={"total": 250_000})
     client.put(u(world, f"/deals/{d['id']}/stage"), headers=h,
                json={"decision": "yes", "committed": 150_000})

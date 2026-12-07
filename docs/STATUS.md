@@ -1,19 +1,36 @@
 # Jackson OS: status
 
-_Last updated: 8 December 2026: Real Estate is Home (ADR-210). Earlier: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
+_Last updated: 8 December 2026: the fee is the Jackson sourcing service fee (ADR-212). Real Estate is Home (ADR-210). Earlier: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
 
-## Dec 8: Jackson is the wholesaler, your investor LLC is buyer #1 (ADR-211)
+## Dec 8: the fee is the Jackson sourcing service fee (ADR-212)
+
+**What changed:** the fee on our structure is now named the **Jackson sourcing service fee** everywhere: the Deal Desk, the memo, the Money panel, the agreement draft, the portal and the checklist.
+- **What it is:** what your service company charges the investor for using Jackson to find and analyze deals she buys herself. No contract is assigned or sold to her. It is not a brokerage commission and nothing about it goes through Akeem's brokerage. "Paid via licensed brokerage" is gone, and so are the "brokerage keeps %" box and the "fee to the brokerage" ledger line.
+- **Still a line item off the top**, shown to her up front. Its size varies per deal: the schedule (10% of the spread, $5k floor, $20k cap) or your own number on the deal.
+- **You fill these on each deal's Money panel:**
+  - **Fee payee:** your service company. It is blank until you type it, for example Steady Ventures LLC or P&A Enterprise.
+  - **Investor entity:** as it appears on the agreement. Blank shows [INVESTOR LLC], and no real name is built in.
+  - **Fee earned when:** on analysis delivered, on investor approval, or on closing (the default).
+  - **Refund if the deal doesn't close:** on by default.
+
+  All of it shows in the agreement draft.
+- **One small note, not a gate:** "Licensing treatment of a per-deal sourcing fee depends on how it is structured; confirm with Akeem."
+- **Wholesaling a find to another buyer** (assigning the contract) is a separate flow that goes through Akeem. The Act 52 note now shows only on those deals.
+
+Nothing was sent, posted or charged.
+
+## Dec 8: Jackson finds the deals, your investor LLC is buyer #1 (ADR-211)
 
 **What it does:** press **Wholesale** on any deal in the Deal Desk:
 - **Two price views side by side.**
-  - **Wholesaler:** contract price to the seller, the fee and the spread (ARV − contract − rehab), with the fee as a % of the spread.
+  - **Jackson:** contract price to the seller, the fee and the spread (ARV − contract − rehab), with the fee as a % of the spread.
   - **Buyer:** all-in cost including the fee, ARV, rehab, profit, ROI and her return %.
 - **THIN FLIP** shows when the fee eats too much of the spread (over 25%) or leaves the buyer too little.
 - **Your BUY BOX** (on the Deal Desk): counties, price and ARV ranges, most rehab, least ROI, property types. Each deal shows whether it fits, what misses and what isn't known.
-- **Other buyers:** if a deal misses your box, it lists the other cash buyers on your list who fit, so it can be assigned to them. Your fund is never the limit.
+- **Other buyers:** if a deal misses your box, it lists the other cash buyers on your list who fit, so it can go to them (through Akeem). Your fund is never the limit.
 - **Flags on every deal and in the memo:**
-  - **Related party:** the fee, who receives it (Jackson, owned by you and Akeem) and a related-party disclosure line for your lawyer.
-  - **Licensing:** Akeem holds a PA license and Act 52 may apply. This is for your lawyer, not legal advice.
+  - **Related party:** the fee, who receives it (your service company, ADR-212) and a related-party disclosure line for your lawyer.
+  - **Licensing:** a small note to confirm with Akeem (ADR-212). On deals Akeem wholesales to another buyer: Act 52 applies.
   - **Fee split:** shows NOT AGREED until you record it.
 - **Every seller draft now says we contract with the right to assign:** letters, texts, call scripts, postcards, the email and the seller page. Each has a bracket for your lawyer.
 - **The pipeline board adds the wholesaler's stages:** lead → analyzed → skip traced → contacted → seller conversation → offer → under contract → assigned/closed to a buyer → rehab → sold. You can now log "Assigned / closed to a buyer".
@@ -26,7 +43,7 @@ Nothing was sent, offered, assigned or charged.
 - **Home opens on REAL ESTATE:** property intake, the morning brief, the Flip Deal Desk and the Lead Hub come first. STU and the other businesses follow under **OTHER BUSINESSES**.
 - **The City is hidden by default.** Nothing was deleted: tick **Show City views** in the Views card at the bottom of Home and the City links come back. `/city` still opens.
 - **Marketing is $0 until you type a budget.** No $50k is assumed anywhere: not in the brief, the funnel plan, the tracker or the memo. With $0, the plan says start with the free sources (Lead Hub lists, driving for dollars, the funnel page).
-- **Optional: fund marketing from finder fees.** Type a % in the marketing tracker (default 0). Once a deal is under contract or later, that % of its fee shows as marketing money. It is an estimate until the fee is actually paid at closing.
+- **Optional: fund marketing from Jackson sourcing service fees.** Type a % in the marketing tracker (default 0). Once a deal is under contract or later, that % of its fee shows as marketing money. It is an estimate until the fee is actually paid at closing.
 
 Nothing was sent, posted or charged.
 
@@ -105,7 +122,7 @@ Jackson works as a real estate team that buys houses. Every send or call still g
   - **Where:** "Seller marketing" in the Lead Hub.
   - **The form:** off until you (the owner) turn it on with your company and phone. Then the landing page is live at a long private link, and its form really works. Each seller who fills it in becomes a Lead Hub lead ("Seller form") with their consent record: whether they ticked the text box, when and how.
   - **Instant follow-up:** the first text (only if they ticked the box) and email go into Preview at once, filled in. Tick "Queue the first text at once" and Jackson also asks to send it; it still needs texts on, the gate (DNC check, consent, A2P, 8 a.m.-9 p.m.) and your yes.
-  - **Small tests from the money you enter (none is assumed; $0 until you type a budget or a % of finder fees):** for each test (mail, Google search ads, Facebook/Instagram, driving for dollars, opted-in calls), "Ask for a yes" with an amount and what it buys. Refused over the test's round-1 budget, over what's left, or once a test hits its kill rule. Each ask waits in Approvals. Jackson buys nothing: you pay, then "Record what I paid", up to what you approved.
+  - **Small tests from the money you enter (none is assumed; $0 until you type a budget or a % of Jackson sourcing service fees):** for each test (mail, Google search ads, Facebook/Instagram, driving for dollars, opted-in calls), "Ask for a yes" with an amount and what it buys. Refused over the test's round-1 budget, over what's left, or once a test hits its kill rule. Each ask waits in Approvals. Jackson buys nothing: you pay, then "Record what I paid", up to what you approved.
   - **Screenshots:** `docs/console-shots/203-re-funnel/`.
 - **Real Estate outcomes dashboard (ADR-204)**
   - **Where:** "REAL ESTATE OUTCOMES" on Home, under the pipeline.
@@ -120,27 +137,27 @@ Jackson works as a real estate team that buys houses. Every send or call still g
 
 ## Dec 8: the investor portal API (ADR-209)
 
-**What it does:** the investor's Base44 portal can now read the deals you choose to **Share with portal**. She sees only her side: what she funds, the fee (paid via licensed brokerage), her flat return, her payout, the timeline and the downside table. She can answer yes or no and report money she sent. Her report waits in the Deal Desk under **Investor portal** until you check the bank and press "It's in the bank"; only then does it hit the ledger.
+**What it does:** the investor's Base44 portal can now read the deals you choose to **Share with portal**. She sees only her side: what she funds, the Jackson sourcing service fee (what it is, shown up front), her flat return, her payout, the timeline and the downside table. She can answer yes or no and report money she sent. Her report waits in the Deal Desk under **Investor portal** until you check the bank and press "It's in the bank"; only then does it hit the ledger.
 
 **MOCK until you set two Railway variables (names only):** `INVESTOR_PORTAL_TOKEN` (a long random string; give the same one to the Base44 app) and `INVESTOR_PORTAL_TENANT_ID` (your workspace id).
 
 ## Dec 8: the money on each deal (ADR-208)
 
 **What it does:** press **Money** on a deal in the Deal Desk:
-- **Split:** her payout, LLC 1 (the fee, paid via Akeem's brokerage), LLC 2 (the sale side), and what Steady and Akeem each get. Ownership is 50/50 until you change it, and the split shows NOT AGREED until you tick that everyone agreed.
+- **Split:** her payout, your service company (the fee payee, ADR-212), LLC 2 (the sale side), and what Steady and Akeem each get. Ownership is 50/50 until you change it, and the split shows NOT AGREED until you tick that everyone agreed.
 - **Tax set-aside** per person: an estimate, not tax advice.
 - **Refi-hold:** keep the house and refinance instead of selling.
 - **Ledger:** one account per deal with a running balance and a CSV for your CPA.
 - **Investor agreement DRAFT** for your lawyer.
 
-On your example: LLC 1 $10,000, LLC 2 $51,600 after selling costs, $30,800 each.
+On your example: the service company $10,000, LLC 2 $51,600 after selling costs, $30,800 each.
 
 **Still yours to fill:** the lender's rate, rent and taxes for the refi; your real tax brackets (the 24% is a placeholder); every bracket in the agreement.
 
 ## Dec 8: the investor waterfall (ADR-207)
 
 **What it does:** the Flip Deal Desk now defaults to **our structure**:
-- She funds purchase + rehab + the finder fee. The fee comes off the top at closing.
+- She funds purchase + rehab + the Jackson sourcing service fee. The fee comes off the top.
 - At the sale, she gets her money back plus a flat return %.
 
 Your example matches exactly: $150,000 funded, $140,000 buys and rehabs, a $172,500 payout to her, and $77,500 to the team before selling/holding costs. Each deal shows:
@@ -180,7 +197,7 @@ Set your own defaults under "Fee schedule and return tiers". The memo lists ever
 - Every legal line (Act 52 disclosures, opt-out, TCPA, the memo's guarantee) is a [BRACKET] marked **have a lawyer verify**. Wholesale packets are INTERNAL ONLY until you record a PA licensee.
 
 **Your first three steps this morning:**
-1. When the money lands, type it in the Deal Desk fund. Marketing stays $0 until you type a budget (or a % of finder fees).
+1. When the money lands, type it in the Deal Desk fund. Marketing stays $0 until you type a budget (or a % of Jackson sourcing service fees).
 2. Paste a list into the Lead Hub: this week's sheriff-sale list for your county, or Akeem's MLS export.
 3. Type ARV and rehab on the top lead, or press "Find public comps" for Philadelphia leads.
 

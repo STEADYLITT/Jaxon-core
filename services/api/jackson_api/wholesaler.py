@@ -1,17 +1,19 @@
-"""ADR-211: Jackson is the WHOLESALER; Steady's investor LLC is the end buyer (buyer #1).
+"""ADR-211/212: Jackson finds and analyzes the deals; Steady's investor LLC (buyer #1) buys
+them herself and pays the Jackson sourcing service fee. No contract is assigned or sold to
+her. Wholesaling a find to another buyer is a separate flow that goes through Akeem.
 
 For every deal on the Flip Deal Desk:
-- two price views: the wholesaler's (contract price to the seller, assignment or finder fee,
-  spread) and the buyer's/flipper's (all-in cost including the fee, ARV, rehab, profit,
-  ROI, the investor's return %);
+- two price views: Jackson's (contract price to the seller, the fee: the Jackson sourcing
+  service fee, or an assignment fee when Akeem wholesales it to another buyer; the spread)
+  and the buyer's (all-in cost including the fee, ARV, rehab, profit, ROI, her return %);
 - a thin-flip flag when the fee leaves the buyer too little;
 - the BUY BOX: Steady's own criteria for buyer #1, editable, and the deal checked against
   it; other cash buyers on the buyers list (ADR-195) are matched too, so a deal Steady passes
-  on can still be assigned and the fund is never the limit;
-- conflict and disclosure flags: when the buyer is a related party (Steady, Akeem or the
-  investor LLC), the fee, who receives it, and a related-party disclosure line marked
-  LAWYER-VERIFY; Akeem holds a PA license and Act 52 may apply (a lawyer-verify note, not
-  legal advice). A fee split is never shown as agreed unless Steady recorded it (ADR-208).
+  on can still go to another buyer (through Akeem) and the fund is never the limit;
+- conflict and disclosure flags: the buyer is a related party, the fee, who receives it
+  (Steady's service company), a related-party disclosure line marked LAWYER-VERIFY, and a
+  small licensing note (not a gate). A fee split is never shown as agreed unless Steady
+  recorded it (ADR-208).
 
 Rule Zero: every number is the deal's own estimate. Nothing is sent, offered or assigned.
 """
@@ -41,13 +43,16 @@ STAGES = [  # ADR-211: the wholesaler's pipeline, in order
     ("offer", "Offer"), ("contract", "Under contract (right to assign)"),
     ("assigned", "Assigned / closed to a buyer"), ("rehab", "Rehab"), ("sold", "Sold"),
 ]
-RELATED = (f"[RELATED-PARTY DISCLOSURE: the buyer (the investor LLC) pays this fee to "
-           f"Jackson, the wholesale company owned by Steady and Akeem, who also manage the "
-           f"rehab and guarantee her payback. She agrees to the fee in writing before "
-           f"closing. {LAWYER}]")
-ACT52 = (f"Akeem holds a Pennsylvania real estate license, and PA licensing and disclosure "
-         f"rules (Act 52 of 2024) may apply to wholesaling and to finder fees. A note for "
-         f"your lawyer, not legal advice. {LAWYER}")
+RELATED = (f"[RELATED-PARTY DISCLOSURE: the buyer (the investor LLC) pays the Jackson "
+           f"sourcing service fee to Steady's service company; Steady and Akeem also manage "
+           f"the rehab and guarantee her payback. She sees the fee in writing up front, "
+           f"before she decides. No contract is assigned or sold to her. {LAWYER}]")
+LICENSING = ("Licensing treatment of a per-deal sourcing fee depends on how it is "
+             "structured; confirm with Akeem.")
+ACT52 = (f"Wholesaling a deal to another buyer (assigning the contract) is a separate flow "
+         f"that goes through Akeem, who holds a Pennsylvania real estate license; PA "
+         f"licensing and disclosure rules (Act 52 of 2024) apply there. A note for your "
+         f"lawyer, not legal advice. {LAWYER}")
 ASSIGN = (f"[RIGHT-TO-ASSIGN: the purchase agreement says the buyer may close or assign the "
           f"agreement to another buyer, who may pay us a fee; the seller is told this in "
           f"writing before signing. {LAWYER}]")
@@ -143,8 +148,9 @@ def views(d: dict, box: dict | None = None) -> dict:
         why.append(f"Buyer ROI {roi:g}% is under the buy box minimum {mr:g}%.")
     return {
         "wholesaler": {"contract_price": _r(contract), "fee": _r(fee),
-                       "fee_kind": "finder fee (paid via licensed brokerage)" if w else
-                       "assignment fee", "spread": _r(spread),
+                       "fee_kind": "Jackson sourcing service fee" if w else
+                       "assignment fee (Akeem wholesales it to another buyer)",
+                       "spread": _r(spread),
                        "fee_pct_of_spread": share,
                        "note": "Spread = ARV − contract price − rehab. Estimates."},
         "buyer": {"all_in": _r(all_in), "arv": _r(arv), "rehab": _r(rehab),
@@ -203,17 +209,19 @@ def other_buyers(db, tenant_id, d: dict) -> list[dict]:
     return re_wholesale.match(deal, re_wholesale.buyers(db, tenant_id))
 
 
-def flags(d: dict, box: dict, split_agreed: bool) -> list[str]:
+def flags(d: dict, box: dict, split_agreed: bool, payee: str = "") -> list[str]:
     """Conflict and disclosure flags. Shown on the deal, in the memo and in approvals."""
     v = views(d, box)
     fee = v["wholesaler"]["fee"]
     out = []
     if box["related_party"]:
+        who = payee or "Steady's service company (payee not entered yet)"
         out.append(f"Related party: the buyer is {box['name']}. Fee ${fee:,} "
-                   f"({v['wholesaler']['fee_kind']}) is received by Jackson, owned by "
-                   f"Steady and Akeem.")
+                   f"({v['wholesaler']['fee_kind']}) is received by {who}.")
         out.append(RELATED)
-    out.append(ACT52)
+    out.append(LICENSING)
+    if not d["analysis"].get("waterfall"):
+        out.append(ACT52)
     out.append("Fee split: agreed in writing." if split_agreed else
                "Fee split: NOT AGREED. Only Steady can record it (Money, on the deal).")
     if v["thin"]:
@@ -237,9 +245,10 @@ def deal_view(db, tenant_id, deal_id: str) -> dict:
 
     d = flip.get(db, tenant_id, deal_id)
     box = buybox(db, tenant_id)
-    agreed = bool(deal_money.settings(db, tenant_id, deal_id).get("split_agreed"))
+    st = deal_money.settings(db, tenant_id, deal_id)
+    agreed = bool(st.get("split_agreed"))
     return {"id": deal_id, "address": d["inputs"]["address"], **views(d, box),
             "buybox": fit(d, box), "buyer_1": box["name"],
             "other_buyers": other_buyers(db, tenant_id, d),
-            "flags": flags(d, box, agreed),
+            "flags": flags(d, box, agreed, st["fee"]["payee"]),
             "assign_language": ASSIGN}

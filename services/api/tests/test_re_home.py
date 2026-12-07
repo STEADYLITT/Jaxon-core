@@ -1,6 +1,6 @@
 """ADR-210: Real Estate is the default Home, the City is kept behind a switch (nothing
-deleted), marketing is $0 until Steady enters a budget, and an optional % of each finder
-fee can fund it. Fixture numbers only."""
+deleted), marketing is $0 until Steady enters a budget, and an optional % of each
+Jackson sourcing service fee can fund it. Fixture numbers only."""
 
 from pathlib import Path
 
@@ -49,7 +49,7 @@ def test_marketing_is_zero_until_entered_and_fees_can_fund_it(client, world, mak
     client.put(u(world, f"/flip/deals/{did}/stage"), headers=h, json={"stage": "under_contract"})
     m = client.get(u(world, "/flip/board"), headers=h).json()["marketing"]
     assert m["from_fees"] == 1_000 and m["total"] == 1_000 and m["remaining"] == 1_000
-    assert "10% of finder fees" in m["line"]
+    assert "10% of Jackson sourcing service fees" in m["line"]
     client.put(u(world, "/flip/marketing"), headers=h, json={"budget": 2_000})
     m = client.get(u(world, "/flip/board"), headers=h).json()["marketing"]
     assert m["fee_pct"] == 10 and m["total"] == 3_000

@@ -27,15 +27,15 @@
     ["investor_points_pct", "Investor's points (%)", "num", false, "interest"],
     ["investor_min_return_pct", "Investor's minimum return (%, optional)", "num"],
     ["source", "Where Akeem found it (optional)", "text"],
-    ["assignment_fee", "Assignment fee ($, if assigned to a buyer; our structure uses the finder fee)", "num"],
+    ["assignment_fee", "Assignment fee ($, only when Akeem wholesales it to another buyer)", "num"],
     ["property_type", "Property type (sfh, multi, condo, land; optional)", "text"],
     ["county", "County (optional; for your buy box)", "text"],
   ];
 
-  // ADR-207: our structure. She funds purchase + rehab + the finder fee; at the sale she
+  // ADR-207: our structure. She funds purchase + rehab + the Jackson sourcing service fee; at the sale she
   // gets her money back plus a flat return %. Blank = Steady's defaults (estimates).
   const WF = [
-    ["fee", "Finder/wholesale fee ($, blank = suggested from the schedule)"],
+    ["fee", "Jackson sourcing service fee ($, blank = from the schedule)"],
     ["return_pct", "Her flat return (%, blank = tier default)"],
     ["days", "Timeline (days, blank = 60)"],
     ["scope", "Rehab scope", [["mid", "Mid (kitchen, baths, floors)"], ["cosmetic", "Cosmetic"], ["heavy", "Heavy"]]],
@@ -189,25 +189,42 @@
     p.appendChild(el("h4", "", `Money: ${m.address}`));
     const s = m.split;
     const k = el("div", "kpi44");
-    [["investor", "Investor payout", s.investor], ["brokerage", "Brokerage keeps", s.brokerage], ["llc1", "LLC 1 (fee entity)", s.llc1], ["llc2", "LLC 2 (rehab/sale)", s.llc2],
-      ["steady", "Steady (both LLCs)", s.people.steady.total], ["akeem", "Akeem (both LLCs)", s.people.akeem.total]].forEach(([key, l, v]) => {
+    [["investor", "Investor payout", s.investor], ["llc1", `Service company (fee payee)${s.payee ? `: ${s.payee}` : ""}`, s.llc1], ["llc2", "LLC 2 (rehab/sale)", s.llc2],
+      ["steady", "Steady (both)", s.people.steady.total], ["akeem", "Akeem (both)", s.people.akeem.total]].forEach(([key, l, v]) => {
       const x = el("div", "kpi"); x.dataset.k = key; x.appendChild(el("span", "v", $$(v))); x.appendChild(el("span", "k", l)); k.appendChild(x);
     });
     p.appendChild(k);
     p.appendChild(el("p", s.agreed ? "meta" : "meta fl-note", s.agreed_words));
-    p.appendChild(el("p", "meta", s.path));
+    p.appendChild(el("p", "meta fl-fee-what", s.path));
+    p.appendChild(el("p", "meta fl-fee-terms", `${s.fee_name}: ${s.terms}`));
+    p.appendChild(el("p", "meta fl-fee-lic", s.licensing_note));
     const num = (cls, ph, v) => { const i = document.createElement("input"); i.type = "text"; i.inputMode = "decimal"; i.className = cls; i.placeholder = ph; i.setAttribute("aria-label", ph); i.value = v == null ? "" : String(v); return i; };
     const o = m.settings.ownership;
     const g = el("div", "fl-bgrid");
-    const o1 = num("fl-o1", "LLC 1: Steady %", o.llc1.steady), o2 = num("fl-o2", "LLC 2: Steady %", o.llc2.steady), bk = num("fl-bk", "Brokerage keeps % of fee", m.settings.brokerage_keep_pct);
-    [o1, o2, bk].forEach((x) => g.appendChild(x));
+    const o1 = num("fl-o1", "Service company: Steady %", o.llc1.steady), o2 = num("fl-o2", "LLC 2: Steady %", o.llc2.steady);
+    [o1, o2].forEach((x) => g.appendChild(x));
+    p.appendChild(el("p", "meta", "Ownership, Steady's %: the service company (fee payee), then LLC 2 (rehab/sale). Akeem gets the rest."));
     p.appendChild(g);
+    // ADR-212: the fee's terms: who charges it, when it is earned, refund if no close
+    const fs = m.settings.fee;
+    const fg = el("div", "fl-bgrid fl-fee");
+    const txt = (cls, ph, v) => { const i = document.createElement("input"); i.type = "text"; i.className = cls; i.placeholder = ph; i.setAttribute("aria-label", ph); i.value = v || ""; return i; };
+    const payee = txt("fl-fee-payee", "Fee payee: your service company (e.g. Steady Ventures LLC)", fs.payee);
+    const inv = txt("fl-fee-investor", "Investor entity (as it appears on the agreement)", m.settings.investor_entity);
+    const ew = document.createElement("select"); ew.className = "fl-fee-earned"; ew.setAttribute("aria-label", "Fee earned when");
+    [["analysis", "Earned on analysis delivered"], ["approval", "Earned on investor approval"], ["closing", "Earned on closing"]].forEach(([v, l]) => { const o2x = document.createElement("option"); o2x.value = v; o2x.textContent = l; if (v === fs.earned_when) o2x.selected = true; ew.appendChild(o2x); });
+    [payee, inv, ew].forEach((x) => fg.appendChild(x));
+    p.appendChild(el("p", "meta", "Fee terms (you fill these): who charges the fee, the investor's entity, and when the fee is earned."));
+    p.appendChild(fg);
+    const rl = document.createElement("label"); rl.className = "fl-agree";
+    const rcb = document.createElement("input"); rcb.type = "checkbox"; rcb.className = "fl-fee-refund"; rcb.checked = !!fs.refund_if_no_close; rl.appendChild(rcb); rl.appendChild(document.createTextNode(" Refund the fee if the deal doesn't close"));
+    p.appendChild(rl);
     const ag = document.createElement("label"); ag.className = "fl-agree";
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!s.agreed; ag.appendChild(cb); ag.appendChild(document.createTextNode(" Everyone agreed to these splits (Steady records it)"));
     p.appendChild(ag);
     const put = async (body, msg) => { try { await api(`/app/flip/deals/${m.deal_id}/money`, { method: "PUT", body: JSON.stringify(body) }); window.toast44(msg); reload(); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); } };
-    const sv = el("button", "btn44 ghost fl-money-save", "Save split");
-    sv.addEventListener("click", () => put({ ownership: { llc1: { steady: o1.value, akeem: 100 - Number(o1.value) }, llc2: { steady: o2.value, akeem: 100 - Number(o2.value) } }, brokerage_keep_pct: bk.value, split_agreed: cb.checked }, "Saved."));
+    const sv = el("button", "btn44 ghost fl-money-save", "Save fee terms and split");
+    sv.addEventListener("click", () => put({ ownership: { llc1: { steady: o1.value, akeem: 100 - Number(o1.value) }, llc2: { steady: o2.value, akeem: 100 - Number(o2.value) } }, fee: { payee: payee.value, earned_when: ew.value, refund_if_no_close: rcb.checked }, investor_entity: inv.value, split_agreed: cb.checked }, "Saved."));
     const r1 = el("div", "pv-row"); r1.appendChild(sv); p.appendChild(r1);
     // tax set-aside
     const t = m.tax;
@@ -298,7 +315,7 @@
       return b;
     };
     const ws = w.wholesaler, by = w.buyer;
-    two.appendChild(side("Wholesaler view (Jackson)", "fl-whs-w", [["Contract price to the seller", $$(ws.contract_price), "contract"],
+    two.appendChild(side("Jackson view", "fl-whs-w", [["Contract price to the seller", $$(ws.contract_price), "contract"],
       [`Fee (${ws.fee_kind})`, $$(ws.fee), "fee"], ["Spread (ARV − contract − rehab)", $$(ws.spread), "spread"],
       ["Fee as % of spread", ws.fee_pct_of_spread == null ? "–" : `${ws.fee_pct_of_spread}%`, "share"]]));
     two.appendChild(side(`Buyer view (${w.buyer_1})`, "fl-whs-b", [["All-in incl. the fee", $$(by.all_in), "all_in"], ["ARV", $$(by.arv)], ["Rehab", $$(by.rehab)],
@@ -555,7 +572,7 @@
     const s = el("div", "fl-mkt");
     s.appendChild(el("h4", "", "Marketing budget (separate from her deal money)"));
     const k = el("div", "kpi44");
-    [["Budget", $$(m.budget)], ["From finder fees", $$(m.from_fees)], ["Spent", $$(m.spent)], ["Left", $$(m.remaining)]].forEach(([l, v]) => {
+    [["Budget", $$(m.budget)], ["From sourcing fees", $$(m.from_fees)], ["Spent", $$(m.spent)], ["Left", $$(m.remaining)]].forEach(([l, v]) => {
       const x = el("div", "kpi"); x.appendChild(el("span", "v", v)); x.appendChild(el("span", "k", l)); k.appendChild(x);
     });
     s.appendChild(k);
@@ -567,8 +584,8 @@
     const bs = el("button", "btn44 ghost fl-mkt-save", "Save budget");
     bs.addEventListener("click", () => onBudget(b.value));
     const r1 = el("div", "fl-lk-row"); r1.appendChild(b); r1.appendChild(bs); s.appendChild(r1);
-    // ADR-210: optionally fund marketing from a % of each finder fee (default 0)
-    const fp = inp("fl-mkt-feepct", "% of each finder fee to marketing (default 0)");
+    // ADR-210: optionally fund marketing from a % of each Jackson sourcing service fee (default 0)
+    const fp = inp("fl-mkt-feepct", "% of each Jackson sourcing service fee to marketing (default 0)");
     fp.inputMode = "decimal"; fp.value = m.fee_pct ? String(m.fee_pct) : "";
     const fs = el("button", "btn44 ghost fl-mkt-feesave", "Save %");
     fs.addEventListener("click", () => onBudget(null, fp.value));

@@ -19,7 +19,7 @@ counts only:
 Deal Desk.
 
 **Two price views per deal** (`GET /app/flip/deals/{id}/wholesale`):
-- **Wholesaler view:** contract price to the seller, the fee (the finder fee on our
+- **Wholesaler view:** contract price to the seller, the fee (the Jackson sourcing service fee on our
   structure, or a typed assignment fee), the spread (ARV − contract − rehab) and the fee as
   a % of the spread.
 - **Buyer view:** all-in cost including the fee, ARV, rehab, profit after the fee and her
@@ -59,7 +59,7 @@ counts as unknown, not a miss. Other buyers on the list (ADR-195) are matched to
 
 **ADR-203 and ADR-205 are leaner:**
 - no $50k anywhere;
-- spend asks need a typed budget or a % of finder fees;
+- spend asks need a typed budget or a % of Jackson sourcing service fees;
 - the test plan is sized to the money there is.
 
 ## Consequences
