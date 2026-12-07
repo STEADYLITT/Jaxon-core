@@ -256,6 +256,12 @@ def this_week(db, tenant_id) -> dict:
     if booking_link(db, tenant_id) is None:
         items.append({"who": "you", "what": "Paste your booking link on the sales kit card "
                       f"({booking_waiting(db, tenant_id)} draft(s) wait for it)"})
+    from .booking import ADDRESS, address  # ADR-185
+
+    if address(db, tenant_id) is None and booking_waiting(db, tenant_id, ADDRESS):
+        items.append({"who": "you", "what": "Type your mailing address on the sales kit card "
+                      f"({booking_waiting(db, tenant_id, ADDRESS)} email draft(s) need it; "
+                      "the law asks for one in every sales email)"})
     from .portfolio import slots as demo_slots  # ADR-180: the demos only Steady can name
 
     demos = demo_slots(db, tenant_id)
