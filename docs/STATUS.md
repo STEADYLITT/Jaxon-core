@@ -2,6 +2,12 @@
 
 _Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
 
+## Dec 7: Flip Deal Desk (Pennsylvania fix-and-flip), Steady's priority
+
+Research and drafts only: nothing is offered, sent, called, bought or charged. BatchData stays MOCK. Every number is Steady's or Akeem's own estimate; Jackson never invents comps, ARVs or prices.
+
+- **Deal analyzer (ADR-186)**: Home, "Flip Deal Desk" card. Type a property's numbers. Jackson shows the max offer by the 70% rule and profit-first, the total cost, projected profit, ROI, and the investor's return % (profit split or interest + points, plus annualized). It flags thin or losing deals and blank costs. Deals are saved with history.
+
 ## Dec 5 (overnight, running log)
 
 **In one line:** All 7 items on tonight's list are built and tested. Home now opens with **Overnight** (what Jackson did, what it spent, the one thing for you), then **Jackson's top pick today**. Posts have a version B, agents are one-tap cards, keys can't reach the logs, and the phone layout is fixed. Nothing was posted, sent, charged or published, and no Railway setting was changed.

@@ -98,6 +98,7 @@
       if (h.overnight) box.appendChild(overnightCard(h.overnight));  // ADR-149
       if (h.safe) box.appendChild(safeCard(h.safe));  // ADR-154
       box.appendChild(realityCard(phone ? null : h.next, h.sales_check));  // ADR-140
+      if (window.flipCard) box.appendChild(window.flipCard());  // ADR-186: Steady's priority
       if (h.pilot && window.pilotCard) box.appendChild(window.pilotCard(h.pilot, () => loaders.home()));  // ADR-164
       if (h.pivot) box.appendChild(pivotCard(h.pivot));  // ADR-158
       if (h.preview) box.appendChild(previewCard(h.preview));  // ADR-161
