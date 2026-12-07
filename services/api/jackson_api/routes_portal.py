@@ -67,6 +67,17 @@ def p_landed(deal_id: str, body: dict, request: Request, db: DB) -> dict:
     return out
 
 
+@router.post(V1 + "/deals/{deal_id}/capital-calls/{call_id}", include_in_schema=False)
+def p_call(deal_id: str, call_id: str, body: dict, request: Request, db: DB) -> dict:
+    """ADR-213: her approve/decline on a request for additional funds."""
+    t = _gate(request, db)
+    out = _do(lambda: portal.decide_call(db, t, deal_id, call_id, body))
+    audit(db, t, None, "portal.capital_call_decision", "Tenant", t, deal=deal_id,
+          call=call_id, decision=body.get("decision"))
+    db.commit()
+    return out
+
+
 # --- Steady's side, in the console ---
 
 @router.get(P + "/portal")

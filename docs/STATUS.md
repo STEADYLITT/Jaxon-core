@@ -1,6 +1,67 @@
 # Jackson OS: status
 
-_Last updated: 8 December 2026: the fee is the Jackson sourcing service fee (ADR-212). Real Estate is Home (ADR-210). Earlier: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
+_Last updated: 8 December 2026: fixed-return funding and the protected return gate (ADR-213). The fee is the Jackson sourcing service fee (ADR-212). Real Estate is Home (ADR-210). Earlier: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
+
+## Dec 8: fixed-return funding and the protected return gate (ADR-213)
+
+**The model now:**
+- She puts **F** into escrow: the price line (purchase, rehab, buffer) **plus** the Jackson sourcing service fee. These are always two lines, never blended, for example $150,000 + $5,000 = $155,000.
+- At **purchase closing**, escrow releases the fee to your service company and the rest buys and rehabs the house.
+- At the **sale closing** she gets **F x (1 + r)**, whatever the house sells for. You keep everything above that and cover any shortfall.
+
+Steady's example: $155,000 in, 15% → **$178,250** back, $23,250 her profit.
+
+**The hard rule: PROTECTED or BLOCKED.** Every deal is checked against a worst case:
+- the sale comes in 15% under the ARV;
+- rehab runs 20% over (her buffer pays first);
+- it takes 90 days;
+- after the sale costs, her payout plus a 5% cushion must still be covered.
+
+All four numbers are defaults you can change in the funding settings. A deal can't loosen them.
+- **PROTECTED** shows how much room is left.
+- **BLOCKED** shows how much it falls short, and the deal:
+  - has no investor memo;
+  - has no "Present to investor" button;
+  - can't be shared to her portal (and disappears from it if it was there);
+  - can't take her yes.
+
+  Nothing overrides it: lower the price, the return, the fee or the rehab until it passes. Every deal shows the **largest fee that still passes**. Manual entry and address intake show the gate too, and the log keeps the numbers it used.
+
+**Example 12 Market St** ($100k purchase, $40k rehab, $10k buffer, $5k fee, 15%, ARV $240k):
+- worst-case sale net $190,260;
+- PROTECTED with $12,010 of room;
+- the largest fee that passes is $8,550.
+
+**What she sees** (memo and portal): what she funds, the price line, the fee line, her return %, the amount returned, the expected return date and the status. She also sees:
+- the fee terms, the refund policy and the security;
+- the fee release (with its date once you confirm it);
+- any request for more money;
+- her payouts.
+
+She never sees the ARV, comps, sale price or your profit. Those are in the new **Team memo** (owner/admin only), with:
+- the team margin (sale net − her payout);
+- the breakeven sale price;
+- the −5/−10/−15% table;
+- the overrun;
+- the yearly-rate flag (36%).
+
+**On each deal's Money panel:**
+- **Fee earned:** at purchase closing (the default), on approval + escrow, or on analysis.
+- **Refund policy:** yes, no or partial %.
+- **Fee charged if there's no deal:** $0 by default.
+- **Security:** a recorded mortgage (recommended) or an unsecured note.
+- **A documents list.** It includes her signed escrow instructions with the fee release at purchase closing.
+- **Ask her for more money:** amount and reason. She approves in the portal, and it then earns the same return.
+
+**On the ledger:**
+- "Funds confirmed in escrow" and "fee released at purchase closing" wait as PENDING until an owner or admin confirms them.
+- Payouts and rollovers keep her principal and her return apart. A rollover shows on both deals.
+
+**Notes for Akeem, not gates:**
+- Lending/securities treatment of a fixed return depends on the state and the structure.
+- Licensing of the sourcing fee: confirm with Akeem.
+
+Nothing was sent, posted or charged.
 
 ## Dec 8: the fee is the Jackson sourcing service fee (ADR-212)
 
@@ -10,8 +71,8 @@ _Last updated: 8 December 2026: the fee is the Jackson sourcing service fee (ADR
 - **You fill these on each deal's Money panel:**
   - **Fee payee:** your service company. It is blank until you type it, for example Steady Ventures LLC or P&A Enterprise.
   - **Investor entity:** as it appears on the agreement. Blank shows [INVESTOR LLC], and no real name is built in.
-  - **Fee earned when:** on analysis delivered, on investor approval, or on closing (the default).
-  - **Refund if the deal doesn't close:** on by default.
+  - **Fee earned when:** on analysis delivered, on investor approval, or at purchase closing (the default since ADR-213).
+  - **Refund policy** if the purchase never closes (ADR-213: yes / no / partial).
 
   All of it shows in the agreement draft.
 - **One small note, not a gate:** "Licensing treatment of a per-deal sourcing fee depends on how it is structured; confirm with Akeem."

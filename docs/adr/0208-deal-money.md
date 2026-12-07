@@ -1,6 +1,7 @@
 # ADR-208: The money on each deal: fee path, three-way split, ledger, tax, refi-hold, agreement
 
 ## Context
+- Superseded in part by ADR-213: escrow events need an owner or admin to confirm them, payouts and rollovers keep principal and return apart, the fee is earned at purchase closing by default, and the agreement is the fixed-return draft.
 - Superseded in part by ADR-212: the fee is the Jackson sourcing service fee, charged by Steady's service company; nothing goes through a brokerage.
 - Each deal pays three parties: the investor, LLC 1 (fee entity) and LLC 2 (rehab/sale entity). Steady and Akeem each own part of both LLCs.
 - Steady wants:

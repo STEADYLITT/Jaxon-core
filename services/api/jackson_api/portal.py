@@ -5,8 +5,11 @@ landed" reports. Jackson only provides the API: the portal is not built here.
 
 - One token (`INVESTOR_PORTAL_TOKEN`) for one tenant (`INVESTOR_PORTAL_TENANT_ID`). Until
   both are set the API answers MOCK (503) and shares nothing.
-- Only deals Steady shared, only on our structure (fee + flat return), only her side of
-  the numbers: never the team's split, taxes, ledger, notes or other deals.
+- Only deals Steady shared, only on fixed-return funding, only when the protected return
+  gate passes (ADR-213), only her side: what she funds as two lines (price + the Jackson
+  sourcing service fee), her return %, the amount returned, the expected return date, the
+  status, the fee release, additional-funds requests and her payouts. Never the ARV, comps,
+  sale price, team profit, split, taxes, ledger, notes or other deals.
 - Her yes/no is recorded as hers (via the portal). Money she reports as landed waits for
   Steady to confirm against the bank before it touches the ledger.
 """
@@ -60,43 +63,48 @@ def share(db, tenant_id, user_id, deal_id: str, on: bool) -> dict:
         raise KeyError(deal_id)
     cur = json.loads(rows[-1].content)
     if on and cur["inputs"].get("investor_terms") != "flat":
-        raise Refused("only deals on our structure (fee + flat return) can be shared")
+        raise Refused("only deals on fixed-return funding can be shared")
+    if on:
+        why = flip.blocked(flip._out(rows[-1]))
+        if why:  # ADR-213: never pushed to the portal; change the inputs instead
+            raise Refused(why)
     return flip._write(db, tenant_id, user_id, deal_id,
                        {**cur, "portal_share": bool(on),
                         "portal_shared_at": _now() if on else None}, rows[-1])
 
 
-def _her_view(d: dict) -> dict:
+def _her_view(db, tenant_id, d: dict) -> dict:
     """Her side of one deal. Built field by field: nothing team-side leaks through."""
-    w = d["analysis"]["waterfall"]
-    i, f, r, t = w["inputs"], w["fee"], w["return"], w["timeline"]
-    src = d["inputs"].get("source") or ""
+    n = flip.investor_numbers(d, deal_money.memo_money(db, tenant_id, d))
+    lg = deal_money.ledger(db, tenant_id, d["id"])
+    paid = [{"kind": e["kind"], "label": e["label"], "date": e["date"],
+             "principal": e.get("principal"), "return": e.get("return"),
+             "amount": e["amount"]}
+            for e in lg["entries"] if e["kind"] in ("investor_payout", "rolled_into_deal")]
     return {
-        "id": d["id"], "address": d["inputs"]["address"],
-        "stage": flip.STAGE_WORDS.get(d.get("stage") or "found"),
-        "source": "manual" if src.startswith("Entered by hand") else "jackson",
+        "id": d["id"], "address": d["inputs"]["address"], "status": n["status"],
+        "source": d["inputs"].get("deal_source") or "jackson",
         "projected": {
-            "you_fund": w["funds_required"], "purchase": i["purchase"],
-            "rehab": i["rehab"], "fee": f["amount"],
-            "fee_pct_of_your_money": f["pct_of_funded"],
-            "fee_name": waterfall.FEE_NAME,
-            "fee_what": ("What our service company charges you for using Jackson to "
-                         "find and analyze this deal, which you buy yourself. No contract "
-                         "is assigned or sold to you. A line item off the top, shown to "
-                         "you before you decide."),
-            "net_into_the_house": w["net_deployed"],
-            "flat_return_pct": r["pct"], "flat_return_usd": r["usd"],
-            "yearly_rate_simple_pct": r["annualized_simple_pct"],
-            "payout_at_sale": w["investor_payout"], "sale_price": i["sale_price"],
-            "days": i["days"], "timeline": {"stages": t["stages"], "fit": t["fit"]},
-            "paid_in_full_down_to_sale_price": w["breakeven"]["her_payback"],
-            "if_the_sale_is_lower": [{"drop_pct": x["drop_pct"],
-                                      "sale_price": x["sale_price"],
-                                      "to_you": x["to_her"],
-                                      "guarantee_covers": x["guarantee_owed"]}
-                                     for x in w["downside"]],
-            "selling_costs": w["costs"]["selling"], "holding_costs": w["costs"]["holding"],
-            "note": w["projected"]},
+            "funds_you_provide": n["you_fund"],
+            "price_line": {"label": n["price_line_label"], "amount": n["price_line"]},
+            "fee_line": {"label": n["fee_line_label"], "amount": n["fee_line"],
+                         "what": ("What our service company charges you for using Jackson "
+                                  "to find and analyze this deal. No contract is assigned or "
+                                  "sold to you. Its own line, shown to you before you "
+                                  "decide; never part of the price.")},
+            "adds_up": n["adds_up"],
+            "return_pct": n["return_pct"], "amount_returned": n["amount_returned"],
+            "expected_return_date": n["expected_return"]["date"],
+            "expected_return": n["expected_return"]["words"],
+            "note": waterfall.PROJECTED},
+        "fee_terms": n["fee_terms"], "refund_policy": n["refund_policy"],
+        "security": n["security"],
+        "fee_release": n["fee_release"] or {
+            "line": "Jackson sourcing service fee released at purchase closing",
+            "amount": n["fee_line"], "date": None,
+            "status": "not yet: released from escrow at purchase closing"},
+        "capital_calls": n["capital_calls"],
+        "payouts": paid,
         "your_answer": d.get("decision"),
         "your_answer_via": d.get("decision_via"),
         "committed": d.get("committed"), "deployed": d.get("deployed"),
@@ -106,18 +114,20 @@ def _her_view(d: dict) -> dict:
 
 def _shared(db, tenant_id) -> list[dict]:
     return [d for d in flip.deals(db, tenant_id)
-            if d.get("portal_share") and d["analysis"].get("waterfall")]
+            if d.get("portal_share") and d["analysis"].get("waterfall")
+            and not flip.blocked(d)]  # ADR-213: a BLOCKED deal is never in her portal
 
 
 def deals(db, tenant_id) -> dict:
-    return {"deals": [_her_view(d) for d in _shared(db, tenant_id)],
+    return {"deals": [_her_view(db, tenant_id, d) for d in _shared(db, tenant_id)],
             "as_of": _now(), "note": "Projected numbers from our estimates, not a promise."}
 
 
 def deal(db, tenant_id, deal_id: str) -> dict:
     for d in _shared(db, tenant_id):
         if d["id"] == deal_id:
-            return {**_her_view(d), "money_landed": landed(db, tenant_id, deal_id)}
+            return {**_her_view(db, tenant_id, d),
+                    "money_landed": landed(db, tenant_id, deal_id)}
     raise KeyError(deal_id)
 
 
@@ -133,6 +143,13 @@ def decide(db, tenant_id, deal_id: str, raw: dict) -> dict:
                 {**cur, "decision_via": "investor portal", "decision_at": _now(),
                  "decision_note": " ".join(str(raw.get("note") or "").split())[:500]},
                 rows[-1])
+    return deal(db, tenant_id, deal_id)
+
+
+def decide_call(db, tenant_id, deal_id: str, call_id: str, raw: dict) -> dict:
+    """Her answer to a request for additional funds (ADR-213)."""
+    deal(db, tenant_id, deal_id)  # shared and PROTECTED, or KeyError
+    deal_money.decide_call(db, tenant_id, deal_id, call_id, raw.get("decision"))
     return deal(db, tenant_id, deal_id)
 
 
@@ -190,8 +207,9 @@ def report_landed(db, tenant_id, deal_id: str, raw: dict) -> dict:
 
 def confirm_landed(db, tenant_id, user_id, deal_id: str, landed_id: str,
                    ok: bool) -> list[dict]:
-    """Steady checked the bank: confirmed goes into the ledger as investor funding and
-    counts as deployed; rejected stays on record as not received."""
+    """Steady (owner or admin) checked the escrow statement: confirmed goes into the ledger
+    as "funds confirmed in escrow" (confirmed by him) and counts as deployed; rejected stays
+    on record as not received."""
     old, items = _landed_rows(db, tenant_id, deal_id)
     x = next((i for i in items if i["id"] == landed_id), None)
     if x is None:
@@ -203,8 +221,9 @@ def confirm_landed(db, tenant_id, user_id, deal_id: str, landed_id: str,
     _landed_put(db, tenant_id, user_id, deal_id, items, old)
     if ok:
         deal_money.add_entry(db, tenant_id, user_id, deal_id, {
-            "date": x["date"], "kind": "investor_funding", "amount": x["amount"],
-            "party": "Investor (via portal, confirmed)", "note": f"ref {x['reference']}"})
+            "date": x["date"], "kind": "escrow_funds_confirmed", "amount": x["amount"],
+            "party": "Investor (via portal, confirmed)", "note": f"ref {x['reference']}"},
+            confirmed=True)
         total = sum(i["amount"] for i in items if i["status"] == "confirmed")
         cur = flip.get(db, tenant_id, deal_id)
         if total > (cur.get("deployed") or 0):
@@ -225,9 +244,14 @@ def status(db, tenant_id) -> dict:
             "vars": [TOKEN_ENV, TENANT_ENV], "note": None if on else MOCK,
             "shared": [{"id": d["id"], "address": d["inputs"]["address"]} for d in shared],
             "waiting": waiting,
-            "preview": _her_view(shared[0]) if shared else None,
+            "preview": _her_view(db, tenant_id, shared[0]) if shared else None,
+            "blocked": [{"id": d["id"], "address": d["inputs"]["address"],
+                         "why": flip.blocked(d)} for d in flip.deals(db, tenant_id)
+                        if d.get("portal_share") and flip.blocked(d)],
             "endpoints": ["GET /portal/v1/deals", "GET /portal/v1/deals/{id}",
                           "POST /portal/v1/deals/{id}/decision {decision: yes|no, note}",
                           "POST /portal/v1/deals/{id}/money-landed {amount, date, "
-                          "reference}"],
+                          "reference}",
+                          "POST /portal/v1/deals/{id}/capital-calls/{call_id} {decision: "
+                          "approve|decline}"],
             "auth": "Authorization: Bearer <INVESTOR_PORTAL_TOKEN>"}

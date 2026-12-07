@@ -68,13 +68,18 @@ def test_token_and_sharing(client, world, make_token, live):
     ds = client.get("/portal/v1/deals", headers=H).json()["deals"]
     assert [d["id"] for d in ds] == [did]
     p = ds[0]["projected"]
-    assert p["you_fund"] == 150_000 and p["fee"] == 10_000 and p["payout_at_sale"] == 172_500
-    assert p["fee_name"] == "Jackson sourcing service fee" and "fee_path" not in p
-    assert "No contract is assigned or sold to you" in p["fee_what"]
-    assert p["if_the_sale_is_lower"][0]["to_you"] > 0
-    # her side only: nothing about the team, taxes, the ledger or the solver
+    # ADR-213: what she funds as two lines, her return, the amount returned, when, status
+    assert p["funds_you_provide"] == 150_000 and p["amount_returned"] == 172_500
+    assert p["price_line"] == {"label": "Purchase, rehab and buffer", "amount": 140_000}
+    assert p["fee_line"]["label"] == "Jackson sourcing service fee"
+    assert p["fee_line"]["amount"] == 10_000 and p["adds_up"] == "$140,000 + $10,000 = $150,000"
+    assert "No contract is assigned or sold to you" in p["fee_line"]["what"]
+    assert p["return_pct"] == 15 and p["expected_return_date"] is None
+    assert ds[0]["status"] == "Found" and ds[0]["fee_release"]["date"] is None
+    # her side only: no ARV, comps, sale price or team profit; no team names
     one = client.get(f"/portal/v1/deals/{did}", headers=H)
-    for word in ("team", "llc", "tax", "ledger", "solver", "akeem", "steady", "notes"):
+    for word in ("team", "llc", "tax", "ledger", "solver", "akeem", "steady", "notes", "arv",
+                 "comps", "sale_price", "240,000", "240000", "margin", "breakeven", "profit"):
         assert word not in one.text.lower(), word
     client.put(u(world, f"/deals/{did}/portal"), headers=h, json={"share": False})
     assert client.get(f"/portal/v1/deals/{did}", headers=H).status_code == 404
@@ -125,7 +130,8 @@ def test_her_answer_and_money_landed(client, world, make_token, live):
     assert st["waiting"] == []
     m = client.get(u(world, f"/deals/{did}/money"), headers=h).json()
     assert m["ledger"]["balance"] == 150_000
-    assert m["ledger"]["entries"][0]["kind"] == "investor_funding"
+    e = m["ledger"]["entries"][0]  # ADR-213: confirmed by the owner who checked the bank
+    assert e["kind"] == "escrow_funds_confirmed" and e["status"] == "confirmed"
     assert client.get(u(world, f"/deals/{did}"), headers=h).json()["deployed"] == 150_000
     assert client.post(u(world, f"/deals/{did}/landed/{lid}"), headers=h,
                        json={"received": True}).status_code == 422
@@ -142,9 +148,18 @@ def test_manual_deals_sync_too(client, world, make_token, live):
     o = client.post(f"/tenants/{world.tenant_a}/app/re/intake/manual", headers=h, json={
         "address": "77 Cherry St, Lancaster, PA", "asking_price": 100_000, "arv": 240_000,
         "rehab": 40_000}).json()
+    # ADR-213: with Jackson's PA cost defaults this one fails the worst case: no push
+    assert o["gate"]["status"] == "BLOCKED"
+    r = client.put(u(world, f"/deals/{o['deal']['id']}/portal"), headers=h,
+                   json={"share": True})
+    assert r.status_code == 422 and "BLOCKED" in r.text
+    o = client.post(f"/tenants/{world.tenant_a}/app/re/intake/manual", headers=h, json={
+        "address": "78 Cherry St, Lancaster, PA", "asking_price": 90_000, "arv": 240_000,
+        "rehab": 40_000}).json()
+    assert o["gate"]["status"] == "PROTECTED"
     client.put(u(world, f"/deals/{o['deal']['id']}/portal"), headers=h, json={"share": True})
     ds = client.get("/portal/v1/deals", headers=H).json()["deals"]
-    assert ds[0]["source"] == "manual"
+    assert [d["source"] for d in ds] == ["manual"]
 
 
 @pytest.mark.parametrize("where", ["desktop", "phone"])

@@ -1153,6 +1153,18 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #flip186 .fl-note { color: #f3c969; }
 #flip186 .fl-wf-solver summary, #flip186 .fl-wfs summary { cursor: pointer; margin: .5rem 0; }
 #flip186 .fl-wf-grid td, #flip186 .fl-wf-grid th { white-space: nowrap; }
+/* ADR-213: the protected return gate */
+#flip186 .fl-gate, #intake206 .in-gate { margin: .5rem 0; padding: .5rem .7rem; border-radius: 10px; border: 1px solid; }
+#flip186 .fl-gate.pass, #intake206 .in-gate.pass { border-color: rgba(110, 231, 160, .45); background: rgba(110, 231, 160, .07); }
+#flip186 .fl-gate.block, #intake206 .in-gate.block { border-color: rgba(255, 120, 120, .55); background: rgba(255, 120, 120, .08); }
+#flip186 .fl-gate b, #intake206 .in-gate b { letter-spacing: .06em; }
+#flip186 .fl-gate.pass b, #intake206 .in-gate.pass b, #flip186 .fl-gate-badge.pass { color: #6ee7a0; }
+#flip186 .fl-gate.block b, #intake206 .in-gate.block b, #flip186 .fl-gate-badge.block { color: #ff8a8a; }
+#flip186 .fl-gate p, #intake206 .in-gate p { overflow-wrap: anywhere; }
+#flip186 .fl-gate-badge { display: inline-block; margin: .2rem 0; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; font-size: 12px; letter-spacing: .06em; }
+#flip186 .fl-docs { list-style: none; padding: 0; margin: .3rem 0; }
+#flip186 .fl-docs li { margin: .25rem 0; overflow-wrap: anywhere; }
+#flip186 .fl-ledger td span { display: inline-flex; flex-wrap: wrap; gap: 4px; }
 /* ADR-208: deal money */
 #flip186 .fl-money { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid rgba(143, 216, 255, .12); }
 #flip186 .fl-money .kpi44 .v { font-size: 1.15rem; }

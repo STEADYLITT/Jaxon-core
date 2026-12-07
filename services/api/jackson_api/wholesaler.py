@@ -45,8 +45,9 @@ STAGES = [  # ADR-211: the wholesaler's pipeline, in order
 ]
 RELATED = (f"[RELATED-PARTY DISCLOSURE: the buyer (the investor LLC) pays the Jackson "
            f"sourcing service fee to Steady's service company; Steady and Akeem also manage "
-           f"the rehab and guarantee her payback. She sees the fee in writing up front, "
-           f"before she decides. No contract is assigned or sold to her. {LAWYER}]")
+           f"the rehab, and their company pays her fixed payout whatever the sale price. "
+           f"She sees the fee in writing up front, before she decides. No contract is "
+           f"assigned or sold to her. {LAWYER}]")
 LICENSING = ("Licensing treatment of a per-deal sourcing fee depends on how it is "
              "structured; confirm with Akeem.")
 ACT52 = (f"Wholesaling a deal to another buyer (assigning the contract) is a separate flow "

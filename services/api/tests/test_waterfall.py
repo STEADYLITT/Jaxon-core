@@ -66,11 +66,12 @@ def test_downside_table_and_guarantee():
     assert d[5]["sale_price"] == 171_000
     # 171,000 - 6% - 1,500 = 159,240 to her; she is owed 172,500
     assert d[5]["to_her"] == 159_240 and not d[5]["her_paid_in_full"]
-    assert d[5]["guarantee_owed"] == 172_500 - 159_240
+    assert d[5]["team_covers"] == 172_500 - 159_240  # ADR-213: the team bears it
     assert d[5]["team"] == 10_000 - (172_500 - 159_240)
-    assert "personally guarantee" in w["guarantee"]
+    assert "whatever the sale price" in w["guarantee"] and "bears any shortfall" in \
+        w["guarantee"]
     full = {x["drop_pct"]: x for x in wf()["downside"]}
-    assert full[15]["her_paid_in_full"] and full[15]["guarantee_owed"] == 0
+    assert full[15]["her_paid_in_full"] and full[15]["team_covers"] == 0
 
 
 def test_rehab_overrun_line():
@@ -178,12 +179,19 @@ def test_deal_desk_flat_terms_memo_and_fund(client, world, make_token):
     assert a["investor"]["capital"] == 150_000 and a["investor"]["profit"] == 22_500
     assert a["team_profit"] == a["waterfall"]["team_profit"] == a["profit"]
     md = client.get(u(world, f"/deals/{d['id']}/memo.md"), headers=h).text
-    for s in ("You fund **$150,000**", "$172,500 projected", "Jackson sourcing service fee",
-              "6.7% of your money in", "91.2%", "Sale price where you are paid in full",
-              "| -15% |", "FITS 60 DAYS", "30-45 days", "[LAWYER-VERIFY]",
-              "PROJECTED", "personally guarantee", "agree to the fee above in writing"):
+    # ADR-213: her memo carries only her numbers, price and fee as two lines
+    for s in ("You fund **$150,000**", "| Purchase, rehab and buffer | $140,000 |",
+              "| Jackson sourcing service fee | $10,000 |", "$140,000 + $10,000 = $150,000",
+              "**Amount returned to you** | **$172,500**", "15% = $22,500",
+              "about 60 days after purchase closing", "| Status | Found |",
+              "[LAWYER-VERIFY]", "PROJECTED", "agree to the fee above in writing"):
         assert s in md, s
-    assert "$50,000" not in md
+    for s in ("$240,000", "ARV", "comps", "Team", "team profit", "$50,000"):
+        assert s not in md, s
+    tm = client.get(u(world, f"/deals/{d['id']}/team-memo.md"), headers=h).text
+    for s in ("PROTECTED", "ARV (our estimate) | $240,000", "Team margin", "Breakeven sale",
+              "| -15% |", "91.2%", "largest fee that still passes", "confirm with Akeem"):
+        assert s in tm, s
     # Deal Desk: the card says what she funds, the fee included
     b = client.get(u(world, "/board"), headers=h).json()
     card = next(c for col in b["columns"] for c in col["deals"] if c["id"] == d["id"])
@@ -227,7 +235,8 @@ def test_intake_report_has_the_structure(client, world, make_token):
 @pytest.mark.parametrize("where", ["desktop", "phone"])
 def test_waterfall_on_home(client, world, make_token, where):
     h = auth(make_token, world.alice)
-    client.post(u(world, "/deals"), headers=h, json=DEAL)
+    d = client.post(u(world, "/deals"), headers=h, json=DEAL).json()
+    margin = d["analysis"]["waterfall"]["team_margin"]
     with console(client, world, make_token(world.alice), viewport=SIZES[where]) as (page, errors):
         page.evaluate("location.hash = 'home'")
         page.wait_for_selector("#flip186 .fl-deal .fl-open")
@@ -235,7 +244,8 @@ def test_waterfall_on_home(client, world, make_token, where):
         page.wait_for_selector("#flip186 .fl-wf")
         assert page.inner_text("#flip186 .fl-wf [data-k=funds] .v") == "$150,000"
         assert page.inner_text("#flip186 .fl-wf [data-k=payout] .v") == "$172,500"
-        assert page.inner_text("#flip186 .fl-wf [data-k=gross] .v") == "$77,500"
+        assert page.inner_text("#flip186 .fl-wf [data-k=margin] .v") == f"${margin:,.0f}"
+        assert page.locator("#flip186 .fl-wf .fl-gate").count() == 1
         assert page.locator("#flip186 .fl-wf-down tr").count() == 4
         assert page.locator("#flip186 .fl-wf-sens tr").count() == 5
         assert "FITS 60 DAYS" in page.inner_text("#flip186 .fl-wf-time")

@@ -115,6 +115,7 @@ def test_related_party_and_act52_flags_and_the_split(client, world, make_token):
     memo = client.get(u(world, f"/deals/{did}/memo.md"), headers=h).text
     assert "## Who receives the fee (related party)" in memo
     assert "RELATED-PARTY DISCLOSURE" in memo and "brokerage" not in memo.lower()
+    assert "guarantee her payback" not in memo  # ADR-213: their company pays her payout
 
 
 def test_seller_wording_says_right_to_assign():

@@ -38,6 +38,9 @@
     man.appendChild(el("summary", "", "Manual deal entry (a deal you found without Jackson)"));
     const mf = {};
     [["address", "Address"], ["asking_price", "Contract / asking price $"], ["arv", "ARV $ (your number)"], ["rehab", "Rehab $"], ["sqft", "Sqft (optional)"], ["months", "Months (optional)"]].forEach(([k, ph]) => { mf[k] = input(`in-m-${k}`, ph, "", k === "address" ? "text" : "text"); if (k !== "address") mf[k].inputMode = "decimal"; man.appendChild(mf[k]); });
+    const msrc = el("select", "in-m-source"); msrc.setAttribute("aria-label", "Where the deal came from");
+    [["manual", "Entered by hand"], ["akeem", "Brought by Akeem"], ["other", "Other"]].forEach(([k, t]) => { const o = document.createElement("option"); o.value = k; o.textContent = t; msrc.appendChild(o); });
+    man.appendChild(msrc);
     const mgo = el("button", "btn44 in-m-go", "Run the numbers and add to the Deal Desk");
     man.appendChild(mgo);
     c.appendChild(man);
@@ -82,8 +85,8 @@
       finally { go.disabled = false; go.textContent = "Research"; }
     });
     mgo.addEventListener("click", async () => {
-      const body = {}; Object.entries(mf).forEach(([k, i]) => { if (i.value.trim()) body[k] = i.value.trim(); });
-      try { const o = await api("/app/re/intake/manual", { method: "POST", body: JSON.stringify(body) }); Object.values(mf).forEach((i) => { i.value = ""; }); await load(); open(o.property.id); window.toast44("Added: same analysis as any Jackson deal, and on the Deal Desk."); } catch (e) { window.toast44(`Not added: ${e.message}`, "err"); }
+      const body = { deal_source: msrc.value }; Object.entries(mf).forEach(([k, i]) => { if (i.value.trim()) body[k] = i.value.trim(); });
+      try { const o = await api("/app/re/intake/manual", { method: "POST", body: JSON.stringify(body) }); Object.values(mf).forEach((i) => { i.value = ""; }); await load(); open(o.property.id); window.toast44(`Added to the Deal Desk.${o.gate ? ` ${o.gate.status}: ${o.gate.words}` : ""}`); } catch (e) { window.toast44(`Not added: ${e.message}`, "err"); }
     });
 
     async function open(id) {
@@ -112,6 +115,15 @@
       num("mao", "Max offer (70% rule)", a.mao_70 ? money(a.mao_70.base) : "—", a.mao_70 ? `${money(a.mao_70.low)}–${money(a.mao_70.high)}` : "");
       if (a.deal && !a.deal.error) num("profit", "At asking price", money(a.deal.profit), a.deal.verdict);
       detail.appendChild(g);
+      // ADR-213: the protected return gate, before anything goes to the Deal Desk
+      const gw = a.deal && !a.deal.error && a.deal.waterfall && a.deal.waterfall.gate;
+      if (gw) {
+        const gb = el("div", `in-gate ${gw.passed ? "pass" : "block"}`);
+        gb.appendChild(el("b", "in-gate-status", gw.status));
+        gb.appendChild(el("p", "meta", gw.words));
+        gb.appendChild(el("p", "meta", `${gw.max_fee_words} Worst case: sale ${money(gw.worst_sale_price)}, rehab ${gw.inputs_used.overrun_pct}% over, ${gw.inputs_used.days} days of holding: net ${money(gw.worst_net)}.`));
+        detail.appendChild(gb);
+      }
       if (a.deal && a.deal.flags && a.deal.flags.length) { const fl = el("ul", "in-flags"); a.deal.flags.forEach((f) => fl.appendChild(el("li", "meta", f))); detail.appendChild(fl); }
       // facts
       const fx = el("details", "in-facts"); fx.open = !v.facts || !v.facts.sqft;
@@ -190,7 +202,7 @@
       const rep = el("button", "btn44 ghost in-report", "One-page report");
       rep.addEventListener("click", async () => { try { const r = await authed(`/app/re/intake/${v.id}/report.md`); const u = URL.createObjectURL(await r.blob()); const l = document.createElement("a"); l.href = u; l.download = `property-${v.id}.md`; l.click(); } catch (e) { window.toast44(e.message, "err"); } });
       const dd = el("button", "btn44 in-deal", v.deal_id ? "Update the Deal Desk entry" : "Send to the Deal Desk (investor memo)");
-      dd.addEventListener("click", async () => { try { const o = await api(`/app/re/intake/${v.id}/deal`, { method: "POST", body: "{}" }); renderDetail(o.property); load(); window.toast44("On the Deal Desk: open it there for the investor memo."); } catch (e) { window.toast44(`Not sent: ${e.message}`, "err"); } });
+      dd.addEventListener("click", async () => { try { const o = await api(`/app/re/intake/${v.id}/deal`, { method: "POST", body: "{}" }); renderDetail(o.property); load(); window.toast44(o.gate && o.gate.status === "BLOCKED" ? `On the Deal Desk, BLOCKED: ${o.gate.words}` : "On the Deal Desk: open it there for the investor memo."); } catch (e) { window.toast44(`Not sent: ${e.message}`, "err"); } });
       const seller = select("in-seller", "Seller", [["", "No seller yet"], ...(board ? board.sellers.map((s) => [s.id, `${s.name} (${s.properties.length})`]) : [])], v.seller_id || "");
       seller.addEventListener("change", () => save(v.id, { seller_id: seller.value }, "Seller saved."));
       const sname = input("in-s-name", "New seller name", "");

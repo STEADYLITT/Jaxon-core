@@ -49,7 +49,7 @@ def test_loss_blanks_and_heavy_rehab_are_flagged():
     a = flip.analyze(flip.clean({"address": "9 Elm St, Reading, PA", "asking_price": 200000,
                                  "arv": 210000, "rehab": 70000}))
     assert a["verdict"] == "loses money" and a["profit"] < 0
-    assert set(a["missing"]) >= {"buying closing costs", "timeline (months)",
+    assert set(a["missing"]) >= {"purchase closing costs", "timeline (months)",
                                  "the investor's profit split %"}
     assert any(f.startswith("Heavy rehab") for f in a["flags"])
     assert any("look better than it is" in f for f in a["flags"])

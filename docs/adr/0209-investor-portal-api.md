@@ -1,6 +1,8 @@
 # ADR-209: The investor portal API
 
 ## Context
+Superseded in part by ADR-213: her view shows only what she funds (price line + fee line), her return %, the amount returned, the expected return date and the status, and BLOCKED deals never reach the portal.
+
 The investor portal is a separate Base44 app. Jackson only provides its API. The portal shows the investor:
 - the numbers on the deals Steady shares;
 - her yes/no;

@@ -24,6 +24,7 @@ from sqlalchemy import select
 from .models import MemoryRecord
 
 KEY = "flip:deal:"
+SOURCES = ("jackson", "akeem", "manual", "other")
 STAGES = ("found", "analyzing", "offer", "under_contract", "rehab", "listed", "sold", "dead")
 STAGE_WORDS = {"found": "Found", "analyzing": "Analyzing", "offer": "Offer made",
                "under_contract": "Under contract", "rehab": "Rehab", "listed": "Listed",
@@ -32,7 +33,7 @@ MONEY = ("asking_price", "offer_price", "arv", "rehab", "closing_buy", "holding_
          "extra_costs", "investor_capital", "target_profit")
 PCT = ("selling_pct", "investor_split_pct", "investor_rate_pct", "investor_points_pct",
        "investor_min_return_pct")
-TERMS = ("flat", "split", "interest")  # flat: fee + flat return (ADR-207, our structure)
+TERMS = ("flat", "split", "interest")  # flat: fixed-return funding (ADR-207/213, our structure)
 DEFAULT_TARGET_PCT = 15  # of ARV: a common flipper rule of thumb, shown as a default to change
 ESTIMATE = "Your estimate"
 PA_NOTE = ("Pennsylvania realty transfer tax is 1% state plus a local rate that varies by "
@@ -84,6 +85,13 @@ def clean(raw: dict) -> dict:
     d["property_type"] = pt
     d["county"] = (" ".join(str(raw.get("county") or "").split())[:40].title()
                    .removesuffix(" County") or None)
+    # ADR-213: where the deal came from. Every source gets the same fee, the same Jackson
+    # run and the same portal push.
+    src = raw.get("deal_source") or ("manual" if d["source"].startswith("Entered by hand")
+                                     else "jackson")
+    if src not in SOURCES:
+        raise Refused("deal_source: " + ", ".join(SOURCES))
+    d["deal_source"] = src
     for k in ("asking_price", "arv", "rehab"):
         if d[k] is None:
             raise Refused(f"{k}: required (your estimate)")
@@ -145,7 +153,7 @@ def analyze(d: dict) -> dict:
     mao_pf = arv - target - rehab - closing - holding - selling - extra - financing
 
     missing = [w for k, w in (
-        ("closing_buy", "buying closing costs"), ("holding_monthly", "monthly holding costs"),
+        ("closing_buy", "purchase closing costs"), ("holding_monthly", "monthly holding costs"),
         ("months", "timeline (months)"), ("selling_pct", "selling costs %"))
         if not d[k]]
     if flat:
@@ -178,7 +186,9 @@ def analyze(d: dict) -> dict:
         flags.append(f"The investor's projected return ({inv_pct:.1f}%) is under her "
                      f"{mn:g}% minimum.")
     if wf:
-        flags += [f"Waterfall: {x}" for x in wf["warnings"]]
+        flags += [f"Funding: {x}" for x in wf["warnings"]]
+        if not wf["gate"]["passed"]:  # ADR-213: the gate leads, before any other flag
+            flags.insert(0, flags.pop(flags.index(f"Funding: {wf['gate']['words']}")))
         if wf["thin"]:
             flags.append(f"Thin flip: team profit after costs ${wf['team_profit']:,} is under "
                          f"the ${wf['solver']['min_team_profit']:,} minimum.")
@@ -226,9 +236,24 @@ def _rows(db, tenant_id, deal_id: str | None = None):
     return db.scalars(q.order_by(MemoryRecord.created_at)).all()
 
 
+def approved_calls(d: dict) -> float:
+    """ADR-213: additional funds she approved join F (and earn the same r)."""
+    return sum(c["amount"] for c in d.get("capital_calls") or [] if c["status"] == "approved")
+
+
 def _out(r: MemoryRecord) -> dict:
     d = json.loads(r.content)
-    return {"id": r.key.removeprefix(KEY), **d, "analysis": analyze(d["inputs"])}
+    inputs = d["inputs"]
+    extra = approved_calls(d)
+    if extra:
+        inputs = {**inputs, "extra_funding": extra}
+    return {"id": r.key.removeprefix(KEY), **d, "analysis": analyze(inputs)}
+
+
+def blocked(d: dict) -> str | None:
+    """The protected return gate's words when the deal is BLOCKED, else None."""
+    w = d["analysis"].get("waterfall")
+    return w["gate"]["words"] if w and not w["gate"]["passed"] else None
 
 
 def deals(db, tenant_id) -> list[dict]:
@@ -335,93 +360,175 @@ def _m(x) -> str:
     return f"${int(round(x)):,}"
 
 
-def flat_memo_md(deal: dict) -> str:
-    """ADR-207: the memo for our structure: she funds purchase + rehab + the Jackson
-    sourcing service fee, gets her money back plus a flat return at the sale. Every number
-    is projected."""
-    d, a = deal["inputs"], deal["analysis"]
-    w = a["waterfall"]
-    i, f, r, c, t = w["inputs"], w["fee"], w["return"], w["costs"], w["timeline"]
+def expected_return(deal: dict, released: dict | None = None) -> dict:
+    """Her expected return date: purchase closing (the fee release, else the day the deal
+    moved to rehab) plus the planned days. Before purchase closing: words, no date."""
+    from datetime import date, timedelta
+
+    days = deal["analysis"]["waterfall"]["inputs"]["days"]
+    start = (released or {}).get("date") or next(
+        (h["at"][:10] for h in deal.get("history") or [] if h.get("stage") == "rehab"), None)
+    if not start:
+        return {"date": None, "days": days,
+                "words": f"about {days:g} days after purchase closing (target)"}
+    d = date.fromisoformat(start) + timedelta(days=round(days))
+    return {"date": d.isoformat(), "days": days,
+            "words": f"{d.isoformat()} (purchase closing {start} + {days:g} days, target)"}
+
+
+def investor_numbers(deal: dict, money: dict | None = None) -> dict:
+    """ADR-213: the only numbers she sees: what she funds, the price line and the fee line
+    (two lines, never blended), her return %, the amount returned, the expected return date
+    and the status. No ARV, comps, sale price or team profit."""
+    from . import deal_money
+
+    w = deal["analysis"]["waterfall"]
+    money = money or {}
+    st = money.get("settings") or deal_money.settings_default()
+    F, fee, price = w["funds_required"], w["fee"]["amount"], w["price_line"]
+    return {
+        "you_fund": F, "price_line": price,
+        "price_line_label": "Purchase, rehab and buffer",
+        "fee_line": fee, "fee_line_label": w["fee"]["name"],
+        "adds_up": f"${price:,} + ${fee:,} = ${F:,}",
+        "return_pct": w["return"]["pct"], "amount_returned": w["investor_payout"],
+        "your_return_usd": w["return"]["usd"],
+        "expected_return": expected_return(deal, money.get("fee_release")),
+        "status": STAGE_WORDS.get(deal.get("stage") or "found"),
+        "fee_terms": deal_money.fee_terms(st), "refund_policy": deal_money.refund_policy(st),
+        "no_deal_fee": st["fee"]["no_deal_fee"],
+        "security": deal_money.SECURITY[st["security"]],
+        "fee_release": money.get("fee_release"),
+        "capital_calls": [{k: c.get(k) for k in ("id", "amount", "reason", "status",
+                                                 "requested_at", "decided_at")}
+                          for c in deal.get("capital_calls") or []],
+    }
+
+
+def flat_memo_md(deal: dict, money: dict | None = None) -> str:
+    """ADR-213: her memo. Investor-safe only: what she funds as two lines (the price line and
+    the Jackson sourcing service fee), her return, the amount returned, when, the status,
+    and the fee's terms. Refuses a BLOCKED deal."""
+    why = blocked(deal)
+    if why:
+        raise Refused(why)
+    d = deal["inputs"]
+    n = investor_numbers(deal, money)
+    er = n["expected_return"]
     lines = [
         f"# Deal memo: {d['address']}", "",
         "_DRAFT for Steady to review and send himself. Jackson does not send it. All numbers "
         "are PROJECTED._", "",
-        f"**The ask:** your yes or no on this deal. You fund **{_m(w['funds_required'])}** "
-        f"(purchase, rehab and the Jackson sourcing service fee). At the sale you get your "
-        f"{_m(w['funds_required'])} back plus a flat **{r['pct']:g}%** "
-        f"({_m(r['usd'])}): **{_m(w['investor_payout'])} projected**, in about "
-        f"{i['days']:g} days.", "",
-        "## Your money (projected)", "", "| | |", "|---|---|",
-        f"| Purchase price | {_m(i['purchase'])} |",
-        f"| Rehab budget | {_m(i['rehab'])} |"]
-    if d.get("closing_buy"):
-        lines.append(f"| Buying closing costs | {_m(d['closing_buy'])} |")
-    if c["paid_by"] == "investor":
-        lines.append(f"| Holding costs, funded up front | {_m(c['holding'])} |")
-    lines += [
-        f"| Jackson sourcing service fee (off the top, disclosed up front) | "
-        f"{_m(f['amount'])} ({f['pct_of_funded']}% of your money in"
-        + (f"; {f['pct_of_spread']}% of the projected spread" if f["pct_of_spread"] is not None
-           else "") + ") |",
-        f"| **You fund** | **{_m(w['funds_required'])}** |",
-        f"| Net that buys and rehabs the house | {_m(w['net_deployed'])} |",
-        f"| Your flat return | {r['pct']:g}% = {_m(r['usd'])} |",
-        f"| Same return as a yearly rate (simple, {i['days']:g} days) | "
-        f"{r['annualized_simple_pct']}% |",
-        f"| **Projected payout to you at the sale** | **{_m(w['investor_payout'])}** |", "",
-        "## The sale and every cost (projected)", "", "| | |", "|---|---|",
-        f"| Projected sale price (ARV, our estimate) | {_m(i['sale_price'])} |",
-        f"| Selling costs: agent {i['commission_pct']:g}% + seller transfer tax "
-        f"{i['transfer_tax_pct']:g}% + closing {_m(i['closing_sell'])} | {_m(c['selling'])} |",
-        f"| Holding: taxes, insurance, utilities for {i['days']:g} days | "
-        f"{_m(c['holding'])} |",
-        f"| Who pays selling and holding costs | {c['paid_by_words']} |",
-        f"| Your payout | {_m(w['investor_payout'])} |",
-        f"| Team, before selling/holding costs (incl. the fee) | {_m(w['team_gross'])} |",
-        f"| Team, after costs | {_m(w['team_profit'])} |",
-        f"| Sale price where you are paid in full | {_m(w['breakeven']['her_payback'])} |",
-        "", "## If the sale comes in lower (projected)", "",
-        "| Sale drops | Sale price | To you | Paid in full? | Guarantee covers | Team |",
-        "|---|---|---|---|---|---|"]
-    for x in w["downside"]:
-        lines.append(f"| -{x['drop_pct']}% | {_m(x['sale_price'])} | {_m(x['to_her'])} | "
-                     f"{'yes' if x['her_paid_in_full'] else 'no'} | "
-                     f"{_m(x['guarantee_owed'])} | {_m(x['team'])} |")
-    lines += ["", f"_{w['guarantee']}_", "",
-              f"If rehab runs {w['overrun']['pct']:g}% over ({_m(w['overrun']['extra'])}), "
-              f"{w['overrun']['who_pays']} covers it; your payout does not change.", "",
-              "## Timeline (target 45-60 days)", ""]
-    for st in t["stages"]:
-        lines.append(f"- {st['stage']}: {st['days'][0]}-{st['days'][1]} days")
-    lines += [f"- Planned total: {i['days']:g} days (typical range {t['total'][0]}-"
-              f"{t['total'][1]})", f"- {t['fit']}", f"- {t['warning']}", "",
-              "| Days | Holding | Your flat return as a yearly rate |", "|---|---|---|"]
-    for x in w["sensitivity"]:
-        lines.append(f"| {x['days']} | {_m(x['holding'])} | {x['annualized_pct']}% |")
-    lines += ["", "## Rehab scope", "",
-              d.get("rehab_scope") or "_[Scope from Akeem / contractor]_", "",
-              "## Risks", ""]
-    lines += [f"- {x}" for x in STANDARD_RISKS]
-    from . import wholesaler  # ADR-211: the buyer is a related party
-
-    lines += ["", "## The fee", "", f"{f['note']}", "",
-              "When it is earned and whether it is refunded if the deal doesn't close are "
-              "written in the agreement draft.", "",
-              "## Who receives the fee (related party)", "",
-              f"- Fee: {_m(f['amount'])}, received by Steady's service company (the payee on "
-              "the deal's Money panel). Steady and Akeem also manage the rehab.",
-              f"- {wholesaler.RELATED}", "",
-              "## Personal guarantee", "", f"**{GUARANTEE_PLACEHOLDER}**", "",
-              f"_{GUARANTEE_NOTE}_", "", "## Your decision", "",
-              "- [ ] Yes, go ahead (I agree to the fee above in writing)", "- [ ] No, pass", "",
-              f"_{w['projected']} {MEMO_DISCLAIMER}_", ""]
+        f"**The ask:** your yes or no. You fund **{_m(n['you_fund'])}** into escrow. At the "
+        f"sale closing you are paid **{_m(n['amount_returned'])}** ({n['return_pct']:g}% "
+        "on everything you fund), whatever the house sells for.", "",
+        "## Your money", "", "| | |", "|---|---|",
+        f"| {n['price_line_label']} | {_m(n['price_line'])} |",
+        f"| {n['fee_line_label']} | {_m(n['fee_line'])} |",
+        f"| **Funds you provide** | **{_m(n['you_fund'])}** |",
+        f"| Your return | {n['return_pct']:g}% = {_m(n['your_return_usd'])} |",
+        f"| **Amount returned to you** | **{_m(n['amount_returned'])}** |",
+        f"| Expected return date | {er['words']} |",
+        f"| Status | {n['status']} |", "",
+        f"_Two separate lines: {n['adds_up']}. The fee is never part of the price._", "",
+        "## The fee", "", n["fee_terms"], "", n["refund_policy"], "",
+        "## How it works", "",
+        "- Your money goes into escrow, not to us.",
+        "- At purchase closing, escrow releases the fee to our service company as its own "
+        "line on the buy-side settlement statement; the rest buys and rehabs the house.",
+        f"- At the sale closing you are paid {_m(n['amount_returned'])}. If the house sells "
+        "for less, we cover the difference; if it sells for more, that is ours.",
+        f"- Your payout is secured by {n['security']}.",
+        "- If more money is ever needed, we ask you first (amount and reason). Nothing is "
+        "added without your yes, and anything added earns the same return.", "",
+        "## Rehab scope", "", d.get("rehab_scope") or "_[Scope from Akeem / contractor]_", "",
+        "## Who receives the fee (related party)", "",
+        f"- {_rel()}", "",
+        "## Risks", "",
+        "- Timing can run long: the target is not a promise of the date.",
+        "- Your payout depends on our ability to pay it and on the security above.",
+        "- Inspection or title problems can delay or stop the purchase (then escrow returns "
+        "your money).", "",
+        "## Your decision", "",
+        "- [ ] Yes, go ahead (I agree to the fee above in writing)", "- [ ] No, pass", "",
+        f"_{MEMO_DISCLAIMER}_", ""]
     return "\n".join(lines)
 
 
-def memo_md(deal: dict) -> str:
+def _rel() -> str:
+    from . import wholesaler  # ADR-211: the fee goes to a related party
+
+    return wholesaler.RELATED
+
+
+def team_memo_md(deal: dict) -> str:
+    """ADR-213: the team's memo (admin only, never sent): ARV and comps, the sale net, the
+    team margin, the breakeven, the downside, the rehab overrun, the annualized flag, the
+    lending note and the protected return gate with the largest fee that passes."""
+    d, a = deal["inputs"], deal["analysis"]
+    w = a["waterfall"]
+    i, f, r, c, g = w["inputs"], w["fee"], w["return"], w["costs"], w["gate"]
+    sale_net = i["sale_price"] - c["selling"] - (0 if c["paid_by"] == "investor"
+                                                 else c["holding"])
+    lines = [
+        f"# TEAM memo (internal): {d['address']}", "",
+        "_Admin only. Never send this to the investor: it has the ARV, the comps and the "
+        "team's margin._", "",
+        f"## Protected return gate: {g['status']}", "", f"**{g['words']}**", "",
+        "| Worst case | |", "|---|---|",
+        f"| Sale price (ARV {_m(g['inputs_used']['arv'])} less "
+        f"{g['inputs_used']['haircut_pct']:g}%) | {_m(g['worst_sale_price'])} |",
+        f"| Sale closing costs (commission, transfer tax, other) | -{_m(g['worst_selling'])} |",
+        f"| Rehab {g['inputs_used']['overrun_pct']:g}% over: {_m(g['worst_overrun'])}, buffer "
+        f"pays {_m(g['overrun_from_buffer'])} | -{_m(g['worst_overrun_unfunded'])} |",
+        f"| Holding for {g['inputs_used']['days']:g} days | -{_m(g['worst_holding'])} |",
+        f"| **Worst-case sale net** | **{_m(g['worst_net'])}** |",
+        f"| Her payout F x (1 + r) | {_m(g['payout'])} |",
+        f"| Cushion needed ({g['inputs_used']['cushion_pct']:g}% of F) | "
+        f"{_m(g['cushion_needed'])} |", "",
+        f"- {g['max_fee_words']}",
+        f"- {g['rule']}", "",
+        "## Her side", "", "| | |", "|---|---|",
+        f"| Price line (purchase, rehab, buffer) | {_m(w['price_line'])} |",
+        f"| {f['name']} ({f['is']}) | {_m(f['amount'])} |",
+        f"| F, what she funds | {_m(w['funds_required'])} |",
+        f"| Her return r ({r['is']}) | {r['pct']:g}% = {_m(r['usd'])} |",
+        f"| Her payout F x (1 + r) | {_m(w['investor_payout'])} |",
+        f"| r as a simple yearly rate over {i['days']:g} days | "
+        f"{r['annualized_simple_pct']}%"
+        + (f" (above the {r['flag_pct']:g}% flag)" if r["very_high"] else "") + " |", "",
+        "## The sale (projected)", "", "| | |", "|---|---|",
+        f"| ARV (our estimate) | {_m(i['sale_price'])} |",
+        f"| Sale closing costs | -{_m(c['selling'])} |",
+        f"| Holding ({i['days']:g} days, {c['paid_by_words']}) | -{_m(c['holding'])} |",
+        f"| Sale net | {_m(sale_net)} |",
+        f"| **Team margin = sale net - F x (1 + r)** | **{_m(w['team_margin'])}** |",
+        f"| Team after costs (incl. the fee and unused buffer) | {_m(w['team_profit'])} |",
+        f"| Breakeven sale price (her payout covered) | {_m(w['breakeven']['her_payback'])} |",
+        f"| Sale price where the team makes $0 | {_m(w['breakeven']['team_zero'])} |", "",
+        "## Comps", "", d.get("notes") or "_[Akeem's comps: address, sold price, date, "
+        "source]_", "",
+        "## If the sale comes in lower", "",
+        "| Sale drops | Sale price | Her payout | Team covers | Team |", "|---|---|---|---|---|"]
+    for x in w["downside"]:
+        lines.append(f"| -{x['drop_pct']}% | {_m(x['sale_price'])} | "
+                     f"{_m(x['to_her'] + x['team_covers'])} | {_m(x['team_covers'])} | "
+                     f"{_m(x['team'])} |")
+    lines += ["", f"If rehab runs {w['overrun']['pct']:g}% over ({_m(w['overrun']['extra'])}): "
+              f"team after costs {_m(w['overrun']['team_profit'])}; her payout does not "
+              "change.", "",
+              "## Notes", "", f"- {r['lending_note']}", f"- {f['licensing_note']}",
+              f"- Source: {d.get('deal_source') or 'jackson'}. Every source gets the same "
+              "fee, the same Jackson run and the same portal push."]
+    lines += [f"- {x}" for x in w["warnings"]]
+    lines += ["", f"_{w['projected']}_", ""]
+    return "\n".join(lines)
+
+
+def memo_md(deal: dict, money: dict | None = None) -> str:
     d, a = deal["inputs"], deal["analysis"]
     if a.get("waterfall"):
-        return flat_memo_md(deal)
+        return flat_memo_md(deal, money)
     inv = a["investor"]
     c = a["costs"]
     terms = (f"{d['investor_split_pct'] or 0:g}% of the profit" if d["investor_terms"] ==
@@ -478,10 +585,11 @@ def memo_md(deal: dict) -> str:
 
 def memo_draft(db, tenant_id, deal: dict):
     """The memo as an email draft in Preview, once per version of the numbers."""
+    from . import deal_money
     from .models import ContentItem
     from .preview import sha
 
-    body = memo_md(deal)
+    body = memo_md(deal, deal_money.memo_money(db, tenant_id, deal))
     title = f"Deal memo: {deal['inputs']['address']} ({MEMO_TAG})"[:200]
     have = db.scalars(select(ContentItem).where(
         ContentItem.tenant_id == tenant_id, ContentItem.title == title,
@@ -525,6 +633,10 @@ def move(db, tenant_id, user_id, deal_id: str, raw: dict) -> dict:
     if decision not in (None, "", "yes", "no"):
         raise Refused("decision: yes or no (hers)")
     decision = decision or None
+    if decision == "yes" and cur.get("decision") != "yes":
+        why = blocked(_out(rows[-1]))
+        if why:  # ADR-213: a BLOCKED deal can't be approved; change the inputs instead
+            raise Refused(why)
     money = {k: _num(raw[k], k) if k in raw else cur.get(k) for k in MONEY_IN}
     if any(money.values()) and decision != "yes":
         raise Refused("committed: record her yes first; her money is only counted after "

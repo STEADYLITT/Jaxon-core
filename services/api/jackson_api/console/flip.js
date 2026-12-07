@@ -15,33 +15,35 @@
     ["offer_price", "Your offer ($, blank = asking)", "num"],
     ["arv", "ARV: after-repair value ($)", "num", true],
     ["rehab", "Rehab estimate ($)", "num", true],
-    ["closing_buy", "Buying closing costs ($, incl. your transfer tax share)", "num"],
+    ["closing_buy", "Purchase closing costs ($, incl. your transfer tax share)", "num"],
     ["holding_monthly", "Holding per month ($: taxes, insurance, utilities)", "num"],
     ["months", "Timeline (months, buy to sale)", "num"],
     ["selling_pct", "Selling costs (% of ARV: agent + seller closing)", "num"],
     ["extra_costs", "Other costs ($)", "num"],
     ["target_profit", "Your target profit ($, blank = 15% of ARV)", "num"],
-    ["investor_capital", "Investor's money in ($, blank = price + closing + rehab + holding)", "num"],
+    ["investor_capital", "Investor's money in ($, blank = price + purchase closing costs + rehab + holding)", "num"],
     ["investor_split_pct", "Investor's share of profit (%)", "num", false, "split"],
     ["investor_rate_pct", "Investor's interest (% a year)", "num", false, "interest"],
     ["investor_points_pct", "Investor's points (%)", "num", false, "interest"],
     ["investor_min_return_pct", "Investor's minimum return (%, optional)", "num"],
+    ["deal_source", "Where the deal came from", [["jackson", "Found by Jackson"], ["akeem", "Brought by Akeem"], ["manual", "Entered by hand"], ["other", "Other"]]],
     ["source", "Where Akeem found it (optional)", "text"],
     ["assignment_fee", "Assignment fee ($, only when Akeem wholesales it to another buyer)", "num"],
     ["property_type", "Property type (sfh, multi, condo, land; optional)", "text"],
     ["county", "County (optional; for your buy box)", "text"],
   ];
 
-  // ADR-207: our structure. She funds purchase + rehab + the Jackson sourcing service fee; at the sale she
-  // gets her money back plus a flat return %. Blank = Steady's defaults (estimates).
+  // ADR-207/213: fixed-return funding. She funds F (price line + the Jackson sourcing service fee, two lines)
+  // into escrow and is paid F x (1 + r) at the sale closing whatever the price. Blank = Steady's defaults.
   const WF = [
     ["fee", "Jackson sourcing service fee ($, blank = from the schedule)"],
-    ["return_pct", "Her flat return (%, blank = tier default)"],
+    ["return_pct", "Her fixed return r (%, blank = tier default)"],
+    ["buffer", "Buffer for overruns ($, inside what she funds)"],
     ["days", "Timeline (days, blank = 60)"],
     ["scope", "Rehab scope", [["mid", "Mid (kitchen, baths, floors)"], ["cosmetic", "Cosmetic"], ["heavy", "Heavy"]]],
     ["commission_pct", "Agent commission on the sale (%, blank = 5)"],
     ["transfer_tax_pct", "Seller's PA transfer tax (%, blank = 1)"],
-    ["closing_sell", "Seller closing costs ($, blank = 1,500)"],
+    ["closing_sell", "Sale closing costs, other ($, blank = 1,500)"],
     ["taxes_annual", "Property taxes ($ a year)"],
     ["insurance_annual", "Insurance ($ a year)"],
     ["utilities_monthly", "Utilities ($ a month)"],
@@ -56,15 +58,22 @@
     const terms = document.createElement("select");
     terms.className = "fl-terms";
     terms.setAttribute("aria-label", "Investor terms");
-    [["flat", "Fee + flat return (our structure)"], ["split", "Investor gets a share of the profit"], ["interest", "Investor gets interest + points"]]
+    [["flat", "Fixed-return funding (our structure: fee + F x (1 + r))"], ["split", "Investor gets a share of the profit"], ["interest", "Investor gets interest + points"]]
       .forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; terms.appendChild(o); });
     FIELDS.forEach(([k, label, kind, req, only]) => {
       const w = el("label", `fl-f fl-${k}`);
       w.appendChild(el("span", "fl-l", label + (req ? " *" : "")));
-      const i = document.createElement("input");
-      i.type = "text"; i.name = k;
-      if (kind === "num") i.inputMode = "decimal";
-      i.maxLength = 200;
+      let i;
+      if (Array.isArray(kind)) {
+        i = document.createElement("select");
+        kind.forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; i.appendChild(o); });
+      } else {
+        i = document.createElement("input");
+        i.type = "text";
+        if (kind === "num") i.inputMode = "decimal";
+        i.maxLength = 200;
+      }
+      i.name = k;
       w.appendChild(i);
       if (only) w.dataset.only = only;
       inputs[k] = i;
@@ -91,7 +100,7 @@
     scope.setAttribute("aria-label", "Rehab scope"); scope.maxLength = 2000;
     f.appendChild(scope);
     const repay = document.createElement("textarea");
-    repay.className = "fl-repay"; repay.placeholder = "How she gets repaid (blank = her money back, then her share, from the sale at closing)";
+    repay.className = "fl-repay"; repay.placeholder = "How she gets repaid (blank = her money back, then her share, from the sale closing)";
     repay.setAttribute("aria-label", "Repayment arrangement"); repay.maxLength = 1000;
     f.appendChild(repay);
     const sync = () => f.querySelectorAll("[data-only]").forEach((x) => { x.hidden = x.dataset.only !== terms.value; });
@@ -106,13 +115,13 @@
       return b;
     };
     const load = (d) => {
-      Object.entries(inputs).forEach(([k, i]) => { i.value = d[k] == null ? "" : String(d[k]); });
+      Object.entries(inputs).forEach(([k, i]) => { i.value = d[k] == null ? (i.tagName === "SELECT" ? i.options[0].value : "") : String(d[k]); });
       const w = d.wf || {};
       Object.entries(wfIn).forEach(([k, i]) => { i.value = w[k] == null ? (i.tagName === "SELECT" ? i.options[0].value : "") : String(w[k]); });
       terms.value = d.investor_terms || "flat"; scope.value = d.rehab_scope || ""; repay.value = d.repayment || ""; sync();
     };
     // fill only blank fields: what Steady typed always wins
-    const fill = (d) => Object.entries(d).forEach(([k, v]) => { if (inputs[k] && inputs[k].value.trim() === "") inputs[k].value = String(v); });
+    const fill = (d) => Object.entries(d).forEach(([k, v]) => { if (inputs[k] && inputs[k].tagName !== "SELECT" && inputs[k].value.trim() === "") inputs[k].value = String(v); });
     return { node: f, read, load, fill };
   }
 
@@ -143,18 +152,20 @@
 
   function wfPanel(w) {
     const p = el("div", "fl-wf");
-    p.appendChild(el("h4", "", "Investor waterfall (projected)"));
+    p.appendChild(el("h4", "", "Fixed-return funding (projected)"));
+    p.appendChild(gateBox(w.gate));
     const k = el("div", "kpi44");
-    [["funds", "She funds (incl. fee)", $$(w.funds_required)], ["fee", "Fee off the top", $$(w.fee_off_top)],
-      ["net", "Buys and rehabs", $$(w.net_deployed)], ["payout", "Her payout at the sale", $$(w.investor_payout)],
-      ["gross", "Team before costs (incl. fee)", $$(w.team_gross)], ["team", "Team after costs", $$(w.team_profit)],
-      ["breakeven", "She's paid in full down to", $$(w.breakeven.her_payback)], ["zero", "Team breaks even at", $$(w.breakeven.team_zero)]].forEach(([key, l, v]) => {
+    [["funds", "She funds F", $$(w.funds_required)], ["price", "Price line", $$(w.price_line)], ["fee", "Fee line", $$(w.fee_off_top)],
+      ["payout", "Her payout F x (1 + r)", $$(w.investor_payout)], ["margin", "Team margin (sale net - payout)", $$(w.team_margin)],
+      ["team", "Team after costs (incl. fee)", $$(w.team_profit)],
+      ["breakeven", "Her payout covered down to", $$(w.breakeven.her_payback)], ["zero", "Team breaks even at", $$(w.breakeven.team_zero)]].forEach(([key, l, v]) => {
       const x = el("div", "kpi"); x.dataset.k = key; x.appendChild(el("span", "v", v)); x.appendChild(el("span", "k", l)); k.appendChild(x);
     });
     p.appendChild(k);
     const f = w.fee, rt = w.return;
     p.appendChild(el("p", "meta", `Fee ${$$(f.amount)} (${f.is}${f.is === "suggested" ? `: ${f.suggested.why}` : ""}) = ${f.pct_of_funded}% of her money in${f.pct_of_spread == null ? "" : `, ${f.pct_of_spread}% of the ${$$(f.suggested.spread)} spread`}. ${f.schedule_label}.`));
-    p.appendChild(el("p", "meta", `Her return: flat ${rt.pct}% (${rt.is}${rt.is === "tier default" ? `: ${rt.tier.why}` : ""}) = ${$$(rt.usd)}; about ${rt.annualized_simple_pct}% a year simple over ${w.inputs.days} days${rt.very_high ? " (very high)" : ""}.`));
+    p.appendChild(el("p", "meta", `Her fixed return: ${rt.pct}% of F (${rt.is}${rt.is === "tier default" ? `: ${rt.tier.why}` : ""}) = ${$$(rt.usd)}, whatever the sale price; about ${rt.annualized_simple_pct}% a year simple over ${w.inputs.days} days${rt.very_high ? ` (above the ${rt.flag_pct}% flag)` : ""}.`));
+    p.appendChild(el("p", "meta fl-lending", rt.lending_note));
     p.appendChild(el("p", "meta", `Costs: selling ${$$(w.costs.selling)}, holding ${$$(w.costs.holding)}, paid ${w.costs.paid_by_words}. Rehab ${w.overrun.pct}% over (+${$$(w.overrun.extra)}) is paid by ${w.overrun.who_pays}: team after costs ${$$(w.overrun.team_profit)}.`));
     if (w.warnings.length) { const ul = el("ul", "fl-flags"); w.warnings.forEach((t) => ul.appendChild(el("li", "", t))); p.appendChild(ul); }
     p.appendChild(el("p", "meta fl-note", f.note));
@@ -168,7 +179,7 @@
     tm.appendChild(el("p", "meta", t.warning));
     p.appendChild(tm);
     p.appendChild(el("h4", "", "If the sale comes in lower"));
-    p.appendChild(table(["Drop", "Sale", "To her", "Guarantee owes", "Team"], w.downside.map((x) => [`-${x.drop_pct}%`, $$(x.sale_price), $$(x.to_her), $$(x.guarantee_owed), $$(x.team)]), "fl-wf-down"));
+    p.appendChild(table(["Drop", "Sale", "Her payout", "Team covers", "Team"], w.downside.map((x) => [`-${x.drop_pct}%`, $$(x.sale_price), $$(x.to_her + x.team_covers), $$(x.team_covers), $$(x.team)]), "fl-wf-down"));
     p.appendChild(el("p", "meta", w.guarantee));
     p.appendChild(el("h4", "", "Timeline sensitivity"));
     p.appendChild(table(["Days", "Holding", "Her % a year", "Team"], w.sensitivity.map((x) => [String(x.days), $$(x.holding), `${x.annualized_pct}%`, $$(x.team)]), "fl-wf-sens"));
@@ -181,6 +192,18 @@
     p.appendChild(sd);
     p.appendChild(el("p", "meta fl-est", w.projected));
     return p;
+  }
+
+  // ADR-213: the protected return gate. PROTECTED or BLOCKED; nothing in the UI overrides it.
+  function gateBox(g) {
+    const b = el("div", `fl-gate ${g.passed ? "pass" : "block"}`);
+    b.appendChild(el("b", "fl-gate-status", g.status));
+    b.appendChild(el("p", "meta fl-gate-words", g.words));
+    b.appendChild(el("p", "meta fl-gate-max", g.max_fee_words));
+    const u = g.inputs_used;
+    b.appendChild(el("p", "meta fl-gate-inputs", `Worst case used: sale ${$$(g.worst_sale_price)} (ARV ${$$(u.arv)} less ${u.haircut_pct}%), sale closing costs ${$$(g.worst_selling)}, rehab ${u.overrun_pct}% over (${$$(g.worst_overrun)}, buffer pays ${$$(g.overrun_from_buffer)}), ${u.days} days of holding ${$$(g.worst_holding)}: net ${$$(g.worst_net)} against her ${$$(g.payout)} + ${$$(g.cushion_needed)} cushion.`));
+    if (!g.passed) b.appendChild(el("p", "meta fl-note", "Change the inputs (price, return, fee or rehab) until it passes. It can't be presented, approved or sent to the portal until then."));
+    return b;
   }
 
   // ADR-208: split, ledger, tax set-aside, refi-hold, agreement draft for one deal
@@ -212,20 +235,41 @@
     const payee = txt("fl-fee-payee", "Fee payee: your service company (e.g. Steady Ventures LLC)", fs.payee);
     const inv = txt("fl-fee-investor", "Investor entity (as it appears on the agreement)", m.settings.investor_entity);
     const ew = document.createElement("select"); ew.className = "fl-fee-earned"; ew.setAttribute("aria-label", "Fee earned when");
-    [["analysis", "Earned on analysis delivered"], ["approval", "Earned on investor approval"], ["closing", "Earned on closing"]].forEach(([v, l]) => { const o2x = document.createElement("option"); o2x.value = v; o2x.textContent = l; if (v === fs.earned_when) o2x.selected = true; ew.appendChild(o2x); });
-    [payee, inv, ew].forEach((x) => fg.appendChild(x));
-    p.appendChild(el("p", "meta", "Fee terms (you fill these): who charges the fee, the investor's entity, and when the fee is earned."));
+    const sel = (cls, label, opts, cur) => { const x = document.createElement("select"); x.className = cls; x.setAttribute("aria-label", label); opts.forEach(([v, l]) => { const o = document.createElement("option"); o.value = v; o.textContent = l; if (v === cur) o.selected = true; x.appendChild(o); }); return x; };
+    [["purchase_closing", "Earned at purchase closing (default)"], ["approval", "Earned on investor approval + escrow"], ["analysis", "Earned on analysis delivered"]].forEach(([v, l]) => { const o2x = document.createElement("option"); o2x.value = v; o2x.textContent = l; if (v === fs.earned_when) o2x.selected = true; ew.appendChild(o2x); });
+    const rp = sel("fl-fee-refund", "Refund policy if the purchase never closes", [["yes", "Refund the fee: yes"], ["no", "Refund the fee: no"], ["partial", "Refund the fee: partial %"]], fs.refund_policy);
+    const rpct = num("fl-fee-refund-pct", "Partial refund %", fs.refund_pct);
+    const ndf = num("fl-fee-nodeal", "Fee charged if no deal ($, default 0)", fs.no_deal_fee);
+    const sec = sel("fl-security", "Security for her payout", [["mortgage", "Secured: recorded mortgage (recommended)"], ["unsecured", "Unsecured note"]], m.settings.security);
+    [payee, inv, ew, rp, rpct, ndf, sec].forEach((x) => fg.appendChild(x));
+    p.appendChild(el("p", "meta", "Fee terms (you fill these): who charges the fee, the investor's entity, when it is earned, the refund policy, a fee if no deal, and the security."));
     p.appendChild(fg);
-    const rl = document.createElement("label"); rl.className = "fl-agree";
-    const rcb = document.createElement("input"); rcb.type = "checkbox"; rcb.className = "fl-fee-refund"; rcb.checked = !!fs.refund_if_no_close; rl.appendChild(rcb); rl.appendChild(document.createTextNode(" Refund the fee if the deal doesn't close"));
-    p.appendChild(rl);
+    p.appendChild(el("p", "meta fl-refund-words", m.refund_policy));
     const ag = document.createElement("label"); ag.className = "fl-agree";
     const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = !!s.agreed; ag.appendChild(cb); ag.appendChild(document.createTextNode(" Everyone agreed to these splits (Steady records it)"));
     p.appendChild(ag);
     const put = async (body, msg) => { try { await api(`/app/flip/deals/${m.deal_id}/money`, { method: "PUT", body: JSON.stringify(body) }); window.toast44(msg); reload(); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); } };
     const sv = el("button", "btn44 ghost fl-money-save", "Save fee terms and split");
-    sv.addEventListener("click", () => put({ ownership: { llc1: { steady: o1.value, akeem: 100 - Number(o1.value) }, llc2: { steady: o2.value, akeem: 100 - Number(o2.value) } }, fee: { payee: payee.value, earned_when: ew.value, refund_if_no_close: rcb.checked }, investor_entity: inv.value, split_agreed: cb.checked }, "Saved."));
+    sv.addEventListener("click", () => put({ ownership: { llc1: { steady: o1.value, akeem: 100 - Number(o1.value) }, llc2: { steady: o2.value, akeem: 100 - Number(o2.value) } }, fee: { payee: payee.value, earned_when: ew.value, refund_policy: rp.value, refund_pct: rpct.value, no_deal_fee: ndf.value }, security: sec.value, investor_entity: inv.value, split_agreed: cb.checked }, "Saved."));
     const r1 = el("div", "pv-row"); r1.appendChild(sv); p.appendChild(r1);
+    // ADR-213: additional funds she must approve in the portal
+    p.appendChild(el("h4", "", "Additional funds (she approves in the portal)"));
+    if (m.capital_calls.length) p.appendChild(table(["Asked", "Amount", "Why", "Her answer"], m.capital_calls.map((c) => [String(c.requested_at || "").slice(0, 10), $$(c.amount), c.reason, c.status]), "fl-calls"));
+    const cg = el("div", "fl-bgrid");
+    const ca = num("fl-call-amount", "Amount ($)", ""), cr = txt("fl-call-reason", "Reason (what it pays for)", "");
+    [ca, cr].forEach((x) => cg.appendChild(x));
+    p.appendChild(cg);
+    const cb2 = el("button", "btn44 ghost fl-call-add", "Ask her for additional funds");
+    cb2.addEventListener("click", async () => { try { await api(`/app/flip/deals/${m.deal_id}/capital-calls`, { method: "POST", body: JSON.stringify({ amount: ca.value, reason: cr.value }) }); window.toast44("Asked. Nothing is added until she approves it in the portal."); reload(); } catch (e) { window.toast44(`Not asked: ${e.message}`, "err"); } });
+    const rc = el("div", "pv-row"); rc.appendChild(cb2); p.appendChild(rc);
+    // ADR-213: the documents list
+    p.appendChild(el("h4", "", "Documents"));
+    const dl = el("ul", "fl-docs");
+    m.documents.forEach((x) => { const li = el("li", "meta"); const lab = document.createElement("label"); const c = document.createElement("input"); c.type = "checkbox"; c.checked = x.done; c.dataset.doc = x.key; lab.appendChild(c); lab.appendChild(document.createTextNode(` ${x.item}`)); li.appendChild(lab); li.title = x.why; dl.appendChild(li); });
+    p.appendChild(dl);
+    const ds = el("button", "btn44 ghost fl-docs-save", "Save documents");
+    ds.addEventListener("click", () => put({ docs_done: Array.from(dl.querySelectorAll("input:checked")).map((c) => c.dataset.doc) }, "Saved."));
+    const rd = el("div", "pv-row"); rd.appendChild(ds); p.appendChild(rd);
     // tax set-aside
     const t = m.tax;
     p.appendChild(el("h4", "", `Tax set-aside (ESTIMATE, ${t.rate_pct}%)`));
@@ -247,18 +291,30 @@
     const lg = m.ledger;
     p.appendChild(el("h4", "", `Ledger: balance ${$$(lg.balance)}`));
     p.appendChild(el("p", "meta", `${lg.account}. ${lg.rule}`));
-    const rows = lg.entries.map((e) => { const x = el("button", "btn44 ghost fl-l-rm", "Remove"); x.addEventListener("click", async () => { try { await api(`/app/flip/deals/${m.deal_id}/ledger/${e.id}`, { method: "DELETE" }); reload(); } catch (er) { window.toast44(`Couldn't remove: ${er.message}`, "err"); } }); return [e.date, e.label, e.direction === "in" ? `+${$$(e.amount)}` : `-${$$(e.amount)}`, $$(e.balance), e.party, x]; });
+    const rows = lg.entries.map((e) => {
+      const acts = el("span", "");
+      if (e.status === "pending") { const c = el("button", "btn44 ghost fl-l-confirm", "Confirm (owner/admin)"); c.addEventListener("click", async () => { try { await api(`/app/flip/deals/${m.deal_id}/ledger/${e.id}/confirm`, { method: "POST", body: "{}" }); window.toast44("Confirmed against the escrow statement."); reload(); } catch (er) { window.toast44(`Not confirmed: ${er.message}`, "err"); } }); acts.appendChild(c); }
+      const x = el("button", "btn44 ghost fl-l-rm", "Remove"); x.addEventListener("click", async () => { try { await api(`/app/flip/deals/${m.deal_id}/ledger/${e.id}`, { method: "DELETE" }); reload(); } catch (er) { window.toast44(`Couldn't remove: ${er.message}`, "err"); } }); acts.appendChild(x);
+      const what = e.label + (e.status === "pending" ? " (PENDING: not counted)" : "") + (e.principal != null ? ` (principal ${$$(e.principal)} + return ${$$(e.return)})` : "");
+      return [e.date, what, e.direction === "in" ? `+${$$(e.amount)}` : `-${$$(e.amount)}`, $$(e.balance), e.party, acts];
+    });
     p.appendChild(table(["Date", "What", "Amount", "Balance", "Who", ""], rows, "fl-ledger"));
+    p.appendChild(el("p", "meta fl-to-investor", `To her so far: principal ${$$(lg.to_investor.principal)}, return ${$$(lg.to_investor.return)} (paid ${$$(lg.to_investor.paid_out)}, rolled ${$$(lg.to_investor.rolled)}).`));
     const lgf = el("div", "fl-bgrid");
     const ld = document.createElement("input"); ld.type = "date"; ld.className = "fl-l-date"; ld.value = new Date().toISOString().slice(0, 10); ld.setAttribute("aria-label", "Date");
     const lk = document.createElement("select"); lk.className = "fl-l-kind"; lk.setAttribute("aria-label", "What");
     Object.entries(Object.assign({}, lg.kinds.in, lg.kinds.out)).forEach(([v, tx]) => { const op = document.createElement("option"); op.value = v; op.textContent = tx; lk.appendChild(op); });
     const la = num("fl-l-amount", "Amount ($)", ""), lp = document.createElement("input");
     lp.type = "text"; lp.className = "fl-l-party"; lp.placeholder = "Paid to / from"; lp.setAttribute("aria-label", "Paid to or from"); lp.maxLength = 120;
-    [ld, lk, la, lp].forEach((x) => lgf.appendChild(x));
+    const lpr = num("fl-l-principal", "Her principal ($, payout/rollover)", ""), lrt = num("fl-l-return", "Her return ($, payout/rollover)", "");
+    const lin = txt("fl-l-into", "Rolled into deal (id)", "");
+    const syncKind = () => { const sp = lg.split_kinds.includes(lk.value); la.hidden = sp; lpr.hidden = !sp; lrt.hidden = !sp; lin.hidden = lk.value !== "rolled_into_deal"; };
+    lk.addEventListener("change", syncKind);
+    [ld, lk, la, lpr, lrt, lin, lp].forEach((x) => lgf.appendChild(x));
+    syncKind();
     p.appendChild(lgf);
     const lb = el("button", "btn44 ghost fl-l-add", "Add to ledger");
-    lb.addEventListener("click", async () => { try { await api(`/app/flip/deals/${m.deal_id}/ledger`, { method: "POST", body: JSON.stringify({ date: ld.value, kind: lk.value, amount: la.value, party: lp.value }) }); window.toast44("Added."); reload(); } catch (e) { window.toast44(`Not added: ${e.message}`, "err"); } });
+    lb.addEventListener("click", async () => { try { await api(`/app/flip/deals/${m.deal_id}/ledger`, { method: "POST", body: JSON.stringify({ date: ld.value, kind: lk.value, amount: la.value, principal: lpr.value, return: lrt.value, into_deal: lin.value, party: lp.value }) }); window.toast44(lg.confirm_kinds.includes(lk.value) ? "Added as PENDING: an owner or admin confirms it." : "Added."); reload(); } catch (e) { window.toast44(`Not added: ${e.message}`, "err"); } });
     const csv = el("button", "btn44 ghost fl-l-csv", "CSV for the CPA");
     csv.addEventListener("click", () => window.flipDownload(`/app/flip/deals/${m.deal_id}/ledger.csv`, `deal-ledger-${m.deal_id}.csv`));
     const agr = el("button", "btn44 ghost fl-agreement", "Investor agreement DRAFT");
@@ -359,25 +415,28 @@
 
   function wfSettings() {
     const d = el("details", "fl-wfs");
-    d.appendChild(el("summary", "", "Fee schedule and return tiers (Steady to set, estimate)"));
+    d.appendChild(el("summary", "", "Fee schedule, return tiers and the protected return gate (Steady to set)"));
     const g = el("div", "fl-bgrid");
     const F = [["fee_pct_of_spread", "Fee % of spread"], ["fee_floor", "Fee floor ($)"], ["fee_cap", "Fee cap ($)"], ["min_team_profit", "Least team profit ($)"],
-      ["cosmetic", "Return %: cosmetic"], ["mid", "Return %: mid"], ["heavy", "Return %: heavy"], ["per_extra_30_days", "+% per 30 days past 60"]];
+      ["cosmetic", "Return %: cosmetic"], ["mid", "Return %: mid"], ["heavy", "Return %: heavy"], ["per_extra_30_days", "+% per 30 days past 60"],
+      ["gate_haircut_pct", "Gate: sale under ARV by (%)"], ["gate_overrun_pct", "Gate: rehab over by (%)"], ["gate_days", "Gate: worst-case days"], ["gate_cushion_pct", "Gate: cushion (% of F)"], ["annual_flag_pct", "Flag a return above (% a year)"]];
+    const GATE = ["gate_haircut_pct", "gate_overrun_pct", "gate_days", "gate_cushion_pct", "annual_flag_pct"];
     const ins = {};
     F.forEach(([k, l]) => { const i = document.createElement("input"); i.type = "text"; i.inputMode = "decimal"; i.className = `fl-wfs-${k}`; i.placeholder = l; i.setAttribute("aria-label", l); ins[k] = i; g.appendChild(i); });
     d.appendChild(g);
-    const fill = (v) => { const e = v.effective; ["fee_pct_of_spread", "fee_floor", "fee_cap", "min_team_profit"].forEach((k) => { ins[k].value = e[k]; }); ["cosmetic", "mid", "heavy"].forEach((k) => { ins[k].value = e.tiers.by_scope[k]; }); ins.per_extra_30_days.value = e.tiers.per_extra_30_days; };
+    const fill = (v) => { const e = v.effective; ["fee_pct_of_spread", "fee_floor", "fee_cap", "min_team_profit"].forEach((k) => { ins[k].value = e[k]; }); ["cosmetic", "mid", "heavy"].forEach((k) => { ins[k].value = e.tiers.by_scope[k]; }); ins.per_extra_30_days.value = e.tiers.per_extra_30_days; GATE.forEach((k) => { ins[k].value = e[k]; }); };
     const b = el("button", "btn44 ghost fl-wfs-save", "Save defaults");
     b.addEventListener("click", async () => {
       try {
         const v = await api("/app/flip/waterfall/settings", { method: "PUT", body: JSON.stringify({
           fee_pct_of_spread: ins.fee_pct_of_spread.value, fee_floor: ins.fee_floor.value, fee_cap: ins.fee_cap.value, min_team_profit: ins.min_team_profit.value,
+          ...Object.fromEntries(GATE.map((k) => [k, ins[k].value])),
           tiers: { by_scope: { cosmetic: ins.cosmetic.value, mid: ins.mid.value, heavy: ins.heavy.value }, per_extra_30_days: ins.per_extra_30_days.value } }) });
         fill(v); window.toast44("Saved. New and re-saved deals use these.");
       } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
     });
     const row = el("div", "pv-row"); row.appendChild(b); d.appendChild(row);
-    d.appendChild(el("p", "meta", "Every deal can still override its own fee and return %."));
+    d.appendChild(el("p", "meta", "Every deal can still override its own fee and return %. The gate's worst case is set here only, never per deal: a BLOCKED deal changes its inputs, not the gate."));
     api("/app/flip/waterfall/settings").then(fill).catch(() => {});
     return d;
   }
@@ -388,6 +447,8 @@
     li.dataset.deal = d.id;
     li.appendChild(el("b", "", d.inputs.address));
     li.appendChild(el("p", "meta", `${a.verdict} · profit ${$$(a.profit)} · investor ${a.investor.return_pct == null ? "–" : a.investor.return_pct + "%"} · ${a.flags.length} flag(s)`));
+    const g = a.waterfall && a.waterfall.gate;
+    if (g) { const gb = el("span", `fl-gate-badge ${g.passed ? "pass" : "block"}`, g.status); gb.title = g.words; li.appendChild(gb); }
     const row = el("div", "pv-row");
     const open = el("button", "btn44 ghost fl-open", "Open");
     open.addEventListener("click", () => onLoad(d));
@@ -403,7 +464,8 @@
     });
     const del = el("button", "btn44 ghost fl-del", "Remove");
     del.addEventListener("click", () => onDelete(d));
-    row.appendChild(open); row.appendChild(memo); row.appendChild(mp);
+    row.appendChild(open);
+    if (!g || g.passed) { row.appendChild(memo); row.appendChild(mp); }  // ADR-213: no investor memo while BLOCKED
     // ADR-211: the wholesaler's side, on every deal
     const wh = el("button", "btn44 ghost fl-whs-open", "Wholesale");
     wh.addEventListener("click", () => window.flipWholesale && window.flipWholesale(d.id));
@@ -413,16 +475,22 @@
       const mo = el("button", "btn44 ghost fl-money-open", "Money");
       mo.addEventListener("click", () => window.flipMoney && window.flipMoney(d.id));
       row.appendChild(mo);
-      // ADR-209: share this deal's numbers with the investor portal (read-only for her)
-      const sh = el("button", `btn44 ghost fl-share${d.portal_share ? " on" : ""}`, d.portal_share ? "Shared with portal ✓" : "Share with portal");
-      sh.addEventListener("click", async () => {
-        try {
-          await api(`/app/flip/deals/${d.id}/portal`, { method: "PUT", body: JSON.stringify({ share: !d.portal_share }) });
-          window.toast44(d.portal_share ? "Not shared any more." : "Shared: the portal can read her side of these numbers.");
-          window.flipReload && window.flipReload();
-        } catch (e) { window.toast44(`Couldn't change: ${e.message}`, "err"); }
-      });
-      row.appendChild(sh);
+      // ADR-213: the team memo (ARV, comps, margin, the gate). Never sent to her.
+      const tmm = el("button", "btn44 ghost fl-team-memo", "Team memo");
+      tmm.addEventListener("click", () => window.flipDownload(`/app/flip/deals/${d.id}/team-memo.md`, `team-memo-${d.id}-INTERNAL.md`));
+      row.appendChild(tmm);
+      // ADR-209/213: present to the investor portal, only when the gate says PROTECTED
+      if (g.passed || d.portal_share) {
+        const sh = el("button", `btn44 ghost fl-share${d.portal_share ? " on" : ""}`, d.portal_share ? (g.passed ? "In her portal ✓ (stop)" : "Stop sharing (BLOCKED: hidden from her)") : "Present to investor (portal)");
+        sh.addEventListener("click", async () => {
+          try {
+            await api(`/app/flip/deals/${d.id}/portal`, { method: "PUT", body: JSON.stringify({ share: !d.portal_share }) });
+            window.toast44(d.portal_share ? "Not shared any more." : "Presented: her portal can read her side of these numbers.");
+            window.flipReload && window.flipReload();
+          } catch (e) { window.toast44(`Couldn't change: ${e.message}`, "err"); }
+        });
+        row.appendChild(sh);
+      }
     }
     row.appendChild(del);
     li.appendChild(row);

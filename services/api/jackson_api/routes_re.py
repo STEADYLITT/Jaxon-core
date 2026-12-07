@@ -477,10 +477,11 @@ def intake_manual(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB
         out = re_intake.manual(db, tenant_id, writer.user_id, body)
     except (flip.Refused, KeyError) as e:
         raise _bad(e) from None
+    g = re_intake.gate_of(out["deal"])
     audit(db, tenant_id, writer.user_id, "re.manual_deal", "Tenant", tenant_id,
-          property=out["property"]["id"], deal=out["deal"]["id"])
+          property=out["property"]["id"], deal=out["deal"]["id"], **g)
     db.commit()
-    return out
+    return {**out, "gate": g.get("gate")}
 
 
 @router.post(P + "/intake/sellers", status_code=201)
@@ -586,7 +587,11 @@ def intake_deal(tenant_id: uuid.UUID, prop_id: str, writer: TenantWriter, db: DB
         raise HTTPException(404, "no such property") from None
     except flip.Refused as e:
         raise _bad(e) from None
-    out = {"deal": deal, "property": re_intake.view(db, tenant_id, prop_id)}
+    g = re_intake.gate_of(deal)
+    audit(db, tenant_id, writer.user_id, "re.intake_to_deal", "Tenant", tenant_id,
+          property=prop_id, deal=deal["id"], **g)
+    out = {"deal": deal, "property": re_intake.view(db, tenant_id, prop_id),
+           "gate": g.get("gate")}
     db.commit()
     return out
 

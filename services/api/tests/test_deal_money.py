@@ -60,7 +60,7 @@ def test_memo_names_the_sourcing_fee(client, world, make_token):
     h = auth(make_token, world.alice)
     did = _deal(client, world, h)
     md = client.get(u(world, f"/deals/{did}/memo.md"), headers=h).text
-    assert "Jackson sourcing service fee (off the top, disclosed up front)" in md
+    assert "| Jackson sourcing service fee | $10,000 |" in md  # its own line
     assert "No contract is assigned or sold to her" in md
     assert "brokerage" not in md.lower() and "finder" not in md.lower()
 
@@ -104,7 +104,7 @@ def test_ledger_running_balance_and_csv(client, world, make_token):
     did = _deal(client, world, h)
     today = datetime.now(UTC).date()
     for d, k, a in ((today - timedelta(days=9), "investor_funding", 150_000),
-                    (today - timedelta(days=8), "sourcing_fee", 10_000),
+                    (today - timedelta(days=8), "closing", 10_000),
                     (today - timedelta(days=8), "purchase", 100_000),
                     (today - timedelta(days=2), "rehab_draw", 16_000)):
         r = client.post(u(world, f"/deals/{did}/ledger"), headers=h,
@@ -141,9 +141,12 @@ def test_agreement_draft(client, world, make_token):
     for s in ("# DRAFT investor agreement", "not for signature", "$150,000",
               "Rehab draw 1 (40%", "$16,000", "Jackson sourcing service fee.** $10,000",
               "[SERVICE COMPANY: Steady to fill]", "[INVESTOR LLC]",
-              "No purchase contract is assigned or sold", "**When earned:** at closing",
-              "no fee is owed", "flat 15%", "$172,500", "Target 60 days",
-              "Low sale", "Related parties", "Akeem", "[LAWYER-VERIFY",
+              "No purchase contract is assigned or sold",
+              "**When earned:** at purchase closing (acquisition)", "no fee is taken",
+              "$140,000 + $10,000 = $150,000", "x (1 + 15%) = **$172,500**",
+              "whatever the sale price", "bears any shortfall", "Target 60 days",
+              "Escrow instructions", "a mortgage on the property, recorded in her favor",
+              "Additional funds", "prorated", "Related parties", "Akeem", "[LAWYER-VERIFY",
               "NOT AGREED", "confirm with Akeem"):
         assert s in md, s
     assert "brokerage" not in md.lower() and "finder" not in md.lower()
@@ -171,7 +174,7 @@ def test_money_on_home(client, world, make_token, where):
         assert "NOT AGREED" in page.inner_text("#flip186 .fl-money")
         assert page.locator("#flip186 .fl-ledger tr").count() == 2
         page.fill("#flip186 .fl-l-amount", "10000")
-        page.select_option("#flip186 .fl-l-kind", "sourcing_fee")
+        page.select_option("#flip186 .fl-l-kind", "rehab_draw")
         page.click("#flip186 .fl-l-add")
         page.wait_for_selector("#flip186 .fl-ledger tr:nth-child(3)")
         assert "$140,000" in page.inner_text("#flip186 .fl-ledger")

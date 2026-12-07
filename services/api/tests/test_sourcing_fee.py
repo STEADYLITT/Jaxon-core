@@ -26,18 +26,20 @@ def _deal(client, world, h, **kw):
     return client.post(u(world, "/deals"), headers=h, json={**DEAL, **kw}).json()["id"]
 
 
-def test_defaults_payee_blank_earned_at_closing(client, world, make_token):
+def test_defaults_payee_blank_earned_at_purchase_closing(client, world, make_token):
     h = auth(make_token, world.alice)
     did = _deal(client, world, h)
     m = client.get(u(world, f"/deals/{did}/money"), headers=h).json()
-    assert m["settings"]["fee"] == {"payee": "", "earned_when": "closing",
-                                    "refund_if_no_close": True}
+    assert m["settings"]["fee"] == {"payee": "", "earned_when": "purchase_closing",
+                                    "refund_policy": "yes", "refund_pct": 100.0,
+                                    "no_deal_fee": 0.0}
     assert m["settings"]["investor_entity"] == ""
     s = m["split"]
     assert s["fee_name"] == "Jackson sourcing service fee" and s["payee"] == ""
-    assert s["terms"].startswith("Earned and paid at closing")
+    assert s["terms"].startswith("Earned and paid at purchase closing (acquisition)")
     assert s["licensing_note"] == waterfall.LICENSING_NOTE
-    assert m["draws"][1]["what"] == "Jackson sourcing service fee (off the top, at closing)"
+    assert m["draws"][1]["what"].startswith("Jackson sourcing service fee (its own line, at "
+                                            "purchase closing")
     assert m["draws"][1]["amount"] == 10_000  # off the top, the same $10k on the fixture
 
 
@@ -46,29 +48,28 @@ def test_steady_sets_payee_when_earned_and_refund(client, world, make_token):
     did = _deal(client, world, h)
     r = client.put(u(world, f"/deals/{did}/money"), headers=h, json={
         "fee": {"payee": "  Fixture Services   LLC ", "earned_when": "approval",
-                "refund_if_no_close": True},
+                "refund_policy": "yes"},
         "investor_entity": "Fixture Investor LLC"})
     assert r.status_code == 200, r.text
     m = r.json()
     assert m["settings"]["fee"]["payee"] == "Fixture Services LLC"
-    assert m["split"]["terms"] == ("Earned when the investor approves the deal. Refunded in "
-                                   "full if the deal does not close.")
+    assert m["split"]["terms"].startswith("Earned when the investor approves the deal and "
+                                          "funds escrow; paid from escrow at purchase closing")
+    assert "the fee is refunded in full" in m["split"]["terms"]
     md = client.get(u(world, f"/deals/{did}/agreement.md"), headers=h).text
     assert "charged by Fixture Services LLC" in md and "Fixture Investor LLC (\"Investor\")" in md
     assert "**When earned:** when the investor approves the deal" in md
     assert "the fee is refunded in full" in md
     m = client.put(u(world, f"/deals/{did}/money"), headers=h, json={
-        "fee": {"earned_when": "analysis", "refund_if_no_close": False}}).json()
+        "fee": {"earned_when": "analysis", "refund_policy": "no"}}).json()
     assert m["settings"]["fee"]["payee"] == "Fixture Services LLC"  # untouched
-    assert m["split"]["terms"].endswith("Not refunded if the deal does not close.")
+    assert "the fee is not refunded" in m["split"]["terms"]
     md = client.get(u(world, f"/deals/{did}/agreement.md"), headers=h).text
     assert "when Jackson delivers the deal analysis" in md and "the fee is not refunded" in md
     assert client.put(u(world, f"/deals/{did}/money"), headers=h, json={
         "fee": {"earned_when": "someday"}}).status_code == 422
-    # "yes" is not a yes: only a real true turns the refund on
-    m = client.put(u(world, f"/deals/{did}/money"), headers=h, json={
-        "fee": {"refund_if_no_close": "yes"}}).json()
-    assert m["settings"]["fee"]["refund_if_no_close"] is False
+    assert client.put(u(world, f"/deals/{did}/money"), headers=h, json={
+        "fee": {"refund_policy": "maybe"}}).status_code == 422
     carol = auth(make_token, world.carol)
     assert client.put(u(world, f"/deals/{did}/money"), headers=carol, json={
         "fee": {"payee": "x"}}).status_code == 403

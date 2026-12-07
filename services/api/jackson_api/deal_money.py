@@ -1,21 +1,18 @@
-"""ADR-208: the money on each deal, after the waterfall (ADR-207).
+"""ADR-208/213: the money on each deal, on fixed-return funding (ADR-213).
 
-- The fee (ADR-212) is the Jackson sourcing service fee: what Steady's service company (the
-  payee, an editable entity field) charges the investor for using Jackson to find and
-  analyze a deal she buys herself. It is not a sales commission and no contract is
-  assigned or sold to her. Steady sets when it is earned
-  (analysis delivered / investor approval / closing) and whether it is refunded if the deal
-  doesn't close.
-- Three-way split: the investor's payout, the service company (fee payee), LLC 2
-  (rehab/sale entity), and each one's Steady/Akeem ownership (editable, default 50/50).
-  Fee splits are never marked agreed unless Steady records it.
-- Deal ledger: every dollar in and out, one account per deal, running balance, CSV for
-  the CPA. Only what Steady enters: nothing is invented or imported.
-- Tax set-aside: an ESTIMATE of what to put aside per person. Not tax advice. We set
-  aside; we do not withhold.
-- Refi-hold: keep the house and refinance instead of selling: payoff, loan, cash left or
-  short, the new payment against the rent.
-- Investor agreement: a one-page DRAFT per deal for the lawyer.
+- She funds F into escrow: the price line (purchase, rehab, buffer, purchase closing costs)
+  plus the Jackson sourcing service fee (ADR-212), two separate lines. At purchase closing
+  the fee is released from escrow to the payee on the buy-side settlement statement and the
+  rest buys and rehabs. If the purchase never closes, all escrowed funds go back to her and
+  no fee is taken (unless Steady set a "fee charged if no deal", default $0). Once the
+  house is bought the fee is earned, whatever happens at the sale.
+- She is paid F x (1 + r) at the sale closing whatever the sale price. The team keeps
+  everything above that and bears any shortfall.
+- Escrow events ("funds confirmed in escrow", "fee released at purchase closing") are
+  recorded as pending and count only after an owner or admin confirms them.
+- Payouts and rollovers keep her principal and her return apart.
+- Three-way split, tax set-aside (ESTIMATE, not tax advice), refi-hold (payoff F x (1 + r)
+  prorated) and a one-page agreement DRAFT for the lawyer.
 """
 
 from __future__ import annotations
@@ -31,7 +28,7 @@ from sqlalchemy import select
 from . import flip
 from .flip import Refused, _num
 from .models import MemoryRecord
-from .waterfall import EARNED, FEE_NAME, FEE_NOTE, LICENSING_NOTE
+from .waterfall import EARNED, EARNED_DEFAULT, FEE_NAME, FEE_NOTE, LENDING_NOTE, LICENSING_NOTE
 
 MONEY_KEY = "flip:money:"
 LEDGER_KEY = "flip:ledger:"
@@ -39,22 +36,37 @@ EST = "Steady to set, estimate"
 TAX_NOT_ADVICE = ("ESTIMATE, not tax advice. We set money aside; we do not withhold. Your "
                   "CPA decides the real numbers (entity type, brackets, deductions, "
                   "estimated payments).")
-LEDGER_IN = {"investor_funding": "Investor funding", "sale_proceeds": "Sale proceeds",
-             "refi_proceeds": "Refinance proceeds", "other_in": "Other money in"}
-LEDGER_OUT = {"sourcing_fee": "Jackson sourcing service fee (to the payee)",
+LEDGER_IN = {"escrow_funds_confirmed": "Funds confirmed in escrow",
+             "investor_funding": "Investor funding", "sale_proceeds": "Sale proceeds",
+             "refi_proceeds": "Refinance proceeds",
+             "rolled_from_deal": "Rolled in from another deal",
+             "other_in": "Other money in"}
+LEDGER_OUT = {"fee_released_at_purchase_closing":
+              "Jackson sourcing service fee released at purchase closing",
               "purchase": "Purchase",
-              "closing": "Closing costs", "rehab_draw": "Rehab draw",
+              "closing": "Purchase closing costs", "rehab_draw": "Rehab draw",
               "holding": "Holding (taxes, insurance, utilities)",
-              "selling": "Selling costs", "investor_payout": "Payout to the investor",
+              "selling": "Sale closing costs (commission, transfer tax)",
+              "investor_payout": "Payout to the investor",
+              "rolled_into_deal": "Rolled into another deal",
               "llc1_distribution": "Distribution from the service company (fee payee)",
               "llc2_distribution": "Distribution to LLC 2 (rehab/sale entity)",
               "other_out": "Other money out"}
+# ADR-213: escrow events wait for an owner or admin to confirm them
+CONFIRM_KINDS = ("escrow_funds_confirmed", "fee_released_at_purchase_closing")
+SPLIT_KINDS = ("investor_payout", "rolled_into_deal", "rolled_from_deal")  # principal/return
+REFUND = ("yes", "no", "partial")
+SECURITY = {"mortgage": "a mortgage on the property, recorded in her favor, securing her "
+                        "payout (recommended)",
+            "unsecured": "an unsecured promissory note (no lien on the property)"}
 MAX_ENTRIES = 500
 DEFAULTS = {
     "ownership": {"llc1": {"steady": 50.0, "akeem": 50.0},
                   "llc2": {"steady": 50.0, "akeem": 50.0}},
     # ADR-212: the fee's terms. The payee is blank until Steady types his service company.
-    "fee": {"payee": "", "earned_when": "closing", "refund_if_no_close": True},
+    "fee": {"payee": "", "earned_when": EARNED_DEFAULT, "refund_policy": "yes",
+            "refund_pct": 100.0, "no_deal_fee": 0.0},
+    "security": "mortgage",  # ADR-213: recommended by default
     "investor_entity": "",  # blank: a generic [INVESTOR LLC] until Steady types it
     "split_agreed": False,
     "tax": {"federal_pct": 24.0, "se_pct": 15.3, "s_corp": False, "pa_pct": 3.07,
@@ -99,7 +111,27 @@ def settings(db, tenant_id, deal_id: str) -> dict:
     out = json.loads(json.dumps(DEFAULTS))
     for k, v in saved.items():
         out[k] = {**out[k], **v} if isinstance(out.get(k), dict) and k != "ownership" else v
+    f = out["fee"]  # ADR-212 saves: "closing" and the yes/no refund toggle
+    if f.get("earned_when") not in EARNED:
+        f["earned_when"] = EARNED_DEFAULT
+    if "refund_if_no_close" in f:
+        old = f.pop("refund_if_no_close")
+        if "refund_policy" not in (saved.get("fee") or {}):
+            f["refund_policy"] = "yes" if old else "no"
+    out.setdefault("docs_done", [])
     return out
+
+
+def settings_default() -> dict:
+    return json.loads(json.dumps({**DEFAULTS, "docs_done": []}))
+
+
+def memo_money(db, tenant_id, deal: dict) -> dict | None:
+    """What her memo needs from the Money panel: the fee terms and the fee release."""
+    if not deal["analysis"].get("waterfall"):
+        return None
+    return {"settings": settings(db, tenant_id, deal["id"]),
+            "fee_release": fee_release(db, tenant_id, deal["id"])}
 
 
 def _pct_pair(raw: dict, name: str) -> dict:
@@ -124,8 +156,25 @@ def save_settings(db, tenant_id, user_id, deal_id: str, raw: dict) -> dict:
         if fee["earned_when"] not in EARNED:
             raise Refused("earned_when: " + ", ".join(EARNED))
         cur["fee"]["earned_when"] = fee["earned_when"]
-    if "refund_if_no_close" in fee:
-        cur["fee"]["refund_if_no_close"] = fee["refund_if_no_close"] is True
+    if "refund_policy" in fee:
+        if fee["refund_policy"] not in REFUND:
+            raise Refused("refund_policy: yes, no or partial")
+        cur["fee"]["refund_policy"] = fee["refund_policy"]
+    if "refund_pct" in fee:
+        v = _num(fee["refund_pct"], "refund_pct", 0, 100)
+        cur["fee"]["refund_pct"] = 100.0 if v is None else v
+    if "no_deal_fee" in fee:
+        cur["fee"]["no_deal_fee"] = _num(fee["no_deal_fee"], "no_deal_fee", 0, 1_000_000) or 0.0
+    if "security" in raw:
+        if raw["security"] not in SECURITY:
+            raise Refused("security: mortgage (recommended) or unsecured")
+        cur["security"] = raw["security"]
+    if "docs_done" in raw:
+        keys = [k for k, _, _ in DOCS]
+        done = raw["docs_done"] or []
+        if not isinstance(done, list) or any(k not in keys for k in done):
+            raise Refused("docs_done: keys from the documents list")
+        cur["docs_done"] = [k for k in keys if k in done]
     if "investor_entity" in raw:
         cur["investor_entity"] = " ".join(str(raw.get("investor_entity") or "").split())[:120]
     if "split_agreed" in raw:
@@ -178,14 +227,35 @@ def split(w: dict, st: dict) -> dict:
             "path": FEE_NOTE, "licensing_note": LICENSING_NOTE, "projected": True}
 
 
+def _refund_words(f: dict) -> str:
+    return {"yes": "refunded in full", "no": "not refunded",
+            "partial": f"{f['refund_pct']:g}% refunded"}[f["refund_policy"]]
+
+
+def _no_deal_words(f: dict) -> str:
+    n = f.get("no_deal_fee") or 0
+    return (f" A ${_r(n):,} fee is charged if no deal closes (set per deal)." if n > 0 else "")
+
+
 def fee_terms(st: dict) -> str:
-    """When the fee is earned and what happens if the deal doesn't close, in words."""
+    """When the fee is earned and what happens if the purchase never closes, in words."""
     f = st["fee"]
-    if f["earned_when"] == "closing":
-        return "Earned and paid at closing. If the deal does not close, no fee is owed."
-    return (f"Earned {EARNED[f['earned_when']]}. "
-            + ("Refunded in full if the deal does not close." if f["refund_if_no_close"] else
-               "Not refunded if the deal does not close."))
+    if f["earned_when"] == "purchase_closing":
+        return ("Earned and paid at purchase closing (acquisition): released from escrow on the "
+                "buy-side settlement statement. Once the house is bought the fee is earned, "
+                "whatever happens at the sale. If the purchase never closes, all escrowed "
+                "funds go back to the investor and no fee is taken." + _no_deal_words(f))
+    return (f"Earned {EARNED[f['earned_when']]}; paid from escrow at purchase closing. If "
+            f"the purchase never closes, the fee is {_refund_words(f)} and the rest of the "
+            "escrowed funds go back to the investor." + _no_deal_words(f))
+
+
+def refund_policy(st: dict) -> str:
+    f = st["fee"]
+    return (f"Refund policy if the purchase never closes: the fee is {_refund_words(f)}"
+            + ("" if f["earned_when"] != "purchase_closing" else
+               " (with the fee earned at purchase closing, none is taken before then)")
+            + "." + _no_deal_words(f))
 
 
 def tax(sp: dict, w: dict, st: dict) -> dict:
@@ -211,8 +281,8 @@ def tax(sp: dict, w: dict, st: dict) -> dict:
                              "sell_side": _r(i["sale_price"] * rtt / 200),
                              "note": "PA realty transfer tax is 1% state plus local, usually "
                                      "split between buyer and seller; you pay a side when "
-                                     "you buy and again when you sell. Put each in closing "
-                                     "and selling costs."},
+                                     "you buy and again when you sell. Put each in purchase "
+                                     "closing and sale closing costs."},
             "label": "ESTIMATE", "not_advice": TAX_NOT_ADVICE}
 
 
@@ -228,7 +298,8 @@ def refi(w: dict, st: dict) -> dict:
     i = w["inputs"]
     days = f["days"] or max(f["seasoning_days"], i["days"])
     funds, ret = w["funds_required"], w["return"]["usd"]
-    payoff = funds + ret * max(days, 60) / 60  # prorated past 60 days
+    plan = i["days"]
+    payoff = funds + ret * max(days, plan) / plan  # F x (1 + r), prorated past the plan
     appraisal = f["appraisal"] or i["sale_price"]
     loan = appraisal * f["ltv_pct"] / 100
     closing = loan * f["closing_pct"] / 100
@@ -247,8 +318,9 @@ def refi(w: dict, st: dict) -> dict:
     if pay is not None and f["rent_monthly"] is not None:
         flow = f["rent_monthly"] - pay - (f["taxes_ins_monthly"] or 0)
     return {"days": days, "payoff": _r(payoff),
-            "payoff_why": (f"her ${funds:,} back plus her ${ret:,} return"
-                           + (f", prorated for {days:g} days (past 60)" if days > 60 else "")),
+            "payoff_why": (f"F x (1 + r): her ${funds:,} back plus her ${ret:,} return"
+                           + (f", prorated for {days:g} days (past the planned {plan:g})"
+                              if days > plan else "")),
             "appraisal": _r(appraisal), "ltv_pct": f["ltv_pct"], "loan": _r(loan),
             "closing": _r(closing), "cash_left": _r(cash) if cash >= 0 else 0,
             "cash_short": _r(-cash) if cash < 0 else 0,
@@ -259,7 +331,7 @@ def refi(w: dict, st: dict) -> dict:
             "need": need, "label": EST,
             "note": "Lenders usually want 30-60+ days of seasoning (owning it) before a "
                     "cash-out refinance at the new value, and appraise it themselves. Rate, "
-                    "LTV and closing costs are the lender's, not ours."}
+                    "LTV and the refinance costs are the lender's, not ours."}
 
 
 # --- the ledger: one account per deal, only what Steady enters ---
@@ -269,6 +341,11 @@ def _ledger(db, tenant_id, deal_id: str) -> list[dict]:
     return json.loads(r.content) if r is not None else []
 
 
+def counts(e: dict) -> bool:
+    """Pending escrow events do not count until an owner or admin confirms them."""
+    return e.get("status", "recorded") != "pending"
+
+
 def ledger(db, tenant_id, deal_id: str) -> dict:
     deal = flip.get(db, tenant_id, deal_id)
     rows = sorted(_ledger(db, tenant_id, deal_id), key=lambda e: (e["date"], e["at"]))
@@ -276,43 +353,117 @@ def ledger(db, tenant_id, deal_id: str) -> dict:
     out = []
     by_kind: dict = {}
     for e in rows:
-        signed = e["amount"] if e["direction"] == "in" else -e["amount"]
-        bal += signed
-        by_kind[e["kind"]] = by_kind.get(e["kind"], 0) + e["amount"]
+        e = {"status": "recorded", **e}
+        if counts(e):
+            bal += e["amount"] if e["direction"] == "in" else -e["amount"]
+            by_kind[e["kind"]] = by_kind.get(e["kind"], 0) + e["amount"]
         out.append({**e, "balance": round(bal, 2)})
-    tin = sum(e["amount"] for e in rows if e["direction"] == "in")
-    tout = sum(e["amount"] for e in rows if e["direction"] == "out")
+    live = [e for e in out if counts(e)]
+    tin = sum(e["amount"] for e in live if e["direction"] == "in")
+    tout = sum(e["amount"] for e in live if e["direction"] == "out")
+    paid = [e for e in live if e["kind"] in ("investor_payout", "rolled_into_deal")]
     return {"account": f"Deal account: {deal['inputs']['address']} ({deal_id})",
             "entries": out, "balance": round(bal, 2), "in": round(tin, 2),
             "out": round(tout, 2), "by_kind": by_kind,
+            "pending": [e for e in out if e["status"] == "pending"],
+            "to_investor": {"principal": round(sum(e.get("principal") or 0 for e in paid), 2),
+                            "return": round(sum(e.get("return") or 0 for e in paid), 2),
+                            "paid_out": round(sum(e["amount"] for e in paid
+                                                  if e["kind"] == "investor_payout"), 2),
+                            "rolled": round(sum(e["amount"] for e in paid
+                                                if e["kind"] == "rolled_into_deal"), 2)},
             "kinds": {"in": LEDGER_IN, "out": LEDGER_OUT},
-            "rule": "Only what you enter, from bank statements and closing papers. Keep a "
-                    "separate bank account per deal so this matches it line for line."}
+            "confirm_kinds": list(CONFIRM_KINDS), "split_kinds": list(SPLIT_KINDS),
+            "rule": "Only what you enter, from bank statements and settlement statements. Keep "
+                    "a separate bank account per deal so this matches it line for line. Escrow "
+                    "events count only once an owner or admin confirms them."}
 
 
-def add_entry(db, tenant_id, user_id, deal_id: str, raw: dict) -> dict:
-    flip.get(db, tenant_id, deal_id)
-    kind = raw.get("kind")
-    if kind not in LEDGER_IN and kind not in LEDGER_OUT:
-        raise Refused("kind: one of " + ", ".join([*LEDGER_IN, *LEDGER_OUT]))
-    amount = _num(raw.get("amount"), "amount", 0.01, 100_000_000)
-    if amount is None:
-        raise Refused("amount: the dollars")
+def _date(raw) -> str:
     try:
-        d = date.fromisoformat(str(raw.get("date") or ""))
+        d = date.fromisoformat(str(raw or ""))
     except ValueError:
         raise Refused("date: YYYY-MM-DD") from None
     if d > datetime.now(UTC).date():
         raise Refused("date: not in the future (the ledger records what happened)")
+    return d.isoformat()
+
+
+def _entry(kind: str, amount: float, when: str, raw: dict, status: str) -> dict:
+    return {"id": uuid.uuid4().hex[:10], "date": when, "kind": kind,
+            "label": LEDGER_IN.get(kind) or LEDGER_OUT[kind],
+            "direction": "in" if kind in LEDGER_IN else "out", "amount": round(amount, 2),
+            "party": " ".join(str(raw.get("party") or "").split())[:120],
+            "note": " ".join(str(raw.get("note") or "").split())[:300], "at": _now(),
+            "status": status}
+
+
+def _append(db, tenant_id, user_id, deal_id: str, e: dict) -> None:
     rows = _ledger(db, tenant_id, deal_id)
     if len(rows) >= MAX_ENTRIES:
         raise Refused(f"ledger: {MAX_ENTRIES} entries per deal")
-    e = {"id": uuid.uuid4().hex[:10], "date": d.isoformat(), "kind": kind,
-         "label": LEDGER_IN.get(kind) or LEDGER_OUT[kind],
-         "direction": "in" if kind in LEDGER_IN else "out", "amount": round(amount, 2),
-         "party": " ".join(str(raw.get("party") or "").split())[:120],
-         "note": " ".join(str(raw.get("note") or "").split())[:300], "at": _now()}
     _put(db, tenant_id, user_id, f"{LEDGER_KEY}{deal_id}", rows + [e])
+
+
+def add_entry(db, tenant_id, user_id, deal_id: str, raw: dict,
+              confirmed: bool = False) -> dict:
+    """One ledger line. Escrow events start pending (confirmed=True only when an owner or
+    admin is the one recording a bank-checked event). Payouts and rollovers carry her
+    principal and her return separately; a rollover also lands in the other deal."""
+    flip.get(db, tenant_id, deal_id)
+    kind = raw.get("kind")
+    if kind not in LEDGER_IN and kind not in LEDGER_OUT:
+        raise Refused("kind: one of " + ", ".join([*LEDGER_IN, *LEDGER_OUT]))
+    if kind == "rolled_from_deal":
+        raise Refused("rolled_from_deal: record the rollover on the deal it leaves")
+    when = _date(raw.get("date"))
+    target = None
+    if kind in SPLIT_KINDS:
+        pr = _num(raw.get("principal"), "principal", 0, 100_000_000) or 0.0
+        rt = _num(raw.get("return"), "return", 0, 100_000_000) or 0.0
+        amount = pr + rt
+        if amount <= 0:
+            raise Refused("principal and return: her principal and her return, separately")
+        if kind == "rolled_into_deal":
+            target = str(raw.get("into_deal") or "")
+            if target == deal_id:
+                raise Refused("into_deal: a different deal")
+            try:
+                flip.get(db, tenant_id, target)
+            except KeyError:
+                raise Refused("into_deal: the deal her money rolls into") from None
+    else:
+        amount = _num(raw.get("amount"), "amount", 0.01, 100_000_000)
+        if amount is None:
+            raise Refused("amount: the dollars")
+    status = ("confirmed" if confirmed else "pending") if kind in CONFIRM_KINDS else "recorded"
+    e = _entry(kind, amount, when, raw, status)
+    if status == "confirmed":
+        e.update(confirmed_by=str(user_id) if user_id else None, confirmed_at=_now())
+    if kind in SPLIT_KINDS:
+        e.update(principal=round(pr, 2), **{"return": round(rt, 2)})
+    if target:
+        e["into_deal"] = target
+        back = _entry("rolled_from_deal", amount, when,
+                      {"party": "Investor (rollover)", "note": f"from deal {deal_id}"},
+                      "recorded")
+        back.update(principal=round(pr, 2), from_deal=deal_id, **{"return": round(rt, 2)})
+        _append(db, tenant_id, user_id, target, back)
+    _append(db, tenant_id, user_id, deal_id, e)
+    return ledger(db, tenant_id, deal_id)
+
+
+def confirm_entry(db, tenant_id, user_id, deal_id: str, entry_id: str) -> dict:
+    """An owner or admin checked the escrow statement: the event now counts."""
+    rows = _ledger(db, tenant_id, deal_id)
+    e = next((x for x in rows if x["id"] == entry_id), None)
+    if e is None:
+        raise KeyError(entry_id)
+    if e.get("status") != "pending":
+        raise Refused("only a pending escrow event needs confirming")
+    e.update(status="confirmed", confirmed_by=str(user_id) if user_id else None,
+             confirmed_at=_now())
+    _put(db, tenant_id, user_id, f"{LEDGER_KEY}{deal_id}", rows)
     return ledger(db, tenant_id, deal_id)
 
 
@@ -325,6 +476,14 @@ def drop_entry(db, tenant_id, user_id, deal_id: str, entry_id: str) -> dict:
     return ledger(db, tenant_id, deal_id)
 
 
+def fee_release(db, tenant_id, deal_id: str) -> dict | None:
+    """The confirmed fee release at purchase closing, if there is one."""
+    for e in _ledger(db, tenant_id, deal_id):
+        if e["kind"] == "fee_released_at_purchase_closing" and e.get("status") == "confirmed":
+            return {"line": LEDGER_OUT[e["kind"]], "amount": e["amount"], "date": e["date"]}
+    return None
+
+
 def _cell(v) -> str:
     s = str(v)
     return "'" + s if s[:1] in ("=", "+", "-", "@", "\t", "\r") else s  # no CSV formulas
@@ -334,50 +493,152 @@ def ledger_csv(db, tenant_id, deal_id: str) -> str:
     lg = ledger(db, tenant_id, deal_id)
     buf = io.StringIO()
     wr = csv.writer(buf)
-    wr.writerow(["account", "date", "type", "in_or_out", "amount", "balance", "party",
-                 "note"])
+    wr.writerow(["account", "date", "type", "in_or_out", "amount", "balance", "status",
+                 "principal", "return", "party", "note"])
     for e in lg["entries"]:
         wr.writerow([_cell(lg["account"]), e["date"], e["label"], e["direction"],
-                     f"{e['amount']:.2f}", f"{e['balance']:.2f}", _cell(e["party"]),
-                     _cell(e["note"])])
+                     f"{e['amount']:.2f}", f"{e['balance']:.2f}", e["status"],
+                     "" if e.get("principal") is None else f"{e['principal']:.2f}",
+                     "" if e.get("return") is None else f"{e['return']:.2f}",
+                     _cell(e["party"]), _cell(e["note"])])
     return buf.getvalue()
 
 
+# --- capital calls: additional funds she must approve (ADR-213) ---
+
+def _with_extra(deal: dict, extra: float) -> dict:
+    """The deal re-run as if `extra` more were approved, to check the gate first."""
+    inputs = {**deal["inputs"], "extra_funding": flip.approved_calls(deal) + extra}
+    return {**deal, "analysis": flip.analyze(inputs)}
+
+
+def request_call(db, tenant_id, user_id, deal_id: str, raw: dict) -> dict:
+    """Steady asks her for more money (amount and reason). Nothing is added until she
+    approves it in the portal; it must still pass the protected return gate."""
+    rows = flip._rows(db, tenant_id, deal_id)
+    if not rows:
+        raise KeyError(deal_id)
+    deal = flip.get(db, tenant_id, deal_id)
+    if not deal["analysis"].get("waterfall"):
+        raise Refused("only deals on fixed-return funding take additional funds")
+    amount = _num(raw.get("amount"), "amount", 1, 10_000_000)
+    reason = " ".join(str(raw.get("reason") or "").split())[:300]
+    if amount is None or len(reason) < 5:
+        raise Refused("amount and reason: how much more, and why")
+    why = flip.blocked(_with_extra(deal, amount))
+    if why:
+        raise Refused(f"with ${_r(amount):,} more: {why}")
+    cur = json.loads(rows[-1].content)
+    calls = list(cur.get("capital_calls") or [])
+    if sum(1 for c in calls if c["status"] == "requested") >= 3:
+        raise Refused("three requests are already waiting for her answer")
+    calls.append({"id": uuid.uuid4().hex[:10], "amount": round(amount, 2), "reason": reason,
+                  "status": "requested", "requested_at": _now(), "decided_at": None,
+                  "decided_via": None})
+    flip._write(db, tenant_id, user_id, deal_id, {**cur, "capital_calls": calls}, rows[-1])
+    return flip.get(db, tenant_id, deal_id)
+
+
+def decide_call(db, tenant_id, deal_id: str, call_id: str, decision: str,
+                via: str = "investor portal") -> dict:
+    """Her answer to a request for additional funds. Approved funds join F and earn r."""
+    if decision not in ("approve", "decline"):
+        raise Refused("decision: approve or decline")
+    rows = flip._rows(db, tenant_id, deal_id)
+    if not rows:
+        raise KeyError(deal_id)
+    cur = json.loads(rows[-1].content)
+    calls = [dict(c) for c in cur.get("capital_calls") or []]
+    c = next((x for x in calls if x["id"] == call_id), None)
+    if c is None:
+        raise KeyError(call_id)
+    if c["status"] != "requested":
+        raise Refused(f"already {c['status']}")
+    if decision == "approve":
+        why = flip.blocked(_with_extra(flip.get(db, tenant_id, deal_id), c["amount"]))
+        if why:
+            raise Refused(why)
+    c.update(status="approved" if decision == "approve" else "declined",
+             decided_at=_now(), decided_via=via)
+    flip._write(db, tenant_id, None, deal_id, {**cur, "capital_calls": calls}, rows[-1])
+    return flip.get(db, tenant_id, deal_id)
+
+
+# --- the documents checklist (ADR-213) ---
+
+DOCS = [
+    ("agreement", "Investor agreement, signed (from the DRAFT, after the lawyer)",
+     "Her fixed return, the fee line, the refund policy and the security, in writing."),
+    ("escrow_instructions", "Escrow instructions signed by the investor, including the release "
+     "of the Jackson sourcing service fee at purchase closing",
+     "The escrow agent can only release the fee if her signed instructions say so."),
+    ("purchase_agreement", "Purchase agreement for the property", "What is being bought."),
+    ("title", "Title commitment and title insurance", "Clean title before purchase closing."),
+    ("buy_settlement", "Buy-side settlement statement showing the fee line paid from escrow",
+     "Proof the fee was released at purchase closing, as its own line."),
+    ("security", "Recorded mortgage in her favor (or the signed note, if unsecured)",
+     "What secures her payout."),
+    ("insurance", "Property insurance in force from purchase closing", "Protects the house."),
+    ("rehab_budget", "Rehab scope, budget and draw schedule", "What her rehab money buys."),
+    ("sale_settlement", "Sale-side settlement statement showing her payout",
+     "Proof she was paid F x (1 + r) at the sale closing."),
+]
+
+
+def documents(st: dict) -> list[dict]:
+    done = set(st.get("docs_done") or [])
+    return [{"key": k, "item": item, "why": why, "done": k in done} for k, item, why in DOCS]
+
+
 # --- the whole money view, and the agreement draft ---
+
+def _calls(deal: dict) -> list[dict]:
+    return list(deal.get("capital_calls") or [])
+
 
 def view(db, tenant_id, deal_id: str) -> dict:
     deal = flip.get(db, tenant_id, deal_id)
     w = deal["analysis"].get("waterfall")
     if not w:
-        raise Refused("this deal isn't on our structure (fee + flat return): switch its "
+        raise Refused("this deal isn't on our structure (fee + fixed return): switch its "
                       "investor terms to flat first")
     st = settings(db, tenant_id, deal_id)
     sp = split(w, st)
     return {"deal_id": deal_id, "address": deal["inputs"]["address"], "settings": st,
             "split": sp, "tax": tax(sp, w, st), "refi": refi(w, st),
-            "ledger": ledger(db, tenant_id, deal_id), "draws": draws(w, st)}
+            "ledger": ledger(db, tenant_id, deal_id), "draws": draws(w, st),
+            "gate": w["gate"], "refund_policy": refund_policy(st),
+            "security_words": SECURITY[st["security"]], "security_options": SECURITY,
+            "earned_options": EARNED, "documents": documents(st),
+            "capital_calls": _calls(deal), "fee_release": fee_release(db, tenant_id, deal_id),
+            "lending_note": LENDING_NOTE}
 
 
 def draws(w: dict, st: dict) -> list[dict]:
-    i = w["inputs"]
-    out = [{"what": "At closing: purchase" + (" and buying closing costs"
-                                               if w["funds_required"] - i["purchase"]
-                                               - i["rehab"] - w["fee"]["amount"] > 0 else ""),
-            "amount": w["funds_required"] - i["rehab"] - w["fee"]["amount"]},
-           {"what": f"{FEE_NAME} (off the top, {EARNED[st['fee']['earned_when']]})",
-            "amount": w["fee"]["amount"]}]
-    for n, p in enumerate(st["draws"], 1):
-        out.append({"what": f"Rehab draw {n} ({p:g}%, against finished work)",
-                    "amount": _r(i["rehab"] * p / 100)})
+    """Where her escrowed F goes. The lines add up to F exactly."""
+    i, pp = w["inputs"], w["price_parts"]
+    fee = w["fee"]["amount"]
+    buy = pp["purchase"] + pp["closing_buy"]
+    out = [{"what": "At purchase closing: purchase" + (" and purchase closing costs"
+                                                        if pp["closing_buy"] else ""),
+            "amount": buy},
+           {"what": f"{FEE_NAME} (its own line, {EARNED[st['fee']['earned_when']]})",
+            "amount": fee}]
+    rehab = [_r(i["rehab"] * p / 100) for p in st["draws"]]
+    rehab[-1] += pp["rehab"] - sum(rehab)  # rounding lands on the last draw
+    for n, (p, amt) in enumerate(zip(st["draws"], rehab, strict=True), 1):
+        out.append({"what": f"Rehab draw {n} ({p:g}%, against finished work)", "amount": amt})
+    if pp["buffer"]:
+        out.append({"what": "Buffer (rehab overrun first; held for the deal)",
+                    "amount": pp["buffer"]})
+    if pp["holding"]:
+        out.append({"what": "Holding costs, funded up front", "amount": pp["holding"]})
+    if pp["extra_funding"]:
+        out.append({"what": "Additional funds she approved", "amount": pp["extra_funding"]})
+    gap = w["funds_required"] - sum(x["amount"] for x in out)
+    if gap:
+        out[0]["amount"] += gap  # rounding only
     return out
-
-
-def _no_close(st: dict) -> str:
-    f = st["fee"]
-    if f["earned_when"] == "closing":
-        return "no fee is owed (it is earned only at closing)."
-    return ("the fee is refunded in full." if f["refund_if_no_close"] else
-            "the fee is not refunded.")
 
 
 def _m(x) -> str:
@@ -393,48 +654,60 @@ def agreement_md(db, tenant_id, deal_id: str) -> str:
     st = v["settings"]
     inv = st["investor_entity"] or "[INVESTOR LLC]"
     payee = st["fee"]["payee"] or "[SERVICE COMPANY: Steady to fill]"
+    F = w["funds_required"]
     lines = [
         f"# DRAFT investor agreement: {v['address']}", "",
         "**DRAFT, not for signature. Every bracket is for a Pennsylvania real estate lawyer "
         "to fill or rewrite [LAWYER-VERIFY]. Jackson does not send this.**", "",
         f"**Parties:** {inv} (\"Investor\"); [LLC 2 NAME] (\"Company\", the rehab/sale "
         f"entity); {payee} (\"Service Company\", which charges the sourcing service fee); "
-        "Steady [LAST NAME] and Akeem [LAST NAME] as guarantors.", "",
-        f"1. **Property.** {v['address']}. Investor's LLC is the buyer of record "
-        "[LAWYER-VERIFY title and deed arrangement].",
-        f"2. **Funding.** Investor funds {_m(w['funds_required'])} in total:",
+        "Steady [LAST NAME] and Akeem [LAST NAME].", "",
+        f"1. **Property.** {v['address']}. [LAWYER-VERIFY buyer of record and deed "
+        "arrangement.]",
+        f"2. **Funding into escrow.** Investor deposits {_m(F)} with [ESCROW AGENT], as two "
+        f"separate lines: the property line {_m(w['price_line'])} and the {FEE_NAME} "
+        f"{_m(f['amount'])} ({_m(w['price_line'])} + {_m(f['amount'])} = {_m(F)}). Escrow "
+        "pays out:",
     ]
     lines += [f"   - {d['what']}: {_m(d['amount'])}" for d in v["draws"]]
     lines += [
         f"3. **{FEE_NAME}.** {_m(f['amount'])}, charged by {payee} for using Jackson to "
-        "find and analyze this deal, which the Investor buys herself. No purchase contract "
-        "is assigned or sold to the Investor. It is a line item off the top of the funding, "
-        "disclosed to the Investor here before anything is signed. "
-        f"**When earned:** {EARNED[st['fee']['earned_when']]}. "
-        f"**If the deal does not close:** {_no_close(st)} "
-        "(Its size varies per deal, from the fee schedule.)",
-        f"4. **Return.** At the sale, Investor receives the {_m(w['funds_required'])} back "
-        f"plus a flat {r['pct']:g}% ({_m(r['usd'])}), {_m(w['investor_payout'])} in total, "
-        "from the sale proceeds after selling costs and before any distribution to the "
-        "Company. Projected, not promised.",
-        f"5. **Timeline.** Target {i['days']:g} days from purchase to sale. If the property is "
-        "held longer (for example to refinance), the return is [prorated by days / flat: "
-        "LAWYER-VERIFY] and paid at the sale or refinance.",
-        "6. **Low sale.** If the net proceeds are less than the Investor's payout, Steady "
-        "and Akeem personally pay the shortfall within [__] days of closing. "
-        "[LAWYER-APPROVED GUARANTEE WORDING]",
-        "7. **Rehab overruns** are paid by the Company, not from the Investor's funds beyond "
-        "the agreed draws.",
-        f"8. **Related parties.** {payee} and the Company are owned by Steady [and "
-        "Akeem], who also manage the rehab and guarantee the Investor's payback. They "
-        "receive the sourcing service fee and the Company's profit on this deal. "
-        "[LAWYER-VERIFY disclosure wording.]",
-        "9. **Records.** The deal has its own bank account and ledger; the Investor may see "
-        "it on request.",
-        "10. **Not a security / no advice.** [LAWYER-VERIFY whether this arrangement needs "
-        "securities treatment.] Numbers are projections from our estimates.", "",
-        "Signed: ____________ (Investor)   ____________ (Company)   ____________ (Steady)   "
-        "____________ (Akeem)   Date: ________", "",
+        "find and analyze this deal. No purchase contract is assigned or sold to the "
+        "Investor. It is its own line, disclosed here before anything is signed, never "
+        f"blended into the price. **When earned:** {EARNED[st['fee']['earned_when']]}. "
+        f"**Terms:** {fee_terms(st)} **{refund_policy(st)}**",
+        "4. **Escrow instructions.** The Investor's signed escrow instructions authorize the "
+        "escrow agent to release the fee to the Service Company at purchase closing, as a "
+        "line on the buy-side settlement statement. If the purchase never closes, escrow "
+        "returns all funds to the Investor"
+        + (f", less the {_m(st['fee']['no_deal_fee'])} fee charged if no deal"
+           if st["fee"]["no_deal_fee"] else "") + ".",
+        f"5. **Fixed return.** At the sale closing, the Investor receives F x (1 + r) = "
+        f"{_m(F)} x (1 + {r['pct']:g}%) = **{_m(w['investor_payout'])}** (her {_m(F)} back "
+        f"plus {_m(r['usd'])}), whatever the sale price. The return is on the whole amount "
+        "she funds, the fee included. The Company keeps everything above that and bears any "
+        "shortfall. [LAWYER-APPROVED WORDING]",
+        f"6. **Timeline.** Target {i['days']:g} days from purchase closing to sale closing. "
+        "If the property is held longer (for example to refinance), the payoff is F x "
+        "(1 + r) prorated by days past the target, paid at the sale closing or when a "
+        "refinance pays her off.",
+        "7. **Additional funds.** If more money is needed, the Company asks in writing "
+        "(amount and reason). It is added only if the Investor approves it (in the portal "
+        "or in writing); approved funds join F and earn the same r.",
+        f"8. **Security.** Her payout is secured by {SECURITY[st['security']]}. "
+        "[LAWYER-VERIFY lien position and recording.]",
+        "9. **Rehab overruns** are paid from the buffer first, then by the Company, never "
+        "from more of the Investor's money without her approval (paragraph 7).",
+        f"10. **Related parties.** {payee} and the Company are owned by Steady [and "
+        "Akeem], who also manage the rehab. They receive the sourcing service fee and "
+        "whatever the sale makes above her payout. [LAWYER-VERIFY disclosure wording.]",
+        "11. **Records.** The deal has its own bank account and ledger; escrow events are "
+        "confirmed against the escrow statements, and the Investor may see them on request.",
+        "12. **Not a security / lending / no advice.** [LAWYER-VERIFY whether a fixed return "
+        "needs securities or lending treatment.] Numbers are projections from our estimates.",
+        "",
+        "Signed: ____________ (Investor)   ____________ (Company)   ____________ (Service "
+        "Company)   Date: ________", "",
         f"_Split between the team: {sp['agreed_words']}_", "",
-        f"_Note for Steady: {LICENSING_NOTE}_", ""]
+        f"_Notes for Steady: {LICENSING_NOTE} {LENDING_NOTE}_", ""]
     return "\n".join(lines)

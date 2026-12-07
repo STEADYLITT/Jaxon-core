@@ -35,6 +35,8 @@ PUBLIC = {
     "/portal/v1/deals/{deal_id}/decision": "investor portal: same token; her yes/no",
     "/portal/v1/deals/{deal_id}/money-landed": "investor portal: same token; a report that "
                                                "waits for Steady to check the bank",
+    "/portal/v1/deals/{deal_id}/capital-calls/{call_id}": "investor portal: same token; her "
+                                                          "yes/no on a request for more funds",
     "/f/{tenant_id}/{key}": "seller form (ADR-203): off until Steady turns it on; the "
                             "random per-tenant key is checked; noindex; consent required",
     "/webhooks/resend/{tenant_id}": "Resend bounce/complaint events; Svix-signed",
