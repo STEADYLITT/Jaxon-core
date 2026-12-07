@@ -41,7 +41,8 @@ def postcard(kind: str, address: str, name: str | None = None) -> str:
     body = (f"Hi {{name}},\n{why} This is [YOUR NAME] with [COMPANY NAME], a local buyer. If "
             "you've thought about selling, we can make a written as-is cash offer. A cash "
             "offer is usually less than a fixed-up listing; you're free to say no.\n"
-            f"Call or text [PHONE].\n{re_outreach.ACT52}\n{re_outreach.OPT_OUT}\n"
+            f"Call or text [PHONE].\n{re_outreach.ACT52}\n{re_outreach.ASSIGN}\n"
+            f"{re_outreach.OPT_OUT}\n"
             "Equal Housing Opportunity.")
     return re_outreach._fill(body, address, name)
 

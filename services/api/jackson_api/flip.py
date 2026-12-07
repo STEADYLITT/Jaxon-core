@@ -75,6 +75,15 @@ def clean(raw: dict) -> dict:
     for k in PCT:
         d[k] = _num(raw.get(k), k, 0, 100)
     d["months"] = _num(raw.get("months"), "months", 0, 60)
+    # ADR-211: the wholesaler's side. A typed assignment fee (non-flat deals; flat deals use
+    # the waterfall fee) and the property type the buy box checks.
+    d["assignment_fee"] = _num(raw.get("assignment_fee"), "assignment_fee", 0, 10_000_000)
+    pt = str(raw.get("property_type") or "").strip().lower() or None
+    if pt is not None and pt not in ("sfh", "multi", "condo", "land"):
+        raise Refused("property_type: sfh, multi, condo or land")
+    d["property_type"] = pt
+    d["county"] = (" ".join(str(raw.get("county") or "").split())[:40].title()
+                   .removesuffix(" County") or None)
     for k in ("asking_price", "arv", "rehab"):
         if d[k] is None:
             raise Refused(f"{k}: required (your estimate)")
@@ -392,8 +401,14 @@ def flat_memo_md(deal: dict) -> str:
               d.get("rehab_scope") or "_[Scope from Akeem / contractor]_", "",
               "## Risks", ""]
     lines += [f"- {x}" for x in STANDARD_RISKS]
+    from . import wholesaler  # ADR-211: the buyer is a related party
+
     lines += ["", "## The fee", "", "Fee paid via licensed brokerage.", "",
               f"_{f['note']}_", "",
+              "## Who receives the fee (related party)", "",
+              f"- Fee: {_m(f['amount'])}, received by Jackson, the wholesale company owned "
+              "by Steady and Akeem, who also manage the rehab.",
+              f"- {wholesaler.RELATED}", f"- {wholesaler.ACT52}", "",
               "## Personal guarantee", "", f"**{GUARANTEE_PLACEHOLDER}**", "",
               f"_{GUARANTEE_NOTE}_", "", "## Your decision", "",
               "- [ ] Yes, go ahead (I agree to the fee above in writing)", "- [ ] No, pass", "",

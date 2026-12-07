@@ -36,7 +36,9 @@ DEFAULT_BODY = (
     "Hi {first_name},\n\n"
     "This is {sender_name} with Steady Ventures. I'm a local buyer, and I'm writing about "
     "your property at {address}. If you've thought about selling, I can make a cash offer, "
-    "buy as-is, and close on your timeline. No pressure either way.\n\n"
+    "buy as-is, and close on your timeline. We sign a purchase agreement with the right "
+    "to assign it, so we may close ourselves or assign it to another buyer. No pressure "
+    "either way.\n\n"
     "If you'd like a number, just reply to this email.\n\n"
     "{sender_name}\nSteady Ventures\n{postal_address}\n\n"
     "Don't want emails from us? Unsubscribe: {unsubscribe_url}\n")

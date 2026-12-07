@@ -144,7 +144,7 @@ def _set(*names: str) -> bool:
 def checklist(db, tenant_id) -> dict:
     """Every key, account and registration, who does it and a rough cost. `done` is read
     from whether the variables are set (names only) and Steady's own saved settings."""
-    from . import booking, re_data, re_funnel, re_gate
+    from . import booking, re_data, re_funnel, re_gate, re_wholesale, wholesaler
 
     gate = re_gate.settings(db, tenant_id)
     cap = re_data.get_cap(db, tenant_id)
@@ -233,6 +233,24 @@ def checklist(db, tenant_id) -> dict:
                  "each yes",
                  None),
         ]),
+        # ADR-211: the wholesaler side and the investor portal (ADR-209)
+        ("Wholesaling and the investor", [
+            item("buybox", "Set your buy box (buyer #1: the investor LLC) so every deal is "
+                 "checked against it", "Steady, on the Flip Deal Desk", "$0",
+                 wholesaler.buybox(db, tenant_id)["set_by_steady"]),
+            item("licensee", "Record the PA licensee (Akeem) before any packet goes to "
+                 "buyers", "Steady, in the Wholesale section", "$0",
+                 bool(re_wholesale.license_info(db, tenant_id).get("name"))),
+            item("related", "Lawyer sign-off on the related-party disclosure, the finder fee "
+                 "via brokerage, the right-to-assign wording and the investor agreement",
+                 "Steady's PA real-estate lawyer", "Rough: part of the lawyer review above",
+                 None, note="LAWYER TO VERIFY"),
+            item("portal", "Connect the investor portal (the separate Base44 app): a long "
+                 "random token and your workspace id", "Steady adds the variables in "
+                 "Railway and gives the same token to the Base44 app", "$0",
+                 _set("INVESTOR_PORTAL_TOKEN", "INVESTOR_PORTAL_TENANT_ID"),
+                 ("INVESTOR_PORTAL_TOKEN", "INVESTOR_PORTAL_TENANT_ID")),
+        ]),
         ("People", [
             item("agents", "Approve the Real Estate Team agents you want switched on",
                  "Steady, in Proposed agents", "Model costs per run, shown on each card", None),
@@ -247,7 +265,7 @@ def checklist(db, tenant_id) -> dict:
     for g, items in groups:
         for it in items:
             if it["key"] == "budget":
-                it["done"] = mk["entered"]
+                it["done"] = mk["entered"] or bool(mk.get("fee_pct"))
             if it["key"] in MANUAL:
                 t = ticks.get(it["key"])
                 it["done"], it["manual"] = bool(t), True

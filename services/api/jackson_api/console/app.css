@@ -1039,6 +1039,11 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #repipe197 .re-stages { list-style: none; padding: 0; margin: 0 0 .8rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 @media (min-width: 600px) { #repipe197 .re-stages { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (min-width: 1100px) { #repipe197 .re-stages { grid-template-columns: repeat(7, minmax(0, 1fr)); } }
+#repipe197 .re-wstages { list-style: none; padding: 0; margin: 0 0 .8rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+@media (min-width: 600px) { #repipe197 .re-wstages { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+#repipe197 .re-wstage { display: flex; flex-direction: column; padding: .4rem .5rem; border: 1px solid var(--line, #333); border-radius: 8px; }
+#repipe197 .re-wstage.zero { opacity: .55; }
+#repipe197 .re-wstage .v { font-weight: 700; }
 #repipe197 .re-stage { display: grid; gap: .1rem; padding: .55rem .65rem; border-radius: 12px; background: #0d1524; border: 1px solid rgba(143, 216, 255, .14); min-width: 0; }
 #repipe197 .re-stage.zero { opacity: .62; }
 #repipe197 .re-stage .v { font-size: 1.3rem; font-weight: 700; color: #f2f8ff; font-variant-numeric: tabular-nums; }
@@ -1159,6 +1164,13 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #flip186 .fl-portal summary { cursor: pointer; margin: .6rem 0; }
 #flip186 .fl-landed li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; overflow-wrap: anywhere; }
 #flip186 .fl-share.on { border-color: rgba(125, 255, 176, .5); }
+
+/* ADR-211: the wholesaler's two price views */
+.fl-whs-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.fl-whs-side dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; }
+.fl-whs-side dd { margin: 0; font-variant-numeric: tabular-nums; text-align: right; }
+.fl-whs-fit.miss, .fl-whs-thin { color: var(--warn, #c77700); }
+.fl-whs-flags { padding-left: 18px; }
 
 /* ADR-210: City views only when turned on; Real Estate leads Home */
 body:not([data-city="on"]) .city-only { display: none !important; }

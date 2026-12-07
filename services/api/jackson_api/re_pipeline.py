@@ -40,7 +40,7 @@ from datetime import UTC, date, datetime
 
 from sqlalchemy import func, select
 
-from . import flip, re_email, re_gate, re_hub, re_outreach, re_skip
+from . import flip, re_email, re_gate, re_hub, re_outreach, re_skip, wholesaler
 from .models import ContentItem, MemoryRecord, Tenant
 
 RUN_KEY = "re:run:"
@@ -56,7 +56,8 @@ OUTCOMES = {  # kind: label
     "replied": "Seller replied",
     "appointment": "Appointment set",
     "offer": "Offer made",
-    "contract": "Under contract",
+    "contract": "Under contract (purchase agreement with the right to assign)",
+    "assigned": "Assigned / closed to a buyer",  # ADR-211
     "dead": "Dead (not selling, wrong owner, opted out)",
 }
 CHANNELS = ("mail", "email", "text", "call", "in_person", "other")
@@ -192,7 +193,11 @@ def counts(db, tenant_id, today: date | None = None) -> dict:
              "with_comps": sum(1 for ld in live if ld.get("comps")),
              "dismissed": len(leads) - len(live),
              "blocked_contacts": len(contacts) - n["cleared"],
-             "dead": leads_with("dead")}
+             "dead": leads_with("dead"),
+             # ADR-211: the wholesaler's stages
+             "conversation": len({e["lead_id"] for e in ev
+                                  if e["kind"] in ("replied", "appointment")}),
+             "assigned": leads_with("assigned")}
     return {"n": n, "extra": extra}
 
 
@@ -219,6 +224,7 @@ def board(db, tenant_id, today: date | None = None) -> dict:
         "deal_desk": {"offer": desk.get("offer", 0),
                       "under_contract": desk.get("under_contract", 0),
                       "sold": desk.get("sold", 0), "fund": deals["fund"]["line"]},
+        "wholesale_stages": wholesaler.stages({**n, **c["extra"]}, desk),  # ADR-211
         "outcomes": sorted(outcomes(db, tenant_id), key=lambda e: e["logged"],
                            reverse=True)[:20],
         "outcome_kinds": [{"key": k, "label": v} for k, v in OUTCOMES.items()],

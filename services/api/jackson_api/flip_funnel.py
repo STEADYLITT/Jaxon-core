@@ -87,9 +87,11 @@ SECTIONS = [
         "We are the buyer, not your real estate agent, and we don't represent you. You're "
         "welcome to have your own agent or attorney review any offer.",
         LICENSE,
-        "We buy the house ourselves. We don't sell contracts or our right to buy your "
-        "house to someone else. (Pennsylvania requires a real estate license for that, "
-        "under Act 52 of 2024.)",
+        "We sign a purchase agreement with the right to assign it: we either close "
+        "ourselves or assign the agreement to another buyer, who may pay us a fee. We tell "
+        "you this in writing before you sign. (Pennsylvania's Act 52 of 2024 sets license "
+        "and disclosure rules for this; our licensee is named on every agreement.) "
+        "[RIGHT-TO-ASSIGN DISCLOSURE: HAVE A LAWYER VERIFY]",
     ]),
 ]
 
@@ -170,8 +172,9 @@ FOLLOWUPS = [
      "time, no problem. Reply STOP to stop."),
     ("email", "1", "same day as the form",
      "Subject: Your house at {address}\n\nHi {first_name},\n\nThanks for reaching out about "
-     "{address}. I'm {your_name} with " + COMPANY + ". We buy houses in " + AREA + " for our "
-     "own account, as-is.\n\nThe next step is a short visit so we can see the house and give "
+     "{address}. I'm {your_name} with " + COMPANY + ". We buy houses in " + AREA + " as-is, "
+     "under a purchase agreement with the right to assign it.\n\nThe next step is a "
+     "short visit so we can see the house and give "
      "you a written offer. There's no obligation to accept it. What day works for you?\n\n"
      "{your_name}\n" + COMPANY + " · " + PHONE + "\n\n[Unsubscribe line and your mailing "
      "address go here]"),

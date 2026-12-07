@@ -15,7 +15,8 @@ from jackson_api.models import AgentSpec
 SIZES = {"desktop": {"width": 1440, "height": 900}, "phone": {"width": 390, "height": 844}}
 OUT = Path(__file__).resolve().parents[3] / "docs" / "console-shots" / "205-re-team"
 VARS = ["BATCHDATA_API_TOKEN", "BATCHDATA_CENTS_PER_RECORD", "ELEVENLABS_API_KEY",
-        "PUBLIC_BASE_URL", "RESEND_API_KEY", "RESEND_FROM", "RESEND_WEBHOOK_SECRET",
+        "INVESTOR_PORTAL_TENANT_ID", "INVESTOR_PORTAL_TOKEN", "PUBLIC_BASE_URL",
+        "RESEND_API_KEY", "RESEND_FROM", "RESEND_WEBHOOK_SECRET",
         "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER", "UNSUBSCRIBE_SECRET"]
 
 

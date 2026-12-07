@@ -74,7 +74,8 @@ OPT_OUT_PHRASES = ("stop", "stopall", "unsubscribe", "cancel", "end", "quit", "r
                    "stop texting", "leave me alone", "no more", "lose my number")
 DISCLOSURES = {
     "call_opening": "Hi, this is [YOUR NAME] with [COMPANY NAME]. I'm calling about the "
-                    "property at [ADDRESS]; we buy houses. Is now an OK time? " + LAWYER,
+                    "property at [ADDRESS]; we buy houses under agreements with the right to "
+                    "assign. Is now an OK time? " + LAWYER,
     "ai_voice": "[AI VOICE DISCLOSURE: this call uses an artificial voice on behalf of "
                 "[COMPANY NAME]; say STOP or press 9 to opt out " + LAWYER + "]",
     "act52": "[ACT 52 WHOLESALE DISCLOSURE: we intend to assign or market our equitable "

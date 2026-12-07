@@ -5,7 +5,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, Response
 
-from . import deal_money, flip, waterfall
+from . import deal_money, flip, waterfall, wholesaler
 from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
 
@@ -65,6 +65,33 @@ def waterfall_settings_put(tenant_id: uuid.UUID, body: dict, writer: TenantWrite
     audit(db, tenant_id, writer.user_id, "flip.waterfall_settings", "Tenant", tenant_id)
     db.commit()
     return out
+
+
+# --- ADR-211: the wholesaler's side: the buy box and each deal's two price views ---
+
+@router.get(P + "/buybox")
+def buybox(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return wholesaler.buybox(db, tenant_id)
+
+
+@router.put(P + "/buybox")
+def buybox_put(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        out = wholesaler.save_buybox(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise _refused(e) from None
+    audit(db, tenant_id, writer.user_id, "flip.buybox", "Tenant", tenant_id)
+    db.commit()
+    return out
+
+
+@router.get(P + "/deals/{deal_id}/wholesale")
+def deal_wholesale(tenant_id: uuid.UUID, deal_id: str, member: TenantMember,
+                   db: DB) -> dict:
+    try:
+        return wholesaler.deal_view(db, tenant_id, deal_id)
+    except KeyError:
+        raise HTTPException(404, "no such deal") from None
 
 
 @router.post(P + "/deals", status_code=201)

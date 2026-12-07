@@ -2,6 +2,24 @@
 
 _Last updated: 8 December 2026: Real Estate is Home (ADR-210). Earlier: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
 
+## Dec 8: Jackson is the wholesaler, your investor LLC is buyer #1 (ADR-211)
+
+**What it does:** press **Wholesale** on any deal in the Deal Desk:
+- **Two price views side by side.**
+  - **Wholesaler:** contract price to the seller, the fee and the spread (ARV − contract − rehab), with the fee as a % of the spread.
+  - **Buyer:** all-in cost including the fee, ARV, rehab, profit, ROI and her return %.
+- **THIN FLIP** shows when the fee eats too much of the spread (over 25%) or leaves the buyer too little.
+- **Your BUY BOX** (on the Deal Desk): counties, price and ARV ranges, most rehab, least ROI, property types. Each deal shows whether it fits, what misses and what isn't known.
+- **Other buyers:** if a deal misses your box, it lists the other cash buyers on your list who fit, so it can be assigned to them. Your fund is never the limit.
+- **Flags on every deal and in the memo:**
+  - **Related party:** the fee, who receives it (Jackson, owned by you and Akeem) and a related-party disclosure line for your lawyer.
+  - **Licensing:** Akeem holds a PA license and Act 52 may apply. This is for your lawyer, not legal advice.
+  - **Fee split:** shows NOT AGREED until you record it.
+- **Every seller draft now says we contract with the right to assign:** letters, texts, call scripts, postcards, the email and the seller page. Each has a bracket for your lawyer.
+- **The pipeline board adds the wholesaler's stages:** lead → analyzed → skip traced → contacted → seller conversation → offer → under contract → assigned/closed to a buyer → rehab → sold. You can now log "Assigned / closed to a buyer".
+
+Nothing was sent, offered, assigned or charged.
+
 ## Dec 8: Real Estate is your Home; the City is hidden, not deleted (ADR-210)
 
 **What changed:**

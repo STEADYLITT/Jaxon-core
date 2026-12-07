@@ -27,6 +27,9 @@
     ["investor_points_pct", "Investor's points (%)", "num", false, "interest"],
     ["investor_min_return_pct", "Investor's minimum return (%, optional)", "num"],
     ["source", "Where Akeem found it (optional)", "text"],
+    ["assignment_fee", "Assignment fee ($, if assigned to a buyer; our structure uses the finder fee)", "num"],
+    ["property_type", "Property type (sfh, multi, condo, land; optional)", "text"],
+    ["county", "County (optional; for your buy box)", "text"],
   ];
 
   // ADR-207: our structure. She funds purchase + rehab + the finder fee; at the sale she
@@ -281,6 +284,62 @@
   }
 
   // ADR-207: Steady's defaults: fee schedule, return tiers, minimum team profit
+  // ADR-211: the wholesaler's side of one deal: two price views, the buy box, other buyers
+  function wholesalePanel(w) {
+    const p = el("div", "fl-whs");
+    p.appendChild(el("h4", "", `Wholesale: ${w.address}`));
+    const two = el("div", "fl-whs-two");
+    const side = (title, cls, rows) => {
+      const b = el("div", `fl-whs-side ${cls}`);
+      b.appendChild(el("h5", "", title));
+      const t = el("dl", "");
+      rows.forEach(([k, v, key]) => { const dt = el("dt", "", k); const dd = el("dd", "", v); if (key) dd.dataset.k = key; t.appendChild(dt); t.appendChild(dd); });
+      b.appendChild(t);
+      return b;
+    };
+    const ws = w.wholesaler, by = w.buyer;
+    two.appendChild(side("Wholesaler view (Jackson)", "fl-whs-w", [["Contract price to the seller", $$(ws.contract_price), "contract"],
+      [`Fee (${ws.fee_kind})`, $$(ws.fee), "fee"], ["Spread (ARV − contract − rehab)", $$(ws.spread), "spread"],
+      ["Fee as % of spread", ws.fee_pct_of_spread == null ? "–" : `${ws.fee_pct_of_spread}%`, "share"]]));
+    two.appendChild(side(`Buyer view (${w.buyer_1})`, "fl-whs-b", [["All-in incl. the fee", $$(by.all_in), "all_in"], ["ARV", $$(by.arv)], ["Rehab", $$(by.rehab)],
+      ["Profit", $$(by.profit), "profit"], ["ROI", by.roi_pct == null ? "–" : `${by.roi_pct}%`, "roi"],
+      ["Investor return", by.investor_return_pct == null ? "–" : `${by.investor_return_pct}%`]]));
+    p.appendChild(two);
+    if (w.thin) p.appendChild(el("p", "fl-note fl-whs-thin", "THIN FLIP: " + w.thin_why.join(" ")));
+    const bb = w.buybox;
+    p.appendChild(el("p", `meta fl-whs-fit ${bb.fits ? "ok" : "miss"}`, bb.note || (bb.fits ? `Fits your buy box: ${bb.fit.join("; ") || "no limits set"}` : `Misses your buy box: ${bb.miss.join("; ")}`)));
+    const ob = w.other_buyers.filter((x) => x.fits);
+    p.appendChild(el("p", "meta fl-whs-others", ob.length ? `Other buyers who fit: ${ob.map((x) => x.name).join(", ")}. If you pass, this deal can be assigned to them.` : "No other buyer on your list fits yet. Add cash buyers in the Wholesale section."));
+    const ul = el("ul", "fl-whs-flags");
+    w.flags.forEach((f) => ul.appendChild(el("li", "meta", f)));
+    p.appendChild(ul);
+    p.appendChild(el("p", "meta", w.assign_language));
+    return p;
+  }
+
+  // ADR-211: Steady's BUY BOX (buyer #1: the investor LLC)
+  function buyBox() {
+    const d = el("details", "fl-buybox");
+    d.appendChild(el("summary", "", "Your buy box (buyer #1: the investor LLC)"));
+    const g = el("div", "fl-bgrid");
+    const F = [["counties", "Counties (comma separated)"], ["price_min", "Contract price from ($)"], ["price_max", "Contract price up to ($)"], ["arv_min", "ARV from ($)"], ["arv_max", "ARV up to ($)"],
+      ["max_rehab", "Most rehab ($)"], ["min_roi_pct", "Least ROI (%)"], ["types", "Types: sfh, multi, condo, land"]];
+    const ins = {};
+    F.forEach(([k, l]) => { const i = document.createElement("input"); i.type = "text"; i.className = `fl-bb-${k}`; i.placeholder = l; i.setAttribute("aria-label", l); ins[k] = i; g.appendChild(i); });
+    d.appendChild(g);
+    const fill = (v) => { F.forEach(([k]) => { const x = v[k]; ins[k].value = x == null ? "" : Array.isArray(x) ? x.join(", ") : String(x); }); };
+    const b = el("button", "btn44 ghost fl-bb-save", "Save buy box");
+    b.addEventListener("click", async () => {
+      const body = {};
+      F.forEach(([k]) => { body[k] = ins[k].value; });
+      try { fill(await api("/app/flip/buybox", { method: "PUT", body: JSON.stringify(body) })); window.toast44("Buy box saved. Every deal is checked against it."); } catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+    });
+    const row = el("div", "pv-row"); row.appendChild(b); d.appendChild(row);
+    d.appendChild(el("p", "meta", "Deals that miss your box can still go to other cash buyers on your list, so the fund is never the limit."));
+    api("/app/flip/buybox").then(fill).catch(() => {});
+    return d;
+  }
+
   function wfSettings() {
     const d = el("details", "fl-wfs");
     d.appendChild(el("summary", "", "Fee schedule and return tiers (Steady to set, estimate)"));
@@ -328,6 +387,10 @@
     const del = el("button", "btn44 ghost fl-del", "Remove");
     del.addEventListener("click", () => onDelete(d));
     row.appendChild(open); row.appendChild(memo); row.appendChild(mp);
+    // ADR-211: the wholesaler's side, on every deal
+    const wh = el("button", "btn44 ghost fl-whs-open", "Wholesale");
+    wh.addEventListener("click", () => window.flipWholesale && window.flipWholesale(d.id));
+    row.appendChild(wh);
     if (a.waterfall) {
       // ADR-208: the money on this deal
       const mo = el("button", "btn44 ghost fl-money-open", "Money");
@@ -748,6 +811,7 @@
     }));
     c.appendChild(f.node);
     c.appendChild(wfSettings());
+    c.appendChild(buyBox());
     const out = el("div", "fl-out");
     const row = el("div", "pv-row");
     const run = el("button", "btn44 fl-run", "Run the numbers");
@@ -762,6 +826,9 @@
     c.appendChild(money);
     const pbox = portalBox();
     c.appendChild(pbox);
+    window.flipWholesale = (id) => api(`/app/flip/deals/${id}/wholesale`).then((w) => {
+      money.textContent = ""; money.appendChild(wholesalePanel(w)); money.scrollIntoView({ block: "start" });
+    }).catch((e) => { window.toast44(`Couldn't load: ${e.message}`, "err"); });
     window.flipMoney = (id) => {
       const load = () => api(`/app/flip/deals/${id}/money`).then((m) => { money.textContent = ""; money.appendChild(moneyPanel(m, load)); }).catch((e) => { window.toast44(`Couldn't load: ${e.message}`, "err"); });
       return load().then(() => money.scrollIntoView({ block: "start" }));

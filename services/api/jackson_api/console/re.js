@@ -768,6 +768,19 @@
         ol.appendChild(li);
       });
       body.appendChild(ol);
+      // ADR-211: the same pipeline as a wholesaler sees it, lead to sold
+      if (b.wholesale_stages) {
+        const ws = el("ol", "re-wstages");
+        b.wholesale_stages.forEach((s2) => {
+          const li = el("li", `re-wstage${s2.n ? "" : " zero"}`);
+          li.dataset.stage = s2.key;
+          li.appendChild(el("span", "v", String(s2.n)));
+          li.appendChild(el("span", "k", s2.label));
+          ws.appendChild(li);
+        });
+        body.appendChild(el("h4", "", "As the wholesaler: lead to sold"));
+        body.appendChild(ws);
+      }
       const x = b.extra;
       body.appendChild(el("p", "meta re-extra", `${x.stacked} on more than one list · ${x.with_comps} with public comps · ${x.blocked_contacts} contact(s) blocked · ${x.dead} dead · ${x.dismissed} dismissed`));
       body.appendChild(el("p", "meta re-spent", `Spent: ${money(b.spent_cents)}${b.cost_per_lead_cents != null ? ` · per lead ${money(b.cost_per_lead_cents)}` : ""}${b.cost_per_contract_cents != null ? ` · per contract ${money(b.cost_per_contract_cents)}` : ""}. Deal Desk: ${b.deal_desk.offer} at offer, ${b.deal_desk.under_contract} under contract, ${b.deal_desk.sold} sold.`));

@@ -24,8 +24,14 @@ from .models import ContentItem
 
 TAG = "ADR-194"
 LAWYER = "[HAVE A LAWYER VERIFY]"
-ACT52 = (f"[LICENSE / ACT 52 DISCLOSURE: we are buying for our own account and are not "
-         f"your agent; if Akeem is a PA licensee, say so here {LAWYER}]")
+ACT52 = (f"[LICENSE / ACT 52 DISCLOSURE: we are not your agent; Akeem holds a PA real "
+         f"estate license; if we assign or market our agreement for a fee, the Act 52 "
+         f"disclosures are given before you sign {LAWYER}]")
+# ADR-211: Jackson is the wholesaler. Every seller-facing draft says we contract with the
+# right to assign.
+ASSIGN = ("[RIGHT-TO-ASSIGN: our purchase agreement lets us close ourselves or assign the "
+          "agreement to another buyer, who may pay us a fee; you are told this in writing "
+          f"before you sign {LAWYER}]")
 OPT_OUT = f"[OPT-OUT: how to stop hearing from us, e.g. call or write and we stop {LAWYER}]"
 TEXT_STOP = f"Reply STOP to opt out. [TCPA wording {LAWYER}]"
 SIGN = "[YOUR NAME], [COMPANY NAME], [PHONE]"
@@ -80,14 +86,15 @@ def letter(kind: str, address: str, name: str | None = None) -> str:
         return ("MLS-listed: contact the listing agent only, through Akeem as a licensee. "
                 "No letter to the owner of a listed property.")
     body = (f"Dear {{name}},\n\n{why} My name is [YOUR NAME] and I buy houses in "
-            "[COUNTY] County with my own money.\n\n"
+            "[COUNTY] County. We sign a purchase agreement with the right to assign it: we "
+            "either close ourselves or assign the agreement to another buyer.\n\n"
             f"{more}\n\n"
             "If you'd like, we can look at the house and make a written cash offer. A cash "
             "offer for a house that needs work is usually less than a fixed-up house would "
             "list for, and listing with an agent may get you more. You are free to say no, "
             "and there's no cost to talk.\n\n"
             f"Call or text [PHONE], or write to [MAILING ADDRESS].\n\n{SIGN}\n\n{ACT52}\n"
-            f"{OPT_OUT}\nEqual Housing Opportunity.")
+            f"{ASSIGN}\n{OPT_OUT}\nEqual Housing Opportunity.")
     return _fill(body, address, name)
 
 
@@ -97,7 +104,8 @@ def text_msg(kind: str, address: str, name: str | None = None) -> str:
     first = (name or "").split()[0].title() if name else "there"
     soft = "I'm sorry for your loss. " if kind == "probate" else ""
     return (f"Hi {first}, this is [YOUR NAME] with [COMPANY NAME]. {soft}Would you consider "
-            f"an as-is cash offer on {address}? No pressure either way. {TEXT_STOP}")
+            f"an as-is cash offer on {address}? We contract with the right to assign. No "
+            f"pressure either way. {TEXT_STOP}")
 
 
 def call_script(kind: str, address: str, name: str | None = None) -> str:
@@ -114,11 +122,14 @@ def call_script(kind: str, address: str, name: str | None = None) -> str:
         f"2. Why you're calling: \"{_fill(why, address, name)}\"",
         "3. Ask, then listen: \"Have you thought about what you'd like to do with the "
         "house?\" \"What condition is it in?\" \"Is there a timeline that matters to you?\"",
-        "4. Be straight: \"We buy as-is with our own money. A cash offer is usually less than "
+        "4. Be straight: \"We buy as-is under a purchase agreement with the right to assign "
+        "it: we close ourselves or assign it to another buyer, who may pay us a fee. A cash "
+        "offer is usually less than "
         "a fixed-up house would list for; listing may get you more. You're free to say no.\"",
         "5. If they want an offer: set a time to see the house. If not: thank them. If they "
         "ask you to stop: \"Understood, I'll take you off our list,\" and mark it now.",
         f"6. Say it if it's true: {ACT52}",
+        f"7. Before any agreement is signed: {ASSIGN}",
         "Never: promise a price or a closing date, or say you can end a foreclosure.",
     ])
 
@@ -139,7 +150,7 @@ def templates() -> dict:
                     "letter": letter(k, "[PROPERTY ADDRESS]"),
                     "text": text_msg(k, "[PROPERTY ADDRESS]"),
                     "call": call_script(k, "[PROPERTY ADDRESS]")})
-    return {"templates": out, "placeholders": [ACT52, OPT_OUT, TEXT_STOP],
+    return {"templates": out, "placeholders": [ACT52, ASSIGN, OPT_OUT, TEXT_STOP],
             "lawyer": LAWYER,
             "rules": ["Drafts only: Jackson never calls, texts, mails or posts.",
                       "Texts only to people with written consent and a DNC check in the "
