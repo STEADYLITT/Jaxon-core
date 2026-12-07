@@ -27,6 +27,7 @@ from .routes_courses import router as courses_router
 from .routes_crm import router as crm_router
 from .routes_dashboard import router as dashboard_router
 from .routes_factory_repos import router as factory_repos_router
+from .routes_flip import router as flip_router
 from .routes_jackson import router as jackson_router
 from .routes_jarvis import router as jarvis_router
 from .routes_launches import router as launches_router
@@ -81,6 +82,7 @@ app.include_router(shop_router)
 app.include_router(content_router)
 app.include_router(preview_router)
 app.include_router(marketing_router)
+app.include_router(flip_router)  # ADR-186
 app.include_router(pilot_router)
 app.include_router(reality_router)
 app.include_router(crm_router)
