@@ -382,6 +382,82 @@
     return c;
   };
 
+  // ADR-197: the daily pipeline run and stage board. Real counts and real costs only.
+  window.rePipeCard = function () {
+    const c = el("section", "c44 re192 re-pipe197");
+    c.id = "repipe197";
+    c.appendChild(el("h3", "", "REAL ESTATE PIPELINE"));
+    c.appendChild(el("p", "meta", "From a list to a contract. Each stage shows the real count and the real money spent there. Empty stages stay at 0 and $0."));
+    const runBtn = el("button", "btn44 re-run", "Run today's pipeline");
+    const r0 = el("div", "re-row"); r0.appendChild(runBtn); c.appendChild(r0);
+    const body = el("div", "re-body");
+    c.appendChild(body);
+    const money = (ct) => "$" + (ct / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const render = (b) => {
+      body.textContent = "";
+      const ol = el("ol", "re-stages");
+      b.stages.forEach((s2) => {
+        const li = el("li", `re-stage${s2.n ? "" : " zero"}`);
+        li.dataset.stage = s2.key;
+        li.appendChild(el("span", "v", String(s2.n)));
+        li.appendChild(el("span", "k", s2.label));
+        li.appendChild(el("span", "n", money(s2.cost_cents)));
+        li.title = s2.from;
+        ol.appendChild(li);
+      });
+      body.appendChild(ol);
+      const x = b.extra;
+      body.appendChild(el("p", "meta re-extra", `${x.stacked} on more than one list · ${x.with_comps} with public comps · ${x.blocked_contacts} contact(s) blocked · ${x.dead} dead · ${x.dismissed} dismissed`));
+      body.appendChild(el("p", "meta re-spent", `Spent: ${money(b.spent_cents)}${b.cost_per_lead_cents != null ? ` · per lead ${money(b.cost_per_lead_cents)}` : ""}${b.cost_per_contract_cents != null ? ` · per contract ${money(b.cost_per_contract_cents)}` : ""}. Deal Desk: ${b.deal_desk.offer} at offer, ${b.deal_desk.under_contract} under contract, ${b.deal_desk.sold} sold.`));
+      if (b.runs.length) {
+        const last = b.runs[0];
+        const d = el("details", "re-lastrun");
+        d.open = true;
+        d.appendChild(el("summary", "", `Last run ${last.date} (${last.trigger === "daily" ? "daily, on opening Home" : "by you"})`));
+        const ul = el("ul", "");
+        last.steps.forEach((st) => { const li = el("li", "meta", `${st.did}. `); li.appendChild(el("span", "re-why", st.note)); ul.appendChild(li); });
+        d.appendChild(ul);
+        body.appendChild(d);
+      } else body.appendChild(el("p", "meta re-norun", "The pipeline hasn't run yet. It runs once a day when you open Home with leads, or press Run."));
+      // log an outcome
+      const f = el("div", "re-outcome");
+      f.appendChild(el("h4", "", "Log what happened"));
+      if (!b.leads.length) f.appendChild(el("p", "meta", "Import a list first: outcomes belong to a lead."));
+      else {
+        const sel = (cls, label, opts) => { const s3 = document.createElement("select"); s3.className = cls; s3.setAttribute("aria-label", label); opts.forEach(([v, t]) => { const o = document.createElement("option"); o.value = v; o.textContent = t; s3.appendChild(o); }); return s3; };
+        const lead = sel("re-o-lead", "Lead", b.leads.map((l) => [l.id, l.address]));
+        const kind = sel("re-o-kind", "What happened", b.outcome_kinds.map((k) => [k.key, k.label]));
+        const ch = sel("re-o-ch", "Channel", b.channels.map((k) => [k, k.replace("_", " ")]));
+        const note = document.createElement("input"); note.type = "text"; note.className = "re-o-note"; note.placeholder = "Note (optional)"; note.maxLength = 300; note.setAttribute("aria-label", "Note");
+        const go = el("button", "btn44 ghost re-o-log", "Log it");
+        go.addEventListener("click", async () => {
+          try { render(await api("/app/re/pipeline/outcome", { method: "POST", body: JSON.stringify({ lead_id: lead.value, kind: kind.value, channel: ch.value, note: note.value }) })); window.toast44("Logged."); } catch (e) { window.toast44(`Not logged: ${e.message}`, "err"); }
+        });
+        const r1 = el("div", "re-row"); [lead, kind, ch].forEach((y) => r1.appendChild(y));
+        const r2 = el("div", "re-row"); [note, go].forEach((y) => r2.appendChild(y));
+        f.appendChild(r1); f.appendChild(r2);
+      }
+      if (b.outcomes.length) {
+        const ul = el("ul", "re-olist");
+        b.outcomes.slice(0, 8).forEach((o) => ul.appendChild(el("li", "meta", `${o.date} · ${o.kind} · ${o.channel.replace("_", " ")} · ${o.address}${o.note ? ` · ${o.note}` : ""}`)));
+        f.appendChild(ul);
+      }
+      body.appendChild(f);
+      const rl = el("ul", "re-rules"); b.rules.forEach((t) => rl.appendChild(el("li", "meta", t))); body.appendChild(rl);
+    };
+    runBtn.addEventListener("click", async () => {
+      runBtn.disabled = true; runBtn.textContent = "Running…";
+      try { const o = await api("/app/re/pipeline/run", { method: "POST", body: "{}" }); render(o); window.toast44("Pipeline ran: free steps only, nothing sent or bought."); } catch (e) { window.toast44(`Didn't run: ${e.message}`, "err"); }
+      finally { runBtn.disabled = false; runBtn.textContent = "Run today's pipeline"; }
+    });
+    api("/app/re/pipeline").then((b) => {
+      render(b);
+      // the once-a-day run: the first time an owner or admin opens Home with leads
+      if (!b.ran_today && b.leads.length) api("/app/re/pipeline/run", { method: "POST", body: JSON.stringify({ auto: true }) }).then(render).catch(() => {});
+    }).catch((e) => { body.textContent = `Couldn't load the pipeline: ${e.message}`; });
+    return c;
+  };
+
   window.reHubCard = function () {
     const c = el("section", "c44 re192");
     c.id = "rehub192";

@@ -5,7 +5,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException
 
-from . import flip, re_brief, re_guides, re_hub, re_outreach, re_skip, re_wholesale
+from . import flip, re_brief, re_guides, re_hub, re_outreach, re_pipeline, re_skip, re_wholesale
 from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
 
@@ -232,3 +232,48 @@ def wholesale_packet(tenant_id: uuid.UUID, lead_id: str, body: dict, writer: Ten
 @router.get(P + "/brief")
 def brief(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     return re_brief.brief(db, tenant_id)
+
+
+# --- ADR-197: the daily pipeline run and stage board; free steps only ---
+
+@router.get(P + "/pipeline")
+def pipeline(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return re_pipeline.board(db, tenant_id)
+
+
+@router.post(P + "/pipeline/run")
+def pipeline_run(tenant_id: uuid.UUID, writer: TenantWriter, db: DB,
+                 body: dict | None = None) -> dict:
+    """Run now. With {"auto": true} (Home opening), only once a day and only with leads."""
+    auto = bool((body or {}).get("auto"))
+    if auto:
+        b = re_pipeline.board(db, tenant_id)
+        if b["ran_today"] or not b["leads"]:
+            return b
+    try:
+        rec = re_pipeline.run(db, tenant_id, writer.user_id,
+                              trigger="daily" if auto else "button")
+    except re_pipeline.Stopped as e:
+        raise HTTPException(409, {"code": "tenant_stopped", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.pipeline_run", "Tenant", tenant_id,
+          counts=rec["counts"])
+    out = re_pipeline.board(db, tenant_id)
+    out["run"] = rec
+    db.commit()
+    return out
+
+
+@router.post(P + "/pipeline/outcome", status_code=201)
+def pipeline_outcome(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        ev = re_pipeline.log_outcome(db, tenant_id, writer.user_id, body)
+    except KeyError:
+        raise HTTPException(404, "no such lead") from None
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.outcome_logged", "Tenant", tenant_id,
+          lead_id=ev["lead_id"], kind=ev["kind"], channel=ev["channel"])
+    out = re_pipeline.board(db, tenant_id)
+    out["logged"] = ev
+    db.commit()
+    return out

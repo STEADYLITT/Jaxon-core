@@ -99,6 +99,7 @@
       if (h.safe) box.appendChild(safeCard(h.safe));  // ADR-154
       box.appendChild(realityCard(phone ? null : h.next, h.sales_check));  // ADR-140
       if (window.reBriefCard) box.appendChild(window.reBriefCard());  // ADR-196: RE brief
+      if (window.rePipeCard) box.appendChild(window.rePipeCard());  // ADR-197: RE pipeline
       if (window.flipCard) box.appendChild(window.flipCard());  // ADR-186: Steady's priority
       if (window.reHubCard) box.appendChild(window.reHubCard());  // ADR-192: Lead Source Hub
       if (h.pilot && window.pilotCard) box.appendChild(window.pilotCard(h.pilot, () => loaders.home()));  // ADR-164

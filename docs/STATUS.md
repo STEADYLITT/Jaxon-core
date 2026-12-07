@@ -2,6 +2,23 @@
 
 _Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
 
+## Dec 7: Real Estate Team, phase 2 (one PR per piece)
+
+Jackson works as a real estate team that buys houses. Every send or call still goes through your approvals. Nothing is bought, sent, called or mailed without your yes.
+
+- **Daily pipeline and stage board (ADR-197)**
+  - **Where:** a Home card right after the morning brief.
+  - **Columns (13):** Leads in → Unique → Analyzed → Scored 50+ → Skip traced → Passed compliance → Outreach queued → Approved → Sent → Replied → Appointments → Offers → Contracts.
+  - **Numbers:** real counts and real money spent per stage. $0 everywhere until a paid step runs.
+  - **What the daily run does** (once a day when you open Home, or press Run): free steps only.
+    - public comps (Philadelphia);
+    - re-score;
+    - put up to 5 hot leads on the manual trace queue;
+    - draft up to 10 letters into Preview for owners with a mailing address of record.
+  - **Logging outcomes:** you or Akeem record sent, replied, appointment, offer, contract or dead per lead.
+  - **Global Stop** stops the run.
+  - **Screenshots:** `docs/console-shots/197-re-pipeline/`.
+
 ## Morning summary for Steady (Dec 8): real estate in Jackson
 
 **In one line:** Jackson now has a full real-estate side on Home: a morning brief, a lead hub that takes any list, the address-first analyzer, manual skip tracing, seller outreach drafts, a wholesale desk and the flip deal desk with your fund tracker. Nothing was posted, sent, called, mailed, bid, bought or charged, and no Railway setting or paid key was added.
