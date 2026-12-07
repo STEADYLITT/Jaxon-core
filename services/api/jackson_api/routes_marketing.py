@@ -210,3 +210,13 @@ def emails_prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
     db.commit()
     return {"drafts_added": made,
             "message": "The email drafts wait in Preview. Load them into Instantly yourself."}
+
+
+@router.get("/tenants/{tenant_id}/app/marketing/objections.md")
+def objections(tenant_id: uuid.UUID, member: TenantMember) -> Response:
+    """ADR-182: objection answers for custom builds and the AI sales coach."""
+    from .objections import sheet_md
+
+    return Response(sheet_md(), media_type="text/markdown; charset=utf-8",
+                    headers={"Content-Disposition":
+                             'attachment; filename="steady-ventures-objections.md"'})
