@@ -97,6 +97,7 @@
       box.appendChild(re);
       if (window.intakeCard) box.appendChild(window.intakeCard());  // ADR-206: property intake
       if (window.reBriefCard) box.appendChild(window.reBriefCard());  // ADR-196: RE brief
+      if (window.rePipeCard) box.appendChild(window.rePipeCard());  // ADR-197: RE pipeline
       if (window.flipCard) box.appendChild(window.flipCard());  // ADR-186: Steady's priority
       if (window.reHubCard) box.appendChild(window.reHubCard());  // ADR-192: Lead Source Hub
       const other = el("section", "c44 other-home");

@@ -12,6 +12,23 @@ _Last updated: 8 December 2026: Real Estate is Home (ADR-210). Earlier: 5 Decemb
 
 Nothing was sent, posted or charged.
 
+## Dec 7: Real Estate Team, phase 2 (one PR per piece)
+
+Jackson works as a real estate team that buys houses. Every send or call still goes through your approvals. Nothing is bought, sent, called or mailed without your yes.
+
+- **Daily pipeline and stage board (ADR-197)**
+  - **Where:** a Home card right after the morning brief.
+  - **Columns (13):** Leads in → Unique → Analyzed → Scored 50+ → Skip traced → Passed compliance → Outreach queued → Approved → Sent → Replied → Appointments → Offers → Contracts.
+  - **Numbers:** real counts and real money spent per stage. $0 everywhere until a paid step runs.
+  - **What the daily run does** (once a day when you open Home, or press Run): free steps only.
+    - public comps (Philadelphia);
+    - re-score;
+    - put up to 5 hot leads on the manual trace queue;
+    - draft up to 10 letters into Preview for owners with a mailing address of record.
+  - **Logging outcomes:** you or Akeem record sent, replied, appointment, offer, contract or dead per lead.
+  - **Global Stop** stops the run.
+  - **Screenshots:** `docs/console-shots/197-re-pipeline/`.
+
 ## Dec 8: the investor portal API (ADR-209)
 
 **What it does:** the investor's Base44 portal can now read the deals you choose to **Share with portal**. She sees only her side: what she funds, the fee (paid via licensed brokerage), her flat return, her payout, the timeline and the downside table. She can answer yes or no and report money she sent. Her report waits in the Deal Desk under **Investor portal** until you check the bank and press "It's in the bank"; only then does it hit the ledger.
