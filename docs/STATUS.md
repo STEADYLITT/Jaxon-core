@@ -2,6 +2,12 @@
 
 _Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
 
+## Dec 8: property intake (ADR-206), Steady's priority today
+
+**What it does:** on Home, **Property intake**: type one address or paste a list. Each property gets facts, comps (with source and date), an ARV range with confidence, a rehab estimate, timeline, the 70% max offer, an inspector/contractor checklist and "what we still need". Upload photos, PDFs and notes per property; press **Draft the scope from the photos** for a room-by-room scope with cost ranges labelled ESTIMATE FROM PHOTOS ONLY, plus what an inspector must check. Download a one-page report, send it to the Deal Desk, group several properties under one seller, and enter a deal by hand (source: manual).
+
+**MOCK / limited:** live comps only in Philadelphia (free city records). Everywhere else says "MOCK: comps are manual" until you or Akeem paste sold comps with a source. The photo scope needs the Claude key already on Railway; without it, it says MOCK and shows no numbers. Nothing paid is called, nothing sent.
+
 ## Morning summary for Steady (Dec 8): real estate in Jackson
 
 **In one line:** Jackson now has a full real-estate side on Home: a morning brief, a lead hub that takes any list, the address-first analyzer, manual skip tracing, seller outreach drafts, a wholesale desk and the flip deal desk with your fund tracker. Nothing was posted, sent, called, mailed, bid, bought or charged, and no Railway setting or paid key was added.

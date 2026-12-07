@@ -62,6 +62,8 @@ class OpenAICompatibleProvider:
         return self._client
 
     def complete(self, req: ModelRequest, model: str) -> ModelResponse:
+        if req.attachments:  # ADR-206: never let a text-only model "see" photos it never got
+            raise ModelRequestInvalid("this model lane doesn't take photos or PDFs")
         kwargs: dict = {
             "model": model,
             "messages": [{"role": "system", "content": req.system},
