@@ -247,6 +247,39 @@
     return p;
   }
 
+  // ADR-209: the investor portal: connected or MOCK, what is shared, money she reported
+  function portalBox() {
+    const b = el("details", "fl-portal");
+    const sum = el("summary", "", "Investor portal");
+    b.appendChild(sum);
+    const body = el("div", "");
+    b.appendChild(body);
+    b.reload = () => api("/app/flip/portal").then((st) => {
+      sum.textContent = `Investor portal · ${st.mode} · ${st.shared.length} shared · ${st.waiting.length} waiting`;
+      body.textContent = "";
+      if (st.note) body.appendChild(el("p", "meta fl-note", st.note));
+      body.appendChild(el("p", "meta", `The portal (a separate Base44 app) reads only deals you share, only her side of the numbers. Auth: ${st.auth}. Variables (names only): ${st.vars.join(", ")}.`));
+      if (st.waiting.length) {
+        body.appendChild(el("h4", "", "She says money landed: check the bank"));
+        const ul = el("ul", "fl-landed");
+        st.waiting.forEach((x) => {
+          const li = el("li", "meta", `${x.address}: ${$$(x.amount)} on ${x.date}, ref ${x.reference}`);
+          li.dataset.landed = x.id;
+          [[true, "It's in the bank", "fl-landed-yes"], [false, "Not received", "fl-landed-no"]].forEach(([ok, t, cls]) => {
+            const btn = el("button", `btn44 ghost ${cls}`, t);
+            btn.addEventListener("click", async () => {
+              try { await api(`/app/flip/deals/${x.deal_id}/landed/${x.id}`, { method: "POST", body: JSON.stringify({ received: ok }) }); window.toast44(ok ? "Confirmed: in the ledger as investor funding." : "Marked not received."); b.reload(); window.flipReload && window.flipReload(); } catch (e) { window.toast44(`Couldn't save: ${e.message}`, "err"); }
+            });
+            li.appendChild(btn);
+          });
+          ul.appendChild(li);
+        });
+        body.appendChild(ul);
+      }
+    }).catch((e) => { sum.textContent = `Investor portal: couldn't load (${e.message})`; });
+    return b;
+  }
+
   // ADR-207: Steady's defaults: fee schedule, return tiers, minimum team profit
   function wfSettings() {
     const d = el("details", "fl-wfs");
@@ -300,6 +333,16 @@
       const mo = el("button", "btn44 ghost fl-money-open", "Money");
       mo.addEventListener("click", () => window.flipMoney && window.flipMoney(d.id));
       row.appendChild(mo);
+      // ADR-209: share this deal's numbers with the investor portal (read-only for her)
+      const sh = el("button", `btn44 ghost fl-share${d.portal_share ? " on" : ""}`, d.portal_share ? "Shared with portal ✓" : "Share with portal");
+      sh.addEventListener("click", async () => {
+        try {
+          await api(`/app/flip/deals/${d.id}/portal`, { method: "PUT", body: JSON.stringify({ share: !d.portal_share }) });
+          window.toast44(d.portal_share ? "Not shared any more." : "Shared: the portal can read her side of these numbers.");
+          window.flipReload && window.flipReload();
+        } catch (e) { window.toast44(`Couldn't change: ${e.message}`, "err"); }
+      });
+      row.appendChild(sh);
     }
     row.appendChild(del);
     li.appendChild(row);
@@ -711,6 +754,8 @@
     c.appendChild(list);
     const money = el("div", "fl-money-box");
     c.appendChild(money);
+    const pbox = portalBox();
+    c.appendChild(pbox);
     window.flipMoney = (id) => {
       const load = () => api(`/app/flip/deals/${id}/money`).then((m) => { money.textContent = ""; money.appendChild(moneyPanel(m, load)); }).catch((e) => { window.toast44(`Couldn't load: ${e.message}`, "err"); });
       return load().then(() => money.scrollIntoView({ block: "start" }));
@@ -735,7 +780,8 @@
     c.appendChild(fn);
     fn.reload();
 
-    const reload = () => { bd.reload(); return loadDeals(); };
+    const reload = () => { bd.reload(); pbox.reload(); return loadDeals(); };
+    window.flipReload = reload;
     const loadDeals = () => api("/app/flip/deals").then((r) => {
       list.textContent = "";
       pa.textContent = r.pa_note;

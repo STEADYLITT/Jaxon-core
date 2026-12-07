@@ -40,6 +40,7 @@ from .routes_opportunities import router as opportunities_router
 from .routes_payouts import router as payouts_router
 from .routes_pilot import router as pilot_router
 from .routes_policy import router as policy_router
+from .routes_portal import router as portal_router
 from .routes_preview import router as preview_router
 from .routes_re import router as re_router
 from .routes_realestate import router as realestate_router
@@ -84,6 +85,7 @@ app.include_router(content_router)
 app.include_router(preview_router)
 app.include_router(marketing_router)
 app.include_router(flip_router)  # ADR-186
+app.include_router(portal_router)  # ADR-209
 app.include_router(re_router)  # ADR-192
 app.include_router(pilot_router)
 app.include_router(reality_router)

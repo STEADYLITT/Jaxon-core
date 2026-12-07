@@ -2,6 +2,12 @@
 
 _Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
 
+## Dec 8: the investor portal API (ADR-209)
+
+**What it does:** the investor's Base44 portal can now read the deals you choose to **Share with portal**. She sees only her side: what she funds, the fee (paid via licensed brokerage), her flat return, her payout, the timeline and the downside table. She can answer yes or no and report money she sent. Her report waits in the Deal Desk under **Investor portal** until you check the bank and press "It's in the bank"; only then does it hit the ledger.
+
+**MOCK until you set two Railway variables (names only):** `INVESTOR_PORTAL_TOKEN` (a long random string; give the same one to the Base44 app) and `INVESTOR_PORTAL_TENANT_ID` (your workspace id).
+
 ## Dec 8: the money on each deal (ADR-208)
 
 **What it does:** press **Money** on a deal in the Deal Desk:

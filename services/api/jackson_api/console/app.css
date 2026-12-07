@@ -1072,3 +1072,7 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #flip186 .fl-agree { display: block; margin: .4rem 0; font-size: .85rem; }
 #flip186 .fl-ledger td, #flip186 .fl-tax td { white-space: nowrap; }
 #flip186 .fl-l-rm { padding: 2px 10px; font-size: 12px; }
+/* ADR-209: investor portal */
+#flip186 .fl-portal summary { cursor: pointer; margin: .6rem 0; }
+#flip186 .fl-landed li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; overflow-wrap: anywhere; }
+#flip186 .fl-share.on { border-color: rgba(125, 255, 176, .5); }

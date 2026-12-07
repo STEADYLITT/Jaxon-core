@@ -29,6 +29,12 @@ PUBLIC = {
     "/city/assets/{name}": "static City bundle (hashed js/css only)",
     "/city/share/{token}/state": "read-only client view; the HMAC-signed, revocable token "
                                  "is the credential",
+    "/portal/v1/deals": "investor portal (ADR-209): INVESTOR_PORTAL_TOKEN bearer for one "
+                        "tenant; 503 MOCK until set; shared deals only",
+    "/portal/v1/deals/{deal_id}": "investor portal: same token; her side of one shared deal",
+    "/portal/v1/deals/{deal_id}/decision": "investor portal: same token; her yes/no",
+    "/portal/v1/deals/{deal_id}/money-landed": "investor portal: same token; a report that "
+                                               "waits for Steady to check the bank",
     "/webhooks/resend/{tenant_id}": "Resend bounce/complaint events; Svix-signed",
     "/webhooks/whop/{tenant_id}": "Whop sales/membership events; Standard Webhooks-signed",
     "/webhooks/telegram/{tenant_id}": "Telegram join requests; secret_token header checked",
@@ -64,6 +70,15 @@ def test_every_route_requires_sign_in_unless_listed_as_public(client):
             assert r.status_code == 401, f"{method} {route.path} -> {r.status_code}"
             checked += 1
     assert checked > 60  # sanity: we really walked the API
+
+
+def test_portal_without_the_token_is_refused(client, monkeypatch):
+    monkeypatch.setenv("INVESTOR_PORTAL_TOKEN", "x" * 32)
+    monkeypatch.setenv("INVESTOR_PORTAL_TENANT_ID", str(uuid.uuid4()))
+    for path in [p for p in PUBLIC if p.startswith("/portal/")]:
+        for method in ("GET", "POST"):
+            r = client.request(method, fill(path), json={})
+            assert r.status_code in (401, 405), f"{method} {path} -> {r.status_code}"
 
 
 def test_public_routes_are_exactly_the_reviewed_list():
