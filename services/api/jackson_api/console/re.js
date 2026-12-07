@@ -885,6 +885,61 @@
     return c;
   };
 
+  // ADR-205: the Real Estate Team (proposed agents) and the make-it-real checklist
+  window.reTeamCard = function () {
+    const c = el("section", "c44 re192 re-team205");
+    c.id = "reteam205";
+    c.appendChild(el("h3", "", "REAL ESTATE TEAM"));
+    c.appendChild(el("p", "meta", "Six agents that work the pages above, and everything still needed to go from MOCK to real. The agents only draft; every send, call, purchase and signature waits for your yes."));
+    const body = el("div", "re-body");
+    c.appendChild(body);
+    const render = (o) => {
+      body.textContent = "";
+      const ul = el("ul", "re-tagents");
+      o.agents.forEach((a) => {
+        const li = el("li", "re-tagent"); li.dataset.agent = a.name; li.dataset.state = a.state;
+        const h = el("p", ""); h.appendChild(el("b", "", a.role)); h.appendChild(el("span", "re-tstate", ` · ${a.state}`)); li.appendChild(h);
+        li.appendChild(el("p", "meta", a.what));
+        li.appendChild(el("p", "meta re-twhere", `Works in: ${a.works_in} · risk ${a.risk}${a.risk_why ? `: ${a.risk_why}` : ""}`));
+        ul.appendChild(li);
+      });
+      body.appendChild(ul);
+      const missing = o.agents.filter((a) => a.state === "not proposed").length;
+      const r = el("div", "re-row");
+      if (missing) {
+        const b = el("button", "btn44 re-t-propose", `Propose the ${missing} to the Agent Factory`);
+        b.addEventListener("click", async () => { try { await api("/app/re/team/propose", { method: "POST", body: "{}" }); window.toast44("Proposed. Approve each card in More → Proposed agents."); load(); } catch (e) { window.toast44(`Not proposed: ${e.message}`, "err"); } });
+        r.appendChild(b);
+      } else r.appendChild(el("p", "meta re-t-where", "Approve or skip each one in More → Proposed agents (one tap tests it, then switches it on)."));
+      body.appendChild(r);
+      const k = o.checklist;
+      body.appendChild(el("h4", "re-mr-h", `Make it real · ${k.done} of ${k.total} done`));
+      k.groups.forEach((g) => {
+        body.appendChild(el("h5", "", g.group));
+        const l = el("ul", "re-mr");
+        g.items.forEach((it) => {
+          const li = el("li", `re-mri${it.done ? " done" : ""}`); li.dataset.key = it.key;
+          const top = el("p", "");
+          if (it.manual) {
+            const lab = el("label", ""); const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = it.done; cb.className = "re-mr-tick";
+            cb.addEventListener("change", async () => { try { render({ agents: o.agents, checklist: await api("/app/re/team/checklist", { method: "PUT", body: JSON.stringify({ key: it.key, done: cb.checked }) }) }); } catch (e) { cb.checked = !cb.checked; window.toast44(`Not saved: ${e.message}`, "err"); } });
+            lab.appendChild(cb); lab.appendChild(document.createTextNode(" ")); lab.appendChild(el("b", "", it.what)); top.appendChild(lab);
+          } else { top.appendChild(el("span", "re-mr-mark", it.done ? "✓ " : "○ ")); top.appendChild(el("b", "", it.what)); }
+          li.appendChild(top);
+          li.appendChild(el("p", "meta", `Who: ${it.who} · Cost: ${it.cost}`));
+          if (it.vars.length) li.appendChild(el("p", "meta re-mr-vars", `Railway variables (names only): ${it.vars.join(", ")}`));
+          if (it.note) li.appendChild(el("p", "meta", it.note));
+          l.appendChild(li);
+        });
+        body.appendChild(l);
+      });
+      body.appendChild(el("p", "meta", k.rule));
+    };
+    const load = () => api("/app/re/team").then(render).catch((e) => { body.textContent = `Couldn't load the team: ${e.message}`; });
+    load();
+    return c;
+  };
+
   window.reHubCard = function () {
     const c = el("section", "c44 re192");
     c.id = "rehub192";

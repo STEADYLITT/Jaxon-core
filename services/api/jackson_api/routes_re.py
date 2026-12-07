@@ -8,6 +8,7 @@ from fastapi.responses import PlainTextResponse, Response
 
 from . import (
     flip,
+    re_agents,
     re_brief,
     re_calls,
     re_data,
@@ -798,3 +799,42 @@ async def seller_submit(tenant_id: uuid.UUID, key: str, request: Request, db: DB
 def outcomes_dashboard(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     _fresh(db, tenant_id)
     return re_outcomes.dashboard(db, tenant_id)
+
+
+# --- ADR-205: the Real Estate Team agents (proposed) and the make-it-real checklist ---
+
+@router.get(P + "/team")
+def re_team(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    _fresh(db, tenant_id)
+    return {"agents": re_agents.team(db, tenant_id),
+            "checklist": re_agents.checklist(db, tenant_id)}
+
+
+@router.post(P + "/team/propose")
+def re_team_propose(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """Propose the six as drafts in the Agent Factory (owner only, idempotent). Nothing runs
+    until the owner approves a card."""
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner can propose agents")
+    added = re_agents.seed(db, tenant_id, writer.user_id)
+    out = {"added": added, "agents": re_agents.team(db, tenant_id)}
+    db.commit()
+    return out
+
+
+@router.put(P + "/team/checklist")
+def re_team_tick(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner can tick the checklist")
+    from datetime import UTC, datetime
+
+    try:
+        re_agents.tick(db, tenant_id, writer.user_id, str(body.get("key") or ""),
+                       bool(body.get("done")), datetime.now(UTC).date().isoformat())
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.makereal_tick", "Tenant", tenant_id,
+          key=body.get("key"), done=bool(body.get("done")))
+    out = re_agents.checklist(db, tenant_id)
+    db.commit()
+    return out

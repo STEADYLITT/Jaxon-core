@@ -97,6 +97,9 @@ def ensure_agency_proposals(session, tenant_id: str, owner_subject: str) -> list
     bind_tenant(session, tid)
     owner = session.scalar(select(User).where(User.auth_subject == owner_subject))
     added = seed(session, tid, owner.id)
+    from .re_agents import seed as re_seed
+
+    added += re_seed(session, tid, owner.id)  # ADR-205: drafts only
     session.commit()
     return added
 

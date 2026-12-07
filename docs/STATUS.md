@@ -94,6 +94,11 @@ Jackson works as a real estate team that buys houses. Every send or call still g
   - **What it shows:** leads, contacted, replied, appointments, offers, contracts and deals closed, each with the % of the step before; money spent (pipeline steps plus marketing you recorded) and the cost per lead, contact, appointment, contract and closed deal; reply rate by channel; which lists bring replies and contracts; the last 8 weeks; her $250k fund.
   - **Real numbers only:** each lead counts once per stage. A cost per X stays "—" until X is at least 1. Closed deals and profit come from deals you marked sold with actuals on the Deal Desk. Today everything reads 0.
   - **Screenshots:** `docs/console-shots/204-re-outcomes/`.
+- **Real Estate Team agents + "make it real" checklist (ADR-205)**
+  - **Where:** "REAL ESTATE TEAM" on Home, after the Lead Hub.
+  - **Agents:** Deal Finder, Skip Tracer, Analyst, Outreach, Call Coach and Closer / TC, proposed as drafts in the Agent Factory. Approve each card in More → Proposed agents; nothing runs until you do and its sandbox test passes. They only draft; every send, call, purchase and signature still waits for your yes.
+  - **Make it real:** every key, account and registration, who does it and a rough cost, with what's already done. Jackson only checks whether each variable is set (names, never values); you tick the ones it can't see (DNC registry, the lawyer, the mail vendor). Written version: `docs/RE-MAKE-IT-REAL.md`.
+  - **Screenshots:** `docs/console-shots/205-re-team/`.
 
 ## Dec 8: the investor portal API (ADR-209)
 

@@ -101,6 +101,7 @@
       if (window.reOutcomesCard) box.appendChild(window.reOutcomesCard());  // ADR-204: RE outcomes
       if (window.flipCard) box.appendChild(window.flipCard());  // ADR-186: Steady's priority
       if (window.reHubCard) box.appendChild(window.reHubCard());  // ADR-192: Lead Source Hub
+      if (window.reTeamCard) box.appendChild(window.reTeamCard());  // ADR-205: RE team + make it real
       const other = el("section", "c44 other-home");
       other.id = "other210";
       other.appendChild(el("h2", "home-sec", "OTHER BUSINESSES"));

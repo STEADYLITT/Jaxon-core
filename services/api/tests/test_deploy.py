@@ -237,7 +237,8 @@ def test_first_boot_enables_shopify_drafts_once_when_configured(empty_db, tmp_pa
            "OWNER_EMAIL": "owner@example.com", "OWNER_AUTH_SUBJECT": "user_shop_test"}
     first = run(env)
     assert first["grants"] == ["shopify.drafts"]
-    assert 10 <= len(first["proposed"]) <= 15  # ADR-137: drafts in the Agent Factory
+    assert 16 <= len(first["proposed"]) <= 21  # ADR-137 + ADR-205: drafts in the Agent Factory
+    assert {"re-deal-finder", "re-closer-tc"} <= set(first["proposed"])
     again = run(env)
     assert again["grants"] == [] and again["proposed"] == []  # once only
     eng = create_engine(empty_db)
