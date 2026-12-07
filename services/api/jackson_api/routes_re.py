@@ -5,7 +5,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException
 
-from . import flip, re_guides, re_hub
+from . import flip, re_guides, re_hub, re_skip
 from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
 
@@ -66,3 +66,49 @@ def edit(tenant_id: uuid.UUID, lead_id: str, body: dict, writer: TenantWriter,
     out = re_hub.hub(db, tenant_id)
     db.commit()
     return out
+
+
+# --- ADR-193: skip trace, manual first; paid providers stay MOCK without Steady's yes ---
+
+@router.get(P + "/skip")
+def skip_board(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return re_skip.board(db, tenant_id)
+
+
+@router.post(P + "/skip/queue")
+def skip_queue(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        out = re_skip.queue(db, tenant_id, writer.user_id, str(body.get("lead_id") or ""))
+    except KeyError:
+        raise HTTPException(404, "no such lead") from None
+    if out["queued"]:
+        audit(db, tenant_id, writer.user_id, "re.trace_queued", "Tenant", tenant_id,
+              lead_id=body.get("lead_id"))
+    out["board"] = re_skip.board(db, tenant_id)
+    db.commit()
+    return out
+
+
+@router.put(P + "/skip/{lead_id}")
+def skip_edit(tenant_id: uuid.UUID, lead_id: str, body: dict, writer: TenantWriter,
+              db: DB) -> dict:
+    try:
+        re_skip.update(db, tenant_id, writer.user_id, lead_id, body)
+    except KeyError:
+        raise HTTPException(404, "not on the trace queue") from None
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    out = re_skip.board(db, tenant_id)
+    db.commit()
+    return out
+
+
+@router.post(P + "/skip/{lead_id}/provider/{key}")
+def skip_provider(tenant_id: uuid.UUID, lead_id: str, key: str, writer: TenantWriter,
+                  db: DB) -> dict:
+    """Ask a provider. BatchData is MOCK without a key and never runs from here: a paid
+    lookup goes through Approvals (ADR-046) with the cost shown first."""
+    try:
+        return re_skip.run_provider(db, tenant_id, lead_id, key)
+    except KeyError:
+        raise HTTPException(404, "no such provider or lead") from None
