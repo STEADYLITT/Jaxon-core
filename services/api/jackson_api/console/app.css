@@ -958,3 +958,16 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #flip186 .fl-t { border-collapse: collapse; font-size: .8rem; margin: .3rem 0; }
 #flip186 .fl-t th, #flip186 .fl-t td { text-align: left; padding: .2rem .5rem; border-bottom: 1px solid rgba(143, 216, 255, .12); white-space: nowrap; }
 #flip186 .fl-t a { color: #8fd8ff; }
+/* ADR-188: deal pipeline + investor fund */
+#flip186 .fl-cols { display: grid; grid-template-columns: 1fr; gap: .5rem; align-items: start; }
+@media (min-width: 900px) { #flip186 .fl-cols { grid-template-columns: repeat(4, 1fr); } }
+#flip186 .fl-col { border: 1px solid rgba(143, 216, 255, .12); border-radius: 12px; padding: .5rem .6rem; min-width: 0; }
+#flip186 .fl-col-h { margin: 0 0 .3rem; font-size: .78rem; letter-spacing: .06em; color: #8fd8ff; text-transform: uppercase; }
+#flip186 .fl-col-list { margin: 0; padding-left: 1rem; }
+#flip186 .fl-bcard { margin: .4rem 0; overflow-wrap: anywhere; }
+#flip186 .fl-bgrid { display: grid; grid-template-columns: 1fr; gap: .3rem; margin-top: .3rem; }
+#flip186 .fl-fund-line.over, #flip186 .fl-mkt-line.over { color: #ff8a8a; font-weight: 600; }
+#flip186 .fl-mkt { margin: .6rem 0; }
+#flip186 .fl-mkt input { flex: 1 1 140px; min-width: 0; }
+#flip186 .fl-spends { padding-left: 1rem; font-size: .85rem; overflow-wrap: anywhere; }
+#flip186 .fl-fund-total { max-width: 320px; }

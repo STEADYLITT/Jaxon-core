@@ -363,3 +363,185 @@ def memo_draft(db, tenant_id, deal: dict):
     db.add(c)
     db.flush()
     return c, True
+
+
+# --- ADR-188: the deal pipeline board and the investor fund tracker ---
+
+FUND_KEY = "flip:fund"
+CLOSED = ("sold", "dead")  # her money is back (or never went in)
+MONEY_IN = ("committed", "deployed", "returned")
+MARKETING_KEY = "flip:marketing"
+ACTUALS = ("contract_price", "rehab_spent", "list_price", "sale_price")
+
+
+def move(db, tenant_id, user_id, deal_id: str, raw: dict) -> dict:
+    """Stage, her yes/no, the money committed and the actual numbers, as Steady enters
+    them. Committing money needs her recorded yes."""
+    from datetime import UTC, datetime
+
+    rows = _rows(db, tenant_id, deal_id)
+    if not rows:
+        raise KeyError(deal_id)
+    cur = json.loads(rows[-1].content)
+    stage = raw.get("stage") or cur.get("stage") or "found"
+    if stage not in STAGES:
+        raise Refused(f"stage: one of {', '.join(STAGES)}")
+    decision = raw.get("decision", cur.get("decision"))
+    if decision not in (None, "", "yes", "no"):
+        raise Refused("decision: yes or no (hers)")
+    decision = decision or None
+    money = {k: _num(raw[k], k) if k in raw else cur.get(k) for k in MONEY_IN}
+    if any(money.values()) and decision != "yes":
+        raise Refused("committed: record her yes first; her money is only counted after "
+                      "she says yes")
+    actuals = dict(cur.get("actuals") or {})
+    for k in ACTUALS:
+        if k in (raw.get("actuals") or {}):
+            actuals[k] = _num(raw["actuals"][k], k)
+    hist = list(cur.get("history") or [])
+    if stage != cur.get("stage"):
+        hist.append({"stage": stage, "at": datetime.now(UTC).isoformat(timespec="seconds")})
+    return _write(db, tenant_id, user_id, deal_id,
+                  {**cur, "stage": stage, "decision": decision, **money,
+                   "actuals": {k: v for k, v in actuals.items() if v is not None},
+                   "history": hist[-50:]}, rows[-1])
+
+
+def fund_total(db, tenant_id) -> float | None:
+    r = db.scalar(select(MemoryRecord).where(
+        MemoryRecord.tenant_id == tenant_id, MemoryRecord.key == FUND_KEY,
+        MemoryRecord.status == "active").order_by(MemoryRecord.created_at.desc()).limit(1))
+    return json.loads(r.content).get("total") if r is not None else None
+
+
+def set_fund(db, tenant_id, user_id, total) -> None:
+    total = _num(total, "total", 1)
+    if total is None:
+        raise Refused("total: the amount she has made available")
+    for r in db.scalars(select(MemoryRecord).where(
+            MemoryRecord.tenant_id == tenant_id, MemoryRecord.key == FUND_KEY,
+            MemoryRecord.status == "active")).all():
+        r.status = "superseded"
+    db.add(MemoryRecord(tenant_id=tenant_id, business_id=None, kind="project_state",
+                        epistemic="fact", key=FUND_KEY, content=json.dumps({"total": total}),
+                        impact="low", source_type="owner", created_by_user=user_id))
+    db.flush()
+
+
+def _card(d: dict) -> dict:
+    a = d["analysis"]
+    act = d.get("actuals") or {}
+    out = {"id": d["id"], "address": d["inputs"]["address"], "stage": d.get("stage"),
+           "decision": d.get("decision"), "committed": d.get("committed"),
+           "deployed": d.get("deployed"), "returned": d.get("returned"),
+           "actuals": act, "verdict": a["verdict"], "est_profit": a["profit"],
+           "est_investor_return_pct": a["investor"]["return_pct"]}
+    if act.get("sale_price") and act.get("contract_price"):
+        out["sale_minus_buy_and_rehab"] = _r(act["sale_price"] - act["contract_price"]
+                                             - (act.get("rehab_spent") or 0))
+    return out
+
+
+def board(db, tenant_id) -> dict:
+    ds = deals(db, tenant_id)
+    cols = [{"key": k, "label": STAGE_WORDS[k],
+             "deals": [_card(d) for d in ds if (d.get("stage") or "found") == k]}
+            for k in STAGES]
+    entered = fund_total(db, tenant_id)
+    total = entered or 0
+    open_ = [d for d in ds if d.get("stage") not in CLOSED and (
+        d.get("committed") or d.get("deployed"))]
+    committed = sum(d.get("committed") or 0 for d in open_)
+    deployed = sum(d.get("deployed") or 0 for d in open_)
+    in_use = sum(max(d.get("committed") or 0, d.get("deployed") or 0) for d in open_)
+    returned = sum(d.get("returned") or 0 for d in ds)
+    over = entered is not None and in_use > total
+    fund = {"total": _r(total), "entered": entered is not None,
+            "committed": _r(committed), "deployed": _r(deployed),
+            "available": _r(total - in_use), "returned": _r(returned),
+            "deals": [{"id": d["id"], "address": d["inputs"]["address"],
+                       "stage": d["stage"], "committed": _r(d.get("committed") or 0),
+                       "deployed": _r(d.get("deployed") or 0)} for d in open_],
+            "over": over,
+            "line": ("$0 everywhere until you enter the amount she has made available."
+                     if entered is None else
+                     f"${_r(committed):,} committed and ${_r(deployed):,} deployed of "
+                     f"${_r(total):,}; ${_r(total - in_use):,} available; "
+                     f"${_r(returned):,} returned to her." +
+                     (" Over-committed: more than she made available." if over else "")),
+            "rule": "Only what you enter. Committed: the amount she said yes to on a deal. "
+                    "Deployed: what actually went into the deal. Returned: what has been "
+                    "paid back to her. Sold and passed deals stop counting against "
+                    "available."}
+    mk = marketing(db, tenant_id)
+    return {"columns": cols, "fund": fund, "marketing": mk,
+            "counts": {c["key"]: len(c["deals"]) for c in cols}}
+
+
+# the marketing budget: a separate line, never mixed with her deal money
+
+def _mk_row(db, tenant_id):
+    return db.scalar(select(MemoryRecord).where(
+        MemoryRecord.tenant_id == tenant_id, MemoryRecord.key == MARKETING_KEY,
+        MemoryRecord.status == "active").order_by(MemoryRecord.created_at.desc()).limit(1))
+
+
+def _mk_save(db, tenant_id, user_id, value: dict) -> None:
+    old = _mk_row(db, tenant_id)
+    if old is not None:
+        old.status = "superseded"
+    db.add(MemoryRecord(tenant_id=tenant_id, business_id=None, kind="project_state",
+                        epistemic="fact", key=MARKETING_KEY, content=json.dumps(value),
+                        impact="low", source_type="owner", created_by_user=user_id,
+                        supersedes_id=old.id if old else None))
+    db.flush()
+
+
+def marketing(db, tenant_id) -> dict:
+    r = _mk_row(db, tenant_id)
+    v = json.loads(r.content) if r is not None else {}
+    budget = v.get("budget")
+    spend = v.get("spend") or []
+    spent = sum(x["amount"] for x in spend)
+    return {"budget": _r(budget or 0), "entered": budget is not None, "spent": _r(spent),
+            "remaining": _r((budget or 0) - spent), "spend": spend,
+            "over": budget is not None and spent > budget,
+            "line": ("$0 until you enter the marketing budget." if budget is None else
+                     f"${_r(spent):,} spent of ${_r(budget):,}; "
+                     f"${_r(budget - spent):,} left."),
+            "rule": "A separate line from her deal money. Spend is what you record after "
+                    "you've paid it; Jackson never spends or launches anything."}
+
+
+def set_marketing(db, tenant_id, user_id, budget) -> None:
+    b = _num(budget, "budget", 0)
+    if b is None:
+        raise Refused("budget: the marketing budget in dollars")
+    r = _mk_row(db, tenant_id)
+    v = json.loads(r.content) if r is not None else {}
+    _mk_save(db, tenant_id, user_id, {**v, "budget": b})
+
+
+def add_spend(db, tenant_id, user_id, raw: dict) -> None:
+    from datetime import UTC, datetime
+
+    amount = _num(raw.get("amount"), "amount", 0.01, 1_000_000)
+    what = " ".join(str(raw.get("what") or "").split())[:200]
+    if amount is None or not what:
+        raise Refused("amount and what it was for")
+    r = _mk_row(db, tenant_id)
+    v = json.loads(r.content) if r is not None else {}
+    spend = list(v.get("spend") or []) + [{
+        "id": uuid.uuid4().hex[:8], "amount": amount, "what": what,
+        "test": " ".join(str(raw.get("test") or "").split())[:80] or None,
+        "at": datetime.now(UTC).date().isoformat()}]
+    _mk_save(db, tenant_id, user_id, {**v, "spend": spend[-500:]})
+
+
+def drop_spend(db, tenant_id, user_id, spend_id: str) -> None:
+    r = _mk_row(db, tenant_id)
+    v = json.loads(r.content) if r is not None else {}
+    spend = v.get("spend") or []
+    if not any(x["id"] == spend_id for x in spend):
+        raise KeyError(spend_id)
+    _mk_save(db, tenant_id, user_id, {**v, "spend": [x for x in spend if x["id"] != spend_id]})
