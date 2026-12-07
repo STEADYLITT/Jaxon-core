@@ -60,6 +60,14 @@ Jackson works as a real estate team that buys houses. Every send or call still g
   - **Registry:** the Do-Not-Call registry adapter is MOCK until you have registry access.
   - **Log:** every decision is in the audit log, with no phone numbers or emails stored.
   - **Screenshots:** `docs/console-shots/199-re-gate/`.
+- **Seller email through Resend (ADR-200)**
+  - **Where:** "Seller email (Resend)" in the Lead Hub.
+  - **How:** write one email (a default is filled in), set a daily cap and a campaign cap, press Prepare. Every traced owner with an email goes through the compliance gate; anyone who fails is listed with the reason. Nothing is sent.
+  - **Your yes:** read every prepared email, then press "Approve and send". Jackson sends at most your daily cap per day and checks the gate again right before each email. "Cancel campaign" stops it.
+  - **Board:** prepared emails show as Outreach queued, approved ones as Approved, each sent email as Sent on its lead.
+  - **Replies:** paste a reply and press Log reply. "Stop" or "unsubscribe" suppresses them everywhere; anything else moves the lead to Replied.
+  - **MOCK until you add:** `RESEND_API_KEY`, `RESEND_FROM` (sending), `UNSUBSCRIBE_SECRET`, `PUBLIC_BASE_URL` (unsubscribe links), `RESEND_WEBHOOK_SECRET` (bounces and complaints). Also type your mailing address once (sales kit card).
+  - **Screenshots:** `docs/console-shots/200-re-email/`.
 
 ## Dec 8: the investor portal API (ADR-209)
 

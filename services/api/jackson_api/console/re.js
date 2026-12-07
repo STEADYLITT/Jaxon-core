@@ -310,6 +310,92 @@
     return box;
   }
 
+  // ADR-200: seller email through Resend. One campaign, every message in view, one yes.
+  function emailSection() {
+    const box = el("div", "re-email");
+    const msgs = (k, wrap) => {
+      k.messages.forEach((m) => {
+        const d = el("details", `re-em re-em-${m.status}`); d.dataset.msg = m.id;
+        d.appendChild(el("summary", "", `${m.status.toUpperCase()} · to ${m.to} · ${m.subject}${m.sent_at ? ` · sent ${m.sent_at}` : ""}`));
+        d.appendChild(el("pre", "re-draft", m.body));
+        if (m.problems.length) d.appendChild(el("p", "meta re-block", `Blocked: ${m.problems.join("; ")}`));
+        if (m.skipped) d.appendChild(el("p", "meta re-block", `Skipped: ${m.skipped}`));
+        if (m.status === "sent" && m.lead_id && m.contact_id) {
+          const r = el("div", "re-row");
+          const t = txt("re-em-reply", "Paste their reply", "", 1000);
+          const b = el("button", "btn44 ghost re-em-log", "Log reply");
+          b.addEventListener("click", async () => {
+            try {
+              const o = await api("/app/re/email/reply", { method: "POST", body: JSON.stringify({ lead_id: m.lead_id, contact_id: m.contact_id, text: t.value }) });
+              window.toast44(o.kind === "opted_out" ? "Opt-out: suppressed everywhere, lead marked dead." : "Reply logged. Lead moved to replied.");
+              box.load();
+            } catch (e) { window.toast44(`Not logged: ${e.message}`, "err"); }
+          });
+          [t, b].forEach((x) => r.appendChild(x)); d.appendChild(r);
+        }
+        wrap.appendChild(d);
+      });
+    };
+    const render = (s) => {
+      box.textContent = "";
+      box.appendChild(el("h4", "", "Seller email (Resend)"));
+      const mode = el("p", "meta re-emode", s.mode === "LIVE" ? "LIVE: approved emails go out through Resend." : "MOCK: no Resend key yet, so approved emails are recorded but nothing leaves.");
+      mode.dataset.mode = s.mode; box.appendChild(mode);
+      box.appendChild(el("p", "meta", `${s.owners_with_email} traced owner(s) with an email. Every one is checked by the compliance gate; anyone who fails is left out with the reason. Nothing sends until you press Approve and send, and then at most your daily cap per day.`));
+      if (s.needs.length) { const ul = el("ul", "re-emneeds"); s.needs.forEach((n) => ul.appendChild(el("li", "meta", `Needs: ${n}`))); box.appendChild(ul); }
+      const r1 = el("div", "re-row");
+      const who = txt("re-em-name", "Signed by (e.g. Steady)", "", 100);
+      const from = txt("re-em-from", "Sender email on your verified domain", s.sender_email || "", 320);
+      const cap = txt("re-em-cap", `Daily cap (1-${s.max_daily})`, "", 3); cap.inputMode = "numeric";
+      const tot = txt("re-em-total", `Most in this campaign (1-${s.max_total})`, "", 3); tot.inputMode = "numeric";
+      [who, from, cap, tot].forEach((x) => r1.appendChild(x)); box.appendChild(r1);
+      const subj = txt("re-em-subj", "Subject", s.default_subject, 200); box.appendChild(subj);
+      const bd = document.createElement("textarea"); bd.className = "re-em-body"; bd.rows = 8; bd.value = s.default_body; box.appendChild(bd);
+      const go = el("button", "btn44 re-em-prep", "Prepare campaign (sends nothing)");
+      const out = el("div", "re-em-out");
+      go.addEventListener("click", async () => {
+        try {
+          const o = await api("/app/re/email/campaign", { method: "POST", body: JSON.stringify({ sender_name: who.value, sender_email: from.value, daily_cap: cap.value, max_total: tot.value || cap.value, subject: subj.value, body: bd.value }) });
+          await box.load();
+          const lo = box.querySelector(".re-em-out");
+          if (o.left_out.length) { const ul = el("ul", "re-emleft"); o.left_out.forEach((x) => ul.appendChild(el("li", "meta re-block", `Left out: ${x.name} · ${x.address} · ${x.why.join("; ")}`))); lo.appendChild(ul); }
+          window.toast44(o.campaign ? `Preparing ${o.campaign.owners} email(s). Read them, then Approve and send.` : `Nothing prepared: ${o.why}`, o.campaign ? undefined : "err");
+        } catch (e) { window.toast44(`Not prepared: ${e.message}`, "err"); }
+      });
+      const rf = el("button", "btn44 ghost re-em-refresh", "Refresh");
+      rf.addEventListener("click", () => box.load());
+      const r2 = el("div", "re-row"); [go, rf].forEach((x) => r2.appendChild(x));
+      box.appendChild(r2); box.appendChild(out);
+      s.campaigns.forEach((k) => {
+        const c = el("div", "re-emc"); c.dataset.status = k.status;
+        const n = k.counts;
+        c.appendChild(el("h5", "", `${k.name} · ${k.status} · ${n.queued || 0} ready, ${n.sent || 0} sent, ${n.blocked || 0} blocked, ${n.skipped || 0} skipped · cap ${k.daily_cap}/day · from ${k.sender}`));
+        if (k.status === "preparing") c.appendChild(el("p", "meta", `Jackson is writing ${k.owners} email(s) for you to read. Nothing is sent. Press Refresh in a moment.`));
+        if (k.status === "prepared" && n.queued) {
+          const ap = el("button", "btn44 re-em-approve", `Approve and send ${n.queued} (max ${k.daily_cap} a day)`);
+          ap.addEventListener("click", async () => {
+            try {
+              await api(`/campaigns/${k.id}/approve`, { method: "POST", body: JSON.stringify({ idempotency_key: `re-email-${k.id}` }) });
+              window.toast44("Approved. Jackson sends within your daily cap."); box.load();
+            } catch (e) { window.toast44(`Not approved: ${e.message}`, "err"); }
+          });
+          c.appendChild(ap);
+        }
+        if (["preparing", "prepared", "approved", "sending"].includes(k.status)) {
+          const st = el("button", "btn44 ghost re-em-cancel", "Cancel campaign");
+          st.addEventListener("click", async () => {
+            try { await api(`/campaigns/${k.id}/cancel`, { method: "POST" }); window.toast44("Cancelled. Nothing more goes out."); box.load(); } catch (e) { window.toast44(`Not cancelled: ${e.message}`, "err"); }
+          });
+          c.appendChild(st);
+        }
+        msgs(k, c);
+        box.appendChild(c);
+      });
+    };
+    box.load = () => api("/app/re/email").then(render).catch((e) => { box.textContent = `Couldn't load seller email: ${e.message}`; });
+    return box;
+  }
+
   // ADR-194: seller outreach drafts into Preview; Jackson never calls, texts or mails
   function outreachSection() {
     const box = el("div", "re-out");
@@ -596,6 +682,8 @@
     c.appendChild(data);
     const gateBox = gateSection();
     c.appendChild(gateBox);
+    const emailBox = emailSection();
+    c.appendChild(emailBox);
     c.appendChild(outreachSection());
     c.appendChild(wholesaleSection());
     let guidesNode = null;
@@ -660,6 +748,7 @@
     skip.load();
     data.load();
     gateBox.load();
+    emailBox.load();
     return c;
   };
 })();

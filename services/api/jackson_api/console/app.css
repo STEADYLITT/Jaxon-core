@@ -1064,6 +1064,15 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #rehub192 .re-pass { color: #7dffb0; }
 #rehub192 .re-block { color: #ff9b8a; }
 #rehub192 .re-gset label { flex: 1 1 220px; min-width: 0; }
+/* ADR-200: seller email through Resend */
+#rehub192 .re-email { margin-top: 16px; border-top: 1px solid var(--line, #2a3340); padding-top: 12px; }
+#rehub192 .re-email .re-row input { flex: 1 1 160px; min-width: 0; }
+#rehub192 .re-email .re-em-subj, #rehub192 .re-email .re-em-body { width: 100%; box-sizing: border-box; margin: .3rem 0; }
+#rehub192 .re-emc { margin-top: 12px; padding: 8px; border: 1px solid var(--line, #2a3340); border-radius: 8px; }
+#rehub192 .re-emc h5 { margin: 0 0 .4rem; overflow-wrap: anywhere; }
+#rehub192 .re-em summary { overflow-wrap: anywhere; cursor: pointer; }
+#rehub192 .re-em pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#rehub192 .re-emode[data-mode=MOCK] { color: var(--warn, #e0b44c); }
 /* ADR-206: property intake */
 #intake206 textarea, #intake206 input[type=text], #intake206 input:not([type]), #intake206 select { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
 #intake206 .re-row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }

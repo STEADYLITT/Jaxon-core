@@ -40,7 +40,7 @@ from datetime import UTC, date, datetime
 
 from sqlalchemy import func, select
 
-from . import flip, re_gate, re_hub, re_outreach, re_skip
+from . import flip, re_email, re_gate, re_hub, re_outreach, re_skip
 from .models import ContentItem, MemoryRecord, Tenant
 
 RUN_KEY = "re:run:"
@@ -67,8 +67,9 @@ STAGES = [  # key, label, where the count comes from
     ("traced", "Skip traced", "owners found, with where each contact came from"),
     ("cleared", "Passed compliance", "traced contacts that may be contacted on at least one "
      "channel"),
-    ("queued", "Outreach queued", "seller drafts in Preview, waiting for your yes"),
-    ("approved", "Approved", "seller drafts you approved"),
+    ("queued", "Outreach queued", "seller drafts in Preview and prepared seller emails, "
+     "waiting for your yes"),
+    ("approved", "Approved", "seller drafts you approved and approved emails not yet sent"),
     ("sent", "Sent", "logged as sent"),
     ("replied", "Replied", "logged as replied"),
     ("appointment", "Appointments", "logged as an appointment"),
@@ -167,6 +168,7 @@ def counts(db, tenant_id, today: date | None = None) -> dict:
     by_id = {ld["id"]: ld for ld in leads}
     contacts = [c for t in traces for c in t["contacts"]]
     drafts = _seller_drafts(db, tenant_id)
+    mail = re_email.pipeline_counts(db, tenant_id)
     ev = outcomes(db, tenant_id)
 
     def leads_with(kind):  # each lead counts once per stage
@@ -179,9 +181,9 @@ def counts(db, tenant_id, today: date | None = None) -> dict:
         "traced": sum(1 for t in traces if t["status"] == "found"),
         "cleared": sum(1 for t in traces for c in t["contacts"]
                        if re_gate.cleared(db, tenant_id, by_id.get(t["lead_id"], t), c)),
-        "queued": drafts.get("in_review", 0) + drafts.get("draft", 0),
+        "queued": drafts.get("in_review", 0) + drafts.get("draft", 0) + mail["queued"],
         "approved": drafts.get("approved", 0) + drafts.get("scheduled", 0)
-        + drafts.get("published", 0),
+        + drafts.get("published", 0) + mail["approved"],
     }
     for k in ("sent", "replied", "appointment", "offer", "contract"):
         n[k] = leads_with(k)

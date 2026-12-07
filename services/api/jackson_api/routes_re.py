@@ -10,6 +10,7 @@ from . import (
     flip,
     re_brief,
     re_data,
+    re_email,
     re_gate,
     re_guides,
     re_hub,
@@ -391,6 +392,51 @@ def gate_opt_out(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB)
                               str(body.get("how") or "said so"))
     except KeyError:
         raise HTTPException(404, "no such lead or contact") from None
+    db.commit()
+    return out
+
+
+# --- ADR-200: seller email through Resend, one approval per campaign, a daily cap ---
+
+@router.get(P + "/email")
+def email_status(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    _fresh(db, tenant_id)
+    return re_email.overview(db, tenant_id)
+
+
+@router.post(P + "/email/campaign")
+def email_campaign(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    """Prepare every message for Preview. Nothing is sent until the campaign's approve."""
+    try:
+        out = re_email.build(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    except Exception as e:  # noqa: BLE001 - e.g. the unsubscribe secret is missing
+        db.rollback()
+        raise HTTPException(409, {"code": "not_ready", "message": str(e)}) from None
+    k = out.pop("campaign_row")
+    if k is None:
+        db.commit()
+        return {**out, "campaign": None, "why": "no traced owner with an email passed the gate"}
+    from .routes_crm import _start
+
+    run = _start(db, tenant_id, writer.user_id, k, "outreach_prepare", "Prepare seller emails",
+                 f"re-email-prep-{k.id}", f"Prepare seller emails: {k.name}")
+    audit(db, tenant_id, writer.user_id, "re.email_prepared", "OutreachCampaign", k.id,
+          owners=len(k.audience["re"]), left_out=len(out["left_out"]))
+    body_out = {**out, "campaign": re_email.campaign(db, k), "run_id": str(run.id)}
+    db.commit()
+    return body_out
+
+
+@router.post(P + "/email/reply", status_code=201)
+def email_reply(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        out = re_email.log_reply(db, tenant_id, writer.user_id, body)
+    except KeyError:
+        raise HTTPException(404, "no such lead or contact") from None
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
     db.commit()
     return out
 
