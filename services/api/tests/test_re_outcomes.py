@@ -2,7 +2,7 @@
 blank costs; each lead counts once per stage; cost per X stays blank until X >= 1;
 closed deals and her fund come from the Flip Deal Desk."""
 
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
@@ -56,12 +56,13 @@ def test_counts_each_lead_once_and_costs_only_real_money(owner_db, world, monkey
     pine = next(v for k, v in leads.items() if k.startswith("45 Pine"))
     elm = next(v for k, v in leads.items() if k.startswith("9 Elm"))
     t = world.tenant_a
+    now = datetime.now(UTC).date()  # leads are stamped with the real day, so match it
     for kind, ch, lead in [("sent", "mail", pine), ("sent", "mail", pine),  # twice: one lead
                            ("sent", "text", pine), ("sent", "mail", elm),
                            ("replied", "text", pine), ("appointment", "call", pine)]:
         re_pipeline.log_outcome(owner_db, t, None, {"lead_id": lead, "kind": kind,
-                                                    "channel": ch, "date": "2026-12-07"})
-    o = re_outcomes.dashboard(owner_db, t, TODAY)
+                                                    "channel": ch, "date": now.isoformat()})
+    o = re_outcomes.dashboard(owner_db, t, now)
     n = {f["key"]: f["n"] for f in o["funnel"]}
     assert n == {"leads": 2, "contacted": 2, "replied": 1, "appointment": 1, "offer": 0,
                  "contract": 0, "closed": 0}
@@ -81,7 +82,7 @@ def test_counts_each_lead_once_and_costs_only_real_money(owner_db, world, monkey
     from jackson_api import flip
     flip.set_marketing(owner_db, t, None, 50_000)
     flip.add_spend(owner_db, t, None, {"amount": 9, "what": "postcards", "test": "mail"})
-    o = re_outcomes.dashboard(owner_db, t, TODAY)
+    o = re_outcomes.dashboard(owner_db, t, now)
     m = o["money"]
     assert (m["spent_cents"], m["pipeline_cents"], m["marketing_cents"]) == (950, 50, 900)
     per = {p["key"]: p["cents"] for p in m["per"]}
