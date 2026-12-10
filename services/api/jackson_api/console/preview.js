@@ -234,10 +234,8 @@
   // ADR-219: one tap approves the whole week. Drafts that need Steady one by one (email,
   // DMs, held, PLACEHOLDER links, a clip to watch, anything that fails the rules) are
   // listed with the reason and left out of the batch.
-  async function weekCard(list) {
-    let w;
-    try { w = await api("/app/week"); } catch (e) { return; }
-    if (!w.ready.length && !w.exceptions.length) return;
+  function weekCard(list, w) {
+    if (!w || (!w.ready.length && !w.exceptions.length)) return;
     const c = mk("section", "pv-week");
     c.id = "pv-week";
     c.appendChild(mk("h3", "", "THIS WEEK, IN ONE TAP"));
@@ -266,20 +264,25 @@
     list.appendChild(c);
   }
 
+  let gen = 0;
   async function render() {
     const list = box();
     if (!list) return;
-    let d;
-    try { d = await api("/app/preview"); } catch (e) {
-      list.textContent = `Couldn't load drafts (${e.message}).`;
+    const mine = ++gen;  // two renders can overlap (tab open + a refresh): only the newest draws
+    let d, w = null;
+    try {
+      [d, w] = await Promise.all([api("/app/preview"), api("/app/week").catch(() => null)]);
+    } catch (e) {
+      if (mine === gen) list.textContent = `Couldn't load drafts (${e.message}).`;
       return;
     }
+    if (mine !== gen) return;
     while (list.firstChild) list.removeChild(list.firstChild);
     document.getElementById("pv-sum").textContent = d.line;
     const k = d.counts;
     document.getElementById("pv-counts").textContent =
       `${k.drafts} draft(s) · ${k.approved} approved · ${k.held} held · ${k.messages} email/DM/paid-media ask(s) · ${k.clips} clip(s)`;
-    await weekCard(list);
+    weekCard(list, w);
     if (!d.items.length && !d.messages.length) list.appendChild(mk("p", "quiet", "Nothing to look at right now."));
     d.items.forEach((x) => list.appendChild(itemCard(x)));
     d.messages.forEach((m) => list.appendChild(msgCard(m)));
