@@ -23,9 +23,19 @@
     // ADR-140: "#home/posts44" or "#more/cx-h" opens the tab and scrolls to that section
     const anchor = (location.hash.replace("#", "").split("/")[1] || "");
     if (anchor && /^[a-z0-9-]+$/.test(anchor) && (tab === "home" || tab === "more")) {
-      // twice: sections above it can still grow as their rows load
-      const go = () => { const t = document.getElementById(anchor); if (t) t.scrollIntoView({ block: "start" }); };
-      Promise.resolve(p).then(() => { setTimeout(go, 80); setTimeout(go, 900); });
+      // sections above it can still grow as their rows load (slow phones take seconds), so keep
+      // pulling it to the top until it has held still for a moment, for up to 4 seconds
+      let last = null, still = 0, tries = 0;
+      const go = () => {
+        const t = document.getElementById(anchor);
+        if (t) {
+          t.scrollIntoView({ block: "start" });
+          const y = Math.round(t.getBoundingClientRect().top);
+          still = y === last ? still + 1 : 0; last = y;
+        }
+        if (still < 3 && ++tries < 20) setTimeout(go, 200);
+      };
+      Promise.resolve(p).then(() => setTimeout(go, 80));
     }
   }
 
