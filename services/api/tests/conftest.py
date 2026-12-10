@@ -161,6 +161,17 @@ def preview_ok(client, tenant, cid, h, watched=False):
     r = client.post(f"/tenants/{tenant}/app/preview/{cid}/approve", headers=h,
                     json={"hash": it["hash"], "watched": watched})
     assert r.status_code == 200, r.text
+    # ADR-217: the yes queues its own approval job (covered in test_jobs). Tests that use
+    # this helper are about posting, so park that job and let their worker take the post.
+    from jackson_api.db import bind_tenant
+
+    eng = create_engine(os.environ["DATABASE_URL"])
+    with Session(eng) as s:
+        bind_tenant(s, uuid.UUID(str(tenant)))
+        run_id = uuid.UUID(r.json()["job"]["run_id"])
+        s.execute(update(WorkflowRun).where(WorkflowRun.id == run_id).values(paused=True))
+        s.commit()
+    eng.dispose()
 
 
 @pytest.fixture()

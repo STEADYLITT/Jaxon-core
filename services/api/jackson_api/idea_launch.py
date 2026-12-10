@@ -42,6 +42,7 @@ LABEL = {"not_started": "Not started", "steady_done": "Steady says done",
          "verified": "Verified", "failed": "Failed"}
 KINDS = ("account", "key", "purchase")
 MAX_IDEA = 2000
+MAX_SETUP = 6  # ADR-218: the wizard asks for at most six required steps
 RAILWAY_STEPS = [
     "Open railway.com, then your project, then the jaxon-core service, then Variables.",
     "Press New Variable. Paste the NAME exactly as shown here, then paste your value.",
@@ -330,7 +331,7 @@ def create(db, tenant_id, user_id, idea: str, *, opp: Opportunity | None = None,
                         category=line_key, created_by="owner", source_ref="idea-to-launch")
     kid = str(opp.id)
     old = load(db, tenant_id, kid)
-    if old and old.get("status") in ("approved", "running"):
+    if old and (old.get("status") in ("approved", "running", "setup") or old.get("standing")):
         raise Refused("this idea is already launched: open it from Ideas")
     # the step plan the existing propose/execute path reads (ADR-083)
     opp.scores = {**(opp.scores or {}), "plan": {
@@ -338,7 +339,7 @@ def create(db, tenant_id, user_id, idea: str, *, opp: Opportunity | None = None,
         "days": 30, "steps": plan["steps"]}, "launchkit": True}
     kit = {"id": kid, "title": title, "idea": idea, "source": source,
            "playbook": plan["kind"], "line": line_key, "plan": plan,
-           "needs": pb.needs(), "status": "needs", "launch_id": None, "approved": None,
+           "needs": _cap(pb.needs()), "status": "needs", "launch_id": None, "approved": None,
            "created_at": _now()}
     _write(db, tenant_id, user_id, kit)
     _audit(db, tenant_id, user_id, "created", kid, source=source, playbook=plan["kind"],
@@ -356,6 +357,32 @@ def from_idea(db, tenant_id, user_id, opp_id) -> dict:
     return create(db, tenant_id, user_id, text, opp=o, source="jackson")
 
 
+def _cap(rows: list[dict]) -> list[dict]:
+    """ADR-218: at most MAX_SETUP required steps; any more become optional."""
+    n = 0
+    for r in rows:
+        if r["required"]:
+            n += 1
+            if n > MAX_SETUP:
+                r["required"] = False
+    return rows
+
+
+def wizard(kit: dict) -> dict:
+    """ADR-218: ONE setup step at a time: 'Setup 2 of 6', or the building message."""
+    steps = setup_steps(kit)
+    total = len(steps)
+    done = sum(r["status"] == "verified" for r in steps)
+    cur = next((r for r in steps if r["status"] != "verified"), None)
+    if cur is None:
+        msg = kit.get("building") or ("Setup is complete. Approve once and Jackson starts."
+                                      if not kit.get("standing") else BUILDING)
+        return {"done": done, "total": total, "complete": True, "message": msg}
+    return {"done": done, "total": total, "complete": False,
+            "n": steps.index(cur) + 1, "label": f"Setup {steps.index(cur) + 1} of {total}",
+            "key": cur["key"]}
+
+
 def _find(kit: dict, key: str) -> dict:
     for r in kit["needs"]:
         if r["key"] == key:
@@ -363,7 +390,24 @@ def _find(kit: dict, key: str) -> dict:
     raise LookupError("no such row on this Needs List")
 
 
-def mark_done(db, tenant_id, user_id, kid, key, value: str | None = None) -> dict:
+POLICY = {  # ADR-219: what one standing approval allows Jackson to do on his own
+    "ai_label": True, "ftc_disclosure": True, "no_income_claims": True,
+    "no_testimonials": True, "no_ownership_claims": True,
+    "banned_topics": ["finance and investing advice", "medical or health claims",
+                      "politics", "explicit content"],
+    "posting": "Posts go out in weekly batches you approve in Preview (one tap a week).",
+    "interrupts": ["spend would pass a cap", "a new kind of claim the rules can't clear",
+                   "a reply or DM to a real person", "anything that moves money or changes "
+                   "an account"],
+}
+BUILDING = "Building your business now. Check back tomorrow."
+
+
+def _uid(who):
+    return getattr(who, "user_id", who)
+
+
+def mark_done(db, tenant_id, writer, kid, key, value: str | None = None) -> dict:
     """Steady says a row is done. Jackson checks it right away (read-only)."""
     from . import connections as C
 
@@ -380,16 +424,14 @@ def mark_done(db, tenant_id, user_id, kid, key, value: str | None = None) -> dic
             raise Refused("this row takes no text: just press Done")
         row["value"] = value
     row["status"] = "steady_done"
-    _audit(db, tenant_id, user_id, "need_done", kid, row=key)
+    _audit(db, tenant_id, _uid(writer), "need_done", kid, row=key)
     _verify(kit, row)
-    _audit(db, tenant_id, user_id, "need_verified" if row["status"] == "verified"
+    _audit(db, tenant_id, _uid(writer), "need_verified" if row["status"] == "verified"
            else "need_failed", kid, row=key, message=row["last_check"]["message"])
-    _refresh_status(kit)
-    _write(db, tenant_id, user_id, kit)
-    return view(db, tenant_id, kit)
+    return _settle(db, tenant_id, writer, kit)
 
 
-def recheck(db, tenant_id, user_id, kid, key) -> dict:
+def recheck(db, tenant_id, writer, kid, key) -> dict:
     kit = load(db, tenant_id, kid)
     if kit is None:
         raise LookupError("no such launch plan")
@@ -397,22 +439,31 @@ def recheck(db, tenant_id, user_id, kid, key) -> dict:
     if row["status"] == "not_started":
         raise Refused("press Done first, when you've finished the steps")
     _verify(kit, row)
-    _audit(db, tenant_id, user_id, "need_rechecked", kid, row=key, ok=row["status"] ==
-           "verified")
-    _refresh_status(kit)
-    _write(db, tenant_id, user_id, kit)
-    return view(db, tenant_id, kit)
+    _audit(db, tenant_id, _uid(writer), "need_rechecked", kid, row=key,
+           ok=row["status"] == "verified")
+    return _settle(db, tenant_id, writer, kit)
 
 
-def undo(db, tenant_id, user_id, kid, key) -> dict:
+def undo(db, tenant_id, writer, kid, key) -> dict:
     kit = load(db, tenant_id, kid)
     if kit is None:
         raise LookupError("no such launch plan")
     row = _find(kit, key)
     row.update(status="not_started", last_check=None, value=None)
-    _audit(db, tenant_id, user_id, "need_reset", kid, row=key)
+    _audit(db, tenant_id, _uid(writer), "need_reset", kid, row=key)
     _refresh_status(kit)
-    _write(db, tenant_id, user_id, kit)
+    _write(db, tenant_id, _uid(writer), kit)
+    return view(db, tenant_id, kit)
+
+
+def _settle(db, tenant_id, writer, kit) -> dict:
+    """After a check: when the last required row turns green under a standing approval,
+    Jackson starts (ADR-218): the Launch begins, or its waiting steps resume."""
+    _refresh_status(kit)
+    if ready(kit) and kit.get("standing") and not kit.get("building"):
+        _write(db, tenant_id, _uid(writer), kit)
+        return _go(db, tenant_id, writer, kit["id"])
+    _write(db, tenant_id, _uid(writer), kit)
     return view(db, tenant_id, kit)
 
 
@@ -433,19 +484,25 @@ def _verify(kit: dict, row: dict) -> None:
 
 
 def _refresh_status(kit: dict) -> None:
-    if kit["status"] in ("approved", "running"):
+    if kit["status"] in ("approved", "running", "setup"):
         return
     kit["status"] = "ready" if ready(kit) else "needs"
 
 
 def ready(kit: dict) -> bool:
     req = [r for r in kit["needs"] if r["required"]]
-    return bool(req) and all(r["status"] == "verified" for r in req)
+    return all(r["status"] == "verified" for r in req)
+
+
+def setup_steps(kit: dict) -> list[dict]:
+    """ADR-218: the wizard's steps: the required rows, in order, at most MAX_SETUP."""
+    return [r for r in kit["needs"] if r["required"]][:MAX_SETUP]
 
 
 def approval_card(kit: dict) -> dict | None:
-    """The one card Steady approves, shown only when every required row is Verified."""
-    if not ready(kit) or kit["status"] in ("approved", "running"):
+    """The one standing approval (ADR-219): scope, caps, policy. Given once, up front;
+    Jackson starts by himself when the last setup step is green."""
+    if kit.get("standing") or kit["status"] in ("approved", "running"):
         return None
     p = kit["plan"]
     caps = p.get("caps") or {}
@@ -455,53 +512,121 @@ def approval_card(kit: dict) -> dict | None:
             "monthly_cap_usd": caps.get("monthly_usd", (p["cost"]["monthly_usd"] or [0, 50])[1]),
             "first_live": p.get("first_live"),
             "kill_rule": p["kill_rule"]["words"],
-            "posting": "Nothing posts by itself: every post waits for your Preview tap at "
-                       "the moment it goes out.",
+            "policy": POLICY,
+            "posting": POLICY["posting"],
+            "starts": "now" if ready(kit) else "when your last setup step is green",
             "optional_open": [r["title"] for r in kit["needs"]
                               if not r["required"] and r["status"] != "verified"]}
 
 
 def approve(db, tenant_id, writer, kid, daily_cap_usd: float, monthly_cap_usd: float) -> dict:
-    """Steady's one approval. Reuses propose + approve_proposal (ADR-105): a Launch with
-    the caps he set, no channel ticked for auto-posting (so every post waits for Preview)."""
-    from .routes_jackson import ProposeIn, propose
-    from .routes_launches import Channels, KillRules, Scope, approve_proposal
+    """Steady's one standing approval: scope, caps and the policy (ADR-219). Jackson starts
+    now if setup is complete, else by himself when the last required step turns green."""
+    from .jobs import dispatch
+    from .jobs import view as job_view
 
     kit = load(db, tenant_id, kid)
     if kit is None:
         raise LookupError("no such launch plan")
-    if kit["status"] in ("approved", "running"):
+    if kit.get("standing") or kit["status"] in ("approved", "running"):
         raise Refused("already approved")
-    if not ready(kit):
-        left = [r["title"] for r in kit["needs"] if r["required"] and r["status"] != "verified"]
-        raise Refused("these required rows aren't Verified yet: " + "; ".join(left))
     if not (0 < daily_cap_usd <= monthly_cap_usd <= 100_000):
         raise Refused("set a daily cap above $0 and no bigger than the monthly cap")
-    b = _business(db, tenant_id, kit["line"], kit["title"])
-    out = propose(tenant_id, uuid.UUID(kid), ProposeIn(business_id=b.id), writer, db)
+    kit["standing"] = {"by": str(writer.user_id), "at": _now(), "daily_cap_usd": daily_cap_usd,
+                       "monthly_cap_usd": monthly_cap_usd, "policy": POLICY,
+                       "scope": kit["plan"].get("scope") or kit["plan"]["runs"]}
+    kit["approved"] = {k: kit["standing"][k] for k in ("by", "at", "daily_cap_usd",
+                                                       "monthly_cap_usd")}
+    _audit(db, tenant_id, writer.user_id, "approved", kid, daily_cap_usd=daily_cap_usd,
+           monthly_cap_usd=monthly_cap_usd, standing=True)
+    if ready(kit):
+        _write(db, tenant_id, writer.user_id, kit)
+        return _go(db, tenant_id, writer, kid)
+    kit["status"] = "setup"
+    run = dispatch(db, tenant_id, writer.user_id, "kit", kid, f"standing approval: "
+                   f"{kit['title']}"[:150])  # ADR-217: the yes is a queued job too
+    kit["job_run_id"] = str(run.id)
+    _write(db, tenant_id, writer.user_id, kit)
+    out = view(db, tenant_id, kit)
+    out["job"] = job_view(db, tenant_id, run.id)
+    db.commit()
     from .db import bind_tenant
 
     bind_tenant(db, tenant_id)
-    kr = kit["plan"]["kill_rule"]
-    scope = Scope(total_budget_cents=int(round(monthly_cap_usd * 100)),
-                  daily_cap_cents=int(round(daily_cap_usd * 100)), duration_days=30,
-                  channels=Channels(),  # nothing auto-posts: each post waits for Preview
-                  kill_rules=KillRules(zero_sales_after_days=kr.get("zero_sales_after_days")))
-    la = approve_proposal(tenant_id, uuid.UUID(out["id"]), scope, writer, db)
-    bind_tenant(db, tenant_id)
+    return out
+
+
+def _go(db, tenant_id, writer, kid) -> dict:
+    """Setup is green and the standing approval is there: start the Launch (propose +
+    approve_proposal, ADR-105; no channel auto-posts) or resume its waiting steps."""
+    from .db import bind_tenant
+    from .routes_jackson import ProposeIn, propose
+    from .routes_launches import Channels, KillRules, Scope, _resume, approve_proposal
+
     kit = load(db, tenant_id, kid)
-    kit.update(status="running", launch_id=la["id"], approved={
-        "by": str(writer.user_id), "at": _now(), "daily_cap_usd": daily_cap_usd,
-        "monthly_cap_usd": monthly_cap_usd})
-    start = getattr(playbook_for(kit["idea"]), "on_approved", None)
-    if start is not None:  # ADR-216: e.g. the persona and the first drafts for Preview
-        kit["started"] = start(db, tenant_id, writer.user_id, kit, b.id)
+    st = kit["standing"]
+    pb = playbook_for(kit["idea"])
+    b = _business(db, tenant_id, kit["line"], kit["title"])
+    if kit.get("launch_id"):  # started by EXECUTE (ADR-217): resume what waited for setup
+        la = db.get(Launch, uuid.UUID(kit["launch_id"]))
+        run_id = _resume(db, la, writer.user_id, "setup is complete")
+        lid = kit["launch_id"]
+    else:
+        out = propose(tenant_id, uuid.UUID(kid), ProposeIn(business_id=b.id), writer, db)
+        bind_tenant(db, tenant_id)
+        kr = kit["plan"]["kill_rule"]
+        scope = Scope(total_budget_cents=int(round(st["monthly_cap_usd"] * 100)),
+                      daily_cap_cents=int(round(st["daily_cap_usd"] * 100)), duration_days=30,
+                      channels=Channels(),  # posts go out in Preview-approved weekly batches
+                      kill_rules=KillRules(zero_sales_after_days=kr.get(
+                          "zero_sales_after_days")))
+        la_out = approve_proposal(tenant_id, uuid.UUID(out["id"]), scope, writer, db)
+        bind_tenant(db, tenant_id)
+        lid, run_id = la_out["id"], la_out.get("run_id")
+    kit = load(db, tenant_id, kid)
+    kit.update(status="running", launch_id=lid, building=BUILDING, job_run_id=run_id,
+               started_at=_now())
+    hook = getattr(pb, "on_approved", None)
+    if hook is not None and not kit.get("started"):  # ADR-216: persona + first drafts
+        kit["started"] = hook(db, tenant_id, writer.user_id, kit, b.id)
+    loop = getattr(pb, "on_ready", None)
+    if loop is not None:  # ADR-218: the daily loop's first real job
+        kit["loop_run_id"] = loop(db, tenant_id, writer.user_id, kit, b.id)
     _write(db, tenant_id, writer.user_id, kit)
-    _audit(db, tenant_id, writer.user_id, "approved", kid, launch_id=la["id"],
-           daily_cap_usd=daily_cap_usd, monthly_cap_usd=monthly_cap_usd)
+    _audit(db, tenant_id, writer.user_id, "started", kid, launch_id=lid,
+           daily_cap_usd=st["daily_cap_usd"], monthly_cap_usd=st["monthly_cap_usd"])
     db.commit()
     bind_tenant(db, tenant_id)  # the commit ended the tenant-scoped transaction
-    return view(db, tenant_id, kit)
+    from .jobs import view as job_view
+
+    out = view(db, tenant_id, kit)
+    out["job"] = job_view(db, tenant_id, run_id)
+    return out
+
+
+def attach(db, tenant_id, writer, opp, launch_id, daily_cap_usd, monthly_cap_usd) -> dict:
+    """ADR-217: approving an idea (EXECUTE) also starts its Launch Plan and Needs flow.
+    The launch is already approved; the kit shows the plan and the setup steps, and the
+    steps that wait for a connection resume when the last required one is green."""
+    kid = str(opp.id)
+    kit = load(db, tenant_id, kid)
+    if kit is None:
+        text = f"{opp.title}. {opp.summary or ''}".strip()
+        pb = playbook_for(text)
+        plan = pb.plan(text)
+        kit = {"id": kid, "title": opp.title[:120], "idea": text, "source": "jackson",
+               "playbook": plan["kind"], "line": opp.category or plan.get("line", "rnd"),
+               "plan": plan, "needs": _cap(pb.needs()), "created_at": _now()}
+        _audit(db, tenant_id, writer.user_id, "created", kid, source="execute",
+               playbook=plan["kind"], needs=len(kit["needs"]))
+    kit.update(status="running", launch_id=str(launch_id),
+               building=BUILDING if ready(kit) else None,
+               standing={"by": str(writer.user_id), "at": _now(), "policy": POLICY,
+                         "daily_cap_usd": daily_cap_usd, "monthly_cap_usd": monthly_cap_usd,
+                         "scope": kit["plan"].get("scope") or kit["plan"]["runs"]})
+    _write(db, tenant_id, writer.user_id, kit)
+    return {"id": kid, "setup_left": sum(r["required"] and r["status"] != "verified"
+                                         for r in kit["needs"])}
 
 
 def report(db, tenant_id, kit: dict) -> dict | None:
@@ -555,7 +680,8 @@ def view(db, tenant_id, kit: dict) -> dict:
                                               for r in needs)},
             "needs_monthly_usd": [round(sum(m[0] for m in monthly), 2),
                                   round(sum(m[1] for m in monthly), 2)] if monthly else None,
-            "approval": approval_card(kit),
+            "approval": approval_card(kit), "wizard": wizard(kit),
+            "standing": kit.get("standing"),
             "report": report(db, tenant_id, kit) if kit.get("launch_id") else None}
 
 
@@ -563,7 +689,7 @@ def summary(db, tenant_id) -> list[dict]:
     """For Home and the morning brief: each kit with its progress and next step."""
     out = []
     for k in all_kits(db, tenant_id):
-        req = [r for r in k["needs"] if r["required"]]
+        req = setup_steps(k)
         done = sum(r["status"] == "verified" for r in req)
         nxt = next((r["title"] for r in req if r["status"] != "verified"), None)
         out.append({"id": k["id"], "title": k["title"], "status": k["status"],
@@ -576,7 +702,10 @@ def brief_lines(db, tenant_id) -> list[str]:
     """Morning brief lines (ADR-215): what each launch needs from Steady, or how it ran."""
     lines = []
     for s in summary(db, tenant_id):
-        if s["status"] == "running":
+        if s["next"] and s["status"] in ("setup", "running"):
+            lines.append(f"{s['title']}: approved; setup {s['verified']} of {s['required']} "
+                         f"done. Next: {s['next']}. Jackson starts when it's green.")
+        elif s["status"] == "running":
             kit = load(db, tenant_id, s["id"])
             r = report(db, tenant_id, kit) or {}
             p = r.get("posts") or {}
@@ -584,8 +713,8 @@ def brief_lines(db, tenant_id) -> list[str]:
                          f"{p.get('waiting_preview', 0)} posts wait for your Preview; spent "
                          f"${r.get('spend_usd', 0):,.2f} of the cap.")
         elif s["status"] == "ready":
-            lines.append(f"{s['title']}: every required step is Verified. Approve it once "
-                         "on the Ideas page to start.")
+            lines.append(f"{s['title']}: setup is complete. Approve it once on Home to "
+                         "start.")
         else:
             lines.append(f"{s['title']}: {s['verified']} of {s['required']} required steps "
                          f"Verified. Next: {s['next']}.")

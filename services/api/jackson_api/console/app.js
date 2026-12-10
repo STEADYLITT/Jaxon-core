@@ -34,7 +34,10 @@ async function api(path, opts = {}) {
     headers: { Authorization: `Bearer ${await bearer()}`, "Content-Type": "application/json" },
   });
   if (!r.ok) throw new Error(await reasonOf(r));
-  return r.json();
+  const j = await r.json();
+  // ADR-217: an approval's answer carries its job; show it until it finishes.
+  if (j && j.job && j.job.run_id && window.jobChip44) window.jobChip44(j.job);
+  return j;
 }
 
 /** The server's own reason, readable ("409: approval is already approved"). */

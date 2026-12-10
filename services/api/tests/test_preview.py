@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
-from conftest import auth
+from conftest import auth, preview_ok
 from sqlalchemy import select, update
 from test_console_ui import console
 from test_whop import courses_biz
@@ -184,8 +184,7 @@ def test_make_it_better_rewrites_under_the_rules(client, world, make_token, owne
     h = auth(make_token, world.alice)
     stu = courses_biz(owner_db, world, name="Steady Trades University")
     cid = draft(owner_db, world, stu)
-    client.post(f"/tenants/{world.tenant_a}/app/preview/{cid}/approve", headers=h,
-                json={"hash": row(client, world, h, cid)["hash"]})
+    preview_ok(client, world.tenant_a, cid, h)
     new = (f"Before you click buy, mark where you're wrong. Practise it on replay.\n\n"
            f"Join the lessons here: {LINK}") if ok else f"Hurry! Make $500 a day. {LINK}"
     fake = Rewriter(new)

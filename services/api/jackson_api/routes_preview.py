@@ -83,9 +83,15 @@ def approve(tenant_id: uuid.UUID, cid: uuid.UUID, body: ApproveIn, writer: Tenan
     c.status, c.approved_by, c.approved_at = "approved", writer.user_id, func.now()
     audit(db, tenant_id, writer.user_id, "content.preview_approved", "ContentItem", c.id,
           variant=body.variant, watched=body.watched, hash=P.sha(c.body))
+    from .jobs import dispatch
+    from .jobs import view as job_view
+
+    run = dispatch(db, tenant_id, writer.user_id, "preview", c.id, f"Preview yes: {c.title}"
+                   [:150], data={"hash": P.sha(c.body)}, business_id=c.business_id)
+    job = job_view(db, tenant_id, run.id)  # ADR-217: the yes is checked by a worker job
     db.commit()
     return {"ok": True, "message": "Approved. It still won't go out until you press Post.",
-            "item": P.item(c, {})}
+            "item": P.item(c, {}), "job": job}
 
 
 class EditIn(BaseModel):
@@ -170,3 +176,4 @@ def improve(tenant_id: uuid.UUID, cid: uuid.UUID, body: ImproveIn, writer: Tenan
     db.commit()
     return {"ok": True, "run_id": str(run_id),
             "message": "Jackson is rewriting it. It shows here again in a minute for your look."}
+

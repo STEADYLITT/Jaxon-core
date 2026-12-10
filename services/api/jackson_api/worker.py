@@ -162,6 +162,7 @@ def default_handlers() -> dict[str, Handler]:
     from .followers import snapshot_handler as follower_snapshot
     from .growth import track_handler as growth_track
     from .ideas import scan_handler as idea_scan
+    from .jobs import apply_handler as approval_apply
     from .marketplace_research import research_handler as marketplace_research
     from .money import post_handler as day_post
     from .offer_push import draft_handler as offer_draft
@@ -229,7 +230,7 @@ def default_handlers() -> dict[str, Handler]:
             "sale_thanks": sale_thanks, "sale_onboard": sale_onboard,
             "offer_draft": offer_draft, "day_post": day_post,
             "shopify_batch": shopify_batch, "week_action": week_action,
-            "stu_say_week": stu_say_week}
+            "stu_say_week": stu_say_week, "approval_apply": approval_apply}
 
 
 class ModelBudgetExhausted(NonRetryableError):

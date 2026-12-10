@@ -117,15 +117,23 @@ def test_idea_to_plan_to_verified_to_one_approval(client, world, make_token, che
     assert r.status_code == 201, r.text
     k = r.json()
     assert k["playbook"] == "ai_influencer" and k["status"] == "needs"
-    assert k["approval"] is None and k["progress"]["verified"] == 0
+    assert k["progress"]["verified"] == 0
     for row in k["needs"]:
         assert all(set(v) == {"name", "set"} for v in row["railway"])  # names only
     kid = k["id"]
 
-    # not ready: the approval is refused
+    card = k["approval"]  # ADR-219: one standing approval, given up front
+    assert card["policy"]["ai_label"] and card["policy"]["no_income_claims"]
+    assert card["starts"] == "when your last setup step is green" and card["optional_open"]
+    assert "Preview" in card["posting"]
+    wz = k["wizard"]  # ADR-218: one step at a time
+    assert wz["label"] == f"Setup 1 of {wz['total']}" and 1 <= wz["total"] <= K.MAX_SETUP
     r = client.post(u(world, f"/{kid}/approve"), json={"daily_cap_usd": 3,
                                                        "monthly_cap_usd": 75}, headers=h)
-    assert r.status_code == 409 and "Verified" in r.text
+    assert r.status_code == 200, r.text
+    k = r.json()
+    assert k["status"] == "setup" and k["standing"] and k["approval"] is None
+    assert k["job"]["state"] == "queued" and k["job"]["label"] == "Queued"  # ADR-217
 
     # a failed check says why in plain words
     checks["fail"].add("fal-key")
@@ -148,16 +156,14 @@ def test_idea_to_plan_to_verified_to_one_approval(client, world, make_token, che
             r = client.post(u(world, f"/{kid}/needs/{row['key']}/done"), json=body,
                             headers=h)
             assert r.status_code == 200, r.text
-    k = r.json()
-    assert k["status"] == "ready" and k["approval"]
-    assert k["approval"]["optional_open"]  # optional rows can stay open
-    assert "Preview" in k["approval"]["posting"]
-
-    r = client.post(u(world, f"/{kid}/approve"), json={"daily_cap_usd": 3,
-                                                       "monthly_cap_usd": 75}, headers=h)
-    assert r.status_code == 200, r.text
-    k = r.json()
+    k = r.json()  # the last green step starts the business by itself (ADR-218)
     assert k["status"] == "running" and k["launch_id"]
+    assert k["wizard"]["complete"] and k["wizard"]["message"] == K.BUILDING
+    assert k["building"] == K.BUILDING and k["loop_run_id"]
+    loop = owner_db.execute(text("select kind, status, input from tasks where run_id = :r"),
+                            {"r": k["loop_run_id"]}).one()
+    assert loop.kind == "content_generate" and loop.status == "queued"
+    assert loop.input["count"] == 7 and loop.input["channel"] == "tiktok"
     la = owner_db.execute(text("select status, total_budget_cents, daily_cap_cents, channels "
                                "from launches where id = :i"), {"i": k["launch_id"]}).one()
     assert la.status == "active" and la.total_budget_cents == 7500 and la.daily_cap_cents == 300
@@ -173,7 +179,8 @@ def test_idea_to_plan_to_verified_to_one_approval(client, world, make_token, che
 
     acts = client.get(u(world, f"/{kid}/activity"), headers=h).json()["activity"]
     whats = {a["what"] for a in acts}
-    assert {"created", "need_done", "need_verified", "need_failed", "approved"} <= whats
+    assert {"created", "need_done", "need_verified", "need_failed", "approved",
+            "started"} <= whats
     r = client.post(u(world, f"/{kid}/approve"), json={"daily_cap_usd": 3,
                                                        "monthly_cap_usd": 75}, headers=h)
     assert r.status_code == 422  # already approved

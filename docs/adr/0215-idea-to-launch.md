@@ -1,5 +1,9 @@
 # ADR-215: Idea to Launch
 
+> Updated by ADR-217/218/219: the approval is now a standing approval that can be given
+> before setup is done (Jackson starts when the last step is green), the Needs List is shown
+> one step at a time, and every approval queues a visible job.
+
 ## Context
 Steady: "I say, Jackson, here's an idea, build it. Jackson comes back and says: create these
 five logins, here's each step to get each API key, here's what to purchase. I do what he

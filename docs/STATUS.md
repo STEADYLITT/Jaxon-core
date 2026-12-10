@@ -1,6 +1,31 @@
 # Jackson OS: status
 
-_Last updated: 10 December 2026: Idea to Launch (ADR-215) and the AI influencer pilot (ADR-216). Before that, 8 December: target market is south-central PA (ADR-214); fixed-return funding (ADR-213); the Jackson sourcing service fee (ADR-212); Real Estate is Home (ADR-210)._
+_Last updated: 10 December 2026 (later): approvals are jobs (ADR-217), the setup wizard (ADR-218), approve once per launch with weekly Preview batches (ADR-219), the City feels alive (ADR-220). Earlier on 10 December: Idea to Launch (ADR-215) and the AI influencer pilot (ADR-216). Before that, 8 December: target market is south-central PA (ADR-214); fixed-return funding (ADR-213); the Jackson sourcing service fee (ADR-212); Real Estate is Home (ADR-210)._
+
+## Dec 10 (later): approvals do something, one step at a time, approve once (ADR-217 to 220)
+- **Every approval is a real job** (ADR-217). Approving anything (an idea, a Launch, a
+  launch plan, a Preview yes, the week's posts, an agent, a pivot, a DM's words, a campaign,
+  an inbox approval) queues a job the worker picks up, and a chip shows **Queued, Running,
+  Done or Failed** with the reason. If no worker picks it up within 10 minutes it says so
+  ("check Health"). Approving an idea (EXECUTE) also starts its Launch Plan and setup.
+- **Setup wizard** (ADR-218): one step at a time, "Setup 2 of 6": the one site, the exact
+  link, numbered steps, and the Railway variable name to paste the key under (Copy button,
+  set / not set). Done → Jackson checks → next. At the last green step: **"Building your
+  business now. Check back tomorrow."** and the daily loop's first job is queued.
+- **Approve once** (ADR-219): one standing approval per launch (scope, caps, rules: AI label,
+  #ad, no income or testimonial claims, no finance/medical/politics). It can be given before
+  setup is done. **Preview → "This week, in one tap"** approves the whole week; each post is
+  queued for its own day. Exceptions stay with you, with the reason: email, DMs and replies,
+  held drafts, PLACEHOLDER links, a clip to watch, anything that fails the rules. Spend over a
+  cap and money/account changes still come to the inbox. The morning brief adds **WHAT RAN
+  (last 24 hours, real jobs)**.
+- **City** (ADR-220, still behind the City flag): real events send the agent across the
+  street to Jackson's tower with a memo or medal; a new approval pops up as a memo; your yes
+  sends a runner from the tower to the building doing the work. Max 10 walkers (4 on phones),
+  none with reduced motion or "Motion: calm". No event, no movement.
+- MOCK vs LIVE: jobs, wizard checks, weekly batches and the City are LIVE against real rows.
+  Posting stays MOCK until Upload-Post is connected (the batch says so). The influencer's
+  daily drafts are MOCK until the Claude key is set (as before).
 
 ## Dec 10: Idea to Launch + the AI influencer pilot (ADR-215, ADR-216)
 Home, under "Other businesses": **IDEAS: GIVE JACKSON AN IDEA**.

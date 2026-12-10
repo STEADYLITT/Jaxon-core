@@ -116,6 +116,7 @@ def test_new_price_rewrites_the_unposted_drafts_and_needs_post_again(
     assert r.status_code == 200, r.text
     out = r.json()
     assert out["drafts_changed"] == 2 and out["posted"] is False
+    assert out["job"]["label"] == "Queued"  # ADR-217
     assert "$16.99" in out["for_you"]
     owner_db.expire_all()
     for c in owner_db.scalars(select(ContentItem).where(ContentItem.business_id == bid)):
@@ -176,8 +177,9 @@ def test_keep_changes_nothing_and_the_stop_rule_still_fires_on_day_15(
     owner_db.commit()
     r = client.post(f"/tenants/{world.tenant_a}/app/pivot/decide", headers=h,
                     json={"business_id": str(bid), "choice": "keep"})
-    assert r.status_code == 200 and r.json() == {"choice": "keep", "posted": False,
-                                                 "sent": False}
+    out = r.json()
+    assert r.status_code == 200 and out.pop("job")["label"] == "Queued"  # ADR-217
+    assert out == {"choice": "keep", "posted": False, "sent": False}
     from datetime import UTC, datetime, timedelta
 
     WR.enforce(owner_db, world.tenant_a, now=datetime.now(UTC) + timedelta(days=7))

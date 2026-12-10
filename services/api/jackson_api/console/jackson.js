@@ -106,7 +106,6 @@
       other.id = "other210";
       other.appendChild(el("h2", "home-sec", "OTHER BUSINESSES"));
       box.appendChild(other);
-      if (window.launchCard) box.appendChild(window.launchCard(h.kits));  // ADR-215: Idea to Launch
       // ADR-156: on a phone the ONE next step leads the other businesses
       const phone = window.matchMedia && window.matchMedia("(max-width: 640px)").matches;
       if (phone && h.next) {
@@ -118,6 +117,7 @@
       if (h.overnight) box.appendChild(overnightCard(h.overnight));  // ADR-149
       if (h.safe) box.appendChild(safeCard(h.safe));  // ADR-154
       box.appendChild(realityCard(phone ? null : h.next, h.sales_check));  // ADR-140
+      if (window.launchCard) box.appendChild(window.launchCard(h.kits));  // ADR-215: Idea to Launch (after the one next step, ADR-156)
       if (h.pilot && window.pilotCard) box.appendChild(window.pilotCard(h.pilot, () => loaders.home()));  // ADR-164
       if (h.pivot) box.appendChild(pivotCard(h.pivot));  // ADR-158
       if (h.preview) box.appendChild(previewCard(h.preview));  // ADR-161
