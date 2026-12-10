@@ -667,6 +667,10 @@ def send_brief(ctx, to: str, ideas: list[dict]) -> dict:
     with ctx.db_session() as db:
         activity = department_activity(db, ctx.tenant_id)
         asks = waiting_on_steady(db, ctx.tenant_id)
+        from .idea_launch import brief_lines as kit_lines  # ADR-215
+
+        asks = list(asks) + [{"venture": "Idea to Launch", "ask": t}
+                             for t in kit_lines(db, ctx.tenant_id)]
         from .rhythm import morning_pages
 
         pages = morning_pages(db, ctx.tenant_id)

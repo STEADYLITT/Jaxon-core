@@ -47,6 +47,12 @@ def review(item: dict, persona: dict | None) -> dict:
             if re.search(rf"\b(i am|i'm|as|this is)\s+{re.escape(name.lower())}\b", full):
                 problems.append(f"impersonates '{name}'")
         checks["no_impersonation"] = not any(p.startswith("impersonates") for p in problems)
+        if persona["kind"] == "virtual_influencer":  # ADR-216 guardrails for AI characters
+            from .ai_influencer import guardrail_problems
+
+            extra = guardrail_problems(full, bool(item.get("sponsored")))
+            checks["ai_character_guardrails"] = not extra
+            problems += extra
         if persona.get("brand_bible", {}).get("real_person_likeness") and not \
                 persona["brand_bible"].get("likeness_consent_proof"):
             problems.append("uses a real person's likeness without recorded consent")

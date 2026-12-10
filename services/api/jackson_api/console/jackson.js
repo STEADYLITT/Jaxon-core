@@ -106,6 +106,7 @@
       other.id = "other210";
       other.appendChild(el("h2", "home-sec", "OTHER BUSINESSES"));
       box.appendChild(other);
+      if (window.launchCard) box.appendChild(window.launchCard(h.kits));  // ADR-215: Idea to Launch
       // ADR-156: on a phone the ONE next step leads the other businesses
       const phone = window.matchMedia && window.matchMedia("(max-width: 640px)").matches;
       if (phone && h.next) {

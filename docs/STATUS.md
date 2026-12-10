@@ -1,6 +1,29 @@
 # Jackson OS: status
 
-_Last updated: 8 December 2026: target market is south-central PA (ADR-214). Before that: fixed-return funding and the protected return gate (ADR-213). The fee is the Jackson sourcing service fee (ADR-212). Real Estate is Home (ADR-210). Earlier: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
+_Last updated: 10 December 2026: Idea to Launch (ADR-215) and the AI influencer pilot (ADR-216). Before that, 8 December: target market is south-central PA (ADR-214); fixed-return funding (ADR-213); the Jackson sourcing service fee (ADR-212); Real Estate is Home (ADR-210)._
+
+## Dec 10: Idea to Launch + the AI influencer pilot (ADR-215, ADR-216)
+Home, under "Other businesses": **IDEAS: GIVE JACKSON AN IDEA**.
+- **Build it**: type an idea. Jackson answers on one page with a Launch Plan (what he builds
+  and runs, daily loop, cost a month and per unit as ESTIMATES, risks, platform rules with
+  sources, kill rule) and a Needs List (every login, key and purchase with why, URL, plan,
+  cost, numbered steps, and the exact Railway variable name).
+- **Jackson, find me an idea**: starts the existing sourced scan; "Plan it" on any idea.
+- **Done** on a row runs a read-only check (spends nothing): Verified, or a plain-English
+  reason and the fix. Keys never go in the app or chat: rows only say "set / not set".
+- When every required row is Verified, one approval card (scope, daily and monthly caps, what
+  goes live first). Approve once: an active Launch with your caps and **no auto-posting**;
+  every post waits for Preview. Morning brief and Home show each plan's next step.
+- **First idea seeded: AI influencer pilot.** Niche: home cleaning and organization gadgets
+  (#CleanTok), picked over pets and kitchen with sources. Character "Juni Sweep" (working
+  name), stylized AI, says she's AI in every video. 30-day calendar, 5 products to test,
+  5 scripts that pass the new guardrails, pipeline ESTIMATE $0.85–1.30 a video, $50–74 a
+  month; proposed caps $3/day, $75/month.
+- **Guardrails** for AI characters in content review: affiliate disclosure on promo posts,
+  no "I use/own/tried" claims, no income claims, no testimonials or ratings, no explicit
+  content (on top of AI disclosure, no impersonation, no real likeness).
+- MOCK vs LIVE: nothing is LIVE until its row's check passes. Printify isn't checked (no
+  connector); Amazon is format only.
 
 ## Dec 8: your target market, south-central PA (ADR-214)
 Six counties are now the default everywhere in real estate: **Cumberland** (Mechanicsburg,

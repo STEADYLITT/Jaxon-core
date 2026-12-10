@@ -73,6 +73,7 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
     from . import marketing as mk
     from . import pilot, ui_views
     from .app44 import home as h
+    from .idea_launch import summary as kit_summary
     from .leave_running import status as safe_status
     from .overnight import report
     from .picks import today
@@ -99,7 +100,8 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
             "marketing": {"week": mk.this_week(db, tenant_id), "sprint": mk.sprint(db, tenant_id),
                           "team": mk.team(db, tenant_id)} if has_sv else None,  # ADR-162
             "pilot": pilot.status(db, tenant_id) if has_sv else None,  # ADR-164
-            "views": ui_views.get(db, tenant_id)}  # ADR-210
+            "views": ui_views.get(db, tenant_id),  # ADR-210
+            "kits": kit_summary(db, tenant_id)}  # ADR-215
 
 
 class ViewsIn(BaseModel):
