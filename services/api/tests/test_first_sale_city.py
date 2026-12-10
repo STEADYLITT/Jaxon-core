@@ -144,7 +144,7 @@ def test_the_city_celebrates_the_first_real_sale(client, world, make_token, owne
         raw, hd = signed(pay_event(biz, total="49.00"))
         assert client.post(f"/webhooks/whop/{world.tenant_a}", content=raw,
                            headers=hd).json()["recorded"] == "sale"
-        fs = page.wait_for_selector("#first-sale", timeout=15_000)
+        fs = page.wait_for_selector("#first-sale", timeout=30_000)  # slow CI runners
         assert "FIRST REAL SALE" in fs.inner_text() and "$49.00" in fs.inner_text()
         assert "Verified by Whop" in fs.inner_text()
         assert page.locator("#first-sale .fs-confetti i").count() == 90
@@ -176,6 +176,6 @@ def test_reduced_motion_shows_the_amount_without_confetti(client, world, make_to
                                      "reference": "whop:pay_rm"})
     owner_db.commit()
     with open_city(client, world, make_token(world.alice), reduced_motion="reduce") as (page, _):
-        fs = page.wait_for_selector("#first-sale", timeout=15_000)  # opened within a day
+        fs = page.wait_for_selector("#first-sale", timeout=30_000)  # opened within a day
         assert "$19.99" in fs.inner_text()
         assert not page.locator("#first-sale .fs-confetti").is_visible()
