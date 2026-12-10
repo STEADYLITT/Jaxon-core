@@ -177,6 +177,45 @@ def _kit(db, tenant_id, eid, data):
                        f"{nxt}. Jackson starts by himself when the last one is green."}
 
 
-APPLY = {"agent": _agent, "pivot": _pivot, "say": _say, "note": _noop_check,
+def _week(db, tenant_id, eid, data):
+    from .models import ContentItem
+
+    n = len(db.scalars(select(ContentItem.id).where(
+        ContentItem.tenant_id == tenant_id, ContentItem.status == "scheduled")).all())
+    return {"summary": f"Week approved: {data.get('scheduled', 0)} post(s) queued one a day "
+                       f"({n} scheduled in all), {data.get('clips', 0)} waiting for a clip, "
+                       f"{data.get('exceptions', 0)} need you one by one."}
+
+
+APPLY = {"week": _week, "agent": _agent, "pivot": _pivot, "say": _say, "note": _noop_check,
          "preview": _preview, "kit": _kit}
 
+
+KIND_WORDS = {"content_publish": "posts published", "content_generate": "draft batches written",
+              "content_video": "clips made", "venture_step": "launch steps",
+              "approval_apply": "approvals carried out", "outreach_send": "outreach sends",
+              "agent_eval": "agent tests", "idea_scan": "idea scans"}
+
+
+def ran_lines(db, tenant_id, hours: int = 24) -> list[str]:
+    """ADR-219: what ran on its own in the last day, from real task rows (no estimates)."""
+    since = datetime.now(UTC) - timedelta(hours=hours)
+    rows = db.execute(select(Task.kind, Task.status, Task.error).where(
+        Task.tenant_id == tenant_id, Task.updated_at >= since,
+        Task.status.in_(("succeeded", "failed")))).all()
+    by: dict[str, list[int]] = {}
+    errs: list[str] = []
+    for kind, st, err in rows:
+        d = by.setdefault(kind, [0, 0])
+        d[0 if st == "succeeded" else 1] += 1
+        if st == "failed" and err and len(errs) < 3:
+            errs.append(f"{KIND_WORDS.get(kind, kind)}: {err[:140]}")
+    lines = ["WHAT RAN (last 24 hours, real jobs)"]
+    if not by:
+        lines.append("Nothing ran in the last 24 hours.")
+    for kind, (ok, bad) in sorted(by.items(), key=lambda kv: -sum(kv[1])):
+        lines.append(f"- {KIND_WORDS.get(kind, kind)}: {ok} done"
+                     + (f", {bad} failed" if bad else ""))
+    lines += [f"  Failed: {e}" for e in errs]
+    lines.append("")
+    return lines

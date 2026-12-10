@@ -80,9 +80,12 @@ def test_a_kit_approval_is_a_job(client, world, make_token, owner_db, maker, dra
     assert v["state"] == "done" and "Setup 0 of" in v["reason"]
 
 
-def test_a_preview_yes_is_a_job(client, world, make_token, owner_db, maker, drain):
+def test_preview_and_week_approvals_are_jobs(client, world, make_token, owner_db, maker,
+                                             drain):
     h = auth(make_token, world.alice)
-    one = _draft(owner_db, world, "Post 1: our starter kit is out.")
+    one, two, three = (_draft(owner_db, world, f"Post {i}: our starter kit is out.")
+                       for i in range(3))
+    mail = _draft(owner_db, world, "Hi, our starter kit is out.", channel="email")
     items = client.get(f"/tenants/{world.tenant_a}/app/preview", headers=h).json()["items"]
     it = next(x for x in items if x["id"] == str(one))
     r = client.post(f"/tenants/{world.tenant_a}/app/preview/{one}/approve", headers=h,
@@ -91,27 +94,74 @@ def test_a_preview_yes_is_a_job(client, world, make_token, owner_db, maker, drai
     v = assert_ran(maker, owner_db, world.tenant_a, r.json()["job"])
     assert v["state"] == "done" and "exact words" in v["reason"]
 
+    wk = client.get(f"/tenants/{world.tenant_a}/app/week", headers=h).json()
+    ids = {x["id"] for x in wk["ready"]}
+    assert {str(two), str(three)} <= ids and str(one) not in ids
+    assert any(x["id"] == str(mail) and "Instantly" in x["why"] for x in wk["exceptions"])
+    r = client.post(f"/tenants/{world.tenant_a}/app/week/approve", headers=h,
+                    json={"items": [{"id": x["id"], "hash": x["hash"]} for x in wk["ready"]
+                                    if x["id"] in (str(two), str(three))]
+                          + [{"id": str(mail), "hash": "x" * 16}]})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert len(out["scheduled"]) == 2 and len(out["exceptions"]) == 1
+    days = sorted(s["when"] for s in out["scheduled"])
+    assert days[0][:10] != days[1][:10]  # one a day per channel
+    owner_db.expire_all()
+    for cid in (two, three):
+        c = owner_db.get(ContentItem, cid)
+        assert c.status == "scheduled" and c.review["preview"]["batch"] == out["batch"]
+        t = owner_db.execute(text("select kind, status, next_attempt_at from tasks where "
+                                  "input->>'content_id' = :c"), {"c": str(cid)}).one()
+        assert t.kind == "content_publish" and t.status == "queued"  # queued for its day
+        assert t.next_attempt_at is not None
+    assert owner_db.get(ContentItem, mail).status == "in_review"  # untouched
+    v = assert_ran(maker, owner_db, world.tenant_a, out["job"])
+    assert v["state"] == "done" and "2 post(s) queued" in v["reason"]
+    pub = J.view(owner_db, world.tenant_a, out["scheduled"][0]["run_id"])
+    assert pub["state"] == "queued" and pub["reason"].startswith("queued for ")
+
+
+def test_a_draft_that_fails_the_rules_is_an_exception_not_a_silent_yes(client, world, make_token,
+                                                         owner_db, drain):
+    h = auth(make_token, world.alice)
+    cid = _draft(owner_db, world, "Our partner's kit is great, link in bio.", sponsored=True)
+    wk = client.get(f"/tenants/{world.tenant_a}/app/week", headers=h).json()
+    ex = next(x for x in wk["exceptions"] if x["id"] == str(cid))
+    assert "fails the rules" in ex["why"]
+    r = client.post(f"/tenants/{world.tenant_a}/app/week/approve", headers=h,
+                    json={"items": [{"id": str(cid), "hash": ex["hash"]}]})
+    assert r.status_code == 200 and not r.json()["ok"]
+    assert r.json()["exceptions"][0]["why"].startswith("fails the rules")
+    viewer = client.post(f"/tenants/{world.tenant_a}/app/week/approve",
+                         headers=auth(make_token, world.carol),
+                         json={"items": [{"id": str(cid), "hash": ex["hash"]}]})
+    assert viewer.status_code == 403
+
 
 def test_every_immediate_approval_kind_has_a_worker_that_reports(world, owner_db, maker,
                                                                   drain):
-    """agent, pivot, say, note, preview, kit: each queues approval_apply, and the
+    """agent, pivot, say, note, preview, kit, week: each queues approval_apply, and the
     worker either says what changed (Done) or why it couldn't (Failed)."""
     bind_tenant(owner_db, world.tenant_a)
     uid = owner_db.execute(text("select id from users where auth_subject = :s"),
                            {"s": world.alice}).scalar()
     runs = {}
     for kind, data in (("pivot", {"choice": "price"}), ("say", {"key": "dm1", "choice": "B"}),
-                       ("note", {"summary": "noted"}),
+                       ("note", {"summary": "noted"}), ("week", {"scheduled": 1}),
                        ("agent", {}), ("preview", {"hash": "nope"}), ("kit", {})):
         runs[kind] = J.dispatch(owner_db, world.tenant_a, uid, kind, uuid.uuid4(), kind,
                                 data=data).id
     owner_db.commit()
     assert set(runs) == set(J.APPLY)
     seen = {k: run_job(maker, owner_db, world.tenant_a, r) for k, r in runs.items()}
-    for k in ("pivot", "say", "note"):
+    for k in ("pivot", "say", "note", "week"):
         assert seen[k]["state"] == "done", (k, seen[k])
     for k in ("agent", "preview", "kit"):  # nothing there: failed, with the reason
         assert seen[k]["state"] == "failed" and "no longer exists" in seen[k]["reason"]
+    lines = J.ran_lines(owner_db, world.tenant_a)
+    assert lines[0].startswith("WHAT RAN") and any("approvals carried out" in x
+                                                    for x in lines)
 
 
 def test_a_job_nobody_picks_up_says_so(world, owner_db, drain):

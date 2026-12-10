@@ -231,6 +231,41 @@
     return c;
   }
 
+  // ADR-219: one tap approves the whole week. Drafts that need Steady one by one (email,
+  // DMs, held, PLACEHOLDER links, a clip to watch, anything that fails the rules) are
+  // listed with the reason and left out of the batch.
+  async function weekCard(list) {
+    let w;
+    try { w = await api("/app/week"); } catch (e) { return; }
+    if (!w.ready.length && !w.exceptions.length) return;
+    const c = mk("section", "pv-week");
+    c.id = "pv-week";
+    c.appendChild(mk("h3", "", "THIS WEEK, IN ONE TAP"));
+    c.appendChild(mk("p", "", w.message));
+    if (w.ready.length) {
+      const ul = mk("ul", "pv-week-ready");
+      w.ready.forEach((x) => ul.appendChild(mk("li", "", `${x.channel}: ${x.title || x.text.slice(0, 60)}`)));
+      c.appendChild(ul);
+      const go = btn("Approve the whole week", "pv-week-go");
+      go.onclick = async () => {
+        go.disabled = true;
+        try {
+          const o = await api("/app/week/approve", { method: "POST", body: JSON.stringify({ items: w.ready.map((x) => ({ id: x.id, hash: x.hash, watched: false })) }) });
+          window.toast44(o.message + (o.note ? ` ${o.note}` : ""), o.ok ? undefined : "err");
+          render();
+        } catch (e) { window.toast44(`Not approved: ${e.message}`, "err"); go.disabled = false; }
+      };
+      c.appendChild(go);
+    }
+    if (w.exceptions.length) {
+      c.appendChild(mk("b", "", "Needs you one by one"));
+      const ul = mk("ul", "pv-week-ex");
+      w.exceptions.forEach((x) => ul.appendChild(mk("li", "", `${x.channel}: ${x.title || "draft"} · ${x.why}`)));
+      c.appendChild(ul);
+    }
+    list.appendChild(c);
+  }
+
   async function render() {
     const list = box();
     if (!list) return;
@@ -244,6 +279,7 @@
     const k = d.counts;
     document.getElementById("pv-counts").textContent =
       `${k.drafts} draft(s) · ${k.approved} approved · ${k.held} held · ${k.messages} email/DM/paid-media ask(s) · ${k.clips} clip(s)`;
+    await weekCard(list);
     if (!d.items.length && !d.messages.length) list.appendChild(mk("p", "quiet", "Nothing to look at right now."));
     d.items.forEach((x) => list.appendChild(itemCard(x)));
     d.messages.forEach((m) => list.appendChild(msgCard(m)));
