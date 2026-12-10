@@ -302,6 +302,12 @@ def test_home_shows_what_to_say_today(client, world, make_token, owner_db, maker
         page.wait_for_selector("#say57 li[data-key=dm1].say-approved_B")
         assert "2 waiting for your yes" in page.inner_text("#say57 .say-head")
         page.click("#say57 a.say-go")
-        page.wait_for_timeout(1200)
-        assert abs(page.locator("#posts44").bounding_box()["y"]) < 200
+        y = None
+        for _ in range(25):  # the page keeps pulling the section up while Home loads
+            page.wait_for_timeout(200)
+            box = page.locator("#posts44").bounding_box()
+            y = box and box["y"]
+            if y is not None and abs(y) < 200:
+                break
+        assert y is not None and abs(y) < 200, y
         assert errors == [], errors
