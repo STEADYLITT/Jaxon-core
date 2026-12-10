@@ -1225,3 +1225,13 @@ body:not([data-city="on"]) .city-only { display: none !important; }
 #jobs217 .job.st-done { border-color: var(--ok, #2fb67c); }
 #jobs217 .job.st-failed { border-color: var(--bad, #e06666); }
 #jobs217 .job.st-running { border-color: var(--accent, #4aa3ff); }
+ #2fb67c); border-radius: 10px; padding: 14px; margin: 12px 0; }
+#lk215 .lk-building-h { font-size: 1.15em; }
+#lk215 .lk-standing { border-left: 3px solid var(--ok, #2fb67c); padding-left: 8px; }
+/* ADR-217: every approval shows its job */
+#jobs217 { position: fixed; left: 12px; right: 12px; bottom: calc(72px + env(safe-area-inset-bottom, 0px)); z-index: 60; display: flex; flex-direction: column; gap: 6px; align-items: flex-end; pointer-events: none; }
+#jobs217 .job { pointer-events: auto; max-width: min(420px, 100%); box-sizing: border-box; padding: 8px 12px; border-radius: 10px; background: var(--panel, #14181f); border: 1px solid var(--line, #333); box-shadow: 0 4px 16px rgba(0,0,0,.35); overflow-wrap: anywhere; font-size: .92em; }
+#jobs217 .job b { margin-right: 6px; }
+#jobs217 .job.st-done { border-color: var(--ok, #2fb67c); }
+#jobs217 .job.st-failed { border-color: var(--bad, #e06666); }
+#jobs217 .job.st-running { border-color: var(--accent, #4aa3ff); }

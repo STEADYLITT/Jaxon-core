@@ -255,12 +255,38 @@ def test_console_idea_to_launch(client, world, make_token, checks, where):
         page.click("#lk215 .lk-build")
         page.wait_for_selector("#lk215 .lk-need")
         body = page.inner_text("#lk215")
-        assert "Juni Sweep" in body and "NEEDS LIST" in body and "ESTIMATE" in body
-        assert page.locator("#lk215 .lk-need").count() == len(AI.needs())
-        page.click("#lk215 .lk-need[data-key=fal-key] .lk-done")
-        page.wait_for_selector("#lk215 .lk-need[data-key=fal-key].st-verified")
-        assert "Verified" in page.inner_text("#lk215 .lk-need[data-key=fal-key]")
+        assert "Juni Sweep" in body and "APPROVE ONCE" in body and "ESTIMATE" in body
+        # ADR-218: one step at a time, never the whole list
+        assert page.locator("#lk215 .lk-step").count() == 1
+        first = page.get_attribute("#lk215 .lk-step", "data-key")
+        total = sum(r["required"] for r in K._cap(AI.needs()))
+        assert page.inner_text("#lk215 .lk-step-n").strip().lower() == f"setup 1 of {total}"
+        # ADR-219: approve once, up front; the job chip shows it ran (ADR-217)
+        page.click("#lk215 .lk-go")
+        page.wait_for_selector("#jobs217 .job")
+        assert "Queued" in page.inner_text("#jobs217") or "Done" in page.inner_text("#jobs217")
+        page.wait_for_selector("#lk215 .lk-standing")
+        page.click("#lk215 .lk-step .lk-done")
+        page.wait_for_selector(f"#lk215 .lk-step:not([data-key='{first}'])")
+        assert page.inner_text("#lk215 .lk-step-n").strip().lower() == f"setup 2 of {total}"
+        for _ in range(total - 1):
+            page.wait_for_selector("#lk215 .lk-step .lk-done")
+            if page.locator("#lk215 .lk-step .lk-val").count():
+                page.fill("#lk215 .lk-step .lk-val", "https://juni.example.org")
+            key = page.get_attribute("#lk215 .lk-step", "data-key")
+            page.click("#lk215 .lk-step .lk-done")
+            page.wait_for_selector(f"#lk215 .lk-building, #lk215 .lk-step:not([data-key='{key}'])")
+        page.wait_for_selector("#lk215 .lk-building")
+        assert K.BUILDING in page.inner_text("#lk215 .lk-building")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         OUT.mkdir(parents=True, exist_ok=True)
         page.locator("#lk215").screenshot(path=str(OUT / f"{where}.png"))
         assert not errors, errors
+
+
+def test_banned_topics_only_for_characters_that_list_them():
+    body = "I'm Juni, an AI character. Quick crypto tip for your cleaning budget."
+    rv = review({"channel": "tiktok", "body": body, "hashtags": []},
+                {**PERSONA, "brand_bible": {"banned_topics": True}})
+    assert any("off-limits topic" in p for p in rv["problems"]), rv["problems"]
+    assert review({"channel": "tiktok", "body": body, "hashtags": []}, PERSONA)["passed"]
