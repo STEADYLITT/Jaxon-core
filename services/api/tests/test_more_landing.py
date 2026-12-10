@@ -42,7 +42,10 @@ def test_on_a_phone_the_next_step_is_first_on_home(client, world, make_token, st
             page.screenshot(path=f"{SHOTS}/phone-home-next-first.png")
         page.click("#next44 .nx-all")  # Every step -> the first-sale page
         page.wait_for_selector("body[data-tab=more]")
-        page.wait_for_timeout(1200)
+        for _ in range(25):  # the page keeps pulling the section up while it loads
+            page.wait_for_timeout(200)
+            if page.locator("#ready44").bounding_box()["y"] < 300:
+                break
         assert page.locator("#ready44").bounding_box()["y"] < 300
         assert errors == [], errors
 
