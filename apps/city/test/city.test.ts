@@ -45,7 +45,7 @@ describe("envelopes and beams come only from events", () => {
     expect(appr[0]).toMatchObject({ sealed: true, to: CEO_TOP });
     const done = effectsFor(ev(13, "task.completed", { agent_id: "a1",
       from: { kind: "department", id: "d-mkt" }, to: { kind: "jaxon", id: "jaxon" } }), s, 0);
-    expect(done.map((e) => e.kind)).toEqual(["envelope", "beam"]);
+    expect(done.map((e) => e.kind)).toEqual(["envelope", "beam", "walker"]); // ADR-220: plus the medal courier
     expect(done[1]).toMatchObject({ color: "#39ff88" });
     expect(effectsFor(ev(14, "revenue.recorded"), s, 0)[0]).toMatchObject({ kind: "beam", color: "#ffd166" });
   });
@@ -570,5 +570,75 @@ describe("approval headline (ADR-173)", () => {
   it("the ticker says an approval is waiting in one line", () => {
     const e = ev(1, "approval.requested", { payload: { question: "refund $15.00 to Sam\n\nReason:\nduplicate" } });
     expect(describeEvent(e)).toBe("Needs approval: refund $15.00 to Sam…");
+  });
+});
+
+describe("the city feels alive, from real events only (ADR-220)", () => {
+  it("a real event sends its agent across the street to Jackson's tower with a memo or medal", async () => {
+    const E = await import("../src/lib/effects");
+    const L = await import("../src/lib/layout");
+    const s = snapshot();
+    const a = s.agents.find((x) => x.department_id)!;
+    const started = E.couriers(ev(70, "task.started", { agent_id: a.id }), s, 0);
+    expect(started).toHaveLength(1);
+    expect(started[0]).toMatchObject({ kind: "walker", agentId: a.id, carry: "memo" });
+    const end = started[0]!.path[started[0]!.path.length - 1]!;
+    expect([end[0], end[2]]).toEqual([E.TOWER_DOOR[0], E.TOWER_DOOR[2]]);
+    const dep = s.departments.find((d) => d.id === a.department_id)!;
+    const [bx, , bz] = L.buildingPos(dep, s.departments.length);
+    const from = started[0]!.path[0]!;
+    expect(Math.hypot(from[0]! - bx, from[2]! - bz)).toBeCloseTo(L.BUILDING_W / 2 + 0.8, 5);
+    expect(E.couriers(ev(71, "task.completed", { agent_id: a.id }), s, 0)[0]!.carry).toBe("medal");
+    expect(E.couriers(ev(72, "approval.requested", { agent_id: a.id }), s, 0)[0]!.color).toBe(E.COURIER_COLOR.approval);
+  });
+
+  it("Steady's yes sends a different agent from the tower to the building doing the work", async () => {
+    const E = await import("../src/lib/effects");
+    const s = snapshot();
+    const a = s.agents.find((x) => x.department_id)!;
+    const yes = E.couriers(ev(73, "approval.decided", { agent_id: a.id, payload: { decision: "approved" } }), s, 0);
+    expect(yes).toHaveLength(1);
+    expect(yes[0]!.agentId).toBe("runner-73");
+    expect([yes[0]!.path[0]![0], yes[0]!.path[0]![2]]).toEqual([E.TOWER_DOOR[0], E.TOWER_DOOR[2]]);
+    expect(E.couriers(ev(74, "approval.decided", { agent_id: a.id, payload: { decision: "rejected" } }), s, 0)).toHaveLength(0);
+  });
+
+  it("nothing walks without a real event, logs never walk, and an unknown building walks nowhere", async () => {
+    const E = await import("../src/lib/effects");
+    const s = snapshot();
+    const a = s.agents.find((x) => x.department_id)!;
+    for (const t of ["agent.log", "tool.called", "agent.heartbeat", "cost.recorded"])
+      expect(E.couriers(ev(75, t, { agent_id: a.id }), s, 0)).toHaveLength(0);
+    expect(E.couriers(ev(76, "task.started", { agent_id: "nobody" }), s, 0)).toHaveLength(0);
+  });
+
+  it("caps couriers (phones fewer, reduced motion none) and one walk per agent at a time", async () => {
+    const E = await import("../src/lib/effects");
+    const s = snapshot();
+    const agents = s.agents.filter((x) => x.department_id);
+    const many = agents.flatMap((a, i) => E.couriers(ev(100 + i, "task.started", { agent_id: a.id }), s, 0));
+    const twice = E.couriers(ev(200, "task.completed", { agent_id: agents[0]!.id }), s, 0);
+    E.setWalkerCap(2);
+    const { active } = E.admit([], [...twice, ...many], 0);
+    expect(active.filter((e) => e.kind === "walker").length).toBe(Math.min(2, agents.length));
+    expect(new Set(active.map((e) => (e as { agentId: string }).agentId)).size).toBe(active.length);
+    E.setWalkerCap(0);
+    expect(E.effectsFor(ev(201, "task.started", { agent_id: agents[0]!.id }), s, 0)
+      .some((e) => e.kind === "walker")).toBe(false);
+    E.setWalkerCap(E.MAX_WALKERS);
+  });
+
+  it("the memo is the newest real approval; once approved it shows the delivery", async () => {
+    const M = await import("../src/ui/MemoPop");
+    const now = Date.parse("2026-12-10T12:00:00Z");
+    const at = (s: number) => new Date(now - s * 1000).toISOString();
+    const ask = { ...ev(300, "approval.requested", { payload: { question: "Spend $40 on clips?" } }), ts: at(5) };
+    expect(M.latest([ask], now).memo?.id).toBe(300);
+    const yes = { ...ev(301, "approval.decided", { payload: { decision: "approved" } }), ts: at(1) };
+    const r = M.latest([yes, ask], now);
+    expect(r.memo).toBeNull();
+    expect(r.done?.id).toBe(301);
+    expect(M.latest([], now)).toEqual({ memo: null, done: null }); // nothing real, nothing shown
+    expect(M.latest([{ ...ask, ts: at(600) }], now).memo).toBeNull(); // old memos don't pop
   });
 });

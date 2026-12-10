@@ -222,6 +222,19 @@ export function WalkerFigure({ w }: { w: Walker }) {
         <mesh position={[-0.16, -0.35, 0]}><boxGeometry args={[0.16, 0.7, 0.16]} />
           <meshStandardMaterial color="#141a2a" /></mesh>
       </group>
+      {w.carry === "memo" && ( /* ADR-220: the memo it carries */
+        <mesh position={[0, 1.55, 0.5]}>
+          <boxGeometry args={[0.7, 0.48, 0.05]} />
+          <meshBasicMaterial color={glow} toneMapped={false} />
+        </mesh>
+      )}
+      {w.carry === "medal" && (
+        <mesh position={[0, 1.65, 0.48]}>
+          <cylinderGeometry args={[0.3, 0.3, 0.06, 18]} />
+          <meshStandardMaterial color="#f0b040" emissive="#f0b040" emissiveIntensity={1.2}
+            metalness={1} roughness={0.25} toneMapped={false} />
+        </mesh>
+      )}
       <mesh position-y={0.02} rotation-x={-Math.PI / 2}>
         <circleGeometry args={[0.9, 20]} />
         <meshBasicMaterial color={glow} transparent opacity={0.35} toneMapped={false} />
