@@ -282,9 +282,12 @@ def tick(maker, now: datetime | None = None, client=None, finder_client=None,
                                       finder_client=finder_client)
                 audit(db, tid, None, "re.pipeline_run", "Tenant", tid, counts=rec["counts"],
                       trigger="schedule")
+                # Read today's county errors before commit: the tenant binding is
+                # transaction-local, so after commit row-level security hides the runs.
+                problems = _find_problems(db, tid, today)
                 db.commit()
                 out["ran"] += 1
-                out["problems"] += _find_problems(db, tid, today)
+                out["problems"] += problems
             except re_pipeline.Stopped:
                 db.rollback()
             except Exception as e:  # noqa: BLE001 - one tenant failing never stops the rest

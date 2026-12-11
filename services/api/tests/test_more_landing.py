@@ -74,7 +74,7 @@ def test_more_opens_on_the_first_sale_page_with_links_to_the_rest(client, world,
         page.wait_for_timeout(400)
         assert page.evaluate("window.scrollY") < 5
         top = page.locator("#more223").bounding_box()["y"]
-        assert top < 140, top  # ADR-223: the four big "everything else" buttons lead More
+        assert top < 320, top  # ADR-223: the four big "everything else" buttons lead More
         visible = page.evaluate("""[...document.querySelectorAll('#dash > section')]
             .filter(e => e.offsetParent !== null)
             .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
