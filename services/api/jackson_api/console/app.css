@@ -1057,3 +1057,11 @@ body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: bloc
 #intake206 details { margin: .5rem 0; }
 #intake206 .in-clist li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
 #intake206 .in-clist .in-c-rm { padding: 2px 10px; font-size: 12px; }
+/* ADR-207: investor waterfall */
+#flip186 .fl-wf { margin-top: 1rem; padding-top: .6rem; border-top: 1px solid rgba(143, 216, 255, .12); }
+#flip186 .fl-wf .kpi44 .v { font-size: 1.15rem; }
+#flip186 .fl-wf p, #flip186 .fl-wf li { overflow-wrap: anywhere; }
+#flip186 .fl-wf-time b { display: block; margin: .4rem 0 .2rem; color: #f3c969; }
+#flip186 .fl-note { color: #f3c969; }
+#flip186 .fl-wf-solver summary, #flip186 .fl-wfs summary { cursor: pointer; margin: .5rem 0; }
+#flip186 .fl-wf-grid td, #flip186 .fl-wf-grid th { white-space: nowrap; }

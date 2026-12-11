@@ -32,6 +32,7 @@ MONEY = ("asking_price", "offer_price", "arv", "rehab", "closing_buy", "holding_
          "extra_costs", "investor_capital", "target_profit")
 PCT = ("selling_pct", "investor_split_pct", "investor_rate_pct", "investor_points_pct",
        "investor_min_return_pct")
+TERMS = ("flat", "split", "interest")  # flat: fee + flat return (ADR-207, our structure)
 DEFAULT_TARGET_PCT = 15  # of ARV: a common flipper rule of thumb, shown as a default to change
 ESTIMATE = "Your estimate"
 PA_NOTE = ("Pennsylvania realty transfer tax is 1% state plus a local rate that varies by "
@@ -67,8 +68,8 @@ def clean(raw: dict) -> dict:
          "investor_terms": raw.get("investor_terms") or "split"}
     if len(d["address"]) < 5:
         raise Refused("address: the property's street address")
-    if d["investor_terms"] not in ("split", "interest"):
-        raise Refused("investor_terms: split or interest")
+    if d["investor_terms"] not in TERMS:
+        raise Refused("investor_terms: flat, split or interest")
     for k in MONEY:
         d[k] = _num(raw.get(k), k)
     for k in PCT:
@@ -79,6 +80,15 @@ def clean(raw: dict) -> dict:
             raise Refused(f"{k}: required (your estimate)")
     if d["arv"] <= 0:
         raise Refused("arv: more than 0")
+    from . import waterfall
+
+    wf = raw.get("wf") or {}
+    if not isinstance(wf, dict):
+        raise Refused("wf: the waterfall inputs")
+    d["wf"] = {k: wf[k] for k in waterfall.WF_KEYS if wf.get(k) not in (None, "")}
+    d["wf_settings"] = raw.get("wf_settings") or {}
+    if d["investor_terms"] == "flat":
+        waterfall.from_deal(d)  # refuses bad waterfall inputs now, not at read time
     return d
 
 
@@ -98,13 +108,23 @@ def analyze(d: dict) -> dict:
     capital = d["investor_capital"] if d["investor_capital"] is not None else (
         price + closing + rehab + holding)
     interest = d["investor_terms"] == "interest"
+    flat = d["investor_terms"] == "flat"
+    wf = None
     financing = 0.0
+    if flat:
+        from . import waterfall
+
+        wf = waterfall.compute(waterfall.from_deal(d))
+        months = wf["inputs"]["days"] / 30.4
+        holding, selling = wf["costs"]["holding"], wf["costs"]["selling"]
+        capital = wf["funds_required"]
+        financing = wf["return"]["usd"]
     if interest:
         financing = (capital * (d["investor_rate_pct"] or 0) / 100 * months / 12
                      + capital * (d["investor_points_pct"] or 0) / 100)
     total = price + closing + rehab + holding + selling + extra + financing
     profit = arv - total
-    if interest:
+    if interest or flat:
         inv_profit, team_profit = financing, profit
     else:
         inv_profit = profit * (d["investor_split_pct"] or 0) / 100
@@ -119,7 +139,10 @@ def analyze(d: dict) -> dict:
         ("closing_buy", "buying closing costs"), ("holding_monthly", "monthly holding costs"),
         ("months", "timeline (months)"), ("selling_pct", "selling costs %"))
         if not d[k]]
-    if not interest and d["investor_split_pct"] is None:
+    if flat:
+        missing = [m for m in missing if m not in ("monthly holding costs",
+                                                   "timeline (months)", "selling costs %")]
+    if d["investor_terms"] == "split" and d["investor_split_pct"] is None:
         missing.append("the investor's profit split %")
     if interest and d["investor_rate_pct"] is None:
         missing.append("the investor's interest rate %")
@@ -145,6 +168,11 @@ def analyze(d: dict) -> dict:
     if mn is not None and inv_pct is not None and inv_pct < mn:
         flags.append(f"The investor's projected return ({inv_pct:.1f}%) is under her "
                      f"{mn:g}% minimum.")
+    if wf:
+        flags += [f"Waterfall: {x}" for x in wf["warnings"]]
+        if wf["thin"]:
+            flags.append(f"Thin flip: team profit after costs ${wf['team_profit']:,} is under "
+                         f"the ${wf['solver']['min_team_profit']:,} minimum.")
     if missing:
         flags.append("Missing: " + ", ".join(missing) + ". Counted as $0, which makes the "
                      "deal look better than it is.")
@@ -164,14 +192,16 @@ def analyze(d: dict) -> dict:
         "margin_pct": round(profit / arv * 100, 1),
         "cash_in": _r(capital),
         "roi_pct": round(profit / capital * 100, 1) if capital else None,
+        "waterfall": wf,
         "investor": {"terms": d["investor_terms"], "capital": _r(capital),
                      "profit": _r(inv_profit),
                      "return_pct": round(inv_pct, 1) if inv_pct is not None else None,
-                     "annualized_pct": round(inv_pct * 12 / months, 1)
+                     "annualized_pct": (wf["return"]["annualized_simple_pct"] if wf else
+                                        round(inv_pct * 12 / months, 1))
                      if inv_pct is not None and months else None,
                      "loss_note": "How a loss is shared depends on your written agreement."
-                     if not interest else ""},
-        "team_profit": _r(team_profit), "months": months,
+                     if d["investor_terms"] == "split" else ""},
+        "team_profit": _r(team_profit), "months": round(months, 1),
         "flags": flags, "missing": missing, "verdict": verdict,
         "inputs_are": ESTIMATE, "pa_note": PA_NOTE, "not_advice": NOT_ADVICE,
     }
@@ -215,8 +245,14 @@ def _write(db, tenant_id, user_id, deal_id: str, value: dict, old=None) -> dict:
     return _out(r)
 
 
+def _with_settings(db, tenant_id, raw: dict) -> dict:
+    from . import waterfall
+
+    return {**raw, "wf_settings": waterfall.settings(db, tenant_id)}
+
+
 def save(db, tenant_id, user_id, raw: dict) -> dict:
-    inputs = clean(raw)
+    inputs = clean(_with_settings(db, tenant_id, raw))
     return _write(db, tenant_id, user_id, uuid.uuid4().hex[:12],
                   {"inputs": inputs, "stage": "found", "history": []})
 
@@ -226,7 +262,8 @@ def update(db, tenant_id, user_id, deal_id: str, raw: dict) -> dict:
     if not rows:
         raise KeyError(deal_id)
     cur = json.loads(rows[-1].content)
-    return _write(db, tenant_id, user_id, deal_id, {**cur, "inputs": clean(raw)}, rows[-1])
+    return _write(db, tenant_id, user_id, deal_id,
+                  {**cur, "inputs": clean(_with_settings(db, tenant_id, raw))}, rows[-1])
 
 
 def remove(db, tenant_id, deal_id: str) -> None:
@@ -285,8 +322,88 @@ def _repayment(d: dict, a: dict) -> str:
             f"deadline.]_")
 
 
+def _m(x) -> str:
+    return f"${int(round(x)):,}"
+
+
+def flat_memo_md(deal: dict) -> str:
+    """ADR-207: the memo for our structure: she funds purchase + rehab + the finder fee,
+    gets her money back plus a flat return at the sale. Every number is projected."""
+    d, a = deal["inputs"], deal["analysis"]
+    w = a["waterfall"]
+    i, f, r, c, t = w["inputs"], w["fee"], w["return"], w["costs"], w["timeline"]
+    lines = [
+        f"# Deal memo: {d['address']}", "",
+        "_DRAFT for Steady to review and send himself. Jackson does not send it. All numbers "
+        "are PROJECTED._", "",
+        f"**The ask:** your yes or no on this deal. You fund **{_m(w['funds_required'])}** "
+        f"(purchase, rehab and the finder fee). At the sale you get your "
+        f"{_m(w['funds_required'])} back plus a flat **{r['pct']:g}%** "
+        f"({_m(r['usd'])}): **{_m(w['investor_payout'])} projected**, in about "
+        f"{i['days']:g} days.", "",
+        "## Your money (projected)", "", "| | |", "|---|---|",
+        f"| Purchase price | {_m(i['purchase'])} |",
+        f"| Rehab budget | {_m(i['rehab'])} |"]
+    if d.get("closing_buy"):
+        lines.append(f"| Buying closing costs | {_m(d['closing_buy'])} |")
+    if c["paid_by"] == "investor":
+        lines.append(f"| Holding costs, funded up front | {_m(c['holding'])} |")
+    lines += [
+        f"| Finder/wholesale fee to Jackson's team (paid at closing, off the top) | "
+        f"{_m(f['amount'])} ({f['pct_of_funded']}% of your money in"
+        + (f"; {f['pct_of_spread']}% of the projected spread" if f["pct_of_spread"] is not None
+           else "") + ") |",
+        f"| **You fund** | **{_m(w['funds_required'])}** |",
+        f"| Net that buys and rehabs the house | {_m(w['net_deployed'])} |",
+        f"| Your flat return | {r['pct']:g}% = {_m(r['usd'])} |",
+        f"| Same return as a yearly rate (simple, {i['days']:g} days) | "
+        f"{r['annualized_simple_pct']}% |",
+        f"| **Projected payout to you at the sale** | **{_m(w['investor_payout'])}** |", "",
+        "## The sale and every cost (projected)", "", "| | |", "|---|---|",
+        f"| Projected sale price (ARV, our estimate) | {_m(i['sale_price'])} |",
+        f"| Selling costs: agent {i['commission_pct']:g}% + seller transfer tax "
+        f"{i['transfer_tax_pct']:g}% + closing {_m(i['closing_sell'])} | {_m(c['selling'])} |",
+        f"| Holding: taxes, insurance, utilities for {i['days']:g} days | "
+        f"{_m(c['holding'])} |",
+        f"| Who pays selling and holding costs | {c['paid_by_words']} |",
+        f"| Your payout | {_m(w['investor_payout'])} |",
+        f"| Team, before selling/holding costs (incl. the fee) | {_m(w['team_gross'])} |",
+        f"| Team, after costs | {_m(w['team_profit'])} |",
+        f"| Sale price where you are paid in full | {_m(w['breakeven']['her_payback'])} |",
+        "", "## If the sale comes in lower (projected)", "",
+        "| Sale drops | Sale price | To you | Paid in full? | Guarantee covers | Team |",
+        "|---|---|---|---|---|---|"]
+    for x in w["downside"]:
+        lines.append(f"| -{x['drop_pct']}% | {_m(x['sale_price'])} | {_m(x['to_her'])} | "
+                     f"{'yes' if x['her_paid_in_full'] else 'no'} | "
+                     f"{_m(x['guarantee_owed'])} | {_m(x['team'])} |")
+    lines += ["", f"_{w['guarantee']}_", "",
+              f"If rehab runs {w['overrun']['pct']:g}% over ({_m(w['overrun']['extra'])}), "
+              f"{w['overrun']['who_pays']} covers it; your payout does not change.", "",
+              "## Timeline (target 45-60 days)", ""]
+    for st in t["stages"]:
+        lines.append(f"- {st['stage']}: {st['days'][0]}-{st['days'][1]} days")
+    lines += [f"- Planned total: {i['days']:g} days (typical range {t['total'][0]}-"
+              f"{t['total'][1]})", f"- {t['fit']}", f"- {t['warning']}", "",
+              "| Days | Holding | Your flat return as a yearly rate |", "|---|---|---|"]
+    for x in w["sensitivity"]:
+        lines.append(f"| {x['days']} | {_m(x['holding'])} | {x['annualized_pct']}% |")
+    lines += ["", "## Rehab scope", "",
+              d.get("rehab_scope") or "_[Scope from Akeem / contractor]_", "",
+              "## Risks", ""]
+    lines += [f"- {x}" for x in STANDARD_RISKS]
+    lines += ["", "## The fee", "", f"_{f['note']}_", "",
+              "## Personal guarantee", "", f"**{GUARANTEE_PLACEHOLDER}**", "",
+              f"_{GUARANTEE_NOTE}_", "", "## Your decision", "",
+              "- [ ] Yes, go ahead (I agree to the fee above in writing)", "- [ ] No, pass", "",
+              f"_{w['projected']} {MEMO_DISCLAIMER}_", ""]
+    return "\n".join(lines)
+
+
 def memo_md(deal: dict) -> str:
     d, a = deal["inputs"], deal["analysis"]
+    if a.get("waterfall"):
+        return flat_memo_md(deal)
     inv = a["investor"]
     c = a["costs"]
     terms = (f"{d['investor_split_pct'] or 0:g}% of the profit" if d["investor_terms"] ==
@@ -435,7 +552,9 @@ def _card(d: dict) -> dict:
            "decision": d.get("decision"), "committed": d.get("committed"),
            "deployed": d.get("deployed"), "returned": d.get("returned"),
            "actuals": act, "verdict": a["verdict"], "est_profit": a["profit"],
-           "est_investor_return_pct": a["investor"]["return_pct"]}
+           "est_investor_return_pct": a["investor"]["return_pct"],
+           "funds_required": (a.get("waterfall") or {}).get("funds_required"),
+           "fee": ((a.get("waterfall") or {}).get("fee") or {}).get("amount")}
     if act.get("sale_price") and act.get("contract_price"):
         out["sale_minus_buy_and_rehab"] = _r(act["sale_price"] - act["contract_price"]
                                              - (act.get("rehab_spent") or 0))
@@ -469,7 +588,8 @@ def board(db, tenant_id) -> dict:
                      f"${_r(total):,}; ${_r(total - in_use):,} available; "
                      f"${_r(returned):,} returned to her." +
                      (" Over-committed: more than she made available." if over else "")),
-            "rule": "Only what you enter. Committed: the amount she said yes to on a deal. "
+            "rule": "Only what you enter. Committed: the amount she said yes to on a deal, "
+                    "including the finder fee (purchase + rehab + fee). "
                     "Deployed: what actually went into the deal. Returned: what has been "
                     "paid back to her. Sold and passed deals stop counting against "
                     "available."}

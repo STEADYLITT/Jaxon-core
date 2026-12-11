@@ -32,7 +32,7 @@ from datetime import UTC, date, datetime
 
 from sqlalchemy import select
 
-from . import flip, flip_research, re_guides, re_hub
+from . import flip, flip_research, re_guides, re_hub, waterfall
 from .models import MemoryRecord, PropertyFile
 
 PROP_KEY = "re:prop:"
@@ -308,7 +308,9 @@ def analysis(db, tenant_id, p: dict, today: date | None = None) -> dict:
                 "address": p["address"], "asking_price": facts["asking_price"],
                 "arv": arv_used["base"], "rehab": rehab_used["base"],
                 "months": months["base"], "selling_pct": pa["selling_pct"],
-                "holding_monthly": pa["holding_monthly"], "closing_buy": pa["closing_buy"]}))
+                "holding_monthly": pa["holding_monthly"], "closing_buy": pa["closing_buy"],
+                "investor_terms": "flat", "wf_settings": waterfall.settings(db, tenant_id),
+                "wf": {"scope": scope, "days": waterfall.DEFAULT_DAYS}}))
         except flip.Refused as e:
             deal = {"error": str(e)}
     need = []
@@ -751,6 +753,22 @@ def report_md(v: dict) -> str:
         lines.append(f"- At the asking price: projected profit {_m(d['profit'])}, verdict "
                      f"'{d['verdict']}'")
         lines += [f"  - {x}" for x in d["flags"]]
+        w = d.get("waterfall")
+        if w:
+            i, f, r = w["inputs"], w["fee"], w["return"]
+            cb = w["funds_required"] - i["purchase"] - i["rehab"] - f["amount"]
+            lines += ["", "## Deal structure (PROJECTED, our structure: fee + flat return)",
+                      f"- Investor funds {_m(w['funds_required'])}: purchase "
+                      f"{_m(i['purchase'])} + rehab {_m(i['rehab'])} + fee "
+                      f"{_m(f['amount'])} ({f['is']}; {f['pct_of_funded']}% of funded)"
+                      + (f" + buying closing {_m(cb)}" if cb > 0 else ""),
+                      f"- Her flat return {r['pct']:g}% ({r['is']}) = {_m(r['usd'])}; "
+                      f"{r['annualized_simple_pct']}% a year simple over {i['days']:g} days",
+                      f"- Her payout {_m(w['investor_payout'])}; team after costs "
+                      f"{_m(w['team_profit'])}; she is paid in full down to a "
+                      f"{_m(w['breakeven']['her_payback'])} sale",
+                      f"- 60-day fit: {w['timeline']['fit']}",
+                      f"- {f['note']}"]
     ps = a["photo_scope"]
     if ps:
         lines += ["", f"## Rehab scope from photos ({ps['label']})", "", ps["summary"]]
@@ -786,7 +804,8 @@ def to_deal(db, tenant_id, user_id, prop_id: str, raw: dict | None = None) -> di
             "arv": a["arv"]["base"], "rehab": a["rehab"]["base"],
             "months": a["months"]["base"], "selling_pct": a["pa"]["selling_pct"],
             "holding_monthly": a["pa"]["holding_monthly"],
-            "closing_buy": a["pa"]["closing_buy"],
+            "closing_buy": a["pa"]["closing_buy"], "investor_terms": "flat",
+            "wf": {"scope": p.get("scope") or "mid", "days": waterfall.DEFAULT_DAYS},
             "source": SOURCES[p["source"]], **{k: v for k, v in raw.items() if v not in
                                                (None, "")}}
     if p.get("deal_id"):
