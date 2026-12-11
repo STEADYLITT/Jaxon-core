@@ -15,6 +15,7 @@
 <script src="/console/flip.js" defer></script>
 <script src="/console/re.js" defer></script>
 <script src="/console/intake.js" defer></script>
+<script src="/console/launch.js" defer></script>
 </head>
 <body data-mode="2d">
 <div class="grid-bg" aria-hidden="true"></div>
@@ -23,7 +24,7 @@
     <span>JACKSON<span class="dim">&nbsp;OS</span></span></div>
   <p id="greeting" class="greeting" aria-live="polite"></p>
   <div class="top-actions">
-    <a class="btn" id="to-city" href="/city">Open the City</a>
+    <a class="btn city-only" id="to-city" href="/city">Open the City</a>
     <div id="userbtn"></div>
     <button id="resume" class="btn" hidden>Resume work</button>
     <button id="stop" class="btn btn-stop" hidden>
@@ -144,7 +145,7 @@
         <button id="jk-q-sim" class="btn" type="button">Simulate top idea</button>
         <button id="jk-q-plan" class="btn" type="button">Plan top idea</button>
         <button id="jk-q-brief" class="btn" type="button">Preview morning email</button>
-        <a class="btn" href="/city">Open the City</a>
+        <a class="btn city-only" href="/city">Open the City</a>
         <a class="btn" href="#runs-h">Tasks</a><a class="btn" href="#m-h">Analytics</a>
       </nav>
       <pre id="jk-brief" class="jk-brief" hidden></pre>

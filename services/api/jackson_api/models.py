@@ -774,7 +774,8 @@ class SiteVersion(Base):
     created_at: Mapped[datetime] = _created()
 
 
-LEAD_SOURCES = ("inbound", "referral", "existing_customer", "event", "public_business_listing")
+LEAD_SOURCES = ("inbound", "referral", "existing_customer", "event", "public_business_listing",
+                "public_record")
 LAWFUL_BASES = ("consent", "legitimate_interest", "existing_relationship")
 LEAD_STAGES = ("new", "contacted", "replied", "meeting", "proposal", "won", "lost")
 OUTREACH_CHANNELS = ("email", "sms", "call")

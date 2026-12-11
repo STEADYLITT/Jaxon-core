@@ -88,10 +88,15 @@ def cost(db, tenant_id, spec, avg=None) -> dict:
 
 
 def risk(spec) -> dict:
+    from .re_agents import MEDIUM as RE_MEDIUM
+
     tools = list(spec.allowed_tools or [])
     reads = [TOOL_WORDS.get(t, f"uses {t}") for t in tools]
     if spec.name in MEDIUM:
         return {"level": "medium", "why": MEDIUM[spec.name] + "."}
+    if spec.name in RE_MEDIUM:  # ADR-205
+        return {"level": "medium", "why": RE_MEDIUM[spec.name][0].upper()
+                + RE_MEDIUM[spec.name][1:] + "."}
     why = "Drafts only: nothing is posted, sent or paid without your yes."
     if reads:
         why += " It " + " and ".join(reads) + "."
@@ -150,11 +155,14 @@ def state(db, spec, blocks: list[str]) -> str:
 
 def card(db, tenant_id, spec, granted=None, active=None, avg=None) -> dict:
     from .agency_agents import AGENCY_AGENTS
+    from .re_agents import NAMES as RE_NAMES
+    from .re_agents import SOURCE as RE_SOURCE
 
     blocks = blockers(db, tenant_id, spec, granted, active)
     st = state(db, spec, blocks)
     tools = list(spec.allowed_tools or [])
     source = "The Agency (MIT)" if spec.name in {a[0] for a in AGENCY_AGENTS} else (
+        RE_SOURCE if spec.name in RE_NAMES else
         "Jackson" if spec.created_by in ("agent", "factory") else spec.created_by)
     return {"what": spec.objective, "makes": "drafts only, for your review",
             "reads": [TOOL_WORDS.get(t, t) for t in tools] or ["only what you give it"],

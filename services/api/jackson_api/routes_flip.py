@@ -5,7 +5,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, Response
 
-from . import flip, waterfall
+from . import deal_money, flip, waterfall, wholesaler
 from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
 
@@ -65,6 +65,33 @@ def waterfall_settings_put(tenant_id: uuid.UUID, body: dict, writer: TenantWrite
     audit(db, tenant_id, writer.user_id, "flip.waterfall_settings", "Tenant", tenant_id)
     db.commit()
     return out
+
+
+# --- ADR-211: the wholesaler's side: the buy box and each deal's two price views ---
+
+@router.get(P + "/buybox")
+def buybox(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return wholesaler.buybox(db, tenant_id)
+
+
+@router.put(P + "/buybox")
+def buybox_put(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        out = wholesaler.save_buybox(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise _refused(e) from None
+    audit(db, tenant_id, writer.user_id, "flip.buybox", "Tenant", tenant_id)
+    db.commit()
+    return out
+
+
+@router.get(P + "/deals/{deal_id}/wholesale")
+def deal_wholesale(tenant_id: uuid.UUID, deal_id: str, member: TenantMember,
+                   db: DB) -> dict:
+    try:
+        return wholesaler.deal_view(db, tenant_id, deal_id)
+    except KeyError:
+        raise HTTPException(404, "no such deal") from None
 
 
 @router.post(P + "/deals", status_code=201)
@@ -131,11 +158,29 @@ def memo(tenant_id: uuid.UUID, deal_id: str, member: TenantMember, db: DB) -> Re
     """ADR-187: the one-page investor memo, a draft Steady sends himself."""
     try:
         d = flip.get(db, tenant_id, deal_id)
+        body = flip.memo_md(d, deal_money.memo_money(db, tenant_id, d))
     except KeyError:
         raise HTTPException(404, "no such deal") from None
-    return Response(flip.memo_md(d), media_type="text/markdown; charset=utf-8",
+    except flip.Refused as e:  # ADR-213: a BLOCKED deal has no investor memo
+        raise HTTPException(409, {"code": "blocked", "message": str(e)}) from None
+    return Response(body, media_type="text/markdown; charset=utf-8",
                     headers={"Content-Disposition":
                              f'attachment; filename="deal-memo-{deal_id}-DRAFT.md"'})
+
+
+@router.get(P + "/deals/{deal_id}/team-memo.md")
+def team_memo(tenant_id: uuid.UUID, deal_id: str, writer: TenantWriter, db: DB) -> Response:
+    """ADR-213: the team's memo (owner/admin only): ARV, comps, margin, the gate."""
+    try:
+        d = flip.get(db, tenant_id, deal_id)
+    except KeyError:
+        raise HTTPException(404, "no such deal") from None
+    if not d["analysis"].get("waterfall"):
+        raise HTTPException(422, {"code": "bad_input",
+                                  "message": "only deals on fixed-return funding"})
+    return Response(flip.team_memo_md(d), media_type="text/markdown; charset=utf-8",
+                    headers={"Content-Disposition":
+                             f'attachment; filename="team-memo-{deal_id}-INTERNAL.md"'})
 
 
 @router.post(P + "/deals/{deal_id}/memo")
@@ -144,7 +189,10 @@ def memo_preview(tenant_id: uuid.UUID, deal_id: str, writer: TenantWriter, db: D
         d = flip.get(db, tenant_id, deal_id)
     except KeyError:
         raise HTTPException(404, "no such deal") from None
-    c, made = flip.memo_draft(db, tenant_id, d)
+    try:
+        c, made = flip.memo_draft(db, tenant_id, d)
+    except flip.Refused as e:
+        raise HTTPException(409, {"code": "blocked", "message": str(e)}) from None
     cid = str(c.id)
     audit(db, tenant_id, writer.user_id, "flip.memo_prepared", "Tenant", tenant_id,
           deal=deal_id, made=made)
@@ -206,7 +254,8 @@ def _mk(db, tenant_id, writer, what, fn) -> dict:
 def marketing_budget(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
     """The separate marketing budget line, as Steady enters it."""
     return _mk(db, tenant_id, writer, "budget",
-               lambda: flip.set_marketing(db, tenant_id, writer.user_id, body.get("budget")))
+               lambda: flip.set_marketing(db, tenant_id, writer.user_id, body.get("budget"),
+                                          body.get("fee_pct")))
 
 
 @router.post(P + "/marketing/spend")
@@ -327,3 +376,88 @@ def funnel_plan(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) 
     out = {"plan": p, "verdicts": ff.verdicts(p, flip.marketing(db, tenant_id)["spend"])}
     db.commit()
     return out
+
+
+# --- ADR-208: the money on each deal: split, ledger, tax set-aside, refi-hold, agreement ---
+
+def _money(fn):
+    try:
+        return fn()
+    except KeyError:
+        raise HTTPException(404, "no such deal or entry") from None
+    except flip.Refused as e:
+        raise _refused(e) from None
+
+
+@router.get(P + "/deals/{deal_id}/money")
+def money(tenant_id: uuid.UUID, deal_id: str, member: TenantMember, db: DB) -> dict:
+    return _money(lambda: deal_money.view(db, tenant_id, deal_id))
+
+
+@router.put(P + "/deals/{deal_id}/money")
+def money_put(tenant_id: uuid.UUID, deal_id: str, body: dict, writer: TenantWriter,
+              db: DB) -> dict:
+    _money(lambda: deal_money.save_settings(db, tenant_id, writer.user_id, deal_id, body))
+    audit(db, tenant_id, writer.user_id, "flip.money_settings", "Tenant", tenant_id,
+          deal=deal_id)
+    out = _money(lambda: deal_money.view(db, tenant_id, deal_id))
+    db.commit()
+    return out
+
+
+@router.post(P + "/deals/{deal_id}/ledger", status_code=201)
+def ledger_add(tenant_id: uuid.UUID, deal_id: str, body: dict, writer: TenantWriter,
+               db: DB) -> dict:
+    out = _money(lambda: deal_money.add_entry(db, tenant_id, writer.user_id, deal_id, body))
+    audit(db, tenant_id, writer.user_id, "flip.ledger_entry", "Tenant", tenant_id,
+          deal=deal_id)
+    db.commit()
+    return out
+
+
+@router.post(P + "/deals/{deal_id}/ledger/{entry_id}/confirm")
+def ledger_confirm(tenant_id: uuid.UUID, deal_id: str, entry_id: str, writer: TenantWriter,
+                   db: DB) -> dict:
+    """ADR-213: an owner or admin confirms an escrow event against the escrow statement."""
+    out = _money(lambda: deal_money.confirm_entry(db, tenant_id, writer.user_id, deal_id,
+                                                  entry_id))
+    audit(db, tenant_id, writer.user_id, "flip.escrow_confirmed", "Tenant", tenant_id,
+          deal=deal_id, entry=entry_id)
+    db.commit()
+    return out
+
+
+@router.post(P + "/deals/{deal_id}/capital-calls", status_code=201)
+def capital_call(tenant_id: uuid.UUID, deal_id: str, body: dict, writer: TenantWriter,
+                 db: DB) -> dict:
+    """ADR-213: ask her for additional funds (amount, reason). She approves in the portal."""
+    d = _money(lambda: deal_money.request_call(db, tenant_id, writer.user_id, deal_id, body))
+    audit(db, tenant_id, writer.user_id, "flip.capital_call", "Tenant", tenant_id,
+          deal=deal_id, amount=d["capital_calls"][-1]["amount"])
+    db.commit()
+    return {"capital_calls": d["capital_calls"]}
+
+
+@router.delete(P + "/deals/{deal_id}/ledger/{entry_id}")
+def ledger_drop(tenant_id: uuid.UUID, deal_id: str, entry_id: str, writer: TenantWriter,
+                db: DB) -> dict:
+    out = _money(lambda: deal_money.drop_entry(db, tenant_id, writer.user_id, deal_id,
+                                                entry_id))
+    audit(db, tenant_id, writer.user_id, "flip.ledger_removed", "Tenant", tenant_id,
+          deal=deal_id)
+    db.commit()
+    return out
+
+
+@router.get(P + "/deals/{deal_id}/ledger.csv")
+def ledger_csv(tenant_id: uuid.UUID, deal_id: str, member: TenantMember, db: DB):
+    body = _money(lambda: deal_money.ledger_csv(db, tenant_id, deal_id))
+    return Response(body, media_type="text/csv; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="deal-ledger-{deal_id}.csv"'})
+
+
+@router.get(P + "/deals/{deal_id}/agreement.md")
+def agreement(tenant_id: uuid.UUID, deal_id: str, member: TenantMember, db: DB):
+    body = _money(lambda: deal_money.agreement_md(db, tenant_id, deal_id))
+    return Response(body, media_type="text/markdown; charset=utf-8", headers={
+        "Content-Disposition": f'attachment; filename="investor-agreement-{deal_id}-DRAFT.md"'})

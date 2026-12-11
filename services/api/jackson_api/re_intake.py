@@ -47,7 +47,11 @@ STAGES = [  # Steady's wholesaler pipeline
 ]
 STAGE_KEYS = [k for k, _ in STAGES]
 SOURCES = {"jackson": "Found by Jackson", "manual": "Entered by hand (found without Jackson)",
-           "lead_hub": "From a Lead Hub list"}
+           "lead_hub": "From a Lead Hub list", "akeem": "Brought by Akeem",
+           "other": "Other source"}
+# ADR-213: the deal's source field; every source gets the same fee, run and portal push
+DEAL_SOURCE = {"jackson": "jackson", "lead_hub": "jackson", "manual": "manual",
+               "akeem": "akeem", "other": "other"}
 FACTS = {  # key: (label, low, high)
     "sqft": ("Living area (sqft)", 100, 20_000), "beds": ("Bedrooms", 0, 20),
     "baths": ("Bathrooms", 0, 20), "year_built": ("Year built", 1700, 2030),
@@ -755,17 +759,21 @@ def report_md(v: dict) -> str:
         lines += [f"  - {x}" for x in d["flags"]]
         w = d.get("waterfall")
         if w:
-            i, f, r = w["inputs"], w["fee"], w["return"]
-            cb = w["funds_required"] - i["purchase"] - i["rehab"] - f["amount"]
-            lines += ["", "## Deal structure (PROJECTED, our structure: fee + flat return)",
-                      f"- Investor funds {_m(w['funds_required'])}: purchase "
-                      f"{_m(i['purchase'])} + rehab {_m(i['rehab'])} + fee "
-                      f"{_m(f['amount'])} ({f['is']}; {f['pct_of_funded']}% of funded)"
-                      + (f" + buying closing {_m(cb)}" if cb > 0 else ""),
-                      f"- Her flat return {r['pct']:g}% ({r['is']}) = {_m(r['usd'])}; "
+            i, f, r, g = w["inputs"], w["fee"], w["return"], w["gate"]
+            lines += ["", "## Deal structure (PROJECTED, fixed-return funding)",
+                      f"- **{g['words']}**",
+                      f"- Worst case used: sale {_m(g['worst_sale_price'])} (ARV less "
+                      f"{g['inputs_used']['haircut_pct']:g}%), rehab "
+                      f"{g['inputs_used']['overrun_pct']:g}% over, "
+                      f"{g['inputs_used']['days']:g} days of holding",
+                      f"- {g['max_fee_words']}",
+                      f"- She funds {_m(w['funds_required'])}: {_m(w['price_line'])} "
+                      f"(purchase, rehab, buffer) + {_m(f['amount'])} {f['name']}",
+                      f"- Her fixed return {r['pct']:g}% ({r['is']}) = {_m(r['usd'])}: "
+                      f"{_m(w['investor_payout'])} at the sale closing whatever the price; "
                       f"{r['annualized_simple_pct']}% a year simple over {i['days']:g} days",
-                      f"- Her payout {_m(w['investor_payout'])}; team after costs "
-                      f"{_m(w['team_profit'])}; she is paid in full down to a "
+                      f"- Team margin {_m(w['team_margin'])}; team after costs "
+                      f"{_m(w['team_profit'])}; her payout is covered down to a "
                       f"{_m(w['breakeven']['her_payback'])} sale",
                       f"- 60-day fit: {w['timeline']['fit']}",
                       f"- {f['note']}"]
@@ -790,6 +798,19 @@ def report_md(v: dict) -> str:
 
 # --- to the Deal Desk, and manual entry ---
 
+def gate_of(deal: dict) -> dict:
+    """ADR-213: the protected return gate for the audit log: the status and the exact
+    inputs it used."""
+    w = deal["analysis"].get("waterfall")
+    if not w:
+        return {}
+    g = w["gate"]
+    return {"gate": {"status": g["status"], "words": g["words"],
+                     "max_fee_words": g["max_fee_words"], "worst_net": g["worst_net"],
+                     "payout": g["payout"]},
+            "gate_status": g["status"], "gate_inputs": g["inputs_used"]}
+
+
 def to_deal(db, tenant_id, user_id, prop_id: str, raw: dict | None = None) -> dict:
     """Send the record's numbers to the Flip Deal Desk (the investor memo lives there).
     Uses the middle ARV and rehab unless Steady typed his own."""
@@ -806,8 +827,8 @@ def to_deal(db, tenant_id, user_id, prop_id: str, raw: dict | None = None) -> di
             "holding_monthly": a["pa"]["holding_monthly"],
             "closing_buy": a["pa"]["closing_buy"], "investor_terms": "flat",
             "wf": {"scope": p.get("scope") or "mid", "days": waterfall.DEFAULT_DAYS},
-            "source": SOURCES[p["source"]], **{k: v for k, v in raw.items() if v not in
-                                               (None, "")}}
+            "source": SOURCES[p["source"]], "deal_source": DEAL_SOURCE[p["source"]],
+            **{k: v for k, v in raw.items() if v not in (None, "")}}
     if p.get("deal_id"):
         deal = flip.update(db, tenant_id, user_id, p["deal_id"], form)
     else:
@@ -823,11 +844,14 @@ def manual(db, tenant_id, user_id, raw: dict) -> dict:
     flip.clean(raw)  # address, asking price, ARV and rehab are required here
     facts = {k: raw.get(k) for k in ("asking_price", "arv", "rehab", "sqft", "beds",
                                       "baths", "annual_tax") if raw.get(k) not in (None, "")}
-    rec = intake(db, tenant_id, user_id, {"address": raw["address"], "source": "manual",
+    src = raw.get("deal_source") or "manual"
+    if src not in ("manual", "akeem", "other"):
+        raise flip.Refused("deal_source: manual, akeem or other")
+    rec = intake(db, tenant_id, user_id, {"address": raw["address"], "source": src,
                                           "county": raw.get("county"),
                                           "scope": raw.get("scope"), "note": raw.get("notes"),
                                           "seller_id": raw.get("seller_id"), **facts})[0]
-    if rec["source"] != "manual" and rec.get("deal_id"):
+    if rec["source"] != src and rec.get("deal_id"):
         raise flip.Refused("that address is already on file; open it instead")
     deal = to_deal(db, tenant_id, user_id, rec["id"], {
         k: raw.get(k) for k in ("offer_price", "investor_terms", "investor_split_pct",

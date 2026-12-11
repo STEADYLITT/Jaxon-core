@@ -103,7 +103,8 @@ class BatchDataProvider(Provider):
             "(BATCHDATA_CENTS_PER_RECORD); check pricing on batchdata.com before saying yes")
 
     def status(self) -> str:
-        return "MOCK: no key" if not RE.configured() else "key set: each run needs your yes"
+        return ("MOCK: no key" if not RE.configured() else
+                "key set: runs only inside your cap (Paid data, ADR-198) and after your yes")
 
     def trace(self, lead: dict) -> dict:
         if not RE.configured():
@@ -111,8 +112,9 @@ class BatchDataProvider(Provider):
                     "note": "MOCK: BatchData isn't connected, so nothing was looked up and "
                             "no one is shown. Use the free checklist below."}
         return {"provider": self.key, "mock": False, "people": [], "needs_yes": True,
-                "note": "BatchData is connected, but a paid lookup only runs from Approvals "
-                        "after your yes, with the cost shown first. Nothing was looked up."}
+                "note": "BatchData is connected. A paid lookup runs only from Paid data, "
+                        "inside your per-run and daily cap, and after your yes in Approvals "
+                        "with the cost shown first. Nothing was looked up."}
 
 
 PROVIDERS: dict[str, Provider] = {p.key: p for p in (Manual(), BatchDataProvider())}
@@ -227,6 +229,18 @@ def _clean_contact(raw: dict) -> dict:
         raise flip.Refused("phone: 10 digits")
     if c["email"] and "@" not in c["email"]:
         raise flip.Refused("email: that isn't an email address")
+    c["kind"] = raw.get("kind") if raw.get("kind") in ("consumer", "business") else "consumer"
+    tz = s("tz", 40)
+    if tz:
+        from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+        try:
+            ZoneInfo(tz)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise flip.Refused("time zone: like America/New_York") from None
+    c["tz"] = tz
+    c["consent_how"] = s("consent_how", 200)
+    when = str(raw.get("consent_at") or "")
+    c["consent_at"] = re_hub.parse_date(when) if when else None
     c["dnc"] = raw.get("dnc") if raw.get("dnc") in DNC else "unknown"
     c["consent"] = raw.get("consent") if raw.get("consent") in CONSENT else "none"
     when = str(raw.get("dnc_checked") or "")

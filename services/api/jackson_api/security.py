@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 
 from starlette.responses import JSONResponse
 
-PUBLIC_PREFIXES = ("/u/",)  # unauthenticated pages that need rate limiting
+PUBLIC_PREFIXES = ("/u/", "/portal/")  # unauthenticated pages that need rate limiting
 MAX_BODY_BYTES = int(os.environ.get("MAX_REQUEST_BYTES", str(5 * 2**20)))
 
 

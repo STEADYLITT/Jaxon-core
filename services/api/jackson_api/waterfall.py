@@ -1,10 +1,17 @@
-"""ADR-207: the investor waterfall for Jackson's deal structure.
+"""ADR-207/213: fixed-return funding for Jackson's deal structure.
 
-The investor's LLC funds purchase + rehab + Jackson's finder/wholesale fee. The fee comes
-off the top at closing; the rest buys and rehabs the house. At the sale, after selling and
-holding costs, she gets her money back plus a flat return % (per deal, editable); the team
-keeps the rest, plus the fee it already took. Steady and Akeem personally guarantee her
-payback, so the downside table shows what they would owe her out of pocket.
+ADR-213 (supersedes the waterfall framing): the investor funds F into escrow
+(price + rehab + buffer + the Jackson sourcing service fee). At PURCHASE closing the fee is
+released to the service company and the rest buys and rehabs the house; the team
+rehabs and sells it. She is paid F x (1 + r) at the SALE closing whatever the sale price: the
+team keeps everything above that and bears any shortfall. A deal can only be presented,
+approved or pushed to the portal when the PROTECTED RETURN GATE passes: her payout plus a
+cushion is covered even in the worst case. Only the team's profit is at risk.
+
+The fee (ADR-212) is the Jackson sourcing service fee: what Steady's service company charges
+her for using Jackson to find and analyze a deal she buys herself. No contract is assigned
+or sold to her. It is its own line, never blended into the price: price line + fee line =
+what she funds.
 
 Every number here is a projection from Steady's own estimates. Defaults are labelled
 "Steady to set, estimate": nothing is a promise, and no number is invented.
@@ -22,14 +29,37 @@ from .models import MemoryRecord
 EST = "Steady to set, estimate"
 PROJECTED = ("Projected from our own estimates, not a promise of any return. Costs, timing "
              "and the sale price can come in differently.")
-FEE_NOTE = ("[LAWYER-VERIFY] The finder/wholesale fee is a plain line item the investor "
-            "agrees to in writing. Pennsylvania licensing (the Real Estate Licensing and "
-            "Registration Act, including Act 52 of 2018 on wholesaling) may apply, and Akeem "
-            "is a licensee: have a PA real estate lawyer confirm how the fee is paid and "
-            "disclosed. Not legal advice.")
-FINANCING_NOTE = ("Buyers using a mortgage often need 30-45 days from contract to closing on "
-                  "their own, so a 60-day plan leaves little room. Check the plan against "
-                  "Akeem's comps (days on market) and your contractor's real availability.")
+FEE_NAME = "Jackson sourcing service fee"
+FEE_NOTE = ("Jackson sourcing service fee: what Steady's service company charges the investor "
+            "for using Jackson to find and analyze a deal she buys herself. No contract is "
+            "assigned or sold to her. A line item off the top, disclosed to her up front; "
+            "its size varies per deal (the schedule, editable).")
+LICENSING_NOTE = ("Licensing treatment of a per-deal sourcing fee depends on how it is "
+                  "structured; confirm with Akeem.")
+EARNED = {"analysis": "when Jackson delivers the deal analysis",
+          "approval": "when the investor approves the deal and funds escrow",
+          "purchase_closing": "at purchase closing (acquisition), released from escrow on "
+                              "the buy-side settlement statement"}
+EARNED_DEFAULT = "purchase_closing"
+FINANCING_NOTE = ("Buyers using a mortgage often need 30-45 days from contract to sale "
+                  "closing on their own, so a 60-day plan leaves little room. Check the plan "
+                  "against Akeem's comps (days on market) and your contractor's real "
+                  "availability.")
+
+LENDING_NOTE = ("Lending and securities limits on a fixed return vary by state and by how "
+                "the deal is structured; confirm with Akeem. A note, not a gate.")
+GATE_DEFAULTS = {  # ADR-213: the protected return gate; editable defaults, not per deal
+    "gate_haircut_pct": 15.0,   # worst-case sale price: ARV minus this %
+    "gate_overrun_pct": 20.0,   # worst-case rehab overrun
+    "gate_days": 90.0,          # worst-case timeline (holding costs for this many days)
+    "gate_cushion_pct": 5.0,    # required cushion above her payout, % of F
+    "annual_flag_pct": 36.0,    # flag a fixed return above this simple yearly rate
+}
+GATE_WHY = {"gate_haircut_pct": "the sale comes in this far under the ARV",
+            "gate_overrun_pct": "rehab runs over by this much (the buffer pays first)",
+            "gate_days": "it takes this long, so holding costs run this long",
+            "gate_cushion_pct": "room above her payout, as a % of what she funds",
+            "annual_flag_pct": "a fixed return above this yearly rate gets a flag"}
 
 # --- fee schedule (ADR-207 C1) ---
 FEE_DEFAULTS = {"fee_pct_of_spread": 10.0, "fee_floor": 5_000.0, "fee_cap": 20_000.0}
@@ -46,7 +76,7 @@ TIER_DEFAULTS = {
 STAGE_DAYS = {
     "close": (10, 14),
     "rehab": {"cosmetic": (14, 21), "mid": (25, 30), "heavy": (60, 120)},
-    "sell": (20, 30),  # list, accept an offer, buyer's closing
+    "sell": (20, 30),  # list, accept an offer, sale closing
 }
 DEFAULT_DAYS = 60
 SENSITIVITY_DAYS = (45, 60, 90, 120)
@@ -59,7 +89,8 @@ DEFAULTS = {
     "commission_pct": 5.0,       # agent commission on the sale, % of sale
     "transfer_tax_pct": 1.0,     # seller's share of PA realty transfer tax, % of sale
     "closing_sell": 1_500.0,     # seller's other closing costs
-    "closing_buy": 0.0,          # buyer's closing costs (funded by her if entered)
+    "closing_buy": 0.0,          # purchase closing costs (funded by her if entered)
+    "buffer": 0.0,               # ADR-213: a rehab/contingency buffer inside F
     "taxes_annual": 0.0,
     "insurance_annual": 0.0,
     "utilities_monthly": 0.0,
@@ -73,7 +104,7 @@ DEFAULT_WHY = {
     "commission_pct": "a common listing + buyer agent total; Akeem's actual rate goes here",
     "transfer_tax_pct": "PA is 1% state plus a local rate, usually split buyer/seller; "
                         "Philadelphia's local rate is much higher",
-    "closing_sell": "title, settlement and misc. seller costs",
+    "closing_sell": "title, settlement and misc. seller costs at the sale closing",
     "costs_paid_by": "paid from the sale proceeds ahead of team profit",
     "overrun_pct": "rehab commonly runs over; this shows the hit",
     "min_team_profit": "the least the team wants to make on a deal",
@@ -89,7 +120,8 @@ def clean(raw: dict) -> dict:
     w = {"purchase": _num(raw.get("purchase"), "purchase", 1),
          "rehab": _num(raw.get("rehab"), "rehab"),
          "sale_price": _num(raw.get("sale_price"), "sale_price", 1),
-         "fee": _num(raw.get("fee"), "fee", 0, 1_000_000)}
+         "fee": _num(raw.get("fee"), "fee", 0, 1_000_000),
+         "extra_funding": _num(raw.get("extra_funding"), "extra_funding") or 0.0}
     for k in ("purchase", "rehab", "sale_price"):
         if w[k] is None:
             raise Refused(f"{k}: required (your estimate)")
@@ -115,8 +147,17 @@ def clean(raw: dict) -> dict:
             if v not in (None, "") else d
     if w["fee_floor"] > w["fee_cap"]:
         raise Refused("fee_floor: at or under the fee cap")
+    for k, d in GATE_DEFAULTS.items():
+        v = raw.get(k)
+        w[k] = _gate_num(k, v) if v not in (None, "") else d
     w["tiers"] = raw.get("tiers") or TIER_DEFAULTS
     return w
+
+
+def _gate_num(k: str, v) -> float:
+    if k == "gate_days":
+        return _num(v, k, 15, 730)
+    return _num(v, k, 0, 100 if k != "annual_flag_pct" else 1000)
 
 
 def suggested_fee(purchase, rehab, arv, pct=10.0, floor=5_000.0, cap=20_000.0) -> dict:
@@ -148,9 +189,9 @@ def timeline(scope: str, days: float) -> dict:
     hi = STAGE_DAYS["close"][1] + STAGE_DAYS["rehab"][scope][1] + STAGE_DAYS["sell"][1]
     fits = scope in ("cosmetic", "mid")
     return {"stages": [
-        {"stage": "Close the purchase", "days": list(STAGE_DAYS["close"])},
+        {"stage": "Purchase closing", "days": list(STAGE_DAYS["close"])},
         {"stage": f"Rehab ({scope})", "days": list(STAGE_DAYS["rehab"][scope])},
-        {"stage": "List, accept an offer, buyer's closing", "days": list(STAGE_DAYS["sell"])}],
+        {"stage": "List, accept an offer, sale closing", "days": list(STAGE_DAYS["sell"])}],
         "total": [lo, hi], "planned_days": days, "target": "45-60 days",
         "fits_60": fits,
         "fit": ("FITS 60 DAYS: a cosmetic scope usually does." if scope == "cosmetic" else
@@ -171,20 +212,81 @@ def _run(w: dict, fee: float, ret: float, sale: float, days: float,
     rehab = w["rehab"] if rehab is None else rehab
     holding = _holding(w, days)
     by_her = w["costs_paid_by"] == "investor"
-    funds = w["purchase"] + w["rehab"] + fee + w["closing_buy"] + (holding if by_her else 0)
-    overrun = rehab - w["rehab"]  # over the funded rehab: the team pays it
+    reserve = w["buffer"] + w["extra_funding"]  # her buffer + approved capital calls
+    funds = (w["purchase"] + w["rehab"] + fee + w["closing_buy"] + reserve
+             + (holding if by_her else 0))
+    overrun = rehab - w["rehab"]  # over the funded rehab: the buffer first, then the team
     pct_cost = w["commission_pct"] + w["transfer_tax_pct"]
     selling = sale * pct_cost / 100 + w["closing_sell"]
     payout = funds * (1 + ret / 100)
     # sale proceeds: selling costs first, then holding (if not already funded), then her
     after_costs = sale - selling - (0 if by_her else holding)
     to_her = min(max(after_costs, 0), payout)
-    shortfall = payout - to_her  # Steady and Akeem's personal guarantee covers this
+    shortfall = payout - to_her  # the team's entity bears this, never her
     left = after_costs - to_her
-    team = left - shortfall + fee - overrun
+    # the team keeps the fee and whatever of the buffer the overrun didn't use
+    team = left - shortfall + fee - overrun + reserve
     return {"funds": funds, "holding": holding, "selling": selling, "payout": payout,
             "return_usd": payout - funds, "after_costs": after_costs, "shortfall": shortfall,
-            "team_gross": sale - payout + fee, "team": team, "overrun": overrun}
+            "team_gross": sale - payout + fee, "team": team, "overrun": overrun,
+            "margin": after_costs - payout}
+
+
+def gate(w: dict, fee: float, ret: float) -> dict:
+    """ADR-213 PROTECTED RETURN GATE. Worst case: ARV less the haircut, selling costs on
+    that price, the rehab overrun beyond her buffer, holding for the stretched timeline.
+    Passes only if that covers F x (1 + r) plus the cushion. Not overridable: change the
+    inputs (price, r, fee, rehab) until it passes."""
+    days = w["days"]
+    base = _run(w, fee, ret, w["sale_price"], days)
+    funds, payout = base["funds"], base["payout"]
+    by_her = w["costs_paid_by"] == "investor"
+    sale = w["sale_price"] * (1 - w["gate_haircut_pct"] / 100)
+    selling = sale * (w["commission_pct"] + w["transfer_tax_pct"]) / 100 + w["closing_sell"]
+    over = w["rehab"] * w["gate_overrun_pct"] / 100
+    reserve = w["buffer"] + w["extra_funding"]
+    over_unfunded = max(over - reserve, 0)
+    gdays = max(w["gate_days"], days)
+    hold = _holding(w, gdays) - (_holding(w, days) if by_her else 0)
+    worst = sale - selling - over_unfunded - hold
+    cushion = funds * w["gate_cushion_pct"] / 100
+    need = payout + cushion
+    passed = worst >= need
+    # the largest fee that still passes: F and the payout grow with the fee
+    den = 1 + ret / 100 + w["gate_cushion_pct"] / 100
+    max_fee = worst / den - (funds - fee)
+    words = (f"PROTECTED: covers her payout of ${_r(payout):,} in the worst case with "
+             f"${_r(worst - payout):,} of cushion (needs ${_r(cushion):,})." if passed else
+             f"BLOCKED: the worst case falls ${_r(need - worst):,} short of her payout of "
+             f"${_r(payout):,} plus the ${_r(cushion):,} cushion. Lower the price, the "
+             "return, the fee or the rehab until it passes.")
+    return {
+        "passed": passed, "status": "PROTECTED" if passed else "BLOCKED", "words": words,
+        "worst_sale_price": _r(sale), "worst_selling": _r(selling),
+        "worst_overrun": _r(over), "overrun_from_buffer": _r(min(over, reserve)),
+        "worst_overrun_unfunded": _r(over_unfunded), "worst_holding": _r(hold),
+        "worst_net": _r(worst), "payout": _r(payout), "cushion_needed": _r(cushion),
+        "cushion": _r(worst - payout), "short": 0 if passed else _r(need - worst),
+        "base_net": _r(base["after_costs"]), "base_covers": base["after_costs"] >= need,
+        "max_fee": _r(max_fee) if max_fee >= 0 else None,
+        "max_fee_words": (f"The largest fee that still passes: ${_r(max_fee):,}."
+                          if max_fee >= 0 else "No fee passes, not even $0: lower the "
+                          "price, the return or the rehab."),
+        "inputs_used": {"arv": _r(w["sale_price"]), "haircut_pct": w["gate_haircut_pct"],
+                        "commission_pct": w["commission_pct"],
+                        "transfer_tax_pct": w["transfer_tax_pct"],
+                        "sale_closing_costs": _r(w["closing_sell"]),
+                        "rehab": _r(w["rehab"]), "overrun_pct": w["gate_overrun_pct"],
+                        "buffer": _r(w["buffer"]), "extra_funding": _r(w["extra_funding"]),
+                        "days": gdays, "taxes_annual": _r(w["taxes_annual"]),
+                        "insurance_annual": _r(w["insurance_annual"]),
+                        "utilities_monthly": _r(w["utilities_monthly"]),
+                        "funds": _r(funds), "return_pct": ret, "fee": _r(fee),
+                        "cushion_pct": w["gate_cushion_pct"]},
+        "why": GATE_WHY,
+        "rule": "Only the team's profit is at risk, never her money. A BLOCKED deal can't "
+                "be presented, approved or sent to the portal, and nothing overrides it.",
+    }
 
 
 def _breakeven(w: dict, fee: float, ret: float, days: float, with_fee: bool) -> int:
@@ -228,8 +330,8 @@ def solver(w: dict, fee: float, days: float) -> dict:
                                f"${_r(mn):,}."),
             "best": best,
             "best_why": ("The highest return for her that still keeps the team at its "
-                         "minimum, then the largest fee (cash at closing, before any sale "
-                         "risk). A bigger fee also grows her principal, so it costs the team "
+                         "minimum, then the largest fee (cash at purchase closing, before any "
+                         "sale risk). A bigger fee also grows her principal, so it costs the team "
                          "fee x return % at the sale." if best else
                          "No mix on the grid keeps the team at its minimum."),
             "label": EST}
@@ -240,7 +342,8 @@ def compute(w: dict) -> dict:
                         w["fee_floor"], w["fee_cap"])
     fee = w["fee"] if w["fee"] is not None else sug["fee"]
     days = w["days"]
-    funds0 = w["purchase"] + w["rehab"] + fee + w["closing_buy"]
+    funds0 = (w["purchase"] + w["rehab"] + fee + w["closing_buy"] + w["buffer"]
+              + w["extra_funding"])
     tier = tier_return(w["scope"], days, funds0, w["tiers"])
     ret = w["return_pct"] if w["return_pct"] is not None else tier["pct"]
     r = _run(w, fee, ret, w["sale_price"], days)
@@ -256,10 +359,13 @@ def compute(w: dict) -> dict:
     if w["investor_min_return_pct"] is not None and ret < w["investor_min_return_pct"]:
         warnings.append(f"Her {ret:g}% is under the {w['investor_min_return_pct']:g}% she "
                         "wants: unattractive to her.")
-    if annual > 30:
-        warnings.append(f"A flat {ret:g}% over {days:g} days is about {annual:.0f}% a year "
-                        f"(simple): very high for her money. It costs the team "
-                        f"${_r(r['return_usd']):,} on this deal.")
+    if annual > w["annual_flag_pct"]:
+        warnings.append(f"A fixed {ret:g}% over {days:g} days is about {annual:.0f}% a year "
+                        f"(simple), above the {w['annual_flag_pct']:g}% flag. It costs the "
+                        f"team ${_r(r['return_usd']):,} on this deal. {LENDING_NOTE}")
+    g = gate(w, fee, ret)
+    if not g["passed"]:
+        warnings.insert(0, g["words"])
     if r["team"] <= 0:
         warnings.append("The team loses money on these estimates.")
     if not (w["taxes_annual"] or w["insurance_annual"] or w["utilities_monthly"]):
@@ -273,7 +379,7 @@ def compute(w: dict) -> dict:
         downside.append({"drop_pct": p, "sale_price": _r(s), "to_her": _r(x["payout"] -
                                                                           x["shortfall"]),
                          "her_paid_in_full": x["shortfall"] <= 0,
-                         "guarantee_owed": _r(x["shortfall"]), "team": _r(x["team"])})
+                         "team_covers": _r(x["shortfall"]), "team": _r(x["team"])})
     sens = []
     for d in SENSITIVITY_DAYS:
         x = _run(w, fee, ret, w["sale_price"], d)
@@ -289,12 +395,23 @@ def compute(w: dict) -> dict:
                 "pct_of_funded": round(fee / r["funds"] * 100, 1),
                 "pct_of_spread": round(fee / spread * 100, 1) if spread > 0 else None,
                 "schedule": {k: w[k] for k in FEE_DEFAULTS}, "schedule_label": EST,
-                "note": FEE_NOTE},
+                "name": FEE_NAME, "note": FEE_NOTE,
+                "licensing_note": LICENSING_NOTE},
         "return": {"pct": ret, "is": "your number" if w["return_pct"] is not None else
                    "tier default", "tier": tier, "usd": _r(r["return_usd"]),
                    "annualized_simple_pct": round(annual, 1),
-                   "very_high": annual > 30, "flat": True},
+                   "flag_pct": w["annual_flag_pct"],
+                   "very_high": annual > w["annual_flag_pct"], "flat": True,
+                   "base": "the total she funds, the fee included",
+                   "lending_note": LENDING_NOTE},
         "funds_required": _r(r["funds"]), "fee_off_top": _r(fee),
+        "price_line": _r(r["funds"] - fee),
+        "price_parts": {"purchase": _r(w["purchase"]), "rehab": _r(w["rehab"]),
+                        "buffer": _r(w["buffer"]), "closing_buy": _r(w["closing_buy"]),
+                        "extra_funding": _r(w["extra_funding"]),
+                        "holding": _r(r["holding"]) if w["costs_paid_by"] == "investor"
+                        else 0},
+        "gate": g, "team_margin": _r(r["margin"]),
         "net_deployed": _r(r["funds"] - fee),
         "investor_payout": _r(r["payout"]),
         "team_gross": _r(r["team_gross"]),
@@ -313,8 +430,9 @@ def compute(w: dict) -> dict:
                     "team_profit": _r(over["team"]),
                     "who_pays": "the team (her funded rehab is fixed)"},
         "downside": downside,
-        "guarantee": "Steady and Akeem personally guarantee her payback: any shortfall "
-                     "below is theirs to pay. [LAWYER-VERIFY the guarantee wording.]",
+        "guarantee": "She is paid F x (1 + r) at the sale closing whatever the sale price: "
+                     "the team's entity keeps everything above that and bears any "
+                     "shortfall. [LAWYER-VERIFY the wording.]",
         "timeline": timeline(w["scope"], days),
         "sensitivity": sens,
         "solver": solver(w, fee, days),
@@ -324,17 +442,18 @@ def compute(w: dict) -> dict:
     }
 
 
-WF_KEYS = ("fee", "return_pct", "days", "scope", "commission_pct", "transfer_tax_pct",
+WF_KEYS = ("fee", "return_pct", "days", "scope", "buffer", "commission_pct", "transfer_tax_pct",
            "closing_sell", "taxes_annual", "insurance_annual", "utilities_monthly",
            "costs_paid_by", "overrun_pct", "min_team_profit", "fee_pct_of_spread",
            "fee_floor", "fee_cap")
 SETTINGS_KEY = "flip:wf:settings"
-SETTING_KEYS = ("fee_pct_of_spread", "fee_floor", "fee_cap", "min_team_profit")
+SETTING_KEYS = ("fee_pct_of_spread", "fee_floor", "fee_cap", "min_team_profit",
+                *GATE_DEFAULTS)
 
 
 def from_deal(d: dict, settings: dict | None = None) -> dict:
     """Waterfall inputs from a Deal Desk deal: purchase = offer (else asking), sale = ARV,
-    buying closing (funded by her), the deal's typed `wf` values, then Steady's saved
+    purchase closing costs (funded by her), the deal's typed `wf` values, then Steady's saved
     defaults (fee schedule, tiers, minimum team profit). A typed selling % or monthly
     holding is used when the waterfall's own fields are blank."""
     price = d.get("offer_price") if d.get("offer_price") is not None else d["asking_price"]
@@ -342,6 +461,7 @@ def from_deal(d: dict, settings: dict | None = None) -> dict:
     st = settings if settings is not None else (d.get("wf_settings") or {})
     raw = {"purchase": price, "rehab": d["rehab"], "sale_price": d["arv"],
            "closing_buy": d.get("closing_buy") or 0,
+           "extra_funding": d.get("extra_funding") or 0,
            "investor_min_return_pct": d.get("investor_min_return_pct"),
            **{k: st[k] for k in SETTING_KEYS if st.get(k) is not None}, **wf}
     if st.get("tiers"):
@@ -360,7 +480,8 @@ def clean_settings(raw: dict) -> dict:
     out = {}
     for k in SETTING_KEYS:
         if raw.get(k) not in (None, ""):
-            out[k] = _num(raw[k], k, 0, 100) if k.endswith("spread") else _num(raw[k], k)
+            out[k] = (_gate_num(k, raw[k]) if k in GATE_DEFAULTS else
+                      _num(raw[k], k, 0, 100) if k.endswith("spread") else _num(raw[k], k))
     if out.get("fee_floor") is not None and out.get("fee_cap") is not None and \
             out["fee_floor"] > out["fee_cap"]:
         raise Refused("fee_floor: at or under the fee cap")
@@ -392,10 +513,12 @@ def settings(db, tenant_id) -> dict:
 def settings_view(db, tenant_id) -> dict:
     st = settings(db, tenant_id)
     return {"saved": st, "effective": {
-        **{k: st.get(k, FEE_DEFAULTS.get(k, DEFAULTS.get(k))) for k in SETTING_KEYS},
+        **{k: st.get(k, FEE_DEFAULTS.get(k, DEFAULTS.get(k, GATE_DEFAULTS.get(k))))
+           for k in SETTING_KEYS},
         "tiers": st.get("tiers") or TIER_DEFAULTS}, "label": EST,
         "why": "Defaults for every new or re-saved deal. Each deal can override its fee "
-               "and return %."}
+               "and return %. The gate's worst case is set here only, never per deal.",
+        "gate_why": GATE_WHY}
 
 
 def save_settings(db, tenant_id, user_id, raw: dict) -> dict:

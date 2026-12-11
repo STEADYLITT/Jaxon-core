@@ -251,3 +251,15 @@ def _no_live_model_calls(monkeypatch):
     for var in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "OPENAI_MODEL",
                 "JACKSON_MODEL_PROVIDER", "LOCAL_MODEL_BASE_URL", "LOCAL_MODEL_NAME"):
         monkeypatch.delenv(var, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_live_public_records(monkeypatch):
+    """ADR-197: opening Home runs the Real Estate pipeline once a day, which looks up public
+    sold comps. Tests never reach the real site; a test that needs comps fakes them."""
+    import httpx
+
+    from jackson_api import flip_research
+
+    monkeypatch.setattr(flip_research, "_client", lambda: httpx.Client(
+        transport=httpx.MockTransport(lambda req: httpx.Response(503, json={}))))

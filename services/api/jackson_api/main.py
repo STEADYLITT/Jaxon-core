@@ -31,6 +31,7 @@ from .routes_flip import router as flip_router
 from .routes_jackson import router as jackson_router
 from .routes_jarvis import router as jarvis_router
 from .routes_launches import router as launches_router
+from .routes_launchkit import router as launchkit_router
 from .routes_lines import router as lines_router
 from .routes_marketing import router as marketing_router
 from .routes_marketplaces import router as marketplaces_router
@@ -40,6 +41,7 @@ from .routes_opportunities import router as opportunities_router
 from .routes_payouts import router as payouts_router
 from .routes_pilot import router as pilot_router
 from .routes_policy import router as policy_router
+from .routes_portal import router as portal_router
 from .routes_preview import router as preview_router
 from .routes_re import router as re_router
 from .routes_realestate import router as realestate_router
@@ -84,6 +86,7 @@ app.include_router(content_router)
 app.include_router(preview_router)
 app.include_router(marketing_router)
 app.include_router(flip_router)  # ADR-186
+app.include_router(portal_router)  # ADR-209
 app.include_router(re_router)  # ADR-192
 app.include_router(pilot_router)
 app.include_router(reality_router)
@@ -111,6 +114,7 @@ app.include_router(marketplaces_router)
 app.include_router(sites_router)
 app.include_router(city_router)
 app.include_router(connections_router)
+app.include_router(launchkit_router)
 
 
 @app.get("/", include_in_schema=False)

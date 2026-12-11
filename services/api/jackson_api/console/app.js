@@ -315,7 +315,7 @@ document.addEventListener("click", async (e) => {
       it.textContent = `${s.ok ? "✓" : (s.skipped ? "–" : "✗")} ${s.words}`;
       ol.appendChild(it);
     });
-    const city = document.createElement("li"); city.className = "ok";
+    const city = document.createElement("li"); city.className = "ok city-only";
     const a = document.createElement("a"); a.href = "/city"; a.textContent = "Open the City to see the TEST beam";
     city.appendChild(a); ol.appendChild(city);
   } catch (err) { clear(ol); li(ol, `Couldn't run the rehearsal (${err.message}).`); }

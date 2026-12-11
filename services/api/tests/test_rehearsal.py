@@ -108,7 +108,10 @@ def test_console_button_runs_it_and_shows_each_step(client, world, make_token, m
         page.wait_for_selector("#rehearse-steps li[data-step=not_counted]", timeout=15_000)
         text = page.inner_text("#rehearse-steps")
         assert "Signature check skipped" in text and "Not counted" in text
-        assert "Open the City" in text
+        # ADR-210: the City link is there, but hidden until "Show City views" is ticked
+        link = page.locator("#rehearse-steps li.city-only")
+        assert link.count() == 1 and "Open the City" in link.text_content()
+        assert "Open the City" not in text
         if SHOTS:
             Path(SHOTS).mkdir(parents=True, exist_ok=True)
             page.locator("#rehearse").screenshot(path=str(Path(SHOTS) / "phone-rehearsal.png"))

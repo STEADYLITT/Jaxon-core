@@ -1,7 +1,8 @@
 """ADR-191: the seller-lead funnel as drafts. A landing page with careful Pennsylvania
 wording and no false claims, a lead form with unchecked text consent, follow-ups that
-wait in Preview and are never sent by Jackson, and a $50k plan of small tests with kill
-and scale rules from Steady's own numbers. Nothing is published, sent or spent."""
+wait in Preview and are never sent by Jackson, and a plan (sized to the budget you
+enter) of small tests with kill and scale rules from Steady's own numbers.
+Nothing is published, sent or spent."""
 
 from pathlib import Path
 
@@ -77,13 +78,13 @@ def test_verdicts_come_from_recorded_spend_and_results(client, world, make_token
     h = auth(make_token, world.alice)
     f = client.get(u(world, "/funnel"), headers=h).json()
     assert {v["verdict"] for v in f["verdicts"]} == {"not started"}
-    assert f["plan"]["budget"] == 50_000 and f["plan"]["saved"] is False
+    assert f["plan"]["budget"] == 0 and f["plan"]["saved"] is False
     client.put(u(world, "/marketing"), headers=h, json={"budget": 50000})
     for amt, test in ((3000, "mail"), (2500, "ppc"), (900, "social"), (1600, "d4d")):
         client.post(u(world, "/marketing/spend"), headers=h,
                     json={"amount": amt, "what": f"{test} round 1", "test": test})
     r = client.put(u(world, "/funnel/plan"), headers=h, json={
-        "profit_per_deal": "30,000", "results": {
+        "budget": 50_000, "profit_per_deal": "30,000", "results": {
             "mail": {"leads": 12, "appointments": 4, "contracts": 1},
             "ppc": {"leads": 6, "appointments": 1, "contracts": 0},
             "d4d": {"leads": 3, "appointments": 1, "contracts": 0}}})
@@ -100,7 +101,7 @@ def test_verdicts_come_from_recorded_spend_and_results(client, world, make_token
     assert r.json()["plan"]["results"]["mail"]["contracts"] == 1  # results kept
 
 
-@pytest.mark.parametrize("bad", [{"budget": 5}, {"profit_per_deal": "lots"},
+@pytest.mark.parametrize("bad", [{"budget": -5}, {"profit_per_deal": "lots"},
                                  {"results": {"tv": {"leads": 1}}},
                                  {"results": {"mail": {"leads": -1}}}])
 def test_bad_plan_input(client, world, make_token, bad):

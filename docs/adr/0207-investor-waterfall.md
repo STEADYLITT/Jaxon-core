@@ -1,8 +1,10 @@
 # ADR-207: The investor waterfall: fee + flat return, solver, 60-day timeline
 
 ## Context
+- Superseded in part by ADR-213: fixed-return funding (she is paid F x (1 + r) at the sale closing whatever the price) and the protected return gate.
+
 Steady's deal structure: the investor's LLC is the buyer. She funds purchase + rehab +
-Jackson's finder/wholesale fee. The fee comes off the top at closing, and the rest buys
+the Jackson sourcing service fee. The fee comes off the top at closing, and the rest buys
 and rehabs the house. At the sale she gets her money back plus a flat return % (per deal).
 The team keeps the rest, plus the fee. Steady and Akeem personally guarantee her payback.
 
@@ -50,4 +52,4 @@ Steady's fixture, which must match exactly:
 - **Intake:** the property report adds the projected deal structure.
 
 ## Consequences
-- The fee path through Akeem's brokerage, the three-way split, the ledger, the tax set-aside, refi-hold and the agreement draft follow in ADR-208.
+- The three-way split, the ledger, the tax set-aside, refi-hold and the agreement draft follow in ADR-208.
