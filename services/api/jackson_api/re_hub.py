@@ -12,8 +12,9 @@ Rule Zero:
 - Every value comes from the pasted list or from Steady's own typing.
 - ARV is only proposed from public sold comps (ADR-190), each with its link.
 - Owner names are kept only as the list printed them.
-- Nothing is scraped. MLS data arrives only by Akeem's own export; public records only by
-  the official pages the county guides point to.
+- MLS data arrives only by Akeem's own export; public records only by the official pages
+  the county guides point to. The one automatic read is the Deal Finder (ADR-221): the
+  sheriff's public sale list in Dauphin, Cumberland and Franklin, at most once a day.
 
 Nothing is called, mailed, bid or bought.
 """
@@ -345,7 +346,8 @@ def hub(db, tenant_id, today: date | None = None, sort: str = "score") -> dict:
                        "dist_rule": re_market.DIST_RULE, "band_rule": re_market.BAND_RULE,
                        "zip_medians": st["zip_medians"]},
             "rules": ["Plug in any list by paste or CSV upload. Duplicates merge by address.",
-                      "MLS rows only from Akeem's own export; nothing is scraped.",
+                      "MLS rows only from Akeem's own export. The only automatic read "
+                      "is the sheriff's public sale list (Deal Finder, ADR-221).",
                       "Owner names stay exactly as the list printed them. Nothing is "
                       "looked up about a person here (skip tracing is separate)."]}
 
@@ -407,3 +409,35 @@ def research(db, tenant_id, user_id, limit: int = 20, client=None) -> dict:
         _save(db, tenant_id, user_id, ld, r)
     db.flush()
     return {"looked_up": done, "arv_found": found}
+
+
+def to_record(db, tenant_id, user_id, lead_id: str) -> dict:
+    """ADR-221: open a lead's property record (ADR-206), where comps, ARV and rehab are
+    worked and the deal goes to the Deal Desk and, on Steady's tap, the investor portal.
+    The lead keeps a link to the record and is marked as a deal. Opening it twice returns
+    the same record."""
+    from . import flip_research, re_intake  # re_intake imports this module
+
+    rows = [r for r in _rows(db, tenant_id) if r.key == f"{LEAD_KEY}{lead_id}"]
+    if not rows:
+        raise KeyError(lead_id)
+    ld = _lead(rows[-1])
+    raw = {"address": ld["address"], "source": "lead_hub",
+           "county": ld.get("county") if ld.get("county") in flip_research.PA_COUNTIES
+           else None,
+           **{k: ld[k] for k in ("sqft", "beds", "baths", "year_built", "arv", "rehab")
+              if ld.get(k) not in (None, "")}}
+    if ld.get("price"):
+        raw["asking_price"] = ld["price"]
+    note = "; ".join(x for x in (
+        ld.get("notes"), f"case {ld['case']}" if ld.get("case") else "",
+        f"sale {ld['sale_date']}" if ld.get("sale_date") else "",
+        f"judgment ${ld['judgment']:,}" if ld.get("judgment") else "") if x)
+    if note:
+        raw["note"] = f"From the Lead Hub ({', '.join(ld['sources'])}): {note}"
+    rec = re_intake.intake(db, tenant_id, user_id, raw)[0]
+    _save(db, tenant_id, user_id, {**ld, "status": "deal", "prop_id": rec["id"],
+                                   "updated": datetime.now(UTC).date().isoformat()},
+          rows[-1])
+    db.flush()
+    return rec

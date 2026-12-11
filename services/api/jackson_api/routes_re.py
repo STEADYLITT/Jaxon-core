@@ -1,5 +1,6 @@
-"""ADR-192: the Real Estate Lead Source Hub API. Research only: nothing is scraped,
-looked up about a person, called, mailed, bid or bought."""
+"""ADR-192: the Real Estate Lead Source Hub API. Research only: the one automatic read is
+the sheriff's public sale list (ADR-221); nothing is looked up about a person, called,
+mailed, bid or bought."""
 
 import uuid
 
@@ -13,6 +14,7 @@ from . import (
     re_calls,
     re_data,
     re_email,
+    re_finder,
     re_funnel,
     re_gate,
     re_guides,
@@ -111,6 +113,58 @@ def import_list(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) 
     out["hub"] = re_hub.hub(db, tenant_id)
     db.commit()
     return out
+
+
+# --- ADR-221: the Deal Finder reads the sheriff's public sale list into the Lead Hub ---
+
+@router.get(P + "/finder")
+def finder(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return re_finder.board(db, tenant_id)
+
+
+@router.put(P + "/finder")
+def finder_save(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        re_finder.save_settings(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.finder_settings", "Tenant", tenant_id,
+          auto=body.get("auto"))
+    out = re_finder.board(db, tenant_id)
+    db.commit()
+    return out
+
+
+@router.post(P + "/finder/run")
+def finder_run(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """Read the target counties' sheriff sale lists now."""
+    try:
+        rec = re_finder.run(db, tenant_id, writer.user_id)
+    except re_finder.Stopped as e:
+        raise HTTPException(409, {"code": "tenant_stopped", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.finder_run", "Tenant", tenant_id,
+          added=rec["added"], merged=rec["merged"])
+    out = re_finder.board(db, tenant_id)
+    out["run"] = rec
+    db.commit()
+    return out
+
+
+@router.post(P + "/hub/leads/{lead_id}/record", status_code=201)
+def lead_to_record(tenant_id: uuid.UUID, lead_id: str, writer: TenantWriter,
+                   db: DB) -> dict:
+    """ADR-221: work a lead: open its property record (comps, ARV, rehab), the step before
+    the Deal Desk and the investor portal."""
+    try:
+        rec = re_hub.to_record(db, tenant_id, writer.user_id, lead_id)
+    except KeyError:
+        raise HTTPException(404, "no such lead") from None
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.lead_to_record", "Tenant", tenant_id,
+          lead=lead_id, prop=rec["id"])
+    db.commit()
+    return rec
 
 
 @router.post(P + "/hub/research")
@@ -321,7 +375,7 @@ def pipeline_run(tenant_id: uuid.UUID, writer: TenantWriter, db: DB,
     auto = bool((body or {}).get("auto"))
     if auto:
         b = re_pipeline.board(db, tenant_id)
-        if b["ran_today"] or not b["leads"]:
+        if b["ran_today"] or not (b["leads"] or re_finder.settings(db, tenant_id)["auto"]):
             return b
     try:
         rec = re_pipeline.run(db, tenant_id, writer.user_id,

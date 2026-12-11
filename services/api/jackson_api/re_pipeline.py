@@ -43,6 +43,7 @@ from sqlalchemy import func, select
 from . import (
     flip,
     re_email,
+    re_finder,
     re_gate,
     re_hub,
     re_market,
@@ -259,22 +260,31 @@ class Stopped(Exception):
 
 
 def run(db, tenant_id, user_id, today: date | None = None, client=None,
-        trigger: str = "button") -> dict:
+        trigger: str = "button", finder_client=None) -> dict:
     """One pass of the free steps, recorded with what each step did."""
     today = today or _now().date()
     t = db.get(Tenant, tenant_id)
     if t is not None and t.stopped_at:
         raise Stopped("Global Stop is on: the pipeline doesn't run until you turn it off")
     steps = []
+    # ADR-221: with "find automatically" on, read the sheriff sale lists first, once a day
+    if re_finder.settings(db, tenant_id)["auto"] and not re_finder.ran_today(db, tenant_id,
+                                                                             today):
+        try:
+            did = re_finder.run(db, tenant_id, user_id, today, finder_client,
+                                trigger="daily")["line"]
+        except Exception as e:  # noqa: BLE001 - a county site being down mustn't stop the run
+            did = f"the sheriff sale lists didn't answer ({type(e).__name__})"
+        steps.append({"key": "found", "did": did, "note": re_finder.RULE})
     h = re_hub.hub(db, tenant_id, today)
     mk = h["market"]
     inside = sum(mk["by_county"].values())
     steps.append({"key": "ingested", "did": f"{h['new_today']} lead(s) added today; "
                   f"{inside} of {h['total']} in your target counties "
                   f"({', '.join(mk['counties'])})",
-                  "note": "Lists come in by paste or CSV in the Lead Hub, from the county "
-                          "source checklist. No automatic feeds are connected and no county "
-                          "site is scraped (ADR-214)."})
+                  "note": "Lists come in by paste or CSV in the Lead Hub, and from the Deal "
+                          "Finder, which reads the sheriff's public sale list for Dauphin, "
+                          "Cumberland and Franklin (ADR-221). Other counties stay paste-only."})
     stacked = sum(1 for ld in h["leads"] if len(set(ld.get("sources") or [])) > 1)
     steps.append({"key": "unique", "did": f"{h['total']} unique address(es), {stacked} "
                   "on more than one list", "note": "Duplicates merge by address on import."})

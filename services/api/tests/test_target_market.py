@@ -150,7 +150,7 @@ def test_run_and_brief_follow_the_market(owner_db, world):
     first = rec["steps"][0]
     assert "3 of 5 in your target counties (Cumberland, Dauphin, Perry, York, " \
            "Lancaster, Franklin)" in first["did"]
-    assert "no county site is scraped" in first["note"]
+    assert "Other counties stay paste-only" in first["note"]  # ADR-221
     assert "closest to Harrisburg" in rec["steps"][3]["note"]
     b = re_brief.brief(owner_db, world.tenant_a)
     assert b["market"]["counties"] == list(SIX)

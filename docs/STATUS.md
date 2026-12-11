@@ -1,6 +1,21 @@
 # Jackson OS: status
 
-_Last updated: 10 December 2026 (later): approvals are jobs (ADR-217), the setup wizard (ADR-218), approve once per launch with weekly Preview batches (ADR-219), the City feels alive (ADR-220). Earlier on 10 December: Idea to Launch (ADR-215) and the AI influencer pilot (ADR-216). Before that, 8 December: target market is south-central PA (ADR-214); fixed-return funding (ADR-213); the Jackson sourcing service fee (ADR-212); Real Estate is Home (ADR-210)._
+_Last updated: 11 December 2026: the Deal Finder reads the sheriff sale lists and the investor portal shows what's ready to present (ADR-221). Earlier, 10 December (later): approvals are jobs (ADR-217), the setup wizard (ADR-218), approve once per launch with weekly Preview batches (ADR-219), the City feels alive (ADR-220). Earlier on 10 December: Idea to Launch (ADR-215) and the AI influencer pilot (ADR-216). Before that, 8 December: target market is south-central PA (ADR-214); fixed-return funding (ADR-213); the Jackson sourcing service fee (ADR-212); Real Estate is Home (ADR-210)._
+
+## Dec 11: Jackson finds sheriff-sale deals; the portal shows what's ready (ADR-221)
+
+**What it does:**
+- **Find deals now** in the Lead Hub reads the sheriff's public sale list for Dauphin, Cumberland and Franklin: the next two sale dates, active and postponed sales only. Each becomes a lead with the case number, the defendant as printed, the address, the parcel number, the judgment, the sale date and the handbill link.
+- Cancelled sales are counted, not added. One you already had is named so you can dismiss it.
+- **Find automatically once a day** (off until you turn it on) makes the daily pipeline run read first.
+- York, Lancaster and Perry stay paste-only: their lists aren't in a form Jackson can read. The finder says so.
+- **Work this lead** opens the lead's property record (comps, ARV, rehab), then the Deal Desk as before.
+- The Deal Desk's **Investor portal** box lists **Ready to present** (fixed-return terms, numbers filled, gate passed) and **Not ready for her yet** (with what's missing). Presenting is still your tap.
+
+**Not live until you merge and deploy.** The portal API itself is still MOCK until the two Railway variables are set. Wiring the Base44 app: `docs/runbooks/investor-portal-base44.md`.
+
+**Honest limits:** sheriff leads outside Philadelphia have no ARV until Akeem's comps are pasted or paid property data is turned on (needs your cap). The judgment is not a price. Tests use a made-up county page; the parser was also checked against a real Dauphin page by hand, and that page was not saved in the repository.
+
 
 ## Dec 10 (later): approvals do something, one step at a time, approve once (ADR-217 to 220)
 - **Every approval is a real job** (ADR-217). Approving anything (an idea, a Launch, a

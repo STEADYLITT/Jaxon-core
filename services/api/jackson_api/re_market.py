@@ -21,8 +21,8 @@ Where the numbers come from (Rule Zero):
 - Source checklist: official county pages found by search in December 2026. Every link
   shows UNVERIFIED until Steady opens it and confirms it in the hub.
 
-Lists still come in by paste or CSV. Nothing is scraped, and nothing is called, mailed,
-bid or bought.
+Lists come in by paste or CSV, and since ADR-221 the Deal Finder reads the sheriff's public
+sale list for Dauphin, Cumberland and Franklin. Nothing is called, mailed, bid or bought.
 """
 
 import json

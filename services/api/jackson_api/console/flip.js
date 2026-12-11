@@ -331,7 +331,7 @@
     const body = el("div", "");
     b.appendChild(body);
     b.reload = () => api("/app/flip/portal").then((st) => {
-      sum.textContent = `Investor portal · ${st.mode} · ${st.shared.length} shared · ${st.waiting.length} waiting`;
+      sum.textContent = `Investor portal · ${st.mode} · ${st.shared.length} shared · ${(st.ready || []).length} ready · ${st.waiting.length} waiting`;
       body.textContent = "";
       if (st.note) body.appendChild(el("p", "meta fl-note", st.note));
       body.appendChild(el("p", "meta", `The portal (a separate Base44 app) reads only deals you share, only her side of the numbers. Auth: ${st.auth}. Variables (names only): ${st.vars.join(", ")}.`));
@@ -350,6 +350,28 @@
           });
           ul.appendChild(li);
         });
+        body.appendChild(ul);
+      }
+      // ADR-221: what could go to her next. Presenting is still your tap.
+      if (st.ready && st.ready.length) {
+        body.appendChild(el("h4", "", "Ready to present"));
+        const ul = el("ul", "fl-ready");
+        st.ready.forEach((x) => {
+          const li = el("li", "meta", `${x.address}${x.verdict ? ` · ${x.verdict}` : ""}${x.profit != null ? `, profit ${$$(x.profit)}` : ""} `);
+          li.dataset.deal = x.id;
+          const btn = el("button", "btn44 ghost fl-present", "Present to investor");
+          btn.addEventListener("click", async () => {
+            try { await api(`/app/flip/deals/${x.id}/portal`, { method: "PUT", body: JSON.stringify({ share: true }) }); window.toast44("Presented: her portal can read her side of these numbers."); b.reload(); window.flipReload && window.flipReload(); } catch (e) { window.toast44(`Not presented: ${e.message}`, "err"); }
+          });
+          li.appendChild(btn);
+          ul.appendChild(li);
+        });
+        body.appendChild(ul);
+      }
+      if (st.not_yet && st.not_yet.length) {
+        body.appendChild(el("h4", "", "Not ready for her yet"));
+        const ul = el("ul", "fl-notyet");
+        st.not_yet.forEach((x) => ul.appendChild(el("li", "meta", `${x.address}: ${x.needs.join("; ")}`)));
         body.appendChild(ul);
       }
     }).catch((e) => { sum.textContent = `Investor portal: couldn't load (${e.message})`; });
