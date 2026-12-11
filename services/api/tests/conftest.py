@@ -128,7 +128,7 @@ class World:
 def world(database) -> World:
     """Insert fixtures as the schema owner (bypasses RLS on purpose, setup only)."""
     eng = create_engine(database["owner_url"])
-    tag = uuid.uuid4().hex[:6]
+    tag = uuid.uuid4().hex  # full 32 hex: 6 chars collided across ~900 worlds per run
     with Session(eng) as s:
         ta, tb = Tenant(name=f"A-{tag}"), Tenant(name=f"B-{tag}")
         users = {n: User(auth_subject=f"user_{n}_{tag}", email=f"{n}@example.test")
