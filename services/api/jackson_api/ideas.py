@@ -607,7 +607,8 @@ def brief_text(ideas: list[dict], activity: list[dict], mock: list[str],
                asks: list[dict] | None = None, pages: list[dict] | None = None,
                connected: list[dict] | None = None,
                errors: list[dict] | None = None, ai: dict | None = None,
-               pick: dict | None = None, night: dict | None = None) -> str:
+               pick: dict | None = None, night: dict | None = None,
+               ran: list[str] | None = None) -> str:
     lines = ["Good morning Steady,", ""]
     from .cost_guard import text as ai_text
     from .rhythm import connected_text
@@ -627,6 +628,8 @@ def brief_text(ideas: list[dict], activity: list[dict], mock: list[str],
         from .overnight import brief_lines as night_lines
 
         lines += night_lines(night)
+    if ran:  # ADR-219: what Jackson did on his own under the standing approval
+        lines += ran
     if pick is not None:  # ADR-146
         from .picks import brief_lines
 
@@ -690,8 +693,12 @@ def send_brief(ctx, to: str, ideas: list[dict]) -> dict:
     from .overnight import report as night_report
 
     night = night_report(db, ctx.tenant_id, tz=os.environ.get("BRIEF_TZ") or None)
+    from .jobs import ran_lines
+
+    with ctx.db_session() as db:
+        ran = ran_lines(db, ctx.tenant_id)
     text = brief_text(ideas, activity, missing_keys(), asks, pages, connected, errs, ai, pick,
-                      night)
+                      night, ran)
     r = email.email_backend()
     if r is None:
         return {"sent": False, "mock": True, "reason": "email is MOCK: set RESEND_API_KEY and "

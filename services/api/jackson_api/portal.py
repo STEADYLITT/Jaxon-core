@@ -231,6 +231,31 @@ def confirm_landed(db, tenant_id, user_id, deal_id: str, landed_id: str,
     return items
 
 
+def ready(db, tenant_id) -> dict:
+    """ADR-221: the deals Steady could present next. Ready means fixed-return terms, the
+    funding numbers filled and the protected return gate passed. Presenting is still his
+    tap (PUT .../portal); nothing is shared from here."""
+    out = {"ready": [], "not_yet": []}
+    for d in flip.deals(db, tenant_id):
+        if d.get("portal_share") or d.get("stage") in ("sold", "dead"):
+            continue
+        a = d["analysis"]
+        needs = []
+        if d["inputs"].get("investor_terms") != "flat":
+            needs.append("switch the funding to fixed-return terms")
+        if not a.get("waterfall"):
+            needs.append("fill the funding numbers so her side can be worked out")
+        why = flip.blocked(d)
+        if why:
+            needs.append(why)
+        item = {"id": d["id"], "address": d["inputs"]["address"],
+                "source": d["inputs"].get("deal_source") or "jackson",
+                "stage": d.get("stage"), "profit": a.get("profit"),
+                "verdict": a.get("verdict"), "needs": needs}
+        (out["not_yet"] if needs else out["ready"]).append(item)
+    return out
+
+
 def status(db, tenant_id) -> dict:
     """For Steady's console: is it connected (names only), what is shared, what is waiting."""
     shared = _shared(db, tenant_id)
@@ -244,6 +269,7 @@ def status(db, tenant_id) -> dict:
             "vars": [TOKEN_ENV, TENANT_ENV], "note": None if on else MOCK,
             "shared": [{"id": d["id"], "address": d["inputs"]["address"]} for d in shared],
             "waiting": waiting,
+            **ready(db, tenant_id),
             "preview": _her_view(db, tenant_id, shared[0]) if shared else None,
             "blocked": [{"id": d["id"], "address": d["inputs"]["address"],
                          "why": flip.blocked(d)} for d in flip.deals(db, tenant_id)

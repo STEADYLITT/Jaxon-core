@@ -50,7 +50,9 @@ def review(item: dict, persona: dict | None) -> dict:
         if persona["kind"] == "virtual_influencer":  # ADR-216 guardrails for AI characters
             from .ai_influencer import guardrail_problems
 
-            extra = guardrail_problems(full, bool(item.get("sponsored")))
+            bible = persona.get("brand_bible") or {}
+            extra = guardrail_problems(full, bool(item.get("sponsored")),
+                                       bool(bible.get("banned_topics")))
             checks["ai_character_guardrails"] = not extra
             problems += extra
         if persona.get("brand_bible", {}).get("real_person_likeness") and not \

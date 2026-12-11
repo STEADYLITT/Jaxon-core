@@ -486,7 +486,8 @@ def on_approved(db, tenant_id, user_id, kit: dict, business_id) -> dict:
         p = Persona(tenant_id=tenant_id, business_id=business_id, name=CHARACTER["name"],
                     kind="virtual_influencer", fictional=True, bio=CHARACTER["what"],
                     brand_bible={k: v for k, v in CHARACTER.items() if k not in (
-                        "disclosure", "do_not_impersonate")} | {"pillars": PILLARS},
+                        "disclosure", "do_not_impersonate")} | {"pillars": PILLARS,
+                                                                "banned_topics": True},
                     disclosure=CHARACTER["disclosure"], do_not_impersonate=[])
         db.add(p)
         db.flush()
@@ -510,6 +511,42 @@ def on_approved(db, tenant_id, user_id, kit: dict, business_id) -> dict:
                     "when you open it there (cost shown first)."}
 
 
+def week_brief(start_day: int = 1) -> str:
+    """The brief for one week of the calendar (the daily loop's input)."""
+    days = [d for d in calendar() if start_day <= d["day"] < start_day + 7]
+    lines = [f"Day {d['day']}: {d['pillar']}: {d['topic']}"
+             + (" (promo: add the affiliate disclosure next to the link)" if d["promo"] else "")
+             for d in days]
+    return ("Write one 15 to 30 second TikTok video script per line, in Juni's voice. Every "
+            f"script starts with '{DISCLOSE_AI}'. Juni never says she owns, used or tried a "
+            "product, makes no income claims, no testimonials or ratings, and only states "
+            "facts from a product's listing. Promo lines also include: "
+            f"'{DISCLOSE_AFF}'.\n" + "\n".join(lines))
+
+
+def on_ready(db, tenant_id, user_id, kit: dict, business_id) -> str | None:
+    """ADR-218: setup is green: the daily loop's first real job drafts the week's videos
+    from the calendar (a worker job, inside the launch's caps). The drafts wait in Preview
+    and go out in the weekly batch Steady approves in one tap (ADR-219)."""
+    import uuid as _u
+
+    from .runs import create_run
+
+    pid = (kit.get("started") or {}).get("persona_id")
+    if not pid or not kit.get("launch_id"):
+        return None
+    run, _ = create_run(db, tenant_id, user_id, {
+        "type": "EXECUTE", "business_id": business_id,
+        "objective": f"{CHARACTER['name']}: draft week 1 from the calendar",
+        "idempotency_key": f"influencer-week-{kit['id']}-1"},
+        launch_id=_u.UUID(kit["launch_id"]),
+        first_task={"kind": "content_generate", "title": f"Draft {CHARACTER['name']}'s week",
+                    "tool_scope": [], "input": {"channel": "tiktok", "persona_id": pid,
+                                                "brief": week_brief(1), "count": 7,
+                                                "business_id": str(business_id)}})
+    return str(run.id)
+
+
 # --- guardrails used by content.review for virtual influencers ---------------------------
 
 AFFILIATE_DISCLOSURES = ("#ad", "#sponsored", "paid partnership", "advertisement",
@@ -522,11 +559,16 @@ INCOME = re.compile(r"\b(make|made|earn|earned|earning|making)\s+\$?\d|\bpassive
                     r"(a|per)\s*(day|week|month)")
 TESTIMONIAL = re.compile(r"\b(customers? (say|love)|real review|verified buyer|5[- ]stars?|"
                          r"★★★★★)")
+TOPICS = re.compile(r"\b(stocks?|crypto|bitcoin|invest(ing|ment)?|trading|cure[sd]?|"
+                    r"diagnos\w*|disease|vaccine|weight loss|election|democrat|republican|"
+                    r"senator|president)\b")
 EXPLICIT = re.compile(r"\b(nsfw|nude|nudity|explicit|onlyfans|xxx|18\+)\b")
 
 
-def guardrail_problems(full: str, sponsored: bool) -> list[str]:
-    """Extra checks for AI characters (ADR-216). `full` is lowercased caption + hashtags."""
+def guardrail_problems(full: str, sponsored: bool, banned_topics: bool = False) -> list[str]:
+    """Extra checks for AI characters (ADR-216). `full` is lowercased caption + hashtags.
+    `banned_topics` (ADR-219): the standing approval's off-limits topics, for characters
+    whose brand bible lists them (the pilot's Juni), not every AI character."""
     out = []
     if sponsored and not any(d in full for d in AFFILIATE_DISCLOSURES):
         out.append("promo post needs an affiliate disclosure near the link (e.g. '#ad: "
@@ -537,6 +579,8 @@ def guardrail_problems(full: str, sponsored: bool) -> list[str]:
         out.append("no income or money-making claims")
     if TESTIMONIAL.search(full):
         out.append("no testimonials, reviews or star ratings")
+    if banned_topics and TOPICS.search(full):
+        out.append("off-limits topic for this character (finance, medical or politics)")
     if EXPLICIT.search(full):
         out.append("explicit content isn't allowed")
     return out

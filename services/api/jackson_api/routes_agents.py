@@ -202,11 +202,18 @@ def approve(tenant_id: uuid.UUID, spec_id: uuid.UUID, writer: TenantWriter, db: 
     if writer.role != "owner":
         raise HTTPException(403, "only the owner can approve agents")
     spec = _spec(db, tenant_id, spec_id)
+    from .jobs import dispatch
+    from .jobs import view as job_view
+
     try:
         out = one_tap(db, tenant_id, writer.user_id, spec)
+        if out.get("status") == "approved" and not out.get("run_id"):  # ADR-217
+            out["run_id"] = str(dispatch(db, tenant_id, writer.user_id, "agent", spec.id,
+                                         f"switch on {spec.name}").id)
     except CommandError as e:
         db.rollback()
         raise _err(e) from None
+    out["job"] = job_view(db, tenant_id, out.get("run_id"))
     db.commit()
     return out
 

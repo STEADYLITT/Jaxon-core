@@ -83,7 +83,7 @@ def need_done(tenant_id: uuid.UUID, kid: uuid.UUID, key: str, body: DoneIn,
               writer: TenantWriter, db: DB) -> dict:
     """Steady says a row is done; Jackson checks it (read-only, spends nothing)."""
     _owner(writer)
-    out = _run(K.mark_done, db, tenant_id, writer.user_id, str(kid), key[:64], body.value)
+    out = _run(K.mark_done, db, tenant_id, writer, str(kid), key[:64], body.value)
     db.commit()
     return out
 
@@ -92,7 +92,7 @@ def need_done(tenant_id: uuid.UUID, kid: uuid.UUID, key: str, body: DoneIn,
 def need_recheck(tenant_id: uuid.UUID, kid: uuid.UUID, key: str, writer: TenantWriter,
                  db: DB) -> dict:
     _owner(writer)
-    out = _run(K.recheck, db, tenant_id, writer.user_id, str(kid), key[:64])
+    out = _run(K.recheck, db, tenant_id, writer, str(kid), key[:64])
     db.commit()
     return out
 
@@ -101,7 +101,7 @@ def need_recheck(tenant_id: uuid.UUID, kid: uuid.UUID, key: str, writer: TenantW
 def need_undo(tenant_id: uuid.UUID, kid: uuid.UUID, key: str, writer: TenantWriter,
               db: DB) -> dict:
     _owner(writer)
-    out = _run(K.undo, db, tenant_id, writer.user_id, str(kid), key[:64])
+    out = _run(K.undo, db, tenant_id, writer, str(kid), key[:64])
     db.commit()
     return out
 
@@ -109,13 +109,10 @@ def need_undo(tenant_id: uuid.UUID, kid: uuid.UUID, key: str, writer: TenantWrit
 @router.post("/{kid}/approve")
 def approve_kit(tenant_id: uuid.UUID, kid: uuid.UUID, body: ApproveIn, writer: TenantWriter,
                 db: DB) -> dict:
-    """The one approval: only when every required row is Verified (409 otherwise)."""
+    """The one standing approval (ADR-219): scope, caps, policy. Jackson starts now if
+    setup is complete, else by himself when the last required step is green."""
     _owner(writer)
-    k = _kit(db, tenant_id, str(kid))
-    if k["status"] not in ("approved", "running") and not K.ready(k):
-        left = [r["title"] for r in k["needs"] if r["required"] and r["status"] != "verified"]
-        raise HTTPException(409, {"code": "not_ready", "message": "these required steps "
-                                  "aren't Verified yet: " + "; ".join(left)})
+    _kit(db, tenant_id, str(kid))
     return _run(K.approve, db, tenant_id, writer, str(kid), body.daily_cap_usd,
                 body.monthly_cap_usd)
 

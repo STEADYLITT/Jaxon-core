@@ -174,6 +174,7 @@ def test_the_weekly_set_is_3_posts_2_dms_1_email_with_a_b_and_the_real_link(
                     json={"run_id": s["run_id"], "key": "dm1", "choice": "B"})
     assert r.status_code == 200, r.text
     assert r.json()["sent"] is False and r.json()["text"] == m["dm1"]["b"]["text"]
+    assert r.json()["job"]["label"] == "Queued"  # ADR-217
     client.post(f"/tenants/{world.tenant_a}/app/say/decide", headers=h,
                 json={"run_id": s["run_id"], "key": "email1", "choice": "reject"})
     s2 = client.get(f"/tenants/{world.tenant_a}/app/home", headers=h).json()["say"]["set"]

@@ -1,6 +1,7 @@
 // ADR-192: the Real Estate Lead Source Hub on Home. Paste or upload any list; duplicates
 // merge by address; each lead runs through the analyzer and is scored; the best ten lead.
-// County guides point at official pages only. Nothing is scraped, called, mailed or bid.
+// County guides point at official pages only. The Deal Finder (ADR-221) reads only the
+// sheriff's public sale list. Nothing is called, mailed or bid.
 (function () {
   function el(tag, cls, text) {
     const e = document.createElement(tag);
@@ -64,7 +65,17 @@
     lt.addEventListener("click", () => window.reDraft && window.reDraft({ lead_id: ld.id, channel: "letter" }));
     const ws = el("button", "btn44 ghost re-ws", "Wholesale");
     ws.addEventListener("click", () => window.reWholesale && window.reWholesale(ld));
-    [arv, reh, sv, open, tr, lt, ws, watch, dis].forEach((x) => row.appendChild(x));
+    // ADR-221: work the lead: its property record (comps, ARV, rehab), then the Deal Desk
+    const wk = el("button", "btn44 ghost re-work", ld.prop_id ? "Property record ✓" : "Work this lead");
+    wk.addEventListener("click", async () => {
+      try {
+        await api(`/app/re/hub/leads/${ld.id}/record`, { method: "POST", body: "{}" });
+        window.toast44("Property record open. Add comps, ARV and rehab there, then send it to the Deal Desk.");
+        const t = document.getElementById("intake206"); if (t) t.scrollIntoView({ block: "start" });
+        onEdit(ld.id, {});
+      } catch (e) { window.toast44(`Not opened: ${e.message}`, "err"); }
+    });
+    [arv, reh, sv, wk, open, tr, lt, ws, watch, dis].forEach((x) => row.appendChild(x));
     li.appendChild(row);
     return li;
   }
@@ -773,6 +784,58 @@
   }
 
   // ADR-196: Real Estate morning brief on Home
+  // ADR-221: the Deal Finder reads the sheriff's public sale list into the hub
+  function finderSection(onFound) {
+    const d = el("details", "re-finder");
+    d.open = true;
+    const sum = el("summary", "", "Find deals: sheriff sale lists");
+    d.appendChild(sum);
+    const body = el("div", "");
+    d.appendChild(body);
+    const go = el("button", "btn44 re-find", "Find deals now");
+    const auto = document.createElement("input");
+    auto.type = "checkbox"; auto.className = "re-find-auto"; auto.setAttribute("aria-label", "Find automatically once a day");
+    const al = el("label", "meta re-find-al", " Find automatically once a day (when the pipeline runs)");
+    al.prepend(auto);
+    const render = (b) => {
+      body.textContent = "";
+      auto.checked = b.settings.auto;
+      const r = el("div", "re-row"); r.appendChild(go); r.appendChild(al); body.appendChild(r);
+      const ul = el("ul", "re-feeds");
+      b.feeds.forEach((f) => {
+        const li = el("li", `meta re-feed${f.reads ? "" : " off"}`, f.reads ? `${f.county}: reads the sheriff's sale list · ` : `${f.county}: paste-only. ${f.why}`);
+        if (f.reads) { const a = el("a", "", "source"); a.href = f.source; a.target = "_blank"; a.rel = "noopener"; li.appendChild(a); }
+        ul.appendChild(li);
+      });
+      body.appendChild(ul);
+      const last = b.runs[0];
+      if (last) {
+        sum.textContent = `Find deals: last looked ${last.date} · ${last.added} new`;
+        body.appendChild(el("p", "meta re-find-last", `Last look ${last.at.replace("T", " ")} (${last.trigger === "daily" ? "automatic" : "by you"}): ${last.line}.`));
+        const off = last.counties.flatMap((c2) => c2.now_off || []);
+        if (off.length) {
+          body.appendChild(el("h4", "", "Sales now off the list (you may want to dismiss these leads)"));
+          const ol = el("ul", "re-find-off");
+          off.forEach((x) => ol.appendChild(el("li", "meta", `${x.address}: ${x.status}`)));
+          body.appendChild(ol);
+        }
+      } else body.appendChild(el("p", "meta", "Not run yet. Press Find deals now to read the next sheriff sales into the hub."));
+      body.appendChild(el("p", "meta", b.rule));
+    };
+    go.addEventListener("click", async () => {
+      go.disabled = true; go.textContent = "Reading the sale lists…";
+      try { const o = await api("/app/re/finder/run", { method: "POST", body: "{}" }); render(o); window.toast44(`${o.run.line}.`); onFound && onFound(); }
+      catch (e) { window.toast44(`Didn't run: ${e.message}`, "err"); }
+      finally { go.disabled = false; go.textContent = "Find deals now"; }
+    });
+    auto.addEventListener("change", async () => {
+      try { render(await api("/app/re/finder", { method: "PUT", body: JSON.stringify({ auto: auto.checked }) })); window.toast44(auto.checked ? "Jackson will read the sale lists once a day." : "Automatic finding is off."); }
+      catch (e) { window.toast44(`Not saved: ${e.message}`, "err"); }
+    });
+    d.load = () => api("/app/re/finder").then(render).catch((e) => { body.textContent = `Couldn't load the finder: ${e.message}`; });
+    return d;
+  }
+
   window.reBriefCard = function () {
     const c = el("section", "c44 re192 re-brief");
     c.id = "rebrief196";
@@ -1041,7 +1104,7 @@
     const c = el("section", "c44 re192");
     c.id = "rehub192";
     c.appendChild(el("h3", "", "REAL ESTATE LEAD HUB"));
-    c.appendChild(el("p", "meta", "Plug in any list: Akeem's MLS export, sheriff sale, tax, foreclosure / lis pendens, probate, code violations, absentee owners, driving-for-dollars notes. Duplicates merge by address, each lead is scored, the best ten lead. Nothing is scraped, called, mailed or bid."));
+    c.appendChild(el("p", "meta", "Plug in any list: Akeem's MLS export, sheriff sale, tax, foreclosure / lis pendens, probate, code violations, absentee owners, driving-for-dollars notes. Duplicates merge by address, each lead is scored, the best ten lead. The only automatic read is the sheriff's public sale list. Nothing is called, mailed or bid."));
     const box = el("div", "re-in");
     const sel = document.createElement("select");
     sel.className = "re-type"; sel.setAttribute("aria-label", "List type");
@@ -1069,6 +1132,8 @@
     const r2 = el("div", "re-row"); [file, imp, res].forEach((x) => r2.appendChild(x));
     box.appendChild(r1); box.appendChild(ta); box.appendChild(r2);
     c.appendChild(box);
+    const finder = finderSection(() => load());
+    c.appendChild(finder);
     const body = el("div", "re-body");
     c.appendChild(body);
     const skip = skipSection();
@@ -1157,6 +1222,7 @@
     });
     api("/app/re/guides").then((g) => { guidesNode = guideList(g); if (last) render(last); }).catch(() => {});
     load();
+    finder.load();
     mkt.load();
     skip.load();
     data.load();

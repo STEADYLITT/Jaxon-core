@@ -30,6 +30,7 @@ from .routes_factory_repos import router as factory_repos_router
 from .routes_flip import router as flip_router
 from .routes_jackson import router as jackson_router
 from .routes_jarvis import router as jarvis_router
+from .routes_jobs import router as jobs_router
 from .routes_launches import router as launches_router
 from .routes_launchkit import router as launchkit_router
 from .routes_lines import router as lines_router
@@ -115,6 +116,7 @@ app.include_router(sites_router)
 app.include_router(city_router)
 app.include_router(connections_router)
 app.include_router(launchkit_router)
+app.include_router(jobs_router)
 
 
 @app.get("/", include_in_schema=False)

@@ -30,6 +30,7 @@ class ApprovalOut(BaseModel):
     decided_at: datetime | None
     decision_note: str | None
     created_at: datetime
+    job: dict | None = None  # ADR-217: the run this yes (or no) resumes, in plain words
 
 
 class DecisionIn(BaseModel):
@@ -83,7 +84,10 @@ def decide(tenant_id: uuid.UUID, approval_id: uuid.UUID, body: DecisionIn,
         raise HTTPException(e.status, {"code": e.code, "message": e.message}) from None
     db.flush()
     db.refresh(ap)
+    from .jobs import view as job_view
+
     out = ApprovalOut.model_validate(ap)
+    out.job = job_view(db, tenant_id, ap.run_id)
     db.commit()
     return out
 
