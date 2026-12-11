@@ -124,7 +124,7 @@ def test_finder_fills_the_hub_from_target_counties(owner_db, world):
 
 def test_a_cancelled_sale_already_in_the_hub_is_named(owner_db, world):
     re_hub.import_rows(owner_db, world.tenant_a, None,
-                       "Address\n5 Fixture Rd, Hummelstown, PA 17036\n", "sheriff")
+                       'Address\n"5 Fixture Rd, Hummelstown, PA 17036"\n', "sheriff")
     rec = re_finder.run(owner_db, world.tenant_a, None, TODAY, county_site(down=(
         "cumberland", "franklin")))
     off = next(c for c in rec["counties"] if c["county"] == "Dauphin")["now_off"]
