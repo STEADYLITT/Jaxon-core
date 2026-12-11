@@ -5,7 +5,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, Response
 
-from . import deal_money, flip, waterfall, wholesaler
+from . import deal_cap, deal_money, flip, waterfall, wholesaler
 from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
 
@@ -15,6 +15,16 @@ P = "/tenants/{tenant_id}/app/flip"
 
 def _refused(e: flip.Refused):
     return HTTPException(422, {"code": "bad_input", "message": str(e)})
+
+
+@router.get(P + "/under-cap")
+def under_cap(tenant_id: uuid.UUID, member: TenantMember, db: DB,
+              cap: float = deal_cap.DEFAULT_CAP) -> dict:
+    """ADR-222: deals whose price + rehab fit the cap, best estimated profit first."""
+    try:
+        return deal_cap.under(db, tenant_id, cap)
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
 
 
 @router.get(P + "/deals")

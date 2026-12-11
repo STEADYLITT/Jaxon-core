@@ -5,7 +5,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException, Request
 
-from . import flip, portal
+from . import flip, portal, portal_push
 from .db import bind_tenant
 from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
@@ -117,5 +117,51 @@ def c_confirm(tenant_id: uuid.UUID, deal_id: str, landed_id: str, body: dict,
     audit(db, tenant_id, writer.user_id, "portal.money_landed_checked", "Tenant", tenant_id,
           deal=deal_id, received=ok)
     out = portal.status(db, tenant_id)
+    db.commit()
+    return out
+
+
+# --- ADR-222: push to the Base44 portal and read its seller leads (Steady presses) ---
+
+def _push(fn):
+    try:
+        return fn()
+    except portal_push.Stopped as e:
+        raise HTTPException(423, {"code": "stopped", "message": str(e)}) from None
+    except flip.Refused as e:
+        raise HTTPException(409, {"code": "refused", "message": str(e)}) from None
+
+
+@router.get(P + "/portal/push")
+def c_push_status(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    return portal_push.status(db, tenant_id)
+
+
+@router.put(P + "/portal/push")
+def c_push_settings(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        portal_push.save_settings(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "portal.push_settings", "Tenant", tenant_id)
+    db.commit()
+    bind_tenant(db, tenant_id)
+    return portal_push.status(db, tenant_id)
+
+
+@router.post(P + "/portal/push/sync")
+def c_push_sync(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    out = _push(lambda: portal_push.sync(db, tenant_id, writer.user_id))
+    audit(db, tenant_id, writer.user_id, "portal.push_sync", "Tenant", tenant_id,
+          sent=len(out["sent"]), ok=sum(1 for r in out["sent"] if r["ok"]))
+    db.commit()
+    return out
+
+
+@router.post(P + "/portal/push/leads")
+def c_push_leads(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    out = _push(lambda: portal_push.pull_leads(db, tenant_id, writer.user_id))
+    audit(db, tenant_id, writer.user_id, "portal.seller_leads_read", "Tenant", tenant_id,
+          read=out["read"])
     db.commit()
     return out

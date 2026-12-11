@@ -1,5 +1,37 @@
 # Wiring the Base44 investor portal to Jackson
 
+> **Update (ADR-222).** The Base44 app as built (Heartline Investments, "CapitalView")
+> does not pull from Jackson. It is a push receiver: Jackson posts each funded deal to
+> `POST /api/public-routes/jackson-sync` with header `X-Jackson-Token`, and reads the
+> public site's seller leads from `GET /api/public-routes/seller-leads?limit=100` with the
+> same header. Section 0 below is the way it works now. Sections 1 to 4 describe the pull
+> API (ADR-209), which still exists for a portal that reads from Jackson.
+
+## 0. The push (ADR-222)
+Set on the Jackson API service (names only here):
+
+| Variable | What it is |
+|---|---|
+| `BASE44_SYNC_URL` | The published Base44 app address, for example the `*.base44.app` one. |
+| `JACKSON_SYNC_TOKEN` | A long random string, 24 characters or more. The same string goes into the Base44 app's Secrets under the same name. |
+
+Then, in the console's flip API:
+1. `PUT /tenants/{t}/app/flip/portal/push` with `{investor_id}`: her Investor record id
+   from the Base44 app.
+2. `POST /tenants/{t}/app/flip/portal/push/sync`: sends every presented deal whose money
+   is in (Base44 starts at Funded). Stages: under contract with money deployed = Funded,
+   rehab = Rehab, listed = Listed, sold = Sold, any money returned = Paid out.
+3. `POST /tenants/{t}/app/flip/portal/push/leads`: seller-form leads into the Lead Hub
+   (list "Seller form on our site"). Only the address, condition and how soon are kept.
+
+Sent per deal: `investor_id, deal_id, address, stage, purchase_price, rehab_budget,
+sourcing_fee, return_percent, expected_payout_date, photos, documents`. Purchase includes
+the buying closing costs; rehab includes the buffer and any approved extra funding, so the
+three add up to the same funding total Jackson shows her. If they don't, the deal isn't
+sent. Never sent: ARV, comps, sale price, split, team profit, actual numbers. Nothing is
+sent while Global Stop is on, and nothing runs on a timer.
+
+
 The investor portal is a separate Base44 app. Jackson only serves its API (ADR-209,
 ADR-213). This page is what to give the Base44 app so it reads the deals you present.
 
