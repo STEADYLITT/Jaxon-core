@@ -15,6 +15,7 @@
 <script src="/console/kit.js" defer></script>
 <script src="/console/flip.js" defer></script>
 <script src="/console/re.js" defer></script>
+<script src="/console/desk.js" defer></script>
 <script src="/console/intake.js" defer></script>
 <script src="/console/launch.js" defer></script>
 <script src="/console/jobs.js" defer></script>
@@ -53,10 +54,13 @@
   <div id="dash" hidden>
     <nav id="tabs" class="tabs44" aria-label="Jackson">
       <button type="button" data-tab="start">Home</button>
+      <button type="button" data-tab="re">Real estate</button>
       <button type="button" data-tab="more">More</button>
     </nav>
     <!-- ADR-223: the simple Home. Everything else opens from More. -->
     <div id="tab-start" class="v44" data-view="start" aria-live="polite"></div>
+    <!-- ADR-224: real estate on its own (the only screen a real estate login sees) -->
+    <div id="tab-re" class="v44" data-view="re"></div>
     <div id="tab-home" class="v44" data-view="home" aria-live="polite"></div>
     <div id="tab-ideas" class="v44" data-view="ideas"></div>
     <div id="tab-ops" class="v44" data-view="ops"></div>

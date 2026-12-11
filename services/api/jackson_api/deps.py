@@ -5,6 +5,7 @@ Deny by default:
 - missing/invalid token      -> 401
 - valid token, unknown user  -> 403 (no auto-provisioning; owner seeds users)
 - not a member of tenant     -> 403
+- outside the member's area  -> 403 (ADR-224: a real estate login sees only real estate)
 - row in another tenant      -> 404 (queries + Postgres RLS both scope by tenant)
 """
 
@@ -13,10 +14,11 @@ from collections.abc import Iterator
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import Depends, Header, HTTPException, Path
+from fastapi import Depends, Header, HTTPException, Path, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import areas
 from .auth import AuthConfig, AuthError, TokenVerifier
 from .db import bind_tenant, make_sessionmaker
 from .models import WRITE_ROLES, Membership, User
@@ -83,7 +85,7 @@ CurrentUser = Annotated[User, Depends(current_user)]
 
 
 def tenant_membership(
-    tenant_id: Annotated[uuid.UUID, Path()], user: CurrentUser, db: DB
+    tenant_id: Annotated[uuid.UUID, Path()], user: CurrentUser, db: DB, request: Request
 ) -> Membership:
     m = db.scalar(
         select(Membership).where(
@@ -94,6 +96,8 @@ def tenant_membership(
     )
     if m is None:
         raise HTTPException(403, "not a member of this tenant")
+    if not areas.allowed(m.role, request.method, request.url.path):
+        raise HTTPException(403, f"this login is for {areas.area_of(m.role)} only")
     bind_tenant(db, tenant_id)  # activates row-level security for this transaction
     return m
 
@@ -102,7 +106,8 @@ TenantMember = Annotated[Membership, Depends(tenant_membership)]
 
 
 def require_write(m: TenantMember) -> Membership:
-    if m.role not in WRITE_ROLES:
+    # ADR-224: a real estate login reached here only through a call its area allows
+    if m.role not in WRITE_ROLES and m.role != areas.RE_ROLE:
         raise HTTPException(403, f"role '{m.role}' cannot modify this tenant")
     return m
 

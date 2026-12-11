@@ -53,6 +53,7 @@ from .routes_shop import router as shop_router
 from .routes_signal import router as signal_router
 from .routes_simple import router as simple_router
 from .routes_sites import router as sites_router
+from .routes_team import router as team_router
 from .routes_tools import router as tools_router
 from .routes_voice import router as voice_router
 from .routes_whop import router as whop_router
@@ -119,6 +120,7 @@ app.include_router(connections_router)
 app.include_router(launchkit_router)
 app.include_router(jobs_router)
 app.include_router(simple_router)  # ADR-223
+app.include_router(team_router)  # ADR-224
 
 
 def _start_autopilot() -> None:

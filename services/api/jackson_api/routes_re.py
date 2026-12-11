@@ -939,3 +939,24 @@ def re_team_tick(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB)
     out = re_agents.checklist(db, tenant_id)
     db.commit()
     return out
+
+
+# --- ADR-224: the real estate desk (best deals + any address checked in one step) ---
+
+@router.get(P + "/desk")
+def desk(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    _fresh(db, tenant_id)
+    from . import re_desk
+
+    return re_desk.board(db, tenant_id)
+
+
+@router.post(P + "/desk/check")
+def desk_check(tenant_id: uuid.UUID, body: dict, member: TenantMember, db: DB) -> dict:
+    """Asking, rehab, comps, ARV, max offer and profit for one address. Saves nothing."""
+    from . import re_desk
+
+    try:
+        return re_desk.check(db, tenant_id, body)
+    except flip.Refused as e:
+        raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None

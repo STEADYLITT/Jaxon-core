@@ -1464,6 +1464,14 @@ async function load() {
   try {
     $("err").textContent = "";
     if (!state.me) await loadMe();
+    // ADR-224: a real estate login sees the real estate screen and nothing else
+    const mine = ((state.me && state.me.memberships) || []).find((x) =>
+      String(x.tenant_id).toLowerCase() === String(state.tenant).toLowerCase());
+    if (mine && mine.role === "realestate" && window.reOnly44) {
+      $("greeting").textContent = `Real estate · ${state.me.display_name || state.me.email}`;
+      window.reOnly44();
+      return;
+    }
     render(await api("/dashboard"));
     if (!homeWired) { homeWired = true; wireHome(); }
     loadHome();
@@ -1488,7 +1496,30 @@ function loadScript(src, attrs = {}) {
   });
 }
 
+// ADR-224: a one-time login link ("/console#join=<tenant>.<code>"). Kept in this browser until
+// the person is signed in (sign-in can leave the page and lose the #), then used once.
+const JOIN_RE = /^#join=([0-9a-fA-F-]{36}\.[A-Za-z0-9_-]{16,})$/;
+function keepJoin() {
+  const m = JOIN_RE.exec(location.hash || "");
+  if (!m) return;
+  try { localStorage.setItem("join224", m[1]); } catch (_) { /* private mode: the # still works */ }
+  history.replaceState(null, "", location.pathname);
+  keepJoin.code = m[1];
+}
+async function useJoin() {
+  let code = keepJoin.code;
+  try { code = code || localStorage.getItem("join224"); } catch (_) { /* none */ }
+  if (!code) return;
+  try { localStorage.removeItem("join224"); } catch (_) { /* none */ }
+  keepJoin.code = null;
+  const r = await fetch("/join", { method: "POST", body: JSON.stringify({ join: code }),
+    headers: { Authorization: `Bearer ${await bearer()}`, "Content-Type": "application/json" } });
+  if (!r.ok) $("err").textContent = `That login link didn't work (${await reasonOf(r)}). ` +
+    "Ask for a new one.";
+}
+
 async function startWithClerk(key) {
+  keepJoin();
   // Per Clerk's JavaScript quickstart: the Frontend API host is encoded in the key.
   const host = atob(key.split("_")[2]).slice(0, -1);
   await loadScript(`https://${host}/npm/@clerk/ui@1/dist/ui.browser.js`);
@@ -1511,6 +1542,7 @@ async function startWithClerk(key) {
     return;
   }
   state.clerk.mountUserButton($("userbtn"));
+  await useJoin();
   const r = await fetch("/me", { headers: { Authorization: `Bearer ${await bearer()}` } });
   if (r.status === 403) {
     $("err").textContent = "You're signed in, but this Jackson OS isn't set up for you yet. " +
