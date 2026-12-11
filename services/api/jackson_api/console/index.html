@@ -9,6 +9,7 @@
 <script src="/console/app.js" defer></script>
 <script src="/console/companies.js" defer></script>
 <script src="/console/jackson.js" defer></script>
+<script src="/console/simple.js" defer></script>
 <script src="/console/preview.js" defer></script>
 <script src="/console/pilot.js" defer></script>
 <script src="/console/kit.js" defer></script>
@@ -51,17 +52,28 @@
 
   <div id="dash" hidden>
     <nav id="tabs" class="tabs44" aria-label="Jackson">
-      <button type="button" data-tab="home">Home</button>
-      <button type="button" data-tab="ideas">Ideas</button>
-      <button type="button" data-tab="ops">Ops</button>
-      <button type="button" data-tab="spend">Spend</button>
+      <button type="button" data-tab="start">Home</button>
       <button type="button" data-tab="more">More</button>
     </nav>
+    <!-- ADR-223: the simple Home. Everything else opens from More. -->
+    <div id="tab-start" class="v44" data-view="start" aria-live="polite"></div>
     <div id="tab-home" class="v44" data-view="home" aria-live="polite"></div>
     <div id="tab-ideas" class="v44" data-view="ideas"></div>
     <div id="tab-ops" class="v44" data-view="ops"></div>
     <div id="tab-spend" class="v44" data-view="spend"></div>
     <p id="banner" role="status"></p>
+
+    <!-- ADR-223: under More, the rest of Jackson in four big buttons, then the full console -->
+    <section id="more223" class="panel more223" aria-labelledby="more223-h">
+      <h2 id="more223-h">Everything else</h2>
+      <div class="more223-grid">
+        <a class="btn44 ghost" href="#home">All real estate &amp; businesses</a>
+        <a class="btn44 ghost" href="#ideas">Ideas</a>
+        <a class="btn44 ghost" href="#ops">Jobs &amp; runs</a>
+        <a class="btn44 ghost" href="#spend">Spend</a>
+      </div>
+      <p class="hint">Below: the full console, settings and every tool.</p>
+    </section>
 
     <!-- ADR-142: every blocker to the first real sale, in order, done or not from real data -->
     <section id="ready44" class="panel fs44" aria-labelledby="fs-h">

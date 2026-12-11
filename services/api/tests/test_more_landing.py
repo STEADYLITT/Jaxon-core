@@ -73,12 +73,13 @@ def test_more_opens_on_the_first_sale_page_with_links_to_the_rest(client, world,
         page.wait_for_selector("#fs-steps li")
         page.wait_for_timeout(400)
         assert page.evaluate("window.scrollY") < 5
-        top = page.locator("#ready44").bounding_box()["y"]
-        assert top < 320, top
+        top = page.locator("#more223").bounding_box()["y"]
+        assert top < 140, top  # ADR-223: the four big "everything else" buttons lead More
         visible = page.evaluate("""[...document.querySelectorAll('#dash > section')]
             .filter(e => e.offsetParent !== null)
-            .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0].id""")
-        assert visible == "ready44"
+            .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
+            .slice(0, 2).map(e => e.id)""")
+        assert visible == ["more223", "ready44"]  # then the first-sale page
         links = page.eval_on_selector_all("#more-jump a", "els => els.map(e => e.textContent)")
         assert links == ["Preview before posting", "Approvals", "Connections", "Payments",
                          "Whop webhook", "Proposed agents", "Global Stop"]
