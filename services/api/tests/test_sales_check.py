@@ -204,3 +204,35 @@ def test_the_console_shows_the_15_min_line(client, world, make_token, owner_db, 
         if shots:
             page.locator("#ready44").screenshot(path=f"{shots}/{where}-first-sale-check.png")
         assert errors == [], errors
+
+
+def test_a_slow_whop_answer_does_not_end_the_15_min_checks(
+        client, make_token, world, owner_db, maker, drain, poll):
+    """Live Dec 2026: one ReadTimeout failed the task and nothing re-queued it, so sales
+    went unchecked for four days. Now the failed try is shown and the next one waits."""
+    t = world.tenant_a
+    courses_biz(owner_db, world, name="Steady Trades University")
+    _start(owner_db, world)
+    w = Worker(maker, retry_base_seconds=0)
+    w.run_once()  # a good full sync first
+    poll.down = True
+    _due(owner_db)
+    w.run_once()
+    (nxt,) = _queued(owner_db, t)  # the chain goes on
+    wait = nxt.next_attempt_at - datetime.now(UTC)
+    assert timedelta(minutes=14) < wait <= timedelta(minutes=15)
+    assert nxt.input["quick"] is True and nxt.input["full_at"]
+    st = client.get(f"/tenants/{t}/app/next",
+                    headers=auth(make_token, world.alice)).json()["sales_check"]
+    assert st["last_ok"] is False and "ReadTimeout" in st["last_error"]
+
+    poll.down = False  # Whop answers again
+    poll.payments.insert(0, {
+        "id": "pay_late", "status": "paid", "substatus": "succeeded", "currency": "usd",
+        "total": money("49.00"), "refunded_amount": money("0.00"),
+        "created_at": datetime.now(UTC).isoformat(), "product_id": "prod_COURSE",
+        "variant_id": "plan_49", "metadata": {}})
+    _due(owner_db)
+    w.run_once()
+    assert "whop:pay_late" in _sales(owner_db, t)
+    assert len(_queued(owner_db, t)) == 1
