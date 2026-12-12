@@ -211,7 +211,9 @@ def _verdicts(db, tenant_id, live: list, today: date) -> list[dict]:
 
 def _deals(db, tenant_id, live: list, today: date) -> dict:
     vs = _verdicts(db, tenant_id, live, today)
-    buys = sorted((v for v in vs if v["call"] == "BUY"), key=lambda v: -(v["profit"] or 0))
+    # ADR-232: a BUY the lender will likely outbid ranks below one Steady can win
+    buys = sorted((v for v in vs if v["call"] == "BUY"),
+                  key=lambda v: (bool(v.get("outbid")), -(v["profit"] or 0)))
     maybe = [v for v in vs if v["call"] == "MAYBE"]
     missing: dict[str, int] = {}
     for v in maybe:
