@@ -176,7 +176,8 @@ def test_desk_uses_the_lead_and_lists_the_best(client, world, make_token):
                 json={"text": SHERIFF, "list_type": "sheriff", "county": "York"})
     b = client.get(t(world, "/app/re/desk"), headers=h).json()
     assert [x["address"] for x in b["best"]] == ["45 PINE RD, YORK PA 17401"]
-    assert b["counts"]["leads"] == 1 and "no free comp source" in b["comps_source"]["note"]
+    assert b["counts"]["leads"] == 1 and "don't publish sale prices" in b["comps_source"]["note"]
+    assert b["comps_source"]["free_counties"] == ["Philadelphia", "York", "Adams"]
     d = client.post(t(world, "/app/re/desk/check"), headers=h,
                     json={"address": "45 Pine Road, York, PA 17401", "arv": 180000,
                           "rehab": 40000}).json()

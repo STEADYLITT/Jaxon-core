@@ -44,10 +44,17 @@ def _comps_source(db, tenant_id) -> dict:
     """Where comps come from outside Philadelphia: plain words for the screen."""
     mode = re_data.status(db, tenant_id)["mode"]
     live = mode == "ready"
-    return {"free": "Philadelphia public sale records",
+    from . import county_comps
+
+    free = ("Philadelphia",) + county_comps.free_counties()
+    return {"free": "Public sale records: " + ", ".join(free),
+            "free_counties": list(free),
             "paid": "BatchData (any county)", "paid_on": live, "paid_mode": mode,
-            "note": ("Outside Philadelphia there's no free comp source. Type the ARV, or "
-                     "turn on BatchData comps (paid, each run waits for the owner's yes).")}
+            "note": ("Jackson finds comps and the ARV by itself in York, Adams and "
+                     "Philadelphia (free county records). Cumberland, Dauphin, Franklin, "
+                     "Lancaster, Lebanon and Perry don't publish sale prices for free: type "
+                     "the ARV there, or turn on BatchData comps (paid, each run waits for "
+                     "the owner's yes).")}
 
 
 def _src(typed, from_lead, lead_label: str):
@@ -87,7 +94,9 @@ def check(db, tenant_id, raw: dict, today: date | None = None, client=None) -> d
     arv = ({"low": arv_typed, "base": arv_typed, "high": arv_typed, "source": arv_src}
            if arv_typed is not None else
            ({**r["arv"], "source": f"{len(r['comps']['comps'])} nearby sales "
-                                    f"({r['comps'].get('source') or 'public records'})"}
+                                    f"({r['comps'].get('source') or 'public records'})"
+                                    + (f", {r['arv']['basis']}" if r["arv"].get("basis")
+                                       else "")}
             if r["arv"] else None))
     rehab = ({"low": rehab_typed, "base": rehab_typed, "high": rehab_typed,
               "source": rehab_src} if rehab_typed is not None else

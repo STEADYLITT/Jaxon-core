@@ -600,14 +600,15 @@
     d.appendChild(el("p", "fl-label", r.label.toUpperCase()));
     const c = r.comps;
     if (c.comps.length) {
-      d.appendChild(el("p", "meta", `${c.comps.length} sold comp(s) found in ${c.source}${c.subject ? `; subject ${c.subject.address}, ${c.subject.sqft} sqft` : ""}. Open each record to check it.`));
+      d.appendChild(el("p", "meta", `${c.comps.length} sold comp(s) found in ${c.source}${c.subject ? `; subject ${c.subject.address}${c.subject.sqft ? `, ${c.subject.sqft} sqft` : ""}` : ""}.${c.comps.some((x) => x.link) ? " Open each record to check it." : ""}`));
       d.appendChild(table(["Address", "Sold", "Date", "Sqft", "$/sqft"], c.comps.map((x) => {
-        const a = el("a", "", x.address); a.href = x.link; a.target = "_blank"; a.rel = "noopener";
-        return [a, $$(x.sale_price), x.sale_date, String(x.sqft), $$(x.per_sqft)];
+        let a = x.address;
+        if (x.link) { a = el("a", "", x.address); a.href = x.link; a.target = "_blank"; a.rel = "noopener"; }
+        return [a, $$(x.sale_price), x.sale_date, x.sqft ? String(x.sqft) : "not recorded", x.per_sqft ? $$(x.per_sqft) : "–"];
       }), "fl-comps"));
     }
     if (c.note) d.appendChild(el("p", "fl-nocomps", c.note));
-    if (r.arv) d.appendChild(el("p", "", `ARV range: ${$$(r.arv.low)} / ${$$(r.arv.base)} / ${$$(r.arv.high)} (low / base / high, from the comps' $/sqft ${$$(r.arv.per_sqft.low)}–${$$(r.arv.per_sqft.high)} × ${r.sqft} sqft).`));
+    if (r.arv) d.appendChild(el("p", "", `ARV range: ${$$(r.arv.low)} / ${$$(r.arv.base)} / ${$$(r.arv.high)} (low / base / high, ` + (r.arv.per_sqft ? `from the comps' $/sqft ${$$(r.arv.per_sqft.low)}–${$$(r.arv.per_sqft.high)} × ${r.sqft} sqft).` : `from the comps' ${r.arv.basis || "sale prices"}).`)));
     if (r.rehab) {
       d.appendChild(el("p", "", `Rehab, ${r.rehab.label}: ${$$(r.rehab.low)} / ${$$(r.rehab.base)} / ${$$(r.rehab.high)} at $${r.rehab.per_sqft.low}/$${r.rehab.per_sqft.base}/$${r.rehab.per_sqft.high} per sqft (assumptions you can change above).`));
       d.appendChild(table(["Line item (base)", "Share", "$"], r.rehab.items.map((i) => [i.item, `${Math.round(i.share * 100)}%`, $$(i.base)]), "fl-items"));

@@ -101,13 +101,16 @@ def test_research_proposes_arv_only_from_public_comps(owner_db, world, monkeypat
     monkeypatch.setattr(fr, "_client", lambda: carto())
     re_hub.import_rows(owner_db, world.tenant_a, None, SHERIFF, "sheriff")
     out = re_hub.research(owner_db, world.tenant_a, None)
-    assert out == {"looked_up": 1, "arv_found": 1}  # only the Philadelphia lead
+    # Philadelphia and York have free records; the York lookup can't place the address
+    # here (the fake answers only Philadelphia's records), so only one ARV is found
+    assert out == {"looked_up": 2, "arv_found": 1}
     h = re_hub.hub(owner_db, world.tenant_a)
     ph = next(ld for ld in h["leads"] if "15th" in ld["address"])
     assert ph["arv"] == 240_000 and ph["arv_is"] == "ESTIMATE from 5 public sold comps"
     assert ph["rehab"] == 60_000 and ph["comps"][0]["link"].startswith("https://property")
     york = next(ld for ld in h["leads"] if "PINE" in ld["address"])
-    assert york.get("arv") is None and not york.get("researched")
+    assert york.get("arv") is None and york.get("researched")
+    assert "geocoder couldn't place" in york["research_note"]
     assert re_hub.research(owner_db, world.tenant_a, None)["looked_up"] == 0  # once only
     owner_db.rollback()
 

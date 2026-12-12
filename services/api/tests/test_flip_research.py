@@ -81,13 +81,13 @@ def test_no_comps_means_no_arv(client, note):
     assert note in r["comps"]["note"]
 
 
-def test_outside_philadelphia_says_so_and_calls_nothing():
+def test_a_county_without_free_sale_records_says_so_and_calls_nothing():
     def boom(req):
-        raise AssertionError("no lookup outside Philadelphia")
-    r = fr.research({"address": "9 Elm St, Reading, PA 19601", "sqft": 1500},
+        raise AssertionError("no lookup where no free source exists")
+    r = fr.research({"address": "9 Elm St, Harrisburg, PA 17101", "sqft": 1500},
                     httpx.Client(transport=httpx.MockTransport(boom)))
     assert r["comps"]["comps"] == [] and r["arv"] is None
-    assert "No free public comp source" in r["comps"]["note"]
+    assert "Dauphin County doesn't publish sale prices" in r["comps"]["note"]
     assert r["rehab"]["base"] == 75_000 and r["prefill"]["rehab"] == 75_000
     assert r["rehab"]["items"][0]["item"] == "Kitchen"
 

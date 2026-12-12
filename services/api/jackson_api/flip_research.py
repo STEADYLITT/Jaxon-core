@@ -11,8 +11,10 @@ Every proposed number is editable and labelled ESTIMATE.
 Rule Zero: no paid API and no new key. BatchData stays MOCK. Comps come only from free
 official public records:
 - Philadelphia: the Office of Property Assessment's open data (OPA, Carto SQL, no key).
-- Other counties: there is no free source wired yet. Jackson says it found no comps and
-  leaves ARV for Steady to type from Akeem's MLS comps.
+- York and Adams (ADR-225): the counties' own open parcel records, located by the Census
+  Bureau's free geocoder (county_comps).
+- Other counties: no free source publishes sale prices. Jackson says so and leaves ARV for
+  Steady to type from Akeem's MLS comps (or BatchData, paid).
 
 No language model makes up a comp, a price or an ARV. If the lookup fails or finds
 nothing, the result says so.
@@ -168,6 +170,17 @@ def arv_range(comps: list[dict], sqft: float | None) -> dict | None:
                 ppsf)), "high": round(_pct(ppsf, .75))}, "from": len(comps)}
 
 
+def price_range(comps: list[dict]) -> dict | None:
+    """ADR-225: low / base / high from the comps' sale prices (25th, 50th, 75th percentile)
+    where the county records no living area. Not size-adjusted, and labelled so."""
+    if len(comps) < 3:
+        return None
+    px = [c["sale_price"] for c in comps]
+    return {"low": round(_pct(px, .25), -3), "base": round(statistics.median(px), -3),
+            "high": round(_pct(px, .75), -3), "per_sqft": None, "from": len(comps),
+            "basis": "sale prices, not adjusted for size"}
+
+
 def rehab_range(scope: str, sqft: float | None, per_sqft: tuple | None = None) -> dict | None:
     s = SCOPES[scope]
     rates = per_sqft or s["per_sqft"]
@@ -275,6 +288,51 @@ def pa_defaults(address: str, county: str | None, price: float | None,
             "label": "Jackson's defaults, not data about this house. Change any of them."}
 
 
+def free_comps(address: str, sqft: float | None, county: str | None,
+               client: httpx.Client | None = None) -> dict:
+    """Sold comps from a free public source, or a note saying why there are none.
+    Philadelphia: OPA open data. York and Adams (ADR-225): the counties' own parcel records,
+    placed by the Census Bureau's geocoder, which also names the county when the ZIP table
+    can't. Every other county: none, and the note says so. The answer carries "county"."""
+    from . import county_comps
+
+    if in_philadelphia(address):
+        return {**philly_comps(address, sqft, client), "county": "Philadelphia"}
+    where = None
+    if county is None or county in county_comps.SOURCES:
+        own = client is None
+        cl = client or _client()
+        try:
+            where = county_comps.geocode(address, cl)
+        except (httpx.HTTPError, ValueError, KeyError):
+            where = None
+        finally:
+            if own:
+                cl.close()
+        if county is None and where and where.get("county") in PA_COUNTIES:
+            county = where["county"]
+    none = {"source": None, "subject": None, "comps": [], "county": county}
+    if county in county_comps.SOURCES and where:
+        return {**county_comps.comps(county, address, sqft, client, where=where),
+                "county": county}
+    if county in county_comps.SOURCES:
+        return {**none, "source": county_comps.SOURCES[county]["name"],
+                "note": "The Census Bureau's geocoder couldn't place this address, so there "
+                        "are no comps. Check the spelling, or type the ARV."}
+    if county:
+        return {**none, "note": county_comps.NO_FREE_SOURCE.format(county=county)}
+    return {**none, "note": "Couldn't tell which county this is, so there are no free comps. "
+                            "Add the ZIP, or type the ARV from Akeem's MLS comps."}
+
+
+def comps_range(c: dict, sqft: float | None) -> dict | None:
+    """The ARV range for a free_comps answer: by $ per sqft, or by sale price where the
+    county records no living area."""
+    if c.get("basis") == "sale_price":
+        return price_range(c["comps"])
+    return arv_range(c["comps"], sqft)
+
+
 def research(raw: dict, client: httpx.Client | None = None) -> dict:
     """Proposals for the analyzer form, all labelled ESTIMATE; none is saved."""
     from .flip import Refused, _num, analyze, clean
@@ -301,17 +359,15 @@ def research(raw: dict, client: httpx.Client | None = None) -> dict:
            "scopes": {k: v["label"] for k, v in SCOPES.items()},
            "pa": pa_defaults(address, county, asking, annual_tax, local_rtt),
            "counties": _target_first()}
-    if in_philadelphia(address):
-        c = philly_comps(address, sqft, client)
-        sqft = sqft or c.get("sqft")
-    else:
-        c = {"source": None, "subject": None, "comps": [],
-             "note": "No free public comp source is wired for this county yet. Type the ARV "
-                     "from Akeem's MLS comps."}
+    c = free_comps(address, sqft, county, client)
+    sqft = sqft or c.get("sqft")
+    if county is None and c.get("county"):
+        county = c["county"]
+        out["pa"] = pa_defaults(address, county, asking, annual_tax, local_rtt)
     out["comps"] = c
     out["sqft"] = sqft
-    arv = arv_range(c["comps"], sqft)
-    if arv is None and c["comps"] and not sqft:
+    arv = comps_range(c, sqft)
+    if arv is None and c["comps"] and not sqft and c.get("basis") != "sale_price":
         c["note"] = (c["note"] + " " if c["note"] else "") + ("Type the living area (sqft) "
                                                               "to turn comps into an ARV.")
     elif arv is None and 0 < len(c["comps"]) < 3:
