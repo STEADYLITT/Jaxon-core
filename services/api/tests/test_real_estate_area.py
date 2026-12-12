@@ -195,7 +195,7 @@ def test_a_real_estate_login_opens_on_the_desk_only(client, world, make_token, w
         assert not page.is_visible("#tabs") and not page.is_visible("#more223")
         assert not page.is_visible("#d44-team")  # only the owner hands out logins
         page.fill("#d44-addr", "12 Oak St, Carlisle, PA 17013")
-        page.click("#d44-more summary")
+        page.click(".d44-more summary")
         page.fill("#d44-ask", "120000")
         page.fill("#d44-arv", "250000")
         page.fill("#d44-rehab", "50000")
