@@ -133,8 +133,15 @@ def judge(f: dict) -> dict:
         out["risks"].append(f"The ARV is under RentCast's as-is value ({_usd(mv['value'])}): "
                             "the comps may be weak; check them.")
         out["confidence"] = "low"
+    sz = f.get("assumed_sqft")
+    if sz:  # ADR-231: sized like the comps, so say it everywhere and keep it low
+        out["risks"].append(f"Size assumed: about {sz:,} sqft, like the sold comps (this "
+                            "house's own size isn't on record): get the real size before "
+                            "you bid.")
+        out["confidence"] = "low"
     price = f.get("price")
-    head = (f"ARV {_usd(arv)}, rehab {_usd(rehab)} (estimate), max offer {_usd(mao)}")
+    head = (f"ARV {_usd(arv)}, rehab {_usd(rehab)} (estimate"
+            + (f", size assumed about {sz:,} sqft" if sz else "") + f"), max offer {_usd(mao)}")
     tail = f" Comps: {cw}." if cw else ""
     if mao <= 0:
         out["call"] = "PASS"
@@ -197,6 +204,10 @@ def for_lead(ld: dict) -> dict:
         "price": ld.get("price"), "price_src": "the lead list (asking)",
         "arv": ld.get("arv"), "arv_low": rng[0], "arv_high": rng[1], "arv_src": arv_src,
         "arv_date": ld.get("researched"), "comps": comps, "paid": paid,
+        # ADR-231: a sale-price ARV (no living areas) is never high confidence
+        "basis": "sale_price" if ld.get("arv_basis") == "sale_price" or "not adjusted for "
+                 "size" in str(ld.get("arv_is") or "") else None,
+        "assumed_sqft": ld.get("assumed_sqft"),
         "rehab": ld.get("rehab"), "rehab_src": ld.get("rehab_is") or "ESTIMATE",
         "sqft": ld.get("sqft"), "market_value": ld.get("market_value"),
         "judgment": ld.get("judgment"),

@@ -64,7 +64,7 @@ def test_every_screen_reads_right(client, rich, make_token, owner_db, monkeypatc
         assert bad == [], bad
     home, re_screen = text["start"], text["re"]
     # 4 sheriff leads + 1 typed address, every one judged, and the counts add up
-    assert "5 checked: 2 BUY, 3 MAYBE, 0 PASS." in home
+    assert "5 checked: 3 BUY, 2 MAYBE, 0 PASS." in home
     # sheriff lists shout; the screens don't
     assert "45 PINE RD YORK PA" not in home and "45 PINE RD YORK PA" not in re_screen
     assert "45 Pine Rd, York, PA 17401" in home and "BUY: 45 Pine Rd - ARV $210,000" in home
@@ -75,7 +75,8 @@ def test_every_screen_reads_right(client, rich, make_token, owner_db, monkeypatc
     # a MAYBE says why in whole sentences
     assert ("Dauphin County doesn't publish sale prices for free; Jackson fills the ARV in "
             "once RentCast (paid) is connected. Rehab:") in re_screen
-    assert "isn't in the county record, so Jackson can't size the ARV" in re_screen
+    # ADR-231: 47 Pine Rd's size isn't on record: sized like its comps, and it says so
+    assert "47 Pine Rd - ARV" in re_screen and "size assumed about 1,400 sqft" in re_screen
     # never asks Steady to type the ARV
     assert "type the ARV there" not in re_screen
     # More: nothing is posted yet, so the last first-sale step doesn't claim it is
