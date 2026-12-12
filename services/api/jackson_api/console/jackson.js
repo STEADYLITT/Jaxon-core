@@ -500,7 +500,7 @@
           it.dataset.verdict = t.verdict.key;
           it.appendChild(el("b", "", `${t.name} `));
           it.appendChild(el("span", "meta", `(${t.kind}) `));
-          it.appendChild(el("span", "", `${t.posted} posted, ${t.sales} real sale(s), ` +
+          it.appendChild(el("span", "", `Since the test started: ${t.posted} posted, ${t.sales} real sale(s), ` +
             `$${(t.cents_in / 100).toFixed(2)} in, $${(t.cents_out / 100).toFixed(2)} out. `));
           it.appendChild(el("span", "rv-verdict", t.verdict.words));
           ul.appendChild(it);

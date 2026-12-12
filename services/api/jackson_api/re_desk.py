@@ -57,8 +57,9 @@ def _comps_source(db, tenant_id) -> dict:
                          "Everywhere else it uses RentCast (paid, listings not closed "
                          "sales), up to the monthly limit." if rc["mode"] == "ready" else
                          "Cumberland, Dauphin, Franklin, Lancaster, Lebanon and Perry don't "
-                         "publish sale prices for free: type the ARV there, or connect "
-                         "RentCast (paid) and Jackson fills it in."))}
+                         "publish sale prices for free: those leads say MAYBE until RentCast "
+                         "(paid) is connected, then Jackson fills the ARV in. You can "
+                         "still type a number you trust."))}
 
 
 def _src(typed, from_lead, lead_label: str):

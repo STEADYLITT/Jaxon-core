@@ -133,7 +133,7 @@ def _add(db: Session, tenant_id, business_id, kind: str, cents: int, currency: s
         id=uuid.uuid4(), tenant_id=tenant_id, business_id=business_id, kind=kind,
         amount_cents=cents, currency=currency, period=period, source="whop",
         reference=reference[:300]).on_conflict_do_nothing(
-        # ADR-228: the same fixed text as the index's own condition. A bound `source = $1`
+        # ADR-229: the same fixed text as the index's own condition. A bound `source = $1`
         # stops matching the partial index once Postgres plans the insert generically
         # (after 10 runs on one connection), and the 11th sale of a sync crashed.
         index_elements=["tenant_id", "reference"], index_where=text("source = 'whop'")
@@ -154,7 +154,7 @@ def _when(entry: dict) -> datetime | None:
 
 
 def newest_first(items: list[dict]) -> list[dict]:
-    """ADR-228: a purchase history in date order, newest first; entries with no readable
+    """ADR-229: a purchase history in date order, newest first; entries with no readable
     date go last, in the order they were in. Whop lists payments newest first, so adding
     each one to the front (the old way) left a backfilled history oldest first."""
     dated = [x for x in items if _when(x) is not None]
@@ -164,7 +164,7 @@ def newest_first(items: list[dict]) -> list[dict]:
 
 def remember_purchase(db: Session, tenant_id, p: dict, cents: int, cur: str) -> bool:
     """ADR-098: a paid payment joins its member's purchase history (once per payment).
-    ADR-228: the history is kept newest first, capped at the newest HISTORY_CAP. A history
+    ADR-229: the history is kept newest first, capped at the newest HISTORY_CAP. A history
     an older version saved in the wrong order is put right the next time a sync touches it."""
     mem = p.get("membership") if isinstance(p.get("membership"), dict) else {}
     mid = str(mem.get("id") or p.get("membership_id") or "")

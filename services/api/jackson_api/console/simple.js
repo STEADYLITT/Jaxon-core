@@ -46,8 +46,8 @@
     li.dataset.lead = d.id;
     const head = el("div", "s44-row");
     head.appendChild(el("span", "s44-rank", String(i + 1)));
-    head.appendChild(el("b", "s44-addr", d.address));
-    head.appendChild(el("span", `s44-score ${d.score >= 50 ? "hot" : ""}`, String(d.score)));
+    head.appendChild(el("b", "s44-addr", niceAddr(d.address)));
+    head.appendChild(el("span", `s44-score ${d.score >= 50 ? "hot" : ""}`, `score ${d.score}`));
     li.appendChild(head);
     const bits = [d.county ? `${d.county} County` : null, d.sale_in,
       d.judgment ? `owes ${usd(d.judgment)} on the judgment (lien, not a price)` : null].filter(Boolean);
@@ -84,7 +84,7 @@
     li.dataset.key = d.key;
     const head = el("div", "s44-row");
     head.appendChild(el("span", "s44-rank", String(i + 1)));
-    head.appendChild(el("b", "s44-addr", d.address));
+    head.appendChild(el("b", "s44-addr", niceAddr(d.address)));
     if (d.profit != null) head.appendChild(el("span", "s44-score hot", `+${usd(d.profit)}`));
     li.appendChild(head);
     li.appendChild(el("p", "s44-verdict v-buy", d.line));
@@ -141,7 +141,7 @@
   function best(b) {
     const v = b.verdicts || { buy: 0, maybe: 0, pass: 0, top_missing: [] };
     const c = section(`Today's best deals${v.buy ? ` (${v.buy} BUY)` : ""}`, "s44-best");
-    c.appendChild(el("p", "s44-meta", `${b.counts.leads} on the list: ${v.buy} BUY, ${v.maybe} MAYBE, ${v.pass} PASS.`));
+    c.appendChild(el("p", "s44-meta", `${v.buy + v.maybe + v.pass} checked: ${v.buy} BUY, ${v.maybe} MAYBE, ${v.pass} PASS.`));
     if ((b.deals || []).length) {
       const ol = el("ol", "s44-list");
       b.deals.forEach((d, i) => ol.appendChild(buyCard(d, i)));
@@ -152,7 +152,7 @@
     if (v.top_missing && v.top_missing.length) {
       c.appendChild(el("p", "s44-meta", "What the MAYBEs are missing:"));
       const ul = el("ul", "s44-list s44-missing");
-      v.top_missing.forEach(([what, n]) => ul.appendChild(el("li", "", `${n} lead(s): ${what}`)));
+      v.top_missing.forEach(([what, n]) => ul.appendChild(el("li", "", `${n} deal(s) — ${what}`)));
       c.appendChild(ul);
     }
     if (b.best.length) {
@@ -177,21 +177,21 @@
       "s44-send");
     if (!inv.connected) c.appendChild(el("p", "s44-warn", inv.note));
     if (!inv.ready.length) {
-      c.appendChild(el("p", "s44-empty", "No deal is ready to send yet."));
+      c.appendChild(el("p", "s44-empty", (b.deals || []).length ? "Nothing sent yet. Press Send to investor on a BUY above: you see a preview first, and nothing goes until you approve it." : "No deal is ready to send yet."));
       const nx = inv.not_yet[0];
-      if (nx) c.appendChild(el("p", "s44-meta", `Closest: ${nx.address}. To send it: ${nx.needs.join("; ")}.`));
+      if (nx) c.appendChild(el("p", "s44-meta", `Closest: ${niceAddr(nx.address)}. To send it: ${nx.needs.join("; ")}.`));
     }
     const ul = el("ul", "s44-list");
     inv.ready.forEach((d) => {
       const li = el("li", "s44-deal");
       const head = el("div", "s44-row");
-      head.appendChild(el("b", "s44-addr", d.address));
+      head.appendChild(el("b", "s44-addr", niceAddr(d.address)));
       li.appendChild(head);
       if (d.profit != null) li.appendChild(el("p", "s44-meta", `About ${usd(d.profit)} profit on your numbers`));
       const send = el("button", "btn44", "Send to her portal");
       send.type = "button";
       send.addEventListener("click", async () => {
-        const ok = await window.ask44(`Send ${d.address} to the investor?`,
+        const ok = await window.ask44(`Send ${niceAddr(d.address)} to the investor?`,
           inv.connected ? "She sees it in her portal right away. You can take it back on the Deal Desk."
             : "Her portal isn't linked yet, so it waits here and shows once the link is set.",
           { ok: "Send it" });
@@ -212,7 +212,7 @@
       ul.appendChild(li);
     });
     if (inv.ready.length) c.appendChild(ul);
-    if (inv.sent.length) c.appendChild(el("p", "s44-meta", `Already in her portal: ${inv.sent.map((x) => x.address).join(", ")}`));
+    if (inv.sent.length) c.appendChild(el("p", "s44-meta", `Already in her portal: ${inv.sent.map((x) => niceAddr(x.address)).join(", ")}`));
     return c;
   }
 
