@@ -377,6 +377,17 @@ def update(db, tenant_id, user_id, lead_id: str, raw: dict) -> dict:
     return ld
 
 
+def assumed_sqft(comps: list[dict]) -> int | None:
+    """ADR-231: the median living area of at least 3 sold comps that record one, rounded to
+    50 sqft; None when there aren't 3. Used only when the house's own size isn't on record,
+    and always labelled as an assumption."""
+    import statistics
+
+    sizes = [c["sqft"] for c in comps if isinstance(c.get("sqft"), (int, float))
+             and c["sqft"] > 0]
+    return int(round(statistics.median(sizes) / 50) * 50) if len(sizes) >= 3 else None
+
+
 def research(db, tenant_id, user_id, limit: int = 20, client=None) -> dict:
     """Propose ARV and a mid-scope rehab for leads with no ARV: public sold comps in
     Philadelphia (ADR-190), York and Adams (ADR-225); RentCast elsewhere when connected
@@ -424,7 +435,12 @@ def research(db, tenant_id, user_id, limit: int = 20, client=None) -> dict:
             stop = err
             break
         sqft = ld.get("sqft") or c.get("sqft")
-        rng = fr.comps_range(c, sqft)
+        assumed = None
+        if not sqft and c.get("basis") != "sale_price":
+            # ADR-231: the county has the comps' living area but not this house's: size it
+            # like them (their median), say so on every number, and cap the confidence low
+            assumed = assumed_sqft(c["comps"])
+        rng = fr.comps_range(c, sqft or assumed)
         ld["researched"] = datetime.now(UTC).date().isoformat()
         n = len(c["comps"])
         ld["research_note"] = c["note"] or (
@@ -432,6 +448,8 @@ def research(db, tenant_id, user_id, limit: int = 20, client=None) -> dict:
             "no sold homes nearby in the county records" if not n else
             f"{n} sold comp(s) nearby, but this house's living area (sqft) isn't in the "
             "county record, so Jackson can't size the ARV; type the sqft")
+        ld["arv_basis"] = c.get("basis") or ("assumed_size" if assumed and rng else None)
+        ld["assumed_sqft"] = assumed if rng else None
         ld["comps"] = [{**x, "source": c.get("source")} for x in c["comps"][:8]]
         ld["comps_source"] = c.get("source")
         if c.get("estimate"):  # ADR-227: RentCast's as-is value for the subject, labelled
@@ -443,12 +461,15 @@ def research(db, tenant_id, user_id, limit: int = 20, client=None) -> dict:
                       arv_is=(f"ESTIMATE from {rng['from']} nearby listings (RentCast, "
                               "asking prices)" if c.get("paid") else
                               f"ESTIMATE from {rng['from']} public sold comps")
-                      + (f" ({rng['basis']})" if rng.get("basis") else ""))
+                      + (f" ({rng['basis']})" if rng.get("basis") else "")
+                      + (f", assuming this house is about {assumed:,} sqft like them (its "
+                         "size isn't in the county record)" if assumed else ""))
             if sqft:
                 ld["sqft"] = round(sqft)
-            if ld.get("rehab") is None and sqft:
-                ld["rehab"] = fr.rehab_range("mid", sqft)["base"]
-                ld["rehab_is"] = "ESTIMATE: mid scope at $50/sqft"
+            if ld.get("rehab") is None and (sqft or assumed):
+                ld["rehab"] = fr.rehab_range("mid", sqft or assumed)["base"]
+                ld["rehab_is"] = ("ESTIMATE: mid scope at $50/sqft" + (
+                    f" on an assumed {assumed:,} sqft" if assumed else ""))
         ld["analysis"] = analyze_lead(ld)
         _save(db, tenant_id, user_id, ld, r)
     db.flush()
