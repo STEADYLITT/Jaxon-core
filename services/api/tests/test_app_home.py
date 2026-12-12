@@ -57,7 +57,8 @@ def test_tabs_open_home_and_more_shows_the_classic_console(client, world, make_t
         page.click("#go")
         page.wait_for_selector("#tab-start #s44-find")  # ADR-223: opens on the simple Home
         assert page.is_visible("#tabs button[data-tab=start][aria-current=page]")
-        assert page.locator("#tabs button").count() == 2  # Home and More, nothing else
+        # Home, Real estate (ADR-224) and More, nothing else
+        assert page.locator("#tabs button").count() == 3
         assert not page.is_visible("#jackson")  # the classic console waits under More
         page.evaluate("location.hash = 'home'")  # the old Home still opens, from More
         page.wait_for_selector("#tab-home .msg-rec")

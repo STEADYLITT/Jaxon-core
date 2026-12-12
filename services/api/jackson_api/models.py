@@ -34,7 +34,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-ROLES = ("owner", "admin", "member", "viewer")
+ROLES = ("owner", "admin", "member", "viewer", "realestate")  # ADR-224: an area login
 WRITE_ROLES = frozenset({"owner", "admin"})
 
 
@@ -88,7 +88,8 @@ class Membership(Base):
     __tablename__ = "memberships"
     __table_args__ = (
         UniqueConstraint("tenant_id", "user_id"),
-        CheckConstraint("role IN ('owner','admin','member','viewer')", name="ck_membership_role"),
+        CheckConstraint("role IN ('owner','admin','member','viewer','realestate')",
+                        name="ck_membership_role"),
     )
     id: Mapped[uuid.UUID] = _pk()
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False)
