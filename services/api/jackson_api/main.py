@@ -51,6 +51,7 @@ from .routes_research_web import router as web_research_router
 from .routes_runs import router as runs_router
 from .routes_shop import router as shop_router
 from .routes_signal import router as signal_router
+from .routes_simple import router as simple_router
 from .routes_sites import router as sites_router
 from .routes_tools import router as tools_router
 from .routes_voice import router as voice_router
@@ -117,6 +118,18 @@ app.include_router(city_router)
 app.include_router(connections_router)
 app.include_router(launchkit_router)
 app.include_router(jobs_router)
+app.include_router(simple_router)  # ADR-223
+
+
+def _start_autopilot() -> None:
+    """ADR-223: the daily real-estate run, in this process (never with an unsafe config)."""
+    from . import simple
+
+    if not STARTUP_PROBLEMS:
+        simple.start()
+
+
+app.router.on_startup.append(_start_autopilot)
 
 
 @app.get("/", include_in_schema=False)
@@ -165,7 +178,15 @@ def health() -> dict:
         "phase": "21-launch-approvals",
         "integrations": _integrations(),
         "sales_check": _sales_check(),
+        "autopilot": _autopilot(),
     }
+
+
+def _autopilot() -> dict:
+    """ADR-223: whether the daily deal run is on and when it last checked. Times only."""
+    from .simple import health as autopilot_health
+
+    return autopilot_health()
 
 
 def _sales_check() -> str:

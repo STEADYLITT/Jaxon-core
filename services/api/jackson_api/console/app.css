@@ -426,6 +426,7 @@ body[data-tab]:not([data-tab="more"]) #dash > :not(.v44):not(#tabs):not(#banner.
 /* A global stop or a warning shows on every tab, not only under More */
 #banner.critical, #banner.warn { position: sticky; top: 0; z-index: 3; }
 .v44 { display: none; max-width: 760px; margin: 0 auto; padding: 0 0 6rem; }
+body[data-tab="start"] #tab-start,
 body[data-tab="home"] #tab-home, body[data-tab="ideas"] #tab-ideas,
 body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: block; }
 .tabs44 { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: flex;
@@ -1238,3 +1239,49 @@ body:not([data-city="on"]) .city-only { display: none !important; }
 #jobs217 .job.st-running { border-color: var(--accent, #4aa3ff); }
 #pv-week { border: 2px solid var(--ok, #2fb67c); border-radius: 10px; padding: 12px; margin: 0 0 12px; }
 #pv-week li { overflow-wrap: anywhere; }
+
+/* ADR-223: the simple Home. Big type, big buttons, one column, nothing to type. */
+#tab-start { padding: .8rem .8rem 6rem; }
+.s44-top { background: linear-gradient(160deg, #10233a, #0d1524 65%); border-color: rgba(56, 232, 255, .25); }
+.s44-pill { display: inline-flex; align-items: center; gap: .45rem; margin: 0 0 .6rem; padding: .25rem .75rem;
+  border-radius: 999px; font-size: .82rem; font-weight: 600; }
+.s44-pill::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: currentColor; }
+.s44-pill.on { color: #7dffb0; background: rgba(64, 224, 160, .12); }
+.s44-pill.off { color: #ff8a8a; background: rgba(255, 107, 107, .12); }
+.s44-head { margin: 0 0 .9rem; font-size: 1.2rem; line-height: 1.4; color: #f2f8ff; font-weight: 600; }
+.s44-find { font-size: 1.2rem; padding: 1.15rem 1rem; }
+.s44-find:disabled { opacity: .6; cursor: default; }
+.s44-note, .s44-rule { margin: .6rem 0 0; font-size: .8rem; color: #8a97ab; line-height: 1.4; }
+.s44-rule { text-align: center; margin: 1rem 0 0; }
+.s44-h { margin: 0 0 .7rem; font-size: 1.05rem; color: #f2f8ff; font-weight: 700; }
+.s44-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .7rem; }
+.s44-deal { background: #0a111d; border: 1px solid rgba(143, 216, 255, .1); border-radius: 14px; padding: .85rem; }
+.s44-row { display: flex; align-items: center; gap: .55rem; min-width: 0; }
+.s44-rank { flex: none; width: 1.6rem; height: 1.6rem; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(56, 232, 255, .12); color: #38e8ff; font-size: .8rem; font-weight: 700; }
+.s44-addr { flex: 1; min-width: 0; overflow-wrap: anywhere; color: #f2f8ff; font-size: 1rem; }
+.s44-score { flex: none; padding: .15rem .55rem; border-radius: 999px; border: 1px solid rgba(143, 216, 255, .3);
+  color: #cfe3f5; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.s44-score.hot { border-color: #ffd24a; color: #ffd24a; }
+.s44-meta, .s44-why, .s44-need, .s44-empty, .s44-warn { margin: .4rem 0 0; font-size: .88rem; line-height: 1.45;
+  color: #b8c6d8; overflow-wrap: anywhere; }
+.s44-why { color: #9fe8c4; }
+.s44-need { color: #8a97ab; font-size: .8rem; }
+.s44-warn { color: #ffd24a; margin: 0 0 .5rem; }
+.s44-btns { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .7rem; }
+.s44-btns .btn44 { flex: 1 1 9rem; text-align: center; padding: .85rem .9rem; text-decoration: none; }
+.s44-link { display: inline-block; margin-top: .8rem; color: #38e8ff; font-size: .9rem; }
+.s44-jobs { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+.s44-job { border-bottom: 1px solid rgba(143, 216, 255, .07); padding: 0 0 .6rem; }
+.s44-job:last-child { border-bottom: 0; }
+.s44-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #5a6b80; }
+.s44-job.on .s44-dot { background: #40e0a0; box-shadow: 0 0 8px #40e0a0; }
+.s44-job.bad .s44-dot { background: #ffb020; box-shadow: none; }
+.s44-job b { flex: 1; color: #f2f8ff; }
+.s44-state { font-size: .78rem; color: #8a97ab; }
+.s44-auto { margin-top: .6rem; width: 100%; }
+.s44-more { display: block; text-align: center; text-decoration: none; margin-top: .4rem; }
+/* ADR-223: under More, four big buttons to the rest, then the full console */
+.more223-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; margin: .4rem 0; }
+.more223-grid .btn44 { text-align: center; text-decoration: none; padding: .75rem .5rem; font-size: .9rem; }
+@media (min-width: 700px) { .more223-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

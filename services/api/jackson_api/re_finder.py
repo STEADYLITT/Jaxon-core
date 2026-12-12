@@ -30,6 +30,7 @@ import csv
 import html as htmllib
 import io
 import json
+import os
 import re
 from datetime import UTC, date, datetime
 
@@ -206,7 +207,10 @@ def _put(db, tenant_id, user_id, key: str, body: dict, old=None) -> None:
 def settings(db, tenant_id) -> dict:
     r = next(iter(_rows(db, tenant_id, SETTINGS_KEY)), None)
     s = json.loads(r.content) if r is not None else {}
-    return {"auto": bool(s.get("auto"))}
+    # ADR-223: on in the deployed app unless Steady turned it off (it only reads public sale
+    # lists). The Dockerfile sets DEAL_FINDER_AUTO=1; tests and local runs stay off, so
+    # nothing calls a county site there.
+    return {"auto": bool(s.get("auto", os.environ.get("DEAL_FINDER_AUTO", "0") == "1"))}
 
 
 def save_settings(db, tenant_id, user_id, raw: dict) -> dict:

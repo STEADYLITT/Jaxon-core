@@ -2,7 +2,8 @@
 FROM python:3.12-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
-    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright APP_ENV=production DATA_DIR=/data
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright APP_ENV=production DATA_DIR=/data \
+    AUTOPILOT=1 DEAL_FINDER_AUTO=1
 
 WORKDIR /app
 COPY services/api services/api

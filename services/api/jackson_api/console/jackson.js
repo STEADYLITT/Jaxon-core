@@ -1,19 +1,22 @@
-// The Jackson app (ADR-104): mobile-first tabs over the classic console. Home, Ideas, Ops,
-// Spend read only real rows; "More" is the full classic console. Uses app.js helpers
+// The Jackson app (ADR-104): mobile-first tabs over the classic console. ADR-223: the app
+// opens on the simple Home ("start", simple.js); the old Home ("home", now "Everything"),
+// Ideas, Ops and Spend open from More. "More" is also the full classic console. Uses app.js helpers
 // ($, api, el, li, clear, money, ago).
 (function () {
-  const TABS = ["home", "ideas", "ops", "spend", "more"];
+  const TABS = ["start", "home", "ideas", "ops", "spend", "more"];
   const loaders = {};
 
   function tabFromHash() {
     const h = (location.hash || "").replace("#", "").split("/")[0];
-    return TABS.includes(h) ? h : "home";
+    return TABS.includes(h) ? h : "start";
   }
 
   function show(tab) {
     document.body.dataset.tab = tab;
     document.querySelectorAll("#tabs button").forEach((b) => {
-      b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false");
+      // ADR-223: the bar has Home and More; the old Home, Ideas, Ops and Spend sit under More
+      const here = b.dataset.tab === tab || (b.dataset.tab === "more" && tab !== "start");
+      b.setAttribute("aria-current", here ? "page" : "false");
     });
     const p = loaders[tab] ? loaders[tab]() : null;
     if (tab === "more" && window.renderFirstSale) window.renderFirstSale();  // ADR-142: fresh

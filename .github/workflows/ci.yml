@@ -42,7 +42,16 @@ jobs:
         run: ruff check services/api tests
       - name: API tests (incl. tenant isolation against real Postgres)
         working-directory: services/api
+        env:
+          SIMPLE_SHOTS: ${{ runner.temp }}/simple-shots
         run: pytest
+      - name: Keep the simple Home phone screenshots (ADR-223)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: simple-home-shots
+          path: ${{ runner.temp }}/simple-shots
+          if-no-files-found: ignore
       - name: Repo guardrail tests
         run: pytest tests
 
