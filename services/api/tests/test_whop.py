@@ -57,6 +57,8 @@ class FakeWhop:
 
     def __call__(self, req: httpx.Request) -> httpx.Response:
         self.calls.append(req)
+        if getattr(self, "down", False):  # Whop too slow to answer (a live ReadTimeout)
+            raise httpx.ReadTimeout("The read operation timed out", request=req)
         assert req.headers["authorization"] == f"Bearer {KEY}"
         assert req.headers["api-version-date"] == W.VERSION_DATE
         p = req.url.path

@@ -13,6 +13,7 @@ import os
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import httpx
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -288,9 +289,19 @@ def sync_handler(ctx):
         full_at = None
     quick = bool(inp.get("quick")) and full_at is not None and now - full_at < timedelta(
         hours=23)  # a full sync (members too) at least once a day
-    with ctx.db_session() as db:
-        out = sync(db, ctx.tenant_id, api, quick=quick)
-        db.commit()
+    try:
+        with ctx.db_session() as db:
+            out = sync(db, ctx.tenant_id, api, quick=quick)
+            db.commit()
+    except (httpx.TransportError, httpx.HTTPStatusError) as e:  # timeout, dropped link, 5xx
+        if not inp.get("daily"):
+            raise
+        # The 15-minute (or daily) chain must outlive one slow answer from Whop: a failed
+        # task used to end it, so sales stopped being checked until the next deploy.
+        err = f"{type(e).__name__}: {e}"[:200]
+        return TaskResult(output={"checked": False, "error": err,
+                                  "summary": f"Whop didn't answer ({err}); next try queued"},
+                          follow_ups=[_again(inp, now, quick, full_at)])
     loop = out.pop("_follow", [])
     access = None
     with ctx.db_session() as db:
@@ -309,13 +320,19 @@ def sync_handler(ctx):
               if (K.discord_configured() or K.telegram_configured()) and not quick else [])
     follow += loop  # a fresh sale: receipt check + thank-you + welcome drafts (ADR-155)
     if inp.get("daily"):  # ADR-127 daily; ADR-155 every 15 min while the webhook is unset
-        poll = mode() == "poll"
-        follow.append(("whop_sync", "Whop sales check (every 15 min until the webhook is set)"
-                       if poll else "Daily Whop sync",
-                       {"daily": True, "quick": poll,
-                        "full_at": (now if not quick else full_at).isoformat()},
-                       {"next_attempt_at": next_run(now=now)}))
+        follow.append(_again(inp, now, quick, now if not quick else full_at))
     return TaskResult(output=out, follow_ups=follow)
+
+
+def _again(inp: dict, now: datetime, quick: bool, full_at: datetime | None) -> tuple:
+    """The next check in the chain (every 15 min while the webhook is unset, else daily).
+    `full_at` None (no full sync yet) makes the next one a full sync."""
+    poll = mode() == "poll"
+    return ("whop_sync", "Whop sales check (every 15 min until the webhook is set)"
+            if poll else "Daily Whop sync",
+            {"daily": True, "quick": poll and full_at is not None,
+             "full_at": full_at.isoformat() if full_at else None},
+            {"next_attempt_at": next_run(now=now)})
 
 
 def ensure(session, tenant_id, user_id, env=os.environ) -> list[str]:
@@ -348,12 +365,17 @@ def ensure(session, tenant_id, user_id, env=os.environ) -> list[str]:
     return ["Whop: backfill sync queued (then daily)"]
 
 
+def _err(row) -> str | None:
+    """A check that ran but couldn't reach Whop (kept the chain going) still reads failed."""
+    return ((row.output or {}).get("error") or None) if row.status == "succeeded" else None
+
+
 def status(db: Session, tenant_id, env=os.environ) -> dict:
     """ADR-155: how sales reach Jackson right now, in plain words, with the last check."""
     from .models import Task
 
     m = mode(env)
-    last = db.execute(select(Task.finished_at, Task.status, Task.error).where(
+    last = db.execute(select(Task.finished_at, Task.status, Task.error, Task.output).where(
         Task.tenant_id == tenant_id, Task.kind == "whop_sync",
         Task.status.in_(("succeeded", "failed"))).order_by(
         Task.finished_at.desc().nulls_last()).limit(1)).first()
@@ -366,6 +388,7 @@ def status(db: Session, tenant_id, env=os.environ) -> dict:
              "webhook": "Sales arrive instantly through the Whop webhook (and a daily check)."}
     return {"mode": m, "words": words[m], "every_minutes": POLL_MINUTES if m == "poll" else None,
             "last_at": last.finished_at.isoformat() if last and last.finished_at else None,
-            "last_ok": (last.status == "succeeded") if last else None,
-            "last_error": (last.error or "")[:200] if last and last.status == "failed" else None,
+            "last_ok": (last.status == "succeeded" and not _err(last)) if last else None,
+            "last_error": ((last.error or "")[:200] if last.status == "failed" else _err(last))
+            if last else None,
             "next_at": nxt.isoformat() if nxt else None}
