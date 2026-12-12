@@ -999,6 +999,28 @@ const LINE_NAMES = { rnd: "R&D", courses: "Courses", marketing: "Marketing", age
   influencers: "AI Influencers", ecommerce: "E-commerce", community: "Community",
   realestate: "Real Estate", legal: "Legal", finance: "Finance" };
 
+// ADR-230: sheriff lists shout ('45 PINE RD YORK PA 17401'). Show '45 Pine Rd, York, PA 17401'.
+const ADDR_SUFFIX = new Set(["ST", "RD", "AVE", "DR", "LN", "CT", "PL", "BLVD", "WAY", "TER",
+  "CIR", "PIKE", "HWY", "PKWY", "ALY", "SQ", "TRL", "ROW", "XING", "RUN", "PATH", "LOOP",
+  "STREET", "ROAD", "AVENUE", "DRIVE", "LANE", "COURT", "PLACE"]);
+function niceAddr(a) {
+  a = String(a || "");
+  if (!a || a !== a.toUpperCase() || !/[A-Z]/.test(a)) return a;
+  const cap = (w) => (/^[A-Z]{2,}$/.test(w) ? w[0] + w.slice(1).toLowerCase() : w);
+  if (a.includes(",")) return a.split(",").map((p) => p.trim()).map((p) =>
+    (/^[A-Z]{2}( \d{5})?$/.test(p) ? p : p.split(/\s+/).map(cap).join(" "))).join(", ");
+  const w = a.split(/\s+/);
+  let cut = w.findIndex((x, i) => i >= 2 && ADDR_SUFFIX.has(x));
+  if (cut < 0) return w.map(cap).join(" ");
+  const street = w.slice(0, cut + 1).map(cap).join(" ");
+  const rest = w.slice(cut + 1);
+  if (!rest.length) return street;
+  const zip = /^\d{5}(-\d{4})?$/.test(rest[rest.length - 1]) ? rest.pop() : null;
+  const st = rest.length && /^[A-Z]{2}$/.test(rest[rest.length - 1]) ? rest.pop() : null;
+  const town = rest.map(cap).join(" ");
+  return [street, town, [st, zip].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+}
+
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;

@@ -168,8 +168,8 @@
       const li = el("li", "s44-deal");
       const head = el("div", "s44-row");
       head.appendChild(el("span", "s44-rank", String(i + 1)));
-      head.appendChild(el("b", "s44-addr", d.address));
-      head.appendChild(el("span", `s44-score ${d.score >= 50 ? "hot" : ""}`, String(d.score)));
+      head.appendChild(el("b", "s44-addr", niceAddr(d.address)));
+      head.appendChild(el("span", `s44-score ${d.score >= 50 ? "hot" : ""}`, `score ${d.score}`));
       li.appendChild(head);
       const bits = [d.county ? `${d.county} County` : null, d.sale_in,
         d.judgment ? `owes ${usd(d.judgment)} (lien, not a price)` : null,

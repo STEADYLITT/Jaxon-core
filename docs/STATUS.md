@@ -8,6 +8,7 @@ _Last updated: 12 December 2026: Real Estate gives a verdict, BUY / PASS / MAYBE
 - **Live:** you never type ARV or rehab. Comps come from free county sale records in Philadelphia, York and Adams, and from RentCast everywhere else once it's connected. Rehab is Jackson's ESTIMATE by size and scope. A sheriff sale's judgment is shown as a lien, never as the price: for those, the max offer is the most to bid.
 - **Live:** any address works ("4109 gettysburg rd"): the Census Bureau's free geocoder fills in the town, county, state and ZIP, and the 422 error is gone.
 - **Fixed:** "RentCast didn't answer (HTTPStatusError)" hid the real error. Now the Deal Desk shows RentCast's code and cause (wrong key, no API plan, billing, limit, unknown address), a settings problem stops the run after one lookup and the leads are retried, and **Test RentCast** (one lookup) shows the answer on demand.
+- **Overnight pass (ADR-230):** every screen (Home, Real estate, More, Approvals, Ideas, Jobs, Spend) was opened on desktop and phone with real-estate rows: no errors, no sideways scrolling. 11 confusing bits fixed: counts that didn't add up, SHOUTING sheriff addresses, a Dauphin MAYBE that falsely said "the daily run does it", a cut-off reason, "No deal is ready to send" under two BUY cards, a "type the ARV" hint, and a first-sale step that said "the posts are out" when none were.
 - **Needs a key from you:** the Dauphin, Cumberland and Franklin sheriff leads stay MAYBE until RentCast works (those counties don't publish sale prices for free). In Railway set `RENTCAST_API_KEY` (pasted with no quotes, from an account with an active API plan) and `RENTCAST_MONTHLY_CALLS` (the plan's included lookups). The free plan has 50 lookups a month, too few for 212 leads; Growth is $199/month for 5,000 lookups ($0.03 each after, per ADR-226). Then press Test RentCast on the Deal Desk.
 
 ## Dec 11: Jackson finds sheriff-sale deals; the portal shows what's ready (ADR-221)
@@ -898,7 +899,7 @@ Nothing is blocked; these only move when you act.
 4. **Key ages:** the Safety section lists any key at 90+ days to rotate.
 5. **Morning email:** switch "Morning scan + email" on if you want the brief emailed. It replaces the automatic email-less daily scan.
 
-## Whop sales check and purchase history fixed (ADR-228)
+## Whop sales check and purchase history fixed (ADR-229)
 - **Bug: the 11th past sale crashed the Whop sync.** After 10 sales in one sync, Postgres plans the save differently and refused it ("no unique or exclusion constraint matching the ON CONFLICT"). The whole sync was undone. That hits the full sync and the 15-minute sales check (which reads the newest 100 payments) once Whop has more than 10 past sales. Fixed with a one-line change; a new test runs the real sync over 25 past sales.
 - **Bug: "last bought" named the first purchase.** Whop lists payments newest first, and the backfill put each older one in front, so a member's history ended up oldest first. The week plan, the contact drafts and Customers read the top of the list as the latest buy, and with more than 50 payments the newest ones were dropped. History is now kept newest first (the newest 50). Histories saved in the wrong order fix themselves on the next full Whop sync, with no migration.
 - Nothing is sent, posted or charged, no Railway setting changes, and Whop is only read.
@@ -907,7 +908,7 @@ Nothing is blocked; these only move when you act.
 1. **Approval expiry and a daily digest.** On hold, as you asked.
 2. **External uptime ping.** A third-party monitor of `/health` that texts you when the app is down. It needs a monitor account.
 3. **Whop promo-code usage.** Read how often BLACKFRIDAY and REPLAY1 were used, if Whop exposes it. You skipped this for now.
-4. ~~**Backfill purchase history.**~~ Not needed: the regular Whop sync already reads every past payment, so every member's history is filled (checked Dec 6). Checking that sync found two bugs, fixed in ADR-228 (above).
+4. ~~**Backfill purchase history.**~~ Not needed: the regular Whop sync already reads every past payment, so every member's history is filled (checked Dec 6). Checking that sync found two bugs, fixed in ADR-229 (above).
 5. **Brand-voice check with Claude.** A second, model-based check on top of the rules gate. It adds a small cost per draft.
 6. **Faster CI.** The Python CI job takes 45 to 60 minutes, and 25 of those are the 3D City browser tests (they draw in software on GitHub's 2-CPU runner; locally they take about 7 minutes). On slow runs a City test can time out (seen on #154 and #155; each passed on its re-run). Running the City browser tests as their own job in parallel would roughly halve the wait per change. It uses a few more GitHub Actions minutes per run, so it's not built without your yes.
 

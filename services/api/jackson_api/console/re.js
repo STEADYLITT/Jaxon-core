@@ -17,7 +17,7 @@
     li.dataset.lead = ld.id;
     const h = el("p", "re-lh");
     h.appendChild(el("span", "re-score", String(ld.score)));
-    h.appendChild(el("b", "", ld.address));
+    h.appendChild(el("b", "", niceAddr(ld.address)));
     li.appendChild(h);
     const bits = [];
     if (ld.price) bits.push(`price ${$$(ld.price)}`);

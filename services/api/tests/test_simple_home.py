@@ -56,7 +56,7 @@ def test_simple_home_reads_real_rows_and_finds_deals(client, world, make_token, 
     jobs = {j["key"]: j for j in b["jobs"]}
     assert jobs["find"]["last"].startswith("today") and jobs["find"]["ok"] is False
     assert jobs["score"]["last"].startswith("today")  # the button scores every lead too
-    assert b["headline"].startswith(f"{b['counts']['leads']} deal(s) on the list")
+    assert b["headline"].startswith(f"{b['counts']['leads']} lead(s) on the list")
 
 
 def test_daily_finding_switch_and_global_stop(client, world, make_token, owner_db, counties):

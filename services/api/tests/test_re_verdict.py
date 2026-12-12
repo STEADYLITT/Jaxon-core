@@ -79,7 +79,7 @@ def test_home_shows_the_buys_and_sends_only_after_the_preview(client, owner_db, 
     b = client.get(u, headers=h).json()
     assert b["verdicts"]["buy"] == 1 and len(b["deals"]) == 1
     d = b["deals"][0]
-    assert d["call"] == "BUY" and d["line"].startswith("BUY: 45 PINE RD") and d["profit"] > 0
+    assert d["call"] == "BUY" and d["line"].startswith("BUY: 45 Pine Rd - ") and d["profit"] > 0
     assert d["max_offer"] == round(0.7 * 210_000 - 70_000)
     assert b["best"][0]["call"] == "BUY" and b["best"][0]["line"] == d["line"]
     # the preview saves and sends nothing

@@ -426,7 +426,12 @@ def research(db, tenant_id, user_id, limit: int = 20, client=None) -> dict:
         sqft = ld.get("sqft") or c.get("sqft")
         rng = fr.comps_range(c, sqft)
         ld["researched"] = datetime.now(UTC).date().isoformat()
-        ld["research_note"] = c["note"] or f"{len(c['comps'])} public comp(s)"
+        n = len(c["comps"])
+        ld["research_note"] = c["note"] or (
+            f"{n} sold comp(s) found" if rng else
+            "no sold homes nearby in the county records" if not n else
+            f"{n} sold comp(s) nearby, but this house's living area (sqft) isn't in the "
+            "county record, so Jackson can't size the ARV; type the sqft")
         ld["comps"] = [{**x, "source": c.get("source")} for x in c["comps"][:8]]
         ld["comps_source"] = c.get("source")
         if c.get("estimate"):  # ADR-227: RentCast's as-is value for the subject, labelled

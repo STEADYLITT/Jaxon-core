@@ -1084,8 +1084,11 @@ def first_sale_steps(db, tenant_id, b: dict | None = None) -> list[dict]:
                          "Open Posts, read one STU draft and press \"Post now\" (that is your "
                          "approval).", "posts", "A"))
         out.append(_step("sale", a.get("sales", 0) > 0, "wait",
-                         "Nothing to do: the posts are out. The first Whop sale shows on Home "
-                         "and in the City within seconds.", "reality", "A"))
+                         ("Nothing to do: the posts are out. The first Whop sale shows on "
+                          "Home and in the City within seconds." if a.get("posted", 0) > 0
+                          else "Waits for the step above: once a post is out, the first Whop "
+                          "sale shows on Home and in the City within seconds."),
+                         "reality", "A"))
     if tb is not None:
         st = {s["key"]: s for s in tb["steps"]}
         shop = st.get("shopify", {})
