@@ -953,10 +953,13 @@ def desk(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
 
 @router.post(P + "/desk/check")
 def desk_check(tenant_id: uuid.UUID, body: dict, member: TenantMember, db: DB) -> dict:
-    """Asking, rehab, comps, ARV, max offer and profit for one address. Saves nothing."""
+    """Asking, rehab, comps, ARV, max offer and profit for one address. Saves nothing but
+    the count of paid lookups."""
     from . import re_desk
 
     try:
-        return re_desk.check(db, tenant_id, body)
+        out = re_desk.check(db, tenant_id, body)
     except flip.Refused as e:
         raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
+    db.commit()  # ADR-226: a paid RentCast lookup is counted toward the month's limit
+    return out

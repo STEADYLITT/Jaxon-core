@@ -47,6 +47,17 @@ ADAMS = [  # ADDRESS_2, SALE_DATE, SALE_PRICE
 ]
 
 
+RENTCAST = {"price": 215000, "priceRangeLow": 190000, "priceRangeHigh": 240000,
+            "subjectProperty": {"formattedAddress": "12 Oak St, Carlisle, PA 17013",
+                                "squareFootage": 1400, "county": "Cumberland"},
+            "comparables": [{"formattedAddress": f"{n} Oak St, Carlisle, PA 17013",
+                             "price": p, "squareFootage": 1400, "status": "Inactive",
+                             "removedDate": f"{ago(40, '%Y-%m-%d')}T00:00:00.000Z",
+                             "distance": 0.2}
+                            for n, p in ((2, 196000), (4, 210000), (6, 224000), (8, 182000),
+                                         (10, 238000))]}
+
+
 def fake(geo_body=None, york=YORK, adams=ADAMS, seen=None, county_status=200):
     def h(req: httpx.Request) -> httpx.Response:
         url = str(req.url)
@@ -66,6 +77,9 @@ def fake(geo_body=None, york=YORK, adams=ADAMS, seen=None, county_status=200):
                                      "Parcel_ID": f"A{i}"}}
                      for i, (a, d, p) in enumerate(adams)]
             return httpx.Response(200, json={"features": feats})
+        if "api.rentcast.io" in url:
+            assert req.headers.get("X-Api-Key") == "test-key"
+            return httpx.Response(200, json=RENTCAST)
         raise AssertionError(f"unexpected call {url}")
     return httpx.Client(transport=httpx.MockTransport(h))
 
@@ -148,3 +162,35 @@ def test_the_desk_checks_a_york_address_with_nothing_typed(client, world, make_t
     assert d["arv"]["base"] == 210_000 and "York County" in d["arv"]["source"]
     assert d["rehab"]["base"] == 70_000 and d["missing"] == []
     assert d["profit"]["base"] is not None and len(d["comps"]) == 5
+
+
+def test_rentcast_fills_the_other_counties_up_to_the_monthly_limit(client, world, make_token,
+                                                                   monkeypatch):
+    monkeypatch.setenv("RENTCAST_API_KEY", "test-key")
+    monkeypatch.setenv("RENTCAST_MONTHLY_CALLS", "1")
+    monkeypatch.setattr(fr, "_client", lambda: fake())
+    h = auth(make_token, world.alice)
+    body = {"address": "12 Oak St, Carlisle, PA 17013", "asking_price": 90000}
+    d = client.post(f"/tenants/{world.tenant_a}/app/re/desk/check", headers=h,
+                    json=body).json()
+    assert d["arv"]["base"] == 210_000 and "RentCast" in d["arv"]["source"]
+    assert d["rehab"]["base"] == 70_000 and d["missing"] == []
+    assert "not closed sales" in d["comps_note"]
+    d = client.post(f"/tenants/{world.tenant_a}/app/re/desk/check", headers=h,
+                    json=body).json()  # the month's one lookup is spent
+    assert d["arv"] is None and any("used up" in m for m in d["missing"])
+    b = client.get(f"/tenants/{world.tenant_a}/app/re/desk", headers=h).json()
+    assert b["comps_source"]["rentcast"]["mode"] == "ready"
+    assert b["comps_source"]["rentcast"]["used"] == 1
+
+
+def test_rentcast_stays_off_without_a_monthly_limit(monkeypatch):
+    from jackson_api import rentcast_comps
+
+    monkeypatch.setenv("RENTCAST_API_KEY", "test-key")
+    monkeypatch.delenv("RENTCAST_MONTHLY_CALLS", raising=False)
+    assert rentcast_comps.status()["mode"] == "needs_limit"
+    seen = []
+    r = fr.research({"address": "1 Front St, Harrisburg, PA 17101"}, fake(seen=seen),
+                    paid=lambda: True)
+    assert seen == [] and "doesn't publish sale prices" in r["comps"]["note"]

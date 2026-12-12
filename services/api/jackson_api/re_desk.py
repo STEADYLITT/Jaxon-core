@@ -44,17 +44,21 @@ def _comps_source(db, tenant_id) -> dict:
     """Where comps come from outside Philadelphia: plain words for the screen."""
     mode = re_data.status(db, tenant_id)["mode"]
     live = mode == "ready"
-    from . import county_comps
+    from . import county_comps, rentcast_comps
 
     free = ("Philadelphia",) + county_comps.free_counties()
+    rc = rentcast_comps.status(db, tenant_id)
     return {"free": "Public sale records: " + ", ".join(free),
             "free_counties": list(free),
             "paid": "BatchData (any county)", "paid_on": live, "paid_mode": mode,
+            "rentcast": rc,
             "note": ("Jackson finds comps and the ARV by itself in York, Adams and "
-                     "Philadelphia (free county records). Cumberland, Dauphin, Franklin, "
-                     "Lancaster, Lebanon and Perry don't publish sale prices for free: type "
-                     "the ARV there, or turn on BatchData comps (paid, each run waits for "
-                     "the owner's yes).")}
+                     "Philadelphia (free county records). " + (
+                         "Everywhere else it uses RentCast (paid, listings not closed "
+                         "sales), up to the monthly limit." if rc["mode"] == "ready" else
+                         "Cumberland, Dauphin, Franklin, Lancaster, Lebanon and Perry don't "
+                         "publish sale prices for free: type the ARV there, or connect "
+                         "RentCast (paid) and Jackson fills it in."))}
 
 
 def _src(typed, from_lead, lead_label: str):
@@ -89,7 +93,10 @@ def check(db, tenant_id, raw: dict, today: date | None = None, client=None) -> d
             "sqft": sqft or L.get("sqft"), "county": raw.get("county") or L.get("county"),
             "asking_price": asking, "arv": arv_typed, "rehab": rehab_typed}
     form = {k: v for k, v in form.items() if v not in (None, "")}
-    r = flip_research.research(form, client)
+    from . import rentcast_comps
+
+    r = flip_research.research(form, client,
+                               paid=lambda: rentcast_comps.take(db, tenant_id))
     cases = {k: v for k, v in r["cases"].items() if "error" not in v}
     arv = ({"low": arv_typed, "base": arv_typed, "high": arv_typed, "source": arv_src}
            if arv_typed is not None else

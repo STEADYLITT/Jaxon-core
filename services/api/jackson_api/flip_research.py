@@ -289,7 +289,7 @@ def pa_defaults(address: str, county: str | None, price: float | None,
 
 
 def free_comps(address: str, sqft: float | None, county: str | None,
-               client: httpx.Client | None = None) -> dict:
+               client: httpx.Client | None = None, paid=None) -> dict:
     """Sold comps from a free public source, or a note saying why there are none.
     Philadelphia: OPA open data. York and Adams (ADR-225): the counties' own parcel records,
     placed by the Census Bureau's geocoder, which also names the county when the ZIP table
@@ -315,6 +315,10 @@ def free_comps(address: str, sqft: float | None, county: str | None,
     if county in county_comps.SOURCES and where:
         return {**county_comps.comps(county, address, sqft, client, where=where),
                 "county": county}
+    if county not in county_comps.SOURCES and paid is not None:
+        got = _paid_comps(address, sqft, client, paid)  # ADR-226: RentCast, if connected
+        if got is not None:
+            return {**got, "county": county or (got.get("subject") or {}).get("county")}
     if county in county_comps.SOURCES:
         return {**none, "source": county_comps.SOURCES[county]["name"],
                 "note": "The Census Bureau's geocoder couldn't place this address, so there "
@@ -325,6 +329,27 @@ def free_comps(address: str, sqft: float | None, county: str | None,
                             "Add the ZIP, or type the ARV from Akeem's MLS comps."}
 
 
+def _paid_comps(address: str, sqft: float | None, client: httpx.Client | None,
+                paid) -> dict | None:
+    """RentCast comps when its key and monthly limit are set and paid() counts the call.
+    None when RentCast is off, so the free-source note stands."""
+    from . import rentcast_comps
+
+    if rentcast_comps.status()["mode"] != "ready":
+        return None
+    if not paid():
+        return {"source": rentcast_comps.SOURCE, "subject": None, "comps": [],
+                "note": "This month's RentCast lookups are used up (RENTCAST_MONTHLY_CALLS). "
+                        "Type the ARV from Akeem's comps, or raise the limit."}
+    own = client is None
+    cl = client or _client()
+    try:
+        return rentcast_comps.comps(address, sqft, cl)
+    finally:
+        if own:
+            cl.close()
+
+
 def comps_range(c: dict, sqft: float | None) -> dict | None:
     """The ARV range for a free_comps answer: by $ per sqft, or by sale price where the
     county records no living area."""
@@ -333,7 +358,7 @@ def comps_range(c: dict, sqft: float | None) -> dict | None:
     return arv_range(c["comps"], sqft)
 
 
-def research(raw: dict, client: httpx.Client | None = None) -> dict:
+def research(raw: dict, client: httpx.Client | None = None, paid=None) -> dict:
     """Proposals for the analyzer form, all labelled ESTIMATE; none is saved."""
     from .flip import Refused, _num, analyze, clean
 
@@ -359,9 +384,9 @@ def research(raw: dict, client: httpx.Client | None = None) -> dict:
            "scopes": {k: v["label"] for k, v in SCOPES.items()},
            "pa": pa_defaults(address, county, asking, annual_tax, local_rtt),
            "counties": _target_first()}
-    c = free_comps(address, sqft, county, client)
+    c = free_comps(address, sqft, county, client, paid)
     sqft = sqft or c.get("sqft")
-    if county is None and c.get("county"):
+    if county is None and c.get("county") in PA_COUNTIES:
         county = c["county"]
         out["pa"] = pa_defaults(address, county, asking, annual_tax, local_rtt)
     out["comps"] = c

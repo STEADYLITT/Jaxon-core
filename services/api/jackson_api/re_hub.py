@@ -380,7 +380,7 @@ def update(db, tenant_id, user_id, lead_id: str, raw: dict) -> dict:
 def research(db, tenant_id, user_id, limit: int = 20, client=None) -> dict:
     """Propose ARV and a mid-scope rehab for leads with no ARV, from public sold comps only:
     Philadelphia (ADR-190), York and Adams (ADR-225). Other counties: nothing is proposed."""
-    from . import county_comps
+    from . import county_comps, rentcast_comps
     from . import flip_research as fr
 
     done = found = 0
@@ -394,10 +394,13 @@ def research(db, tenant_id, user_id, limit: int = 20, client=None) -> dict:
             county = fr.county_for(ld["address"], ld.get("county") or None)
         except ValueError:
             county = None
-        if not (fr.in_philadelphia(ld["address"]) or county in county_comps.SOURCES):
+        paid_on = rentcast_comps.status()["mode"] == "ready"  # ADR-226
+        if not (fr.in_philadelphia(ld["address"]) or county in county_comps.SOURCES
+                or paid_on):
             continue
         done += 1
-        c = fr.free_comps(ld["address"], ld.get("sqft"), county, client)
+        c = fr.free_comps(ld["address"], ld.get("sqft"), county, client,
+                          paid=lambda: rentcast_comps.take(db, tenant_id))
         sqft = ld.get("sqft") or c.get("sqft")
         rng = fr.comps_range(c, sqft)
         ld["researched"] = datetime.now(UTC).date().isoformat()

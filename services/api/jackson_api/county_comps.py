@@ -51,8 +51,8 @@ SOURCES = {
     },
 }
 NO_FREE_SOURCE = ("{county} County doesn't publish sale prices for free, so there are no "
-                  "free comps. Type the ARV from Akeem's MLS comps, or use BatchData comps "
-                  "(paid, each run waits for the owner's yes).")
+                  "free comps. Type the ARV from Akeem's MLS comps, or connect RentCast "
+                  "(paid) and Jackson fills it in.")
 
 
 def free_counties() -> tuple:
