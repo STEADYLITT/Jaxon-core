@@ -66,7 +66,8 @@ def test_address_intake_mock_comps_then_pasted(client, world, make_token):
     a = p["analysis"]
     assert p["stage"] == "lead" and p["source"] == "jackson"
     assert a["comp_mode"] == "MOCK" and a["comps"] == [] and a["arv"] is None
-    assert "Jackson never makes one up" in p["research"]["note"]
+    # ADR-227: York's county records are tried; the faked geocoder is down, so it says why
+    assert "couldn't place this address" in p["research"]["note"]
     assert a["mao_70"] is None and any("3 sold comps" in n for n in a["need"])
     assert a["public"]["assessment"]  # York has an official county page in the guides
     # the same address again is not a duplicate
@@ -255,8 +256,11 @@ def test_to_deal_desk_and_manual_entry(client, world, make_token):
     assert o["property"]["analysis"]["arv"]["from"] == "your number"
     assert o["deal"]["inputs"]["source"].startswith("Entered by hand")
     assert o["deal"]["analysis"]["mao_70"] == 128_000
+    # ADR-227: just an address is enough; Jackson finds the ARV and rehab, no deal yet
+    r = client.post(u(world, "/intake/manual"), headers=h, json={"address": "1 X St, York, PA"})
+    assert r.status_code == 201 and r.json()["deal"] is None
     assert client.post(u(world, "/intake/manual"), headers=h,
-                       json={"address": "1 X St, York, PA"}).status_code == 422
+                       json={"address": "1 X"}).status_code == 422
     carol = auth(make_token, world.carol)
     assert client.get(u(world, "/intake"), headers=carol).status_code == 200
 

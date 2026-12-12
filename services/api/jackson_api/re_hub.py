@@ -378,17 +378,28 @@ def update(db, tenant_id, user_id, lead_id: str, raw: dict) -> dict:
 
 
 def research(db, tenant_id, user_id, limit: int = 20, client=None) -> dict:
-    """Propose ARV and a mid-scope rehab for leads with no ARV, from public sold comps only:
-    Philadelphia (ADR-190), York and Adams (ADR-225). Other counties: nothing is proposed."""
+    """Propose ARV and a mid-scope rehab for leads with no ARV: public sold comps in
+    Philadelphia (ADR-190), York and Adams (ADR-225); RentCast elsewhere when connected
+    (ADR-226), inside its monthly limit. ADR-227: a settings or service problem stops the
+    run and leaves the lead to retry; "stopped" says why."""
     from . import county_comps, rentcast_comps
     from . import flip_research as fr
 
     done = found = 0
-    for r in _rows(db, tenant_id):
-        if done >= limit:
+    stop = None
+    today = datetime.now(UTC).date().isoformat()
+    # ADR-227: soonest sale first (sales that already happened last), so the leads that
+    # matter this week get comps before the month's lookups run out
+    rows = sorted(_rows(db, tenant_id), key=lambda r: (
+        lambda d: (0, d) if d and d >= today else (1, d or "9999"))(
+            json.loads(r.content).get("sale_date")))
+    for r in rows:
+        if done >= limit or stop:
             break
         ld = _lead(r)
-        if ld.get("arv") or ld["status"] == "dismissed" or ld.get("researched"):
+        failed_before = str(ld.get("research_note") or "").startswith("RentCast didn't answer")
+        if ld.get("arv") or ld["status"] == "dismissed" or (
+                ld.get("researched") and not failed_before):  # ADR-227: retry those
             continue
         try:
             county = fr.county_for(ld["address"], ld.get("county") or None)
@@ -401,11 +412,26 @@ def research(db, tenant_id, user_id, limit: int = 20, client=None) -> dict:
         done += 1
         c = fr.free_comps(ld["address"], ld.get("sqft"), county, client,
                           paid=lambda: rentcast_comps.take(db, tenant_id))
+        err = c.get("error")
+        if c.get("paid"):
+            rentcast_comps.note_result(db, tenant_id, err)
+        if err and err.get("retry"):
+            # ADR-227: a wrong key, a plan problem, a busy or broken service isn't this lead's
+            # fault: leave it unresearched so the next run tries again, and stop this run so
+            # one bad setting doesn't spend the month's lookups
+            ld["research_note"] = err["line"]
+            _save(db, tenant_id, user_id, ld, r)
+            stop = err
+            break
         sqft = ld.get("sqft") or c.get("sqft")
         rng = fr.comps_range(c, sqft)
         ld["researched"] = datetime.now(UTC).date().isoformat()
         ld["research_note"] = c["note"] or f"{len(c['comps'])} public comp(s)"
-        ld["comps"] = c["comps"][:8]
+        ld["comps"] = [{**x, "source": c.get("source")} for x in c["comps"][:8]]
+        ld["comps_source"] = c.get("source")
+        if c.get("estimate"):  # ADR-227: RentCast's as-is value for the subject, labelled
+            ld["market_value"] = {**c["estimate"], "source": c.get("source"),
+                                  "date": ld["researched"]}
         if rng:
             found += 1
             ld.update(arv=rng["base"], arv_range=[rng["low"], rng["high"]],
@@ -419,7 +445,8 @@ def research(db, tenant_id, user_id, limit: int = 20, client=None) -> dict:
         ld["analysis"] = analyze_lead(ld)
         _save(db, tenant_id, user_id, ld, r)
     db.flush()
-    return {"looked_up": done, "arv_found": found}
+    return {"looked_up": done, "arv_found": found} | (
+        {"stopped": stop["line"]} if stop else {})
 
 
 def to_record(db, tenant_id, user_id, lead_id: str) -> dict:

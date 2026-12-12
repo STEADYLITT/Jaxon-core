@@ -37,11 +37,11 @@
     const man = el("details", "in-manual");
     man.appendChild(el("summary", "", "Manual deal entry (a deal you found without Jackson)"));
     const mf = {};
-    [["address", "Address"], ["asking_price", "Contract / asking price $"], ["arv", "ARV $ (your number)"], ["rehab", "Rehab $"], ["sqft", "Sqft (optional)"], ["months", "Months (optional)"]].forEach(([k, ph]) => { mf[k] = input(`in-m-${k}`, ph, "", k === "address" ? "text" : "text"); if (k !== "address") mf[k].inputMode = "decimal"; man.appendChild(mf[k]); });
+    [["address", "Address"], ["asking_price", "Contract / asking price $"], ["arv", "ARV $ (optional: Jackson finds it)"], ["rehab", "Rehab $ (optional: Jackson estimates)"], ["sqft", "Sqft (optional)"], ["months", "Months (optional)"]].forEach(([k, ph]) => { mf[k] = input(`in-m-${k}`, ph, "", k === "address" ? "text" : "text"); if (k !== "address") mf[k].inputMode = "decimal"; man.appendChild(mf[k]); });
     const msrc = el("select", "in-m-source"); msrc.setAttribute("aria-label", "Where the deal came from");
     [["manual", "Entered by hand"], ["akeem", "Brought by Akeem"], ["other", "Other"]].forEach(([k, t]) => { const o = document.createElement("option"); o.value = k; o.textContent = t; msrc.appendChild(o); });
     man.appendChild(msrc);
-    const mgo = el("button", "btn44 in-m-go", "Run the numbers and add to the Deal Desk");
+    const mgo = el("button", "btn44 in-m-go", "Run the numbers (Jackson finds ARV and rehab)");
     man.appendChild(mgo);
     c.appendChild(man);
     const list = el("div", "in-list");
@@ -86,7 +86,10 @@
     });
     mgo.addEventListener("click", async () => {
       const body = { deal_source: msrc.value }; Object.entries(mf).forEach(([k, i]) => { if (i.value.trim()) body[k] = i.value.trim(); });
-      try { const o = await api("/app/re/intake/manual", { method: "POST", body: JSON.stringify(body) }); Object.values(mf).forEach((i) => { i.value = ""; }); await load(); open(o.property.id); window.toast44(`Added to the Deal Desk.${o.gate ? ` ${o.gate.status}: ${o.gate.words}` : ""}`); } catch (e) { window.toast44(`Not added: ${e.message}`, "err"); }
+      // ADR-227: the address typed in the top box counts; ARV and rehab are Jackson's job
+      if (!body.address) { const top1 = addr.value.split("\n").map((x) => x.trim()).filter(Boolean)[0]; if (top1) body.address = top1; }
+      if (!body.address) { window.toast44("Type the address (street is enough: Jackson finds the town and county).", "err"); return; }
+      try { const o = await api("/app/re/intake/manual", { method: "POST", body: JSON.stringify(body) }); Object.values(mf).forEach((i) => { i.value = ""; }); addr.value = ""; await load(); open(o.property.id); window.toast44(o.deal ? `Added to the Deal Desk.${o.gate ? ` ${o.gate.status}: ${o.gate.words}` : ""}` : `Added: ${o.property.address}. Jackson is finding comps for the ARV and estimating the rehab.`); } catch (e) { window.toast44(`Not added: ${e.message}`, "err"); }
     });
 
     async function open(id) {

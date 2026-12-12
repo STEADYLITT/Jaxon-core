@@ -363,20 +363,45 @@ def _comp_mode(p: dict) -> str:
 
 # --- intake ---
 
-def _research(p: dict, client=None) -> dict:
-    """Free public sources only. Philadelphia: OPA public records (live). Elsewhere: none
-    wired, so comps are manual (MOCK); paid BatchData comps run only from the data panel
-    inside Steady's cap, never from here."""
+def _research(p: dict, client=None, paid=None) -> dict:
+    """Comps for any address (ADR-227). Philadelphia: OPA public records. York and Adams:
+    the counties' parcel records. Everywhere else: RentCast when Steady has connected it,
+    each lookup counted inside his monthly limit (paid), else MOCK with the reason."""
+
+    sqft = (p.get("facts") or {}).get("sqft")
+    at = _now().isoformat(timespec="seconds")
     if flip_research.in_philadelphia(p["address"]):
-        c = flip_research.philly_comps(p["address"], (p.get("facts") or {}).get("sqft"),
-                                       client)
-        comps = [{**x, "id": uuid.uuid4().hex[:10], "source": c["source"],
-                  "added": "public records lookup"} for x in c["comps"]]
-        return {"mode": "LIVE: Philadelphia Office of Property Assessment (public records)",
-                "subject": c.get("subject"), "comps": comps, "note": c.get("note") or "",
-                "sqft": c.get("sqft"), "at": _now().isoformat(timespec="seconds")}
-    return {"mode": "MOCK", "subject": None, "comps": [], "note": NO_COMPS,
-            "at": _now().isoformat(timespec="seconds")}
+        c = flip_research.philly_comps(p["address"], sqft, client)
+        mode = "LIVE: Philadelphia Office of Property Assessment (public records)"
+    else:
+        c = flip_research.free_comps(p["address"], sqft, p.get("county"), client, paid=paid)
+        if not c.get("source") or (not c["comps"] and not c.get("paid")):
+            return {"mode": "MOCK", "subject": None, "comps": [],
+                    "note": c.get("note") or NO_COMPS, "at": at}
+        mode = ("PAID: " if c.get("paid") else "LIVE: ") + c["source"]
+    comps = [{**x, "id": uuid.uuid4().hex[:10], "source": c["source"],
+              "added": "public records lookup" if not c.get("paid") else "RentCast lookup"}
+             for x in c["comps"]]
+    out = {"mode": mode, "subject": c.get("subject"), "comps": comps,
+           "note": c.get("note") or "", "sqft": c.get("sqft"), "at": at}
+    if c.get("estimate"):
+        out["market_value"] = {**c["estimate"], "source": c["source"], "date": at[:10]}
+    if c.get("error"):
+        out["error"] = c["error"]
+    return out
+
+
+def _paid(db, tenant_id):
+    from . import rentcast_comps
+
+    return lambda: rentcast_comps.take(db, tenant_id)
+
+
+def _note_paid(db, tenant_id, research: dict) -> None:
+    from . import rentcast_comps
+
+    if research["mode"].startswith("PAID"):
+        rentcast_comps.note_result(db, tenant_id, research.get("error"))
 
 
 def _addresses(raw: dict) -> list[str]:
@@ -397,6 +422,21 @@ def _addresses(raw: dict) -> list[str]:
     return out
 
 
+def _full(a: str, county: str | None, client=None) -> tuple[str, str | None]:
+    """ADR-227: any address is accepted. When it has no ZIP or state, or its county isn't
+    known, the Census Bureau's geocoder fills in the town, county, state and ZIP; when the
+    Bureau can't place it, the address stays as typed (nothing is guessed)."""
+    from . import county_comps
+
+    picked = flip_research.county_for(a, county)
+    if flip_research.in_philadelphia(a) or (picked and county_comps._has_state(a)):
+        return a, picked
+    loc = flip_research.place(a, client)
+    if not loc or loc.get("state") not in (None, "PA"):
+        return a, picked
+    return loc.get("matched") or a, county or loc.get("county") or picked
+
+
 def intake(db, tenant_id, user_id, raw: dict, client=None) -> list[dict]:
     """New property records from one address or a list. An address already on file is
     returned as it is (by its normalized form), not duplicated."""
@@ -415,22 +455,24 @@ def intake(db, tenant_id, user_id, raw: dict, client=None) -> list[dict]:
     addresses = _addresses(raw)
     out = []
     for a in addresses:
+        a, county_a = _full(a, county, client)
         k = re_hub.norm_key(a)
         if k in have:
             out.append(view(db, tenant_id, have[k]["id"]))
             continue
         facts, src = _facts(raw if len(addresses) == 1 else {})
         p = {"id": uuid.uuid4().hex[:12], "address": a,
-             "county": flip_research.county_for(a, county), "source": source,
+             "county": county_a, "source": source,
              "seller_id": seller_id, "stage": "lead", "facts": facts, "facts_src": src,
              "scope": raw.get("scope") if raw.get("scope") in flip_research.SCOPES else "mid",
              "comps": [], "notes": [], "deal_id": None,
              "created": _now().isoformat(timespec="seconds")}
-        p["research"] = _research(p, client)
+        p["research"] = _research(p, client, _paid(db, tenant_id))
+        _note_paid(db, tenant_id, p["research"])
         subj = p["research"].get("subject") or {}
         if subj.get("sqft") and "sqft" not in facts:
             p["facts"]["sqft"] = float(subj["sqft"])
-            p["facts_src"]["sqft"] = "Philadelphia OPA public record"
+            p["facts_src"]["sqft"] = p["research"]["mode"].split(": ", 1)[-1]
         if raw.get("comps_text") and len(addresses) == 1:
             comps, bad = parse_comps(str(raw["comps_text"]))
             if bad:
@@ -485,7 +527,8 @@ def update(db, tenant_id, user_id, prop_id: str, raw: dict, client=None) -> dict
     if raw.get("drop_comp"):
         p["comps"] = [c for c in p["comps"] if c["id"] != raw["drop_comp"]]
     if raw.get("refresh"):
-        p["research"] = _research(p, client)
+        p["research"] = _research(p, client, _paid(db, tenant_id))
+        _note_paid(db, tenant_id, p["research"])
     _advance(db, tenant_id, p)
     _put(db, tenant_id, user_id, f"{PROP_KEY}{prop_id}", p, r)
     return view(db, tenant_id, prop_id)
@@ -841,6 +884,17 @@ def to_deal(db, tenant_id, user_id, prop_id: str, raw: dict | None = None) -> di
 def manual(db, tenant_id, user_id, raw: dict) -> dict:
     """A deal Steady found without Jackson: he types the numbers, and it gets the same
     property record, analysis and Deal Desk entry as any Jackson deal (source manual)."""
+    if any(raw.get(k) in (None, "") for k in ("asking_price", "arv", "rehab")):
+        # ADR-227: just an address is enough. Jackson adds it, finds comps for the ARV and
+        # estimates the rehab; it goes to the Deal Desk once there's a price to judge.
+        if len(" ".join(str(raw.get("address") or "").split())) < 5:
+            raise flip.Refused("address: the property's street address")
+        rec = intake(db, tenant_id, user_id, {
+            "address": raw["address"], "source": raw.get("deal_source") or "manual",
+            "county": raw.get("county"), "scope": raw.get("scope"), "note": raw.get("notes"),
+            **{k: raw.get(k) for k in ("asking_price", "arv", "rehab", "sqft")
+               if raw.get(k) not in (None, "")}})[0]
+        return {"property": rec, "deal": None}
     flip.clean(raw)  # address, asking price, ARV and rehab are required here
     facts = {k: raw.get(k) for k in ("asking_price", "arv", "rehab", "sqft", "beds",
                                       "baths", "annual_tax") if raw.get(k) not in (None, "")}
