@@ -107,6 +107,9 @@
   function showResult(out, r) {
     clear(out);
     out.appendChild(el("p", "d44-addr", r.address));
+    if (r.call) {  // ADR-228: the one line first
+      out.appendChild(el("p", `d44-verdict v-${r.call.call.toLowerCase()}`, r.call.line));
+    }
     out.appendChild(el("p", `d44-head ${r.profit && r.profit.base > 0 ? "good" : ""}`,
       r.headline));
     const g = el("div", "d44-nums");
@@ -117,7 +120,7 @@
     g.appendChild(big("Max offer (70%)", r.max_offer != null ? usd(r.max_offer) : null,
       "70% of ARV minus rehab"));
     g.appendChild(big("Profit", r.profit ? range(r.profit) : null,
-      r.verdict || "needs what they want, ARV and rehab"));
+      r.verdict || (r.call && r.call.call !== "MAYBE" ? `${r.call.call} (${r.call.confidence || "?"} confidence)` : "needs the ARV and rehab")));
     out.appendChild(g);
     if (r.lien) out.appendChild(el("p", "s44-note d44-lien", r.lien.line));  // ADR-227
     if (r.missing && r.missing.length) {
@@ -172,6 +175,7 @@
         d.judgment ? `owes ${usd(d.judgment)} (lien, not a price)` : null,
         d.profit != null ? `about ${usd(d.profit)} profit` : null].filter(Boolean);
       if (bits.length) li.appendChild(el("p", "s44-meta", bits.join(" · ")));
+      if (d.line) li.appendChild(el("p", `s44-verdict v-${(d.call || "maybe").toLowerCase()}`, d.line));
       const go = el("button", "btn44", "See the numbers");
       go.type = "button";
       go.addEventListener("click", () => run(d.address));

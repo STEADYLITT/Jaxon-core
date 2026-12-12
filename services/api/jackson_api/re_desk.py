@@ -140,7 +140,7 @@ def check(db, tenant_id, raw: dict, today: date | None = None, client=None) -> d
                     "(70% rule). Type what they want to see the profit.")
     else:
         headline = "Not enough numbers yet: fill what's missing below."
-    return {
+    out = {
         "address": form["address"], "county": r["pa"]["county"],
         "headline": headline,
         "lead": simple._card(ld, today) if ld else None,
@@ -153,4 +153,9 @@ def check(db, tenant_id, raw: dict, today: date | None = None, client=None) -> d
         "costs": base["costs"] if base else None,
         "missing": missing, "sqft": r["sqft"],
         "label": "Estimates from the sources named, not an appraisal. Check before you bid.",
+        "scope": form.get("scope"),
     }
+    from . import re_verdict  # ADR-228: the one-line BUY / PASS / MAYBE
+
+    out["call"] = re_verdict.for_check(out, r)
+    return out
