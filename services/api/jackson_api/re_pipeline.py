@@ -289,14 +289,15 @@ def run(db, tenant_id, user_id, today: date | None = None, client=None,
     steps.append({"key": "unique", "did": f"{h['total']} unique address(es), {stacked} "
                   "on more than one list", "note": "Duplicates merge by address on import."})
     try:
-        r = re_hub.research(db, tenant_id, user_id, limit=20, client=client)
-        did = (f"{r['looked_up']} Philadelphia lead(s) checked against public sold comps, "
-               f"{r['arv_found']} got an ARV range")
+        r = re_hub.research(db, tenant_id, user_id, limit=60, client=client)
+        did = (f"{r['looked_up']} lead(s) checked for comps, {r['arv_found']} got an ARV "
+               "range" + (f". Stopped: {r['stopped']}" if r.get("stopped") else ""))
     except Exception as e:  # noqa: BLE001 - a public site being down mustn't stop the run
-        did = f"public comps lookup didn't answer ({type(e).__name__}); try again later"
+        did = f"comps lookup didn't answer ({type(e).__name__}); try again later"
     steps.append({"key": "analyzed", "did": did,
-                  "note": "Other counties: type ARV and rehab, or wait for property data "
-                          "(ADR-198, needs your cap)."})
+                  "note": "Free county sale records in Philadelphia, York and Adams; "
+                          "RentCast everywhere else when connected, inside its monthly "
+                          "limit (ADR-226/227)."})
     h = re_hub.hub(db, tenant_id, today)
     hot = sorted((ld for ld in h["leads"] if ld["score"] >= HOT),
                  key=re_market.sort_key("distance"))  # ADR-214: target counties, nearest first

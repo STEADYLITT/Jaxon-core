@@ -65,25 +65,77 @@ def _street(address: str) -> str:
     return opa_street(address)
 
 
-def geocode(address: str, client: httpx.Client) -> dict | None:
-    """{lon, lat, county} from the Census Bureau geocoder, or None if it can't place it."""
-    r = client.get(GEOCODER, params={"address": address, "benchmark": "Public_AR_Current",
-                                     "vintage": "Current_Current", "layers": "Counties",
-                                     "format": "json"}, timeout=15)
-    r.raise_for_status()
-    matches = (r.json().get("result") or {}).get("addressMatches") or []
-    if not matches:
-        return None
-    m = matches[0]
+GEOCODER_PARTS = "https://geocoding.geo.census.gov/geocoder/geographies/address"
+PREFER = ("Cumberland", "Dauphin", "Perry", "York", "Lancaster", "Franklin", "Adams",
+          "Lebanon", "Philadelphia")  # ADR-227: Steady's counties win a tie
+
+
+def _match(m: dict) -> dict | None:
     xy = m.get("coordinates") or {}
     counties = (m.get("geographies") or {}).get("Counties") or []
+    parts = m.get("addressComponents") or {}
+    state = parts.get("state") or None
     county = None
     if counties and str(counties[0].get("STATE")) == "42":  # Pennsylvania
         county = counties[0].get("BASENAME")
+        state = state or "PA"
     try:
-        return {"lon": float(xy["x"]), "lat": float(xy["y"]), "county": county}
+        lon, lat = float(xy["x"]), float(xy["y"])
     except (KeyError, TypeError, ValueError):
         return None
+    return {"lon": lon, "lat": lat, "county": county, "state": state,
+            "city": (parts.get("city") or "").title() or None,
+            "zip": parts.get("zip") or None, "matched": pretty(m.get("matchedAddress"))}
+
+
+def pretty(matched: str | None) -> str | None:
+    """'4109 GETTYSBURG RD, CAMP HILL, PA, 17011' -> '4109 Gettysburg Rd, Camp Hill, PA 17011'."""
+    if not matched:
+        return None
+    bits = [b.strip() for b in str(matched).split(",") if b.strip()]
+    if len(bits) >= 4 and len(bits[-2]) == 2:
+        return f"{', '.join(b.title() for b in bits[:-2])}, {bits[-2].upper()} {bits[-1]}"
+    return ", ".join(b.title() for b in bits)
+
+
+def _best(matches: list[dict]) -> dict | None:
+    found = [x for x in (_match(m) for m in matches) if x]
+    if not found:
+        return None
+    found.sort(key=lambda x: (PREFER.index(x["county"]) if x["county"] in PREFER
+                              else len(PREFER) + (0 if x["state"] == "PA" else 1)))
+    return found[0]
+
+
+def _has_state(address: str) -> bool:
+    """True when the address already names Pennsylvania or ends in a ZIP."""
+    import re
+
+    a = address.strip()
+    return bool(re.search(r"\b(PA|Pennsylvania)\b", a, re.I)
+                or re.search(r"\b\d{5}(-\d{4})?$", a))
+
+
+def geocode(address: str, client: httpx.Client) -> dict | None:
+    """{lon, lat, county, state, city, zip, matched} from the Census Bureau geocoder, or None.
+    ADR-227: any address works. With no town or state ('4109 gettysburg rd') it asks for
+    the street in Pennsylvania and keeps the match in Steady's counties first; 'matched' is
+    the full address the Bureau found, which the screens then use."""
+    base = {"benchmark": "Public_AR_Current", "vintage": "Current_Current",
+            "layers": "Counties", "format": "json"}
+    tries = [(GEOCODER, {"address": address})]
+    if not _has_state(address):
+        tries += [(GEOCODER, {"address": f"{address}, PA"}),
+                  (GEOCODER_PARTS, {"street": address.split(",")[0].strip(), "state": "PA",
+                                    **({"city": address.split(",")[1].strip()}
+                                       if "," in address else {})})]
+    for url, params in tries:
+        r = client.get(url, params={**params, **base}, timeout=15)
+        r.raise_for_status()
+        best = _best((r.json().get("result") or {}).get("addressMatches") or [])
+        if best:
+            return best
+    return None
 
 
 def _date(raw, fmt: str) -> date | None:

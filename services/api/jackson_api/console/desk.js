@@ -119,6 +119,7 @@
     g.appendChild(big("Profit", r.profit ? range(r.profit) : null,
       r.verdict || "needs what they want, ARV and rehab"));
     out.appendChild(g);
+    if (r.lien) out.appendChild(el("p", "s44-note d44-lien", r.lien.line));  // ADR-227
     if (r.missing && r.missing.length) {
       const m = el("ul", "d44-missing");
       r.missing.forEach((t) => m.appendChild(el("li", null, t)));
@@ -168,7 +169,7 @@
       head.appendChild(el("span", `s44-score ${d.score >= 50 ? "hot" : ""}`, String(d.score)));
       li.appendChild(head);
       const bits = [d.county ? `${d.county} County` : null, d.sale_in,
-        d.judgment ? `owes ${usd(d.judgment)}` : null,
+        d.judgment ? `owes ${usd(d.judgment)} (lien, not a price)` : null,
         d.profit != null ? `about ${usd(d.profit)} profit` : null].filter(Boolean);
       if (bits.length) li.appendChild(el("p", "s44-meta", bits.join(" · ")));
       const go = el("button", "btn44", "See the numbers");
@@ -179,6 +180,19 @@
     });
     c.appendChild(ol);
     c.appendChild(el("p", "s44-note", b.comps_source.note));
+    const rc = b.comps_source.rentcast || {};
+    if (rc.mode === "ready") {  // ADR-227: what RentCast says, and a one-lookup test
+      const line = el("p", "s44-note d44-rc", rc.line);
+      const t = el("button", "btn44 ghost d44-rctest", "Test RentCast (uses 1 lookup)");
+      t.type = "button";
+      t.addEventListener("click", async () => {
+        t.disabled = true;
+        try { const o = await api("/app/re/desk/rentcast-test", { method: "POST", body: "{}" }); line.textContent = o.line; window.toast44(o.line, o.ok ? undefined : "err"); }
+        catch (e) { window.toast44(`Test didn't run: ${e.message}`, "err"); }
+        finally { t.disabled = false; }
+      });
+      c.appendChild(line); c.appendChild(t);
+    }
     return c;
   }
 

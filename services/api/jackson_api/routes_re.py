@@ -573,9 +573,9 @@ def intake_manual(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB
         out = re_intake.manual(db, tenant_id, writer.user_id, body)
     except (flip.Refused, KeyError) as e:
         raise _bad(e) from None
-    g = re_intake.gate_of(out["deal"])
+    g = re_intake.gate_of(out["deal"]) if out["deal"] else {}
     audit(db, tenant_id, writer.user_id, "re.manual_deal", "Tenant", tenant_id,
-          property=out["property"]["id"], deal=out["deal"]["id"], **g)
+          property=out["property"]["id"], deal=(out["deal"] or {}).get("id"), **g)
     db.commit()
     return {**out, "gate": g.get("gate")}
 
@@ -949,6 +949,22 @@ def desk(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     from . import re_desk
 
     return re_desk.board(db, tenant_id)
+
+
+@router.post(P + "/desk/rentcast-test")
+def desk_rentcast_test(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    """ADR-227: one counted RentCast lookup to show what it answers (code and cause)."""
+    from . import re_hub, rentcast_comps
+
+    address = " ".join(str(body.get("address") or "").split())[:200]
+    if len(address) < 5:
+        leads = re_hub.hub(db, tenant_id)["leads"]
+        address = leads[0]["address"] if leads else "1 N Front St, Harrisburg, PA 17101"
+    out = rentcast_comps.test(db, tenant_id, address)
+    audit(db, tenant_id, writer.user_id, "re.rentcast_test", "Tenant", tenant_id,
+          ok=out["ok"], code=out.get("code"))
+    db.commit()
+    return out
 
 
 @router.post(P + "/desk/check")

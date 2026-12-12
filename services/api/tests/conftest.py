@@ -274,3 +274,7 @@ def _no_live_public_records(monkeypatch):
 
     monkeypatch.setattr(flip_research, "_client", lambda: httpx.Client(
         transport=httpx.MockTransport(lambda req: httpx.Response(503, json={}))))
+    from jackson_api import rentcast_comps  # ADR-227: its test button, same rule
+
+    monkeypatch.setattr(rentcast_comps, "_client", lambda: httpx.Client(
+        transport=httpx.MockTransport(lambda req: httpx.Response(503, json={}))))

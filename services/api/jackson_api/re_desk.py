@@ -84,19 +84,29 @@ def check(db, tenant_id, raw: dict, today: date | None = None, client=None) -> d
         None, "") else None
     L = ld or {}
     asking, asking_src = _src(num["asking_price"], L.get("price"), "the lead list")
-    if asking is None and L.get("judgment"):
-        asking, asking_src = L["judgment"], (
-            "amount owed at the sheriff sale (the sale's opening number, not a price)")
+    # ADR-227: what's owed on a sheriff sale judgment is a lien, never the price
+    lien = ({"amount": round(L["judgment"]),
+             "line": f"Owes ${round(L['judgment']):,} on the judgment (a lien, not a price; "
+                     "the bidding can open lower or higher, and other liens may sit "
+                     "behind it: get a title search before bidding).",
+             "source": "the sheriff sale list"} if L.get("judgment") else None)
+    county = raw.get("county") or L.get("county")
+    if not ld:  # ADR-227: any address; the Census Bureau fills in town, county and ZIP
+        from . import re_intake
+
+        address, county = re_intake._full(address, county, client)
     arv_typed, arv_src = _src(num["arv"], L.get("arv"), "the lead (saved comps)")
     rehab_typed, rehab_src = _src(num["rehab"], L.get("rehab"), "the lead")
     form = {"address": ld["address"] if ld else address, "scope": raw.get("scope") or "mid",
-            "sqft": sqft or L.get("sqft"), "county": raw.get("county") or L.get("county"),
+            "sqft": sqft or L.get("sqft"), "county": county,
             "asking_price": asking, "arv": arv_typed, "rehab": rehab_typed}
     form = {k: v for k, v in form.items() if v not in (None, "")}
     from . import rentcast_comps
 
     r = flip_research.research(form, client,
                                paid=lambda: rentcast_comps.take(db, tenant_id))
+    if r["comps"].get("paid"):
+        rentcast_comps.note_result(db, tenant_id, r["comps"].get("error"))
     cases = {k: v for k, v in r["cases"].items() if "error" not in v}
     arv = ({"low": arv_typed, "base": arv_typed, "high": arv_typed, "source": arv_src}
            if arv_typed is not None else
@@ -135,6 +145,7 @@ def check(db, tenant_id, raw: dict, today: date | None = None, client=None) -> d
         "headline": headline,
         "lead": simple._card(ld, today) if ld else None,
         "asking": {"amount": round(asking), "source": asking_src} if asking else None,
+        "lien": lien,
         "rehab": rehab, "arv": arv,
         "comps": r["comps"]["comps"][:8], "comps_note": r["comps"].get("note"),
         "max_offer": r["mao_70"].get("base", {}).get("mao_70"),

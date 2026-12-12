@@ -70,7 +70,17 @@ def opa_street(address: str) -> str:
     street = address.split(",")[0].upper()
     street = re.sub(r"[^A-Z0-9 ]", " ", street)
     words = [_ABBR.get(w, w) for w in street.split()]
+    if "," not in address:
+        # ADR-227: sheriff lists write '45 PINE RD YORK PA 17401' with no commas: the
+        # street ends at its first suffix after the number and name
+        cut = next((i for i, w in enumerate(words) if i >= 2 and w in SUFFIXES), None)
+        if cut is not None:
+            words = words[:cut + 1]
     return " ".join(words)
+
+
+SUFFIXES = {"ST", "RD", "AVE", "DR", "LN", "CT", "PL", "BLVD", "WAY", "TER", "CIR", "PIKE",
+            "HWY", "PKWY", "ALY", "SQ", "TRL", "ROW", "XING", "RUN", "PATH", "LOOP"}
 
 
 def _sql(s: str) -> str:
@@ -223,6 +233,23 @@ def _target_first() -> tuple:
     return TARGET_COUNTIES + tuple(c for c in PA_COUNTIES if c not in TARGET_COUNTIES)
 
 
+def place(address: str, client: httpx.Client | None = None) -> dict | None:
+    """ADR-227: the full address, town, county and state for whatever Steady typed, from
+    the Census Bureau's free geocoder. None when it can't be placed (or is unreachable);
+    then the address stays as typed and nothing is guessed."""
+    from . import county_comps
+
+    own = client is None
+    cl = client or _client()
+    try:
+        return county_comps.geocode(address, cl)
+    except (httpx.HTTPError, ValueError, KeyError):
+        return None
+    finally:
+        if own:
+            cl.close()
+
+
 def county_for(address: str, picked: str | None) -> str | None:
     if picked:
         if picked not in PA_COUNTIES:
@@ -316,7 +343,10 @@ def free_comps(address: str, sqft: float | None, county: str | None,
         return {**county_comps.comps(county, address, sqft, client, where=where),
                 "county": county}
     if county not in county_comps.SOURCES and paid is not None:
-        got = _paid_comps(address, sqft, client, paid)  # ADR-226: RentCast, if connected
+        # ADR-227: RentCast needs the town and state; give it the Bureau's full address
+        full = (where or {}).get("matched") or (
+            address if county_comps._has_state(address) else f"{address}, PA")
+        got = _paid_comps(full, sqft, client, paid)  # ADR-226: RentCast, if connected
         if got is not None:
             return {**got, "county": county or (got.get("subject") or {}).get("county")}
     if county in county_comps.SOURCES:
