@@ -161,6 +161,15 @@ def judge(f: dict) -> dict:
         return out
     out["profit"] = profit
     at = f"at {_usd(price)}" if price else f"if you win it at {_usd(mao)} (bid no more)"
+    jd = f.get("judgment")
+    if not price and jd and jd > mao:
+        # ADR-232: at a sheriff sale the lender can bid up to what it's owed; above the max
+        # offer that means Steady will likely be outbid. Say it in the line, not only below.
+        at += f"; the lender can bid up to its {_usd(jd)} judgment, so you'll likely be outbid"
+        out["risks"].append(f"Likely outbid: the lender can bid up to its {_usd(jd)} "
+                            f"judgment, over your {_usd(mao)} max. Don't chase it past "
+                            f"{_usd(mao)}.")
+        out["outbid"] = True
     conf = f"({out['confidence']} confidence)"
     if profit >= MIN_PROFIT and mao >= MIN_OFFER:
         out["call"] = "BUY"
