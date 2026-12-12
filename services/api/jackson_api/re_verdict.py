@@ -48,6 +48,20 @@ def _street(addr: str | None) -> str:
                     for w in str(addr or "").split(",")[0].split()) or "?"
 
 
+def street_of(addr: str) -> str:
+    """ADR-230: the street for the one line. '45 Pine Road, York, PA' -> '45 Pine Road';
+    a sheriff list's '45 PINE RD YORK PA 17401' -> '45 Pine Rd'."""
+    if "," in addr:
+        return addr.split(",")[0].strip()
+    if addr != addr.upper():
+        return addr
+    from .flip_research import SUFFIXES
+
+    words = addr.split()
+    cut = next((i for i, w in enumerate(words) if i >= 2 and w in SUFFIXES), None)
+    return _street(" ".join(words[:cut + 1] if cut is not None else words))
+
+
 def comps_words(comps: list[dict], paid: bool, n: int = 3) -> str | None:
     """'3 sold within 1 mile (10 Pine Rd $210,000 Nov 12, 2026, 0.2 mi; ...)'."""
     if not comps:
@@ -75,7 +89,7 @@ def judge(f: dict) -> dict:
     comps, paid, basis, months_back, rehab (+rehab_src), sqft, market_value, judgment,
     why_no_arv, scope. Returns the call, the one line and every number with its source."""
     addr = f.get("address") or "?"
-    short = addr.split(",")[0].strip() if "," in addr else addr
+    short = street_of(addr)
     out = {"call": "MAYBE", "address": addr, "max_offer": None, "profit": None,
            "confidence": None, "missing": [], "risks": [], "label": LABEL,
            "numbers": {}}
@@ -107,7 +121,8 @@ def judge(f: dict) -> dict:
         out["missing"].append("Rehab: needs the living area (sqft) to estimate it; type it "
                               "or a contractor's number.")
     if out["missing"]:
-        out["line"] = f"MAYBE: {short} - " + " ".join(out["missing"])
+        out["line"] = f"MAYBE: {short} - " + " ".join(
+            m if m.endswith(".") else m + "." for m in out["missing"])
         if cw:
             out["line"] += f" Comps: {cw}."
         return out
@@ -186,8 +201,21 @@ def for_lead(ld: dict) -> dict:
         "sqft": ld.get("sqft"), "market_value": ld.get("market_value"),
         "judgment": ld.get("judgment"),
         "why_no_arv": ld.get("research_note") or (
-            "comps not looked up yet; the daily run does it" if not ld.get("researched")
-            else None)})
+            _not_yet(ld) if not ld.get("researched") else None)})
+
+
+def _not_yet(ld: dict) -> str:
+    """ADR-230: why a lead has no comps yet, truthfully: the daily run only looks where it
+    can (free county records, or RentCast once it works)."""
+    from . import county_comps, rentcast_comps
+    from . import flip_research as fr
+
+    county = ld.get("county")
+    if (fr.in_philadelphia(ld.get("address") or "") or county in county_comps.SOURCES
+            or rentcast_comps.status()["mode"] == "ready"):
+        return "comps not looked up yet; the daily run does it"
+    return (f"{county + ' County' if county else 'this county'} doesn't publish sale prices "
+            "for free; Jackson fills the ARV in once RentCast (paid) is connected")
 
 
 def for_property(p: dict, a: dict) -> dict:

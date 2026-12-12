@@ -216,7 +216,7 @@ def _deals(db, tenant_id, live: list, today: date) -> dict:
     missing: dict[str, int] = {}
     for v in maybe:
         for m in v["missing"]:
-            k = m.split(":")[0] + ": " + m.split(":", 1)[1].strip().split(".")[0][:120]
+            k = m.split(":")[0] + ": " + m.split(":", 1)[1].strip().split(".")[0][:220]
             missing[k] = missing.get(k, 0) + 1
     return {"deals": buys[:BEST_N],
             "verdicts": {"buy": len(buys), "maybe": len(maybe),
@@ -348,7 +348,7 @@ def _headline(stopped: bool, live: list, h: dict, today: date) -> str:
     soon = [ld for ld in live if (_days_to(ld.get("sale_date"), today) or -1) in range(0, 8)]
     if not live:
         return "No deals yet. Press Find deals and Jackson reads the sheriff sale lists."
-    bits = [f"{len(live)} deal(s) on the list"]
+    bits = [f"{len(live)} lead(s) on the list"]
     if h["new_today"]:
         bits.append(f"{h['new_today']} new today")
     if soon:

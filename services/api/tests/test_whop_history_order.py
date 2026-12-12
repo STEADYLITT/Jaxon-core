@@ -1,4 +1,4 @@
-"""ADR-228: a member's purchase history is newest first, whatever order Whop lists payments in.
+"""ADR-229: a member's purchase history is newest first, whatever order Whop lists payments in.
 
 Whop lists payments newest first, so a backfill used to put each older payment in front of
 the newer ones. The history ended up oldest first, and "last bought" in the week plan and
@@ -124,7 +124,7 @@ class _Whop:
 
 
 def test_a_full_sync_with_many_past_sales_does_not_crash(owner_db, world):
-    """ADR-228: the 11th sale in one sync used to fail ("no unique or exclusion constraint
+    """ADR-229: the 11th sale in one sync used to fail ("no unique or exclusion constraint
     matching the ON CONFLICT"): after 10 runs Postgres plans the insert generically, and a
     `source = $1` condition can't be matched to the index's `source = 'whop'`."""
     courses_biz(owner_db, world, name="Steady Trades University")
