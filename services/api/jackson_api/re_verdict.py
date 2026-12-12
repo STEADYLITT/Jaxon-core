@@ -113,6 +113,17 @@ def judge(f: dict) -> dict:
                                    or "ESTIMATE"}
     if f.get("price"):
         out["numbers"]["price"] = {"value": round(f["price"]), "source": f.get("price_src")}
+    sd = _sale_day(f.get("sale_date"))
+    today = f.get("today") or date.today()
+    if sd and sd < today and not f.get("price"):
+        # ADR-233: the sheriff sale already happened. No max bid to make; it's a PASS until
+        # Steady types the new date (sales are often postponed).
+        out["call"] = "PASS"
+        out["sale_passed"] = True
+        out["line"] = (f"PASS: {short} - its sheriff sale was {_day(sd.isoformat())} and "
+                       "that date has passed. If the sale was postponed, update the date "
+                       "and Jackson checks it again.")
+        return out
     # what's missing, exactly
     if not arv:
         out["missing"].append("ARV: " + (f.get("why_no_arv") or
@@ -174,6 +185,11 @@ def judge(f: dict) -> dict:
     if profit >= MIN_PROFIT and mao >= MIN_OFFER:
         out["call"] = "BUY"
         out["line"] = f"BUY: {short} - {head}, profit about {_usd(profit)} {at} {conf}.{tail}"
+        if sd and not price:  # ADR-233: when to show up with the money
+            days = (sd - today).days
+            out["line"] += (" Sheriff sale is today." if days == 0 else
+                            f" Sheriff sale {_day(sd.isoformat())} (in {days} day"
+                            f"{'' if days == 1 else 's'}).")
     else:
         out["call"] = "PASS"
         why = (f"profit about {_usd(profit)} {at} is under {_usd(MIN_PROFIT)}"
@@ -199,7 +215,14 @@ def _profit(f: dict, price: float) -> int | None:
 
 # --- adapters: a lead row, a typed property, a desk check ---
 
-def for_lead(ld: dict) -> dict:
+def _sale_day(iso) -> date | None:
+    try:
+        return date.fromisoformat(str(iso)[:10]) if iso else None
+    except ValueError:
+        return None
+
+
+def for_lead(ld: dict, today: date | None = None) -> dict:
     comps = ld.get("comps") or []
     src = ld.get("comps_source") or (comps[0].get("source") if comps else None) or ""
     paid = "RentCast" in src
@@ -219,7 +242,7 @@ def for_lead(ld: dict) -> dict:
         "assumed_sqft": ld.get("assumed_sqft"),
         "rehab": ld.get("rehab"), "rehab_src": ld.get("rehab_is") or "ESTIMATE",
         "sqft": ld.get("sqft"), "market_value": ld.get("market_value"),
-        "judgment": ld.get("judgment"),
+        "judgment": ld.get("judgment"), "sale_date": ld.get("sale_date"), "today": today,
         "why_no_arv": ld.get("research_note") or (
             _not_yet(ld) if not ld.get("researched") else None)})
 

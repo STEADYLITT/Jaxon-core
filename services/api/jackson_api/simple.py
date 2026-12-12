@@ -102,7 +102,7 @@ def _card(ld: dict, today: date) -> dict:
         when = ("sale today" if days == 0 else "sale tomorrow" if days == 1
                 else f"sale in {days} days")
     a = ld.get("analysis") or {}
-    v = re_verdict.for_lead(ld)  # ADR-228: BUY / PASS / MAYBE in one line
+    v = re_verdict.for_lead(ld, today)  # ADR-228: BUY / PASS / MAYBE in one line
     return {
         "call": v["call"], "line": v["line"], "max_offer": v["max_offer"],
         "est_profit": v["profit"], "confidence": v["confidence"], "risks": v["risks"],
@@ -193,7 +193,7 @@ def _verdicts(db, tenant_id, live: list, today: date) -> list[dict]:
     for ld in live:
         if ld.get("status") in ("dismissed",):
             continue
-        v = re_verdict.for_lead(ld)
+        v = re_verdict.for_lead(ld, today)
         out.append({**v, "key": f"lead:{ld['id']}", "kind": "lead", "id": ld["id"],
                     "county": ld.get("county"), "sale_date": ld.get("sale_date"),
                     "sale_in": _card(ld, today)["sale_in"], "handbill": _handbill(ld),
@@ -235,7 +235,7 @@ def find_deal(db, tenant_id, key: str, today: date | None = None) -> dict:
                   None)
         if ld is None:
             raise KeyError(key)
-        return {**re_verdict.for_lead(ld), "kind": "lead", "id": ident, "lead": ld}
+        return {**re_verdict.for_lead(ld, today), "kind": "lead", "id": ident, "lead": ld}
     if kind == "prop":
         p = next((x for x in re_intake.properties(db, tenant_id) if x["id"] == ident), None)
         if p is None:
