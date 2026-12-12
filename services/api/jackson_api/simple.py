@@ -32,7 +32,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
-from . import portal, re_finder, re_hub, re_pipeline
+from . import flip, portal, re_finder, re_hub, re_intake, re_pipeline, re_verdict
 from .models import Membership, Tenant
 
 log = logging.getLogger("jackson.autopilot")
@@ -102,7 +102,10 @@ def _card(ld: dict, today: date) -> dict:
         when = ("sale today" if days == 0 else "sale tomorrow" if days == 1
                 else f"sale in {days} days")
     a = ld.get("analysis") or {}
+    v = re_verdict.for_lead(ld)  # ADR-228: BUY / PASS / MAYBE in one line
     return {
+        "call": v["call"], "line": v["line"], "max_offer": v["max_offer"],
+        "est_profit": v["profit"], "confidence": v["confidence"], "risks": v["risks"],
         "id": ld["id"], "address": ld["address"], "county": ld.get("county"),
         "score": ld["score"], "why": ld.get("why", [])[:3],
         "sale_date": ld.get("sale_date"), "sale_in": when,
@@ -171,6 +174,7 @@ def board(db, tenant_id, today: date | None = None) -> dict:
                    "sales_this_week": len(h["sales_this_week"]),
                    "ready_to_send": len(ps["ready"]), "sent": len(ps["shared"])},
         "best": [_card(ld, today) for ld in live[:BEST_N]],
+        **_deals(db, tenant_id, live, today),
         "investor": {"connected": ps["connected"], "ready": ps["ready"],
                      "not_yet": ps["not_yet"][:5], "sent": ps["shared"],
                      "note": None if ps["connected"] else
@@ -181,6 +185,161 @@ def board(db, tenant_id, today: date | None = None) -> dict:
         "rule": "Every number here is a real row. Nothing is sent, called, mailed, bought "
                 "or shared without your tap.",
     }
+
+
+def _verdicts(db, tenant_id, live: list, today: date) -> list[dict]:
+    """ADR-228: a verdict for every live lead and every typed address not yet a deal."""
+    out = []
+    for ld in live:
+        if ld.get("status") in ("dismissed",):
+            continue
+        v = re_verdict.for_lead(ld)
+        out.append({**v, "key": f"lead:{ld['id']}", "kind": "lead", "id": ld["id"],
+                    "county": ld.get("county"), "sale_date": ld.get("sale_date"),
+                    "sale_in": _card(ld, today)["sale_in"], "handbill": _handbill(ld),
+                    "prop_id": ld.get("prop_id")})
+    leads_props = {ld.get("prop_id") for ld in live if ld.get("prop_id")}
+    for p in re_intake.properties(db, tenant_id):
+        if p.get("deal_id") or p["id"] in leads_props or p.get("stage") == "dead":
+            continue
+        v = re_verdict.for_property(p, re_intake.analysis(db, tenant_id, p, today))
+        out.append({**v, "key": f"prop:{p['id']}", "kind": "property", "id": p["id"],
+                    "county": p.get("county"), "sale_date": None, "sale_in": None,
+                    "handbill": None, "prop_id": p["id"]})
+    return out
+
+
+def _deals(db, tenant_id, live: list, today: date) -> dict:
+    vs = _verdicts(db, tenant_id, live, today)
+    buys = sorted((v for v in vs if v["call"] == "BUY"), key=lambda v: -(v["profit"] or 0))
+    maybe = [v for v in vs if v["call"] == "MAYBE"]
+    missing: dict[str, int] = {}
+    for v in maybe:
+        for m in v["missing"]:
+            k = m.split(":")[0] + ": " + m.split(":", 1)[1].strip().split(".")[0][:120]
+            missing[k] = missing.get(k, 0) + 1
+    return {"deals": buys[:BEST_N],
+            "verdicts": {"buy": len(buys), "maybe": len(maybe),
+                         "pass": sum(1 for v in vs if v["call"] == "PASS"),
+                         "top_missing": sorted(missing.items(), key=lambda x: -x[1])[:3]},
+            "verdict_rule": re_verdict.LABEL}
+
+
+def find_deal(db, tenant_id, key: str, today: date | None = None) -> dict:
+    today = today or _now().date()
+    kind, _, ident = key.partition(":")
+    if kind == "lead":
+        ld = next((x for x in re_hub.hub(db, tenant_id, today)["leads"] if x["id"] == ident),
+                  None)
+        if ld is None:
+            raise KeyError(key)
+        return {**re_verdict.for_lead(ld), "kind": "lead", "id": ident, "lead": ld}
+    if kind == "prop":
+        p = next((x for x in re_intake.properties(db, tenant_id) if x["id"] == ident), None)
+        if p is None:
+            raise KeyError(key)
+        return {**re_verdict.for_property(p, re_intake.analysis(db, tenant_id, p, today)),
+                "kind": "property", "id": ident, "prop": p}
+    raise KeyError(key)
+
+
+def _gate(db, tenant_id, v: dict) -> dict | None:
+    """The investor's protected return gate (ADR-213) on the numbers that would be sent:
+    price (or the max bid), ARV, rehab, PA defaults, fixed-return terms."""
+    from . import waterfall
+
+    n = v["numbers"]
+    if not (n.get("arv") and n.get("rehab") and v.get("max_offer")):
+        return None
+    price = n["price"]["value"] if n.get("price") else v["max_offer"]
+    county = (v.get("lead") or v.get("prop") or {}).get("county")
+    pa = re_intake.flip_research.pa_defaults(v["address"], county, price, None, None)
+    try:
+        a = flip.analyze(flip.clean({
+            "address": v["address"], "asking_price": price, "arv": n["arv"]["value"],
+            "rehab": n["rehab"]["value"], "months": re_intake.flip_research.SCOPES["mid"][
+                "months"][1], "selling_pct": pa["selling_pct"],
+            "holding_monthly": pa["holding_monthly"], "closing_buy": pa["closing_buy"],
+            "investor_terms": "flat", "wf_settings": waterfall.settings(db, tenant_id),
+            "wf": {"scope": "mid", "days": waterfall.DEFAULT_DAYS}}))
+    except flip.Refused as e:
+        return {"passed": False, "words": str(e)}
+    w = a.get("waterfall")
+    return {"passed": w["gate"]["passed"], "words": w["gate"]["words"]} if w else None
+
+
+def preview(db, tenant_id, key: str) -> dict:
+    """ADR-228: what the investor would see, before anything is sent. Saves nothing."""
+    v = find_deal(db, tenant_id, key)
+    ps = portal.status(db, tenant_id)
+    n = v["numbers"]
+    sees = [f"Address: {v['address']}"]
+    if n.get("price"):
+        sees.append(f"Price: ${n['price']['value']:,} ({n['price']['source']})")
+    elif v["max_offer"]:
+        sees.append(f"Most to pay: ${v['max_offer']:,} (70% of ARV minus rehab; sheriff "
+                    "sale, no asking price)")
+    if n.get("arv"):
+        sees.append(f"ARV: ${n['arv']['value']:,} ({n['arv']['source']}"
+                    + (f", {n['arv']['date']}" if n['arv'].get('date') else "") + ")")
+    if n.get("rehab"):
+        sees.append(f"Rehab: ${n['rehab']['value']:,} ({n['rehab']['source']})")
+    if v["profit"] is not None:
+        sees.append(f"Profit: about ${v['profit']:,} (Jackson's estimate)")
+    gate = _gate(db, tenant_id, v) if v["call"] == "BUY" else None
+    why_not = None
+    if v["call"] != "BUY":
+        why_not = f"Only BUY deals go to the investor; this one is {v['call']}."
+    elif gate and not gate["passed"]:
+        why_not = (f"Her protected return says no: {gate['words']} Work it on the Deal "
+                   "Desk (lower the price or the rehab) before it can go.")
+    can = why_not is None
+    return {"key": key, "call": v["call"], "line": v["line"], "investor_sees": sees,
+            "risks": v["risks"], "label": v["label"], "can_send": can, "gate": gate,
+            "why_not": why_not,
+            "connected": ps["connected"],
+            "after": ("She sees it in her portal right away; you can take it back on the "
+                      "Deal Desk." if ps["connected"] else
+                      "Her portal isn't linked yet, so it waits and shows once the link is "
+                      "set."),
+            "rule": "Nothing is sent until you press Approve and send."}
+
+
+def send(db, tenant_id, user_id, key: str) -> dict:
+    """ADR-228: Steady pressed Approve and send on the preview. Opens the property record,
+    puts the deal on the Deal Desk (price = the asking price, or for a sheriff sale the
+    max bid, labelled) and shares it to the investor portal. The protected return gate
+    still decides: a blocked deal stays on the Deal Desk, unsent, and says why."""
+    v = find_deal(db, tenant_id, key)
+    if v["call"] != "BUY":
+        raise flip.Refused(f"only BUY deals go to the investor; this one is {v['call']}")
+    gate = _gate(db, tenant_id, v)
+    if gate and not gate["passed"]:  # nothing is created or sent
+        raise flip.Refused(f"her protected return says no: {gate['words']}")
+    if v["kind"] == "lead":
+        ld = v["lead"]
+        prop_id = ld.get("prop_id") or re_hub.to_record(db, tenant_id, user_id, ld["id"])["id"]
+    else:
+        prop_id = v["id"]
+    p = re_intake.view(db, tenant_id, prop_id)
+    facts = p.get("facts") or {}
+    fix = {}
+    if facts.get("asking_price") is None:
+        fix["asking_price"] = v["max_offer"]
+        fix["note"] = (f"Price = Jackson's max bid ${v['max_offer']:,} (70% of ARV minus "
+                       "rehab) for the sheriff sale, not a seller's asking price.")
+    for k in ("arv", "rehab"):
+        if facts.get(k) is None and v["numbers"].get(k):
+            fix[k] = v["numbers"][k]["value"]
+    if fix:
+        fix["facts_src"] = {
+            "asking_price": "Jackson's max bid (70% rule) for the sheriff sale",
+            **{k: v["numbers"][k]["source"] for k in ("arv", "rehab") if k in fix}}
+        re_intake.update(db, tenant_id, user_id, prop_id, fix)
+    deal = re_intake.to_deal(db, tenant_id, user_id, prop_id)
+    portal.share(db, tenant_id, user_id, deal["id"], True)  # Refused if the gate blocks
+    return {"sent": True, "deal_id": deal["id"], "prop_id": prop_id,
+            "connected": portal.status(db, tenant_id)["connected"]}
 
 
 def _headline(stopped: bool, live: list, h: dict, today: date) -> str:

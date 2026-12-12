@@ -266,6 +266,12 @@ def files(db, tenant_id, prop_id: str) -> list[dict]:
             for i, k, n, m, s, note, at in rows]
 
 
+def _given(p: dict, k: str) -> str:
+    """'your number', or where a carried-over number came from (ADR-228: a lead's ARV)."""
+    src = (p.get("facts_src") or {}).get(k)
+    return "your number" if not src or src == "typed by you" else src
+
+
 def analysis(db, tenant_id, p: dict, today: date | None = None) -> dict:
     today = today or _now().date()
     facts = p.get("facts") or {}
@@ -287,11 +293,11 @@ def analysis(db, tenant_id, p: dict, today: date | None = None) -> dict:
         rehab_used = None
     if facts.get("rehab") is not None:
         r = facts["rehab"]
-        rehab_used = {"low": r, "base": r, "high": r, "from": "your number"}
+        rehab_used = {"low": r, "base": r, "high": r, "from": _given(p, "rehab")}
     if facts.get("arv") is not None:
         a = facts["arv"]
-        arv_used = {"low": a, "base": a, "high": a, "from": "your number", "confidence":
-                    "yours"}
+        arv_used = {"low": a, "base": a, "high": a, "confidence": "yours",
+                    "from": _given(p, "arv")}
     else:
         arv_used = {**arv, "from": "comps"} if arv else None
     months = dict(zip(("low", "base", "high"), flip_research.SCOPES[scope]["months"],
@@ -467,7 +473,12 @@ def intake(db, tenant_id, user_id, raw: dict, client=None) -> list[dict]:
              "scope": raw.get("scope") if raw.get("scope") in flip_research.SCOPES else "mid",
              "comps": [], "notes": [], "deal_id": None,
              "created": _now().isoformat(timespec="seconds")}
-        p["research"] = _research(p, client, _paid(db, tenant_id))
+        for k, v in (raw.get("facts_src") or {}).items():  # ADR-228: where they came from
+            if k in p["facts"] and v:
+                p["facts_src"][k] = _clean_text(v)
+        # ADR-228: an ARV that came with it (a researched lead) needs no paid lookup
+        p["research"] = _research(p, client, None if facts.get("arv") is not None
+                                  else _paid(db, tenant_id))
         _note_paid(db, tenant_id, p["research"])
         subj = p["research"].get("subject") or {}
         if subj.get("sqft") and "sqft" not in facts:
@@ -498,6 +509,9 @@ def _advance(db, tenant_id, p: dict) -> None:
 def update(db, tenant_id, user_id, prop_id: str, raw: dict, client=None) -> dict:
     r, p = _find(db, tenant_id, prop_id)
     p["facts"], p["facts_src"] = _facts(raw, p)
+    for k, v in (raw.get("facts_src") or {}).items():  # ADR-228: carried-over numbers
+        if k in p["facts"] and v:
+            p["facts_src"][k] = _clean_text(v)
     if "scope" in raw:
         if raw["scope"] not in flip_research.SCOPES:
             raise flip.Refused("scope: cosmetic, mid or heavy")

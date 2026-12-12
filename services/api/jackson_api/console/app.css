@@ -1309,3 +1309,16 @@ body.re-only #tabs, body.re-only .top-actions .btn, body.re-only #banner { displ
 .d44-plist { list-style: none; padding: 0; display: grid; gap: .4rem; }
 .d44-plist li { display: flex; justify-content: space-between; align-items: center; gap: .5rem; font-size: .9rem; }
 .d44-link { display: grid; gap: .4rem; margin-top: .6rem; }
+/* ADR-228: the one-line verdict (BUY / PASS / MAYBE) and the investor preview */
+.s44-verdict, .d44-verdict { margin: .45rem 0 0; padding: .5rem .65rem; border-radius: 10px; font-size: .9rem;
+  line-height: 1.45; overflow-wrap: anywhere; border-left: 3px solid #8a97ab; background: rgba(143, 216, 255, .05);
+  color: #dfe9f5; }
+.v-buy { border-left-color: #5cf2a8; color: #d9fbe9; }
+.v-pass { border-left-color: #ff7a7a; color: #f3d4d4; }
+.v-maybe { border-left-color: #ffd24a; }
+.d44-verdict { font-size: 1rem; margin-bottom: .6rem; }
+.s44-preview:not(:empty) { margin-top: .7rem; padding: .7rem; border: 1px dashed rgba(143, 216, 255, .3);
+  border-radius: 10px; }
+.s44-preview ul { list-style: disc; padding-left: 1.2rem; }
+.s44-watch summary { cursor: pointer; color: #38e8ff; margin-top: .8rem; }
+.s44-missing { list-style: disc; padding-left: 1.2rem; }

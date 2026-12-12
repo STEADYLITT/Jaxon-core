@@ -50,12 +50,10 @@
     head.appendChild(el("span", `s44-score ${d.score >= 50 ? "hot" : ""}`, String(d.score)));
     li.appendChild(head);
     const bits = [d.county ? `${d.county} County` : null, d.sale_in,
-      d.judgment ? `owes ${usd(d.judgment)} on the judgment` : null,
-      d.profit != null ? `about ${usd(d.profit)} profit on your numbers` : null].filter(Boolean);
+      d.judgment ? `owes ${usd(d.judgment)} on the judgment (lien, not a price)` : null].filter(Boolean);
     if (bits.length) li.appendChild(el("p", "s44-meta", bits.join(" · ")));
     if (d.why && d.why.length) li.appendChild(el("p", "s44-why", d.why.join(", ")));
-    if (d.needs_numbers) li.appendChild(el("p", "s44-need", "No price, ARV or rehab yet, so the " +
-      "score is from the list only."));
+    if (d.line) li.appendChild(el("p", `s44-verdict v-${(d.call || "maybe").toLowerCase()}`, d.line));
     const row = el("div", "s44-btns");
     const work = el("button", "btn44", d.prop_id ? "Open its record" : "Work it up");
     work.type = "button";
@@ -80,19 +78,96 @@
     return li;
   }
 
-  function best(b) {
-    const c = section(`Today's best deals${b.counts.leads ? ` (${b.counts.leads} on the list)` : ""}`,
-      "s44-best");
-    if (!b.best.length) {
-      c.appendChild(el("p", "s44-empty", "No deals yet. Press Find deals."));
-      return c;
+  // ADR-228: one BUY verdict per card, its profit, and Send to investor (Preview first)
+  function buyCard(d, i) {
+    const li = el("li", "s44-deal s44-buy");
+    li.dataset.key = d.key;
+    const head = el("div", "s44-row");
+    head.appendChild(el("span", "s44-rank", String(i + 1)));
+    head.appendChild(el("b", "s44-addr", d.address));
+    if (d.profit != null) head.appendChild(el("span", "s44-score hot", `+${usd(d.profit)}`));
+    li.appendChild(head);
+    li.appendChild(el("p", "s44-verdict v-buy", d.line));
+    const bits = [d.county ? `${d.county} County` : null, d.sale_in].filter(Boolean);
+    if (bits.length) li.appendChild(el("p", "s44-meta", bits.join(" · ")));
+    (d.risks || []).forEach((r) => li.appendChild(el("p", "s44-need", r)));
+    const row = el("div", "s44-btns");
+    const send = el("button", "btn44", "Send to investor");
+    send.type = "button";
+    const box = el("div", "s44-preview");
+    send.addEventListener("click", async () => {
+      send.disabled = true;
+      try {
+        const p = await api(`/app/simple/deals/${encodeURIComponent(d.key)}/preview`);
+        clear(box);
+        box.appendChild(el("b", "", "Preview: what the investor sees"));
+        const ul = el("ul", "s44-list");
+        p.investor_sees.forEach((t) => ul.appendChild(el("li", "", t)));
+        box.appendChild(ul);
+        p.risks.forEach((t) => box.appendChild(el("p", "s44-need", t)));
+        box.appendChild(el("p", "s44-meta", p.after));
+        box.appendChild(el("p", "s44-note", p.label));
+        const go = el("button", "btn44 s44-approve", "Approve and send");
+        go.type = "button";
+        go.disabled = !p.can_send;
+        go.addEventListener("click", async () => {
+          go.disabled = true;
+          try {
+            const o = await api(`/app/simple/deals/${encodeURIComponent(d.key)}/send`, { method: "POST", body: "{}" });
+            window.toast44(o.connected ? "Sent to her portal." : "Marked to send. It shows once her portal is linked.");
+            render(o.board);
+          } catch (e) { window.toast44(`Not sent: ${e.message}`, "err"); go.disabled = false; }
+        });
+        const no = el("button", "btn44 ghost", "Cancel");
+        no.type = "button";
+        no.addEventListener("click", () => { clear(box); send.disabled = false; });
+        const r2 = el("div", "s44-btns");
+        r2.appendChild(go); r2.appendChild(no);
+        box.appendChild(r2);
+        if (!p.can_send) box.appendChild(el("p", "s44-warn", p.why_not));
+      } catch (e) { window.toast44(`No preview: ${e.message}`, "err"); send.disabled = false; }
+    });
+    row.appendChild(send);
+    if (d.handbill) {
+      const a = el("a", "btn44 ghost", "County handbill");
+      a.href = d.handbill; a.target = "_blank"; a.rel = "noopener noreferrer";
+      row.appendChild(a);
     }
-    const ol = el("ol", "s44-list");
-    b.best.forEach((d, i) => ol.appendChild(dealCard(d, i)));
-    c.appendChild(ol);
+    li.appendChild(row);
+    li.appendChild(box);
+    return li;
+  }
+
+  function best(b) {
+    const v = b.verdicts || { buy: 0, maybe: 0, pass: 0, top_missing: [] };
+    const c = section(`Today's best deals${v.buy ? ` (${v.buy} BUY)` : ""}`, "s44-best");
+    c.appendChild(el("p", "s44-meta", `${b.counts.leads} on the list: ${v.buy} BUY, ${v.maybe} MAYBE, ${v.pass} PASS.`));
+    if ((b.deals || []).length) {
+      const ol = el("ol", "s44-list");
+      b.deals.forEach((d, i) => ol.appendChild(buyCard(d, i)));
+      c.appendChild(ol);
+    } else {
+      c.appendChild(el("p", "s44-empty", b.counts.leads ? "No BUY yet." : "No deals yet. Press Find deals."));
+    }
+    if (v.top_missing && v.top_missing.length) {
+      c.appendChild(el("p", "s44-meta", "What the MAYBEs are missing:"));
+      const ul = el("ul", "s44-list s44-missing");
+      v.top_missing.forEach(([what, n]) => ul.appendChild(el("li", "", `${n} lead(s): ${what}`)));
+      c.appendChild(ul);
+    }
+    if (b.best.length) {
+      const d2 = el("details", "s44-watch");
+      d2.open = !(b.deals || []).length;  // no BUY yet: the leads are the news
+      d2.appendChild(el("summary", "", "Leads by score"));
+      const ol = el("ol", "s44-list");
+      b.best.forEach((d, i) => ol.appendChild(dealCard(d, i)));
+      d2.appendChild(ol);
+      c.appendChild(d2);
+    }
     const all = el("a", "s44-link", "See every lead");
     all.href = "#home/rehub192";
     c.appendChild(all);
+    if (b.verdict_rule) c.appendChild(el("p", "s44-note", b.verdict_rule));
     return c;
   }
 

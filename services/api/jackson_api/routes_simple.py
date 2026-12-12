@@ -4,7 +4,7 @@ import uuid
 
 from fastapi import APIRouter, HTTPException
 
-from . import re_finder, simple
+from . import flip, re_finder, simple
 from .deps import DB, TenantMember, TenantWriter
 from .governance import audit
 
@@ -44,3 +44,28 @@ def auto(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict
     out = simple.board(db, tenant_id)
     db.commit()
     return out
+
+
+@router.get(P + "/deals/{key}/preview")
+def deal_preview(tenant_id: uuid.UUID, key: str, member: TenantMember, db: DB) -> dict:
+    """ADR-228: what the investor would see. Saves and sends nothing."""
+    try:
+        return simple.preview(db, tenant_id, key)
+    except KeyError:
+        raise HTTPException(404, {"code": "not_found", "message": "no such deal"}) from None
+
+
+@router.post(P + "/deals/{key}/send")
+def deal_send(tenant_id: uuid.UUID, key: str, writer: TenantWriter, db: DB) -> dict:
+    """ADR-228: Approve and send, pressed by Steady on the preview."""
+    try:
+        out = simple.send(db, tenant_id, writer.user_id, key)
+    except KeyError:
+        raise HTTPException(404, {"code": "not_found", "message": "no such deal"}) from None
+    except flip.Refused as e:
+        db.commit()  # the deal may be on the Deal Desk now; it was not sent
+        raise HTTPException(422, {"code": "not_sent", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "re.investor_send", "Tenant", tenant_id,
+          key=key, deal=out["deal_id"])
+    db.commit()
+    return {**out, "board": simple.board(db, tenant_id)}

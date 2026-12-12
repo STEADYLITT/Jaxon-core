@@ -435,7 +435,9 @@ def research(db, tenant_id, user_id, limit: int = 20, client=None) -> dict:
         if rng:
             found += 1
             ld.update(arv=rng["base"], arv_range=[rng["low"], rng["high"]],
-                      arv_is=f"ESTIMATE from {rng['from']} public sold comps"
+                      arv_is=(f"ESTIMATE from {rng['from']} nearby listings (RentCast, "
+                              "asking prices)" if c.get("paid") else
+                              f"ESTIMATE from {rng['from']} public sold comps")
                       + (f" ({rng['basis']})" if rng.get("basis") else ""))
             if sqft:
                 ld["sqft"] = round(sqft)
@@ -467,6 +469,8 @@ def to_record(db, tenant_id, user_id, lead_id: str) -> dict:
               if ld.get(k) not in (None, "")}}
     if ld.get("price"):
         raw["asking_price"] = ld["price"]
+    raw["facts_src"] = {"arv": ld.get("arv_is"), "rehab": ld.get("rehab_is"),
+                        "asking_price": "the lead list" if ld.get("price") else None}
     note = "; ".join(x for x in (
         ld.get("notes"), f"case {ld['case']}" if ld.get("case") else "",
         f"sale {ld['sale_date']}" if ld.get("sale_date") else "",
