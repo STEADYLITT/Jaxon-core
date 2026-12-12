@@ -898,11 +898,16 @@ Nothing is blocked; these only move when you act.
 4. **Key ages:** the Safety section lists any key at 90+ days to rotate.
 5. **Morning email:** switch "Morning scan + email" on if you want the brief emailed. It replaces the automatic email-less daily scan.
 
+## Whop sales check and purchase history fixed (ADR-228)
+- **Bug: the 11th past sale crashed the Whop sync.** After 10 sales in one sync, Postgres plans the save differently and refused it ("no unique or exclusion constraint matching the ON CONFLICT"). The whole sync was undone. That hits the full sync and the 15-minute sales check (which reads the newest 100 payments) once Whop has more than 10 past sales. Fixed with a one-line change; a new test runs the real sync over 25 past sales.
+- **Bug: "last bought" named the first purchase.** Whop lists payments newest first, and the backfill put each older one in front, so a member's history ended up oldest first. The week plan, the contact drafts and Customers read the top of the list as the latest buy, and with more than 50 payments the newest ones were dropped. History is now kept newest first (the newest 50). Histories saved in the wrong order fix themselves on the next full Whop sync, with no migration.
+- Nothing is sent, posted or charged, no Railway setting changes, and Whop is only read.
+
 ## Proposed next (not built; nothing here sends, spends or publishes)
 1. **Approval expiry and a daily digest.** On hold, as you asked.
 2. **External uptime ping.** A third-party monitor of `/health` that texts you when the app is down. It needs a monitor account.
 3. **Whop promo-code usage.** Read how often BLACKFRIDAY and REPLAY1 were used, if Whop exposes it. You skipped this for now.
-4. ~~**Backfill purchase history.**~~ Not needed: the regular Whop sync already reads every past payment, so every member's history is filled (checked Dec 6).
+4. ~~**Backfill purchase history.**~~ Not needed: the regular Whop sync already reads every past payment, so every member's history is filled (checked Dec 6). Checking that sync found two bugs, fixed in ADR-228 (above).
 5. **Brand-voice check with Claude.** A second, model-based check on top of the rules gate. It adds a small cost per draft.
 6. **Faster CI.** The Python CI job takes 45 to 60 minutes, and 25 of those are the 3D City browser tests (they draw in software on GitHub's 2-CPU runner; locally they take about 7 minutes). On slow runs a City test can time out (seen on #154 and #155; each passed on its re-run). Running the City browser tests as their own job in parallel would roughly halve the wait per change. It uses a few more GitHub Actions minutes per run, so it's not built without your yes.
 
