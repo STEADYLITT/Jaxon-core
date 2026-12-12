@@ -22,6 +22,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     Numeric,
     String,
     Text,
@@ -33,7 +34,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-ROLES = ("owner", "admin", "member", "viewer")
+ROLES = ("owner", "admin", "member", "viewer", "realestate")  # ADR-224: an area login
 WRITE_ROLES = frozenset({"owner", "admin"})
 
 
@@ -87,7 +88,8 @@ class Membership(Base):
     __tablename__ = "memberships"
     __table_args__ = (
         UniqueConstraint("tenant_id", "user_id"),
-        CheckConstraint("role IN ('owner','admin','member','viewer')", name="ck_membership_role"),
+        CheckConstraint("role IN ('owner','admin','member','viewer','realestate')",
+                        name="ck_membership_role"),
     )
     id: Mapped[uuid.UUID] = _pk()
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False)
@@ -773,7 +775,8 @@ class SiteVersion(Base):
     created_at: Mapped[datetime] = _created()
 
 
-LEAD_SOURCES = ("inbound", "referral", "existing_customer", "event", "public_business_listing")
+LEAD_SOURCES = ("inbound", "referral", "existing_customer", "event", "public_business_listing",
+                "public_record")
 LAWFUL_BASES = ("consent", "legitimate_interest", "existing_relationship")
 LEAD_STAGES = ("new", "contacted", "replied", "meeting", "proposal", "won", "lost")
 OUTREACH_CHANNELS = ("email", "sms", "call")
@@ -1541,4 +1544,32 @@ class WeeklyPlan(Base):
     plan: Mapped[dict] = mapped_column(JSON().with_variant(JSONB(), "postgresql"),
                                        nullable=False, default=dict)
     reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = _created()
+
+
+PROPERTY_FILE_KINDS = ("photo", "pdf", "other")
+
+
+class PropertyFile(Base):
+    """ADR-206: a photo, PDF or other paper uploaded for a property. Insert-only for the app
+    (a removal only sets `removed`); the worker reads photos to draft a rehab scope."""
+
+    __tablename__ = "property_files"
+    __table_args__ = (
+        CheckConstraint("kind IN ('photo','pdf','other')", name="ck_property_file_kind"),
+        CheckConstraint("size > 0 AND size <= 10485760", name="ck_property_file_size"),
+    )
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id"), nullable=False, index=True
+    )
+    property_id: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    media_type: Mapped[str] = mapped_column(String(64), nullable=False)
+    size: Mapped[int] = mapped_column(Integer, nullable=False)
+    data: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    note: Mapped[str | None] = mapped_column(String(300))
+    removed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = _created()

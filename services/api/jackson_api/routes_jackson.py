@@ -7,7 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy import func, select
 
 from .deps import DB, TenantMember, TenantWriter
@@ -71,8 +71,9 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
              tz: str | None = None) -> dict:
     """ADR-104: the Jackson app's Home: top message, KPI tiles, recent activity."""
     from . import marketing as mk
-    from . import pilot
+    from . import pilot, ui_views
     from .app44 import home as h
+    from .idea_launch import summary as kit_summary
     from .leave_running import status as safe_status
     from .overnight import report
     from .picks import today
@@ -98,7 +99,23 @@ def app_home(tenant_id: uuid.UUID, member: TenantMember, db: DB,
             "preview": preview_counts(db, tenant_id),  # ADR-161
             "marketing": {"week": mk.this_week(db, tenant_id), "sprint": mk.sprint(db, tenant_id),
                           "team": mk.team(db, tenant_id)} if has_sv else None,  # ADR-162
-            "pilot": pilot.status(db, tenant_id) if has_sv else None}  # ADR-164
+            "pilot": pilot.status(db, tenant_id) if has_sv else None,  # ADR-164
+            "views": ui_views.get(db, tenant_id),  # ADR-210
+            "kits": kit_summary(db, tenant_id)}  # ADR-215
+
+
+class ViewsIn(BaseModel):
+    city: StrictBool
+
+
+@router.put("/tenants/{tenant_id}/app/views")
+def app_views(tenant_id: uuid.UUID, body: ViewsIn, writer: TenantWriter, db: DB) -> dict:
+    """ADR-210: show or hide the City views. Nothing is deleted either way."""
+    from . import ui_views
+
+    out = ui_views.save(db, tenant_id, writer.user_id, {"city": body.city})
+    db.commit()
+    return out
 
 
 class PivotDecision(BaseModel):
@@ -121,6 +138,12 @@ def app_pivot_decide(tenant_id: uuid.UUID, body: PivotDecision, writer: TenantWr
         raise HTTPException(404, str(e)) from e
     except ValueError as e:
         raise HTTPException(409, str(e)) from e
+    from .jobs import dispatch
+    from .jobs import view as job_view
+
+    run = dispatch(db, tenant_id, writer.user_id, "pivot", body.business_id,
+                   f"pivot: {body.choice}", data={"choice": body.choice})  # ADR-217
+    out = {**out, "job": job_view(db, tenant_id, run.id)}
     db.commit()
     return out
 
@@ -158,6 +181,12 @@ def app_say_decide(tenant_id: uuid.UUID, body: SayDecision, writer: TenantWriter
         raise HTTPException(404, str(e)) from e
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+    from .jobs import dispatch
+    from .jobs import view as job_view
+
+    run = dispatch(db, tenant_id, writer.user_id, "say", body.run_id, f"{body.key}: "
+                   f"{body.choice}", data={"key": body.key, "choice": body.choice})  # ADR-217
+    out = {**out, "job": job_view(db, tenant_id, run.id)}
     db.commit()
     return out
 
@@ -241,7 +270,17 @@ def app_execute(tenant_id: uuid.UUID, opp_id: uuid.UUID, body: ExecuteIn,
                                          if c in ticked]
     if sc["channels"].get("community_admin") and not ticked & {"discord", "telegram"}:
         sc["channels"]["community_admin"] = False
-    return approve_proposal(tenant_id, lid, Scope(**sc), writer, db)
+    out = approve_proposal(tenant_id, lid, Scope(**sc), writer, db)
+    # ADR-217: approving an idea also starts its Launch Plan and Needs flow (the setup
+    # wizard on Home); steps that wait for a connection resume when setup is green
+    from .idea_launch import attach
+
+    bind_tenant(db, tenant_id)
+    o = db.get(Opportunity, opp_id)
+    out["kit"] = attach(db, tenant_id, writer, o, out["id"], sc["daily_cap_cents"] / 100,
+                        sc["total_budget_cents"] / 100)
+    db.commit()
+    return out
 
 
 @router.get("/tenants/{tenant_id}/app/launches/{lid}/pipeline")
@@ -495,13 +534,14 @@ def brief_preview(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
         .order_by(Opportunity.score.desc()).limit(10)).all()]
     from . import connections as C
     from .cost_guard import spend
+    from .jobs import ran_lines
     from .routes_connections import _last_tests
     from .watchdog import errors as connector_errors
 
     text = brief_text(ideas, department_activity(db, tenant_id), missing_keys(),
                       waiting_on_steady(db, tenant_id), morning_pages(db, tenant_id),
                       C.live(_last_tests(db, tenant_id)), connector_errors(db, tenant_id),
-                      spend(db, tenant_id))
+                      spend(db, tenant_id), ran=ran_lines(db, tenant_id))
     live = email.configured()
     return {"to": db.scalar(select(User.email).where(User.id == member.user_id)),
             "subject": f"Jackson's morning brief · {now.date().isoformat()}",

@@ -162,12 +162,17 @@ def default_handlers() -> dict[str, Handler]:
     from .followers import snapshot_handler as follower_snapshot
     from .growth import track_handler as growth_track
     from .ideas import scan_handler as idea_scan
+    from .jobs import apply_handler as approval_apply
     from .marketplace_research import research_handler as marketplace_research
     from .money import post_handler as day_post
     from .offer_push import draft_handler as offer_draft
     from .payouts import import_handler as payouts_import
     from .planner import plan_handler  # lazy: planner imports TaskResult from here
     from .preview import improve_handler as preview_improve
+    from .re_calls import dial_handler as re_dial
+    from .re_data import batch_handler as re_data_batch
+    from .re_funnel import spend_handler as re_spend
+    from .re_intake import scope_handler as re_photo_scope
     from .realestate import comps_handler as property_comps
     from .realestate import skip_trace_handler as skip_trace
     from .reality import prepare_handler as reality_prepare
@@ -201,6 +206,7 @@ def default_handlers() -> dict[str, Handler]:
             "reality_stu_week": reality_stu_week, "reality_sales": reality_sales,
             "content_generate": content_generate, "content_publish": content_publish,
             "content_video": content_video, "preview_improve": preview_improve,
+            "re_photo_scope": re_photo_scope,
             "site_build": site_build, "site_launch": site_launch,
             "outreach_prepare": outreach_prepare, "outreach_send": outreach_send,
             "daily_report": report_handler, "launch_propose": launch_propose,
@@ -208,7 +214,10 @@ def default_handlers() -> dict[str, Handler]:
             "voice_generate": voice_generate, "web_research": web_research,
             "community_sync": community_sync, "community_announce": community_announce,
             "course_publish": course_publish, "property_comps": property_comps,
-            "skip_trace": skip_trace, "ad_draft": ad_draft, "ad_activate": ad_activate,
+            "skip_trace": skip_trace, "re_data_batch": re_data_batch, "re_dial": re_dial,
+            "re_spend": re_spend,
+            "ad_draft": ad_draft,
+            "ad_activate": ad_activate,
             "ad_pause": ad_pause, "ad_creative": ad_creative, "ad_insights": ad_insights,
             "repo_push": repo_push, "clip_scout": clip_scout,
             "marketplace_research": marketplace_research,
@@ -221,7 +230,7 @@ def default_handlers() -> dict[str, Handler]:
             "sale_thanks": sale_thanks, "sale_onboard": sale_onboard,
             "offer_draft": offer_draft, "day_post": day_post,
             "shopify_batch": shopify_batch, "week_action": week_action,
-            "stu_say_week": stu_say_week}
+            "stu_say_week": stu_say_week, "approval_apply": approval_apply}
 
 
 class ModelBudgetExhausted(NonRetryableError):

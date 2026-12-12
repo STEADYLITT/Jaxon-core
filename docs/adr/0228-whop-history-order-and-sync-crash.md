@@ -1,4 +1,4 @@
-# ADR-185: Whop purchase history newest first, and the 11th sale no longer crashes a sync
+# ADR-228: Whop purchase history newest first, and the 11th sale no longer crashes a sync
 
 ## Context
 "Backfill purchase history" was item 4 of STATUS.md's "Proposed next" list. ADR-127 had

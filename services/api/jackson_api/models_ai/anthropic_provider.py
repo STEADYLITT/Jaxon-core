@@ -73,6 +73,19 @@ def config_report() -> dict:
     }
 
 
+def _content(req: ModelRequest):
+    """Plain text, or (ADR-206) the attached photos and PDFs followed by the text."""
+    if not req.attachments:
+        return req.user
+    blocks = []
+    for a in req.attachments:
+        kind = "document" if a["media_type"] == "application/pdf" else "image"
+        blocks.append({"type": kind, "source": {"type": "base64",
+                                                "media_type": a["media_type"],
+                                                "data": a["data"]}})
+    return [*blocks, {"type": "text", "text": req.user}]
+
+
 def make_client(max_retries: int = 3, http_client=None) -> anthropic.Anthropic:
     extra = {"http_client": http_client} if http_client is not None else {}
     return anthropic.Anthropic(**extra, api_key=clean_key(os.environ.get("ANTHROPIC_API_KEY")),
@@ -126,7 +139,7 @@ class AnthropicProvider:
                 model=model,
                 max_tokens=req.max_tokens,
                 system=req.system,
-                messages=[{"role": "user", "content": req.user}],
+                messages=[{"role": "user", "content": _content(req)}],
                 output_config=output_config,
                 betas=[FALLBACK_BETA],
                 fallbacks="default",

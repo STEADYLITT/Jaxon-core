@@ -190,6 +190,8 @@ def approve(client, world, alice, cid):
     r = client.post(f"/tenants/{world.tenant_a}/campaigns/{cid}/approve", headers=alice,
                     json={"idempotency_key": uuid.uuid4().hex})
     assert r.status_code == 202, r.text
+    assert r.json()["job"]["run_id"] == r.json()["run_id"]  # ADR-217: a visible job
+    assert r.json()["job"]["label"] in ("Queued", "Running")
     return r.json()["run_id"]
 
 

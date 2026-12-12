@@ -174,6 +174,7 @@ def test_the_weekly_set_is_3_posts_2_dms_1_email_with_a_b_and_the_real_link(
                     json={"run_id": s["run_id"], "key": "dm1", "choice": "B"})
     assert r.status_code == 200, r.text
     assert r.json()["sent"] is False and r.json()["text"] == m["dm1"]["b"]["text"]
+    assert r.json()["job"]["label"] == "Queued"  # ADR-217
     client.post(f"/tenants/{world.tenant_a}/app/say/decide", headers=h,
                 json={"run_id": s["run_id"], "key": "email1", "choice": "reject"})
     s2 = client.get(f"/tenants/{world.tenant_a}/app/home", headers=h).json()["say"]["set"]
@@ -301,6 +302,12 @@ def test_home_shows_what_to_say_today(client, world, make_token, owner_db, maker
         page.wait_for_selector("#say57 li[data-key=dm1].say-approved_B")
         assert "2 waiting for your yes" in page.inner_text("#say57 .say-head")
         page.click("#say57 a.say-go")
-        page.wait_for_timeout(1200)
-        assert abs(page.locator("#posts44").bounding_box()["y"]) < 200
+        y = None
+        for _ in range(25):  # the page keeps pulling the section up while Home loads
+            page.wait_for_timeout(200)
+            box = page.locator("#posts44").bounding_box()
+            y = box and box["y"]
+            if y is not None and abs(y) < 200:
+                break
+        assert y is not None and abs(y) < 200, y
         assert errors == [], errors

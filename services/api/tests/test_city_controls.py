@@ -160,8 +160,9 @@ def test_approving_from_the_inbox_lets_the_waiting_agent_continue(client, world,
     s = client.get(f"/tenants/{world.tenant_a}/city/state", headers=h).json()
     ap = next(x for x in s["inbox"]["approvals"] if x["question"] == "buy one sample")
     assert agent_row(owner_db, world, "kind:plan").status == "waiting"
-    client.post(f"/tenants/{world.tenant_a}/approvals/{ap['id']}/decision", headers=h,
-                json={"decision": "approve"})
+    d = client.post(f"/tenants/{world.tenant_a}/approvals/{ap['id']}/decision", headers=h,
+                    json={"decision": "approve"})
+    assert d.json()["job"]["label"] == "Queued"  # ADR-217: the yes resumes a visible job
     w.run_once()
     run, tasks = run_state(owner_db, run_id)
     assert run.status == "succeeded" and tasks[0].output == {"bought": True}

@@ -16,6 +16,7 @@ import { JarvisCore } from "./ui/JarvisCore";
 import { JarvisPanel } from "./ui/JarvisPanel";
 import { Panels } from "./ui/Panels";
 import { FirstSale, FirstSaleBadge } from "./ui/FirstSale";
+import { MemoPop } from "./ui/MemoPop";
 import { ReplayBar } from "./ui/ReplayBar";
 import { Ticker } from "./ui/Ticker";
 
@@ -130,6 +131,7 @@ export function App() {
       {client && <div className="client-banner" role="note">CLIENT VIEW · {client.label || client.business} · read only</div>}
       {replaying && <div className="replay-banner" role="status">REPLAY · {replayDay ? new Date(`${replayDay}T12:00:00`).toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }) : "past 24 hours"} from the event log</div>}
       <Hud />
+      {!showList && !share && <MemoPop mode={mode} />}
       {!showList && <EdgeGauges />}
       {!showList && !share && <Breadcrumb />}
       {!showList && !share && <FollowBar />}

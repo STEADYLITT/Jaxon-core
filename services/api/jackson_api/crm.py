@@ -202,7 +202,10 @@ def prepare_handler(ctx):
             raise NonRetryableError(f"campaign is {k.status}; only drafts can be prepared")
         camp = campaign_dict(k)
         aud = k.audience or {}
+        re_list = aud.get("re")  # ADR-200: only the owners who passed the gate
         q = select(Contact).where(Contact.tenant_id == ctx.tenant_id)
+        if re_list is not None:
+            q = q.where(Contact.id.in_([uuid.UUID(x) for x in re_list] or [uuid.uuid4()]))
         if aud.get("stages"):
             q = q.where(Contact.stage.in_(aud["stages"]))
         if aud.get("min_score"):
@@ -219,6 +222,12 @@ def prepare_handler(ctx):
             extra = {"unsubscribe_url": unsubscribe_url(ctx.tenant_id, camp["channel"], addr),
                      "postal_address": camp["postal_address"],
                      "sender_name": camp["sender_name"]}
+            linked = {}
+            if re_list is not None:
+                from .re_email import prepare_extra
+
+                linked = prepare_extra(aud, c.id) or {}
+                extra["address"] = linked.pop("address", "")
             subject = render(camp["subject_template"], con, extra)[:300]
             body = render(camp["body_template"], con, extra)
             rv = review_message(camp, con, subject, body,
@@ -227,7 +236,7 @@ def prepare_handler(ctx):
             counts[status] += 1
             db.add(OutreachMessage(tenant_id=ctx.tenant_id, campaign_id=cid, contact_id=c.id,
                                    channel=camp["channel"], to_address=addr, subject=subject,
-                                   body=body, status=status, review=rv))
+                                   body=body, status=status, review={**rv, **linked}))
         db.get(OutreachCampaign, cid).status = "prepared"
         db.commit()
     return TaskResult({"campaign_id": str(cid), **counts, "connector": "none (prepare only)"})
@@ -309,6 +318,8 @@ def send_handler(ctx):
             raise NonRetryableError(f"campaign is {k.status}: not sent until you review its "
                                     "messages and press approve")
         channel, limit, target = k.channel, k.daily_limit, (k.audience or {}).get("list")
+        audience = dict(k.audience or {})
+        is_re = bool(audience.get("re"))  # ADR-200: a Real Estate seller campaign
         launch_id, sender_name, sender_email = k.launch_id, k.sender_name, k.sender_email
         db.rollback()
     ctx.authorize(Action(Category.OUTBOUND_CAMPAIGN, f"send campaign {cid}", channel=channel,
@@ -342,6 +353,16 @@ def send_handler(ctx):
                 out["suppressed"] += 1
                 db.commit()
                 continue
+            if is_re:  # ADR-200: the compliance gate again, right before it goes
+                from . import re_email
+
+                why = re_email.send_check(db, ctx.tenant_id, audience, m.contact_id)
+                if why:
+                    m.status = "skipped"
+                    m.review = {**m.review, "skipped": f"gate at send time: {why}"}
+                    out["gate_blocked"] = out.get("gate_blocked", 0) + 1
+                    db.commit()
+                    continue
             contact = db.get(Contact, m.contact_id) if m.contact_id else None
             if channel != "email" and not within_quiet_hours(contact.timezone if contact
                                                               else "UTC"):
@@ -370,6 +391,10 @@ def send_handler(ctx):
                                     source=sender.backend, external_ref=str(mid)))
             if contact is not None and contact.stage == "new":
                 contact.stage = "contacted"
+            if is_re:  # a 'sent' outcome on the lead, for the pipeline board
+                from . import re_email
+
+                re_email.record_sent(db, ctx.tenant_id, audience, m.contact_id, sender.backend)
             db.commit()
             out["sent"] += 1
         remaining = db.scalar(select(func.count()).where(

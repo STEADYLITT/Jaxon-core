@@ -39,6 +39,9 @@ class ModelRequest:
     max_tokens: int = 16000
     effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     json_schema: dict | None = None
+    # ADR-206: photos / PDFs sent with the request, each {"media_type", "data" (base64)}.
+    # Providers that can't take them say so in their notes; none is ever invented.
+    attachments: tuple = ()
 
 
 @dataclass

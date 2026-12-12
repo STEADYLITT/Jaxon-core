@@ -19,7 +19,9 @@ uvicorn jackson_api.main:app --host 0.0.0.0 --port "${PORT:-8000}" \
   --proxy-headers --forwarded-allow-ips='*' &
 API=$!
 
-trap 'kill -TERM $WORKER $API 2>/dev/null; wait' TERM INT
+# A stop the host asked for (redeploy, restart) is a clean exit: exit 0 so the host doesn't
+# report the old container as "crashed" each time a new version goes live.
+trap 'kill -TERM $WORKER $API 2>/dev/null; wait || true; exit 0' TERM INT
 STATUS=0
 wait -n $WORKER $API || STATUS=$?
 echo "a process stopped (exit $STATUS); stopping the container so it restarts" >&2

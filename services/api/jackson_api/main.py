@@ -27,9 +27,12 @@ from .routes_courses import router as courses_router
 from .routes_crm import router as crm_router
 from .routes_dashboard import router as dashboard_router
 from .routes_factory_repos import router as factory_repos_router
+from .routes_flip import router as flip_router
 from .routes_jackson import router as jackson_router
 from .routes_jarvis import router as jarvis_router
+from .routes_jobs import router as jobs_router
 from .routes_launches import router as launches_router
+from .routes_launchkit import router as launchkit_router
 from .routes_lines import router as lines_router
 from .routes_marketing import router as marketing_router
 from .routes_marketplaces import router as marketplaces_router
@@ -39,14 +42,18 @@ from .routes_opportunities import router as opportunities_router
 from .routes_payouts import router as payouts_router
 from .routes_pilot import router as pilot_router
 from .routes_policy import router as policy_router
+from .routes_portal import router as portal_router
 from .routes_preview import router as preview_router
+from .routes_re import router as re_router
 from .routes_realestate import router as realestate_router
 from .routes_reality import router as reality_router
 from .routes_research_web import router as web_research_router
 from .routes_runs import router as runs_router
 from .routes_shop import router as shop_router
 from .routes_signal import router as signal_router
+from .routes_simple import router as simple_router
 from .routes_sites import router as sites_router
+from .routes_team import router as team_router
 from .routes_tools import router as tools_router
 from .routes_voice import router as voice_router
 from .routes_whop import router as whop_router
@@ -81,6 +88,9 @@ app.include_router(shop_router)
 app.include_router(content_router)
 app.include_router(preview_router)
 app.include_router(marketing_router)
+app.include_router(flip_router)  # ADR-186
+app.include_router(portal_router)  # ADR-209
+app.include_router(re_router)  # ADR-192
 app.include_router(pilot_router)
 app.include_router(reality_router)
 app.include_router(crm_router)
@@ -107,6 +117,21 @@ app.include_router(marketplaces_router)
 app.include_router(sites_router)
 app.include_router(city_router)
 app.include_router(connections_router)
+app.include_router(launchkit_router)
+app.include_router(jobs_router)
+app.include_router(simple_router)  # ADR-223
+app.include_router(team_router)  # ADR-224
+
+
+def _start_autopilot() -> None:
+    """ADR-223: the daily real-estate run, in this process (never with an unsafe config)."""
+    from . import simple
+
+    if not STARTUP_PROBLEMS:
+        simple.start()
+
+
+app.router.on_startup.append(_start_autopilot)
 
 
 @app.get("/", include_in_schema=False)
@@ -155,7 +180,15 @@ def health() -> dict:
         "phase": "21-launch-approvals",
         "integrations": _integrations(),
         "sales_check": _sales_check(),
+        "autopilot": _autopilot(),
     }
+
+
+def _autopilot() -> dict:
+    """ADR-223: whether the daily deal run is on and when it last checked. Times only."""
+    from .simple import health as autopilot_health
+
+    return autopilot_health()
 
 
 def _sales_check() -> str:

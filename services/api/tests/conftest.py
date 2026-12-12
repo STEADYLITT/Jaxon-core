@@ -128,7 +128,7 @@ class World:
 def world(database) -> World:
     """Insert fixtures as the schema owner (bypasses RLS on purpose, setup only)."""
     eng = create_engine(database["owner_url"])
-    tag = uuid.uuid4().hex[:6]
+    tag = uuid.uuid4().hex  # full 32 hex: 6 chars collided across ~900 worlds per run
     with Session(eng) as s:
         ta, tb = Tenant(name=f"A-{tag}"), Tenant(name=f"B-{tag}")
         users = {n: User(auth_subject=f"user_{n}_{tag}", email=f"{n}@example.test")
@@ -161,6 +161,17 @@ def preview_ok(client, tenant, cid, h, watched=False):
     r = client.post(f"/tenants/{tenant}/app/preview/{cid}/approve", headers=h,
                     json={"hash": it["hash"], "watched": watched})
     assert r.status_code == 200, r.text
+    # ADR-217: the yes queues its own approval job (covered in test_jobs). Tests that use
+    # this helper are about posting, so park that job and let their worker take the post.
+    from jackson_api.db import bind_tenant
+
+    eng = create_engine(os.environ["DATABASE_URL"])
+    with Session(eng) as s:
+        bind_tenant(s, uuid.UUID(str(tenant)))
+        run_id = uuid.UUID(r.json()["job"]["run_id"])
+        s.execute(update(WorkflowRun).where(WorkflowRun.id == run_id).values(paused=True))
+        s.commit()
+    eng.dispose()
 
 
 @pytest.fixture()
@@ -251,3 +262,19 @@ def _no_live_model_calls(monkeypatch):
     for var in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY", "OPENAI_MODEL",
                 "JACKSON_MODEL_PROVIDER", "LOCAL_MODEL_BASE_URL", "LOCAL_MODEL_NAME"):
         monkeypatch.delenv(var, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _no_live_public_records(monkeypatch):
+    """ADR-197: opening Home runs the Real Estate pipeline once a day, which looks up public
+    sold comps. Tests never reach the real site; a test that needs comps fakes them."""
+    import httpx
+
+    from jackson_api import flip_research
+
+    monkeypatch.setattr(flip_research, "_client", lambda: httpx.Client(
+        transport=httpx.MockTransport(lambda req: httpx.Response(503, json={}))))
+    from jackson_api import rentcast_comps  # ADR-227: its test button, same rule
+
+    monkeypatch.setattr(rentcast_comps, "_client", lambda: httpx.Client(
+        transport=httpx.MockTransport(lambda req: httpx.Response(503, json={}))))

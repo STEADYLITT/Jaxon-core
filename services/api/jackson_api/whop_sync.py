@@ -13,6 +13,7 @@ import os
 import uuid
 from datetime import UTC, datetime, timedelta
 
+import httpx
 from sqlalchemy import func, select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -132,7 +133,7 @@ def _add(db: Session, tenant_id, business_id, kind: str, cents: int, currency: s
         id=uuid.uuid4(), tenant_id=tenant_id, business_id=business_id, kind=kind,
         amount_cents=cents, currency=currency, period=period, source="whop",
         reference=reference[:300]).on_conflict_do_nothing(
-        # ADR-185: the same fixed text as the index's own condition. A bound `source = $1`
+        # ADR-228: the same fixed text as the index's own condition. A bound `source = $1`
         # stops matching the partial index once Postgres plans the insert generically
         # (after 10 runs on one connection), and the 11th sale of a sync crashed.
         index_elements=["tenant_id", "reference"], index_where=text("source = 'whop'")
@@ -153,7 +154,7 @@ def _when(entry: dict) -> datetime | None:
 
 
 def newest_first(items: list[dict]) -> list[dict]:
-    """ADR-185: a purchase history in date order, newest first; entries with no readable
+    """ADR-228: a purchase history in date order, newest first; entries with no readable
     date go last, in the order they were in. Whop lists payments newest first, so adding
     each one to the front (the old way) left a backfilled history oldest first."""
     dated = [x for x in items if _when(x) is not None]
@@ -163,7 +164,7 @@ def newest_first(items: list[dict]) -> list[dict]:
 
 def remember_purchase(db: Session, tenant_id, p: dict, cents: int, cur: str) -> bool:
     """ADR-098: a paid payment joins its member's purchase history (once per payment).
-    ADR-185: the history is kept newest first, capped at the newest HISTORY_CAP. A history
+    ADR-228: the history is kept newest first, capped at the newest HISTORY_CAP. A history
     an older version saved in the wrong order is put right the next time a sync touches it."""
     mem = p.get("membership") if isinstance(p.get("membership"), dict) else {}
     mid = str(mem.get("id") or p.get("membership_id") or "")
@@ -323,9 +324,19 @@ def sync_handler(ctx):
         full_at = None
     quick = bool(inp.get("quick")) and full_at is not None and now - full_at < timedelta(
         hours=23)  # a full sync (members too) at least once a day
-    with ctx.db_session() as db:
-        out = sync(db, ctx.tenant_id, api, quick=quick)
-        db.commit()
+    try:
+        with ctx.db_session() as db:
+            out = sync(db, ctx.tenant_id, api, quick=quick)
+            db.commit()
+    except (httpx.TransportError, httpx.HTTPStatusError) as e:  # timeout, dropped link, 5xx
+        if not inp.get("daily"):
+            raise
+        # The 15-minute (or daily) chain must outlive one slow answer from Whop: a failed
+        # task used to end it, so sales stopped being checked until the next deploy.
+        err = f"{type(e).__name__}: {e}"[:200]
+        return TaskResult(output={"checked": False, "error": err,
+                                  "summary": f"Whop didn't answer ({err}); next try queued"},
+                          follow_ups=[_again(inp, now, quick, full_at)])
     loop = out.pop("_follow", [])
     access = None
     with ctx.db_session() as db:
@@ -344,13 +355,19 @@ def sync_handler(ctx):
               if (K.discord_configured() or K.telegram_configured()) and not quick else [])
     follow += loop  # a fresh sale: receipt check + thank-you + welcome drafts (ADR-155)
     if inp.get("daily"):  # ADR-127 daily; ADR-155 every 15 min while the webhook is unset
-        poll = mode() == "poll"
-        follow.append(("whop_sync", "Whop sales check (every 15 min until the webhook is set)"
-                       if poll else "Daily Whop sync",
-                       {"daily": True, "quick": poll,
-                        "full_at": (now if not quick else full_at).isoformat()},
-                       {"next_attempt_at": next_run(now=now)}))
+        follow.append(_again(inp, now, quick, now if not quick else full_at))
     return TaskResult(output=out, follow_ups=follow)
+
+
+def _again(inp: dict, now: datetime, quick: bool, full_at: datetime | None) -> tuple:
+    """The next check in the chain (every 15 min while the webhook is unset, else daily).
+    `full_at` None (no full sync yet) makes the next one a full sync."""
+    poll = mode() == "poll"
+    return ("whop_sync", "Whop sales check (every 15 min until the webhook is set)"
+            if poll else "Daily Whop sync",
+            {"daily": True, "quick": poll and full_at is not None,
+             "full_at": full_at.isoformat() if full_at else None},
+            {"next_attempt_at": next_run(now=now)})
 
 
 def ensure(session, tenant_id, user_id, env=os.environ) -> list[str]:
@@ -383,12 +400,17 @@ def ensure(session, tenant_id, user_id, env=os.environ) -> list[str]:
     return ["Whop: backfill sync queued (then daily)"]
 
 
+def _err(row) -> str | None:
+    """A check that ran but couldn't reach Whop (kept the chain going) still reads failed."""
+    return ((row.output or {}).get("error") or None) if row.status == "succeeded" else None
+
+
 def status(db: Session, tenant_id, env=os.environ) -> dict:
     """ADR-155: how sales reach Jackson right now, in plain words, with the last check."""
     from .models import Task
 
     m = mode(env)
-    last = db.execute(select(Task.finished_at, Task.status, Task.error).where(
+    last = db.execute(select(Task.finished_at, Task.status, Task.error, Task.output).where(
         Task.tenant_id == tenant_id, Task.kind == "whop_sync",
         Task.status.in_(("succeeded", "failed"))).order_by(
         Task.finished_at.desc().nulls_last()).limit(1)).first()
@@ -401,6 +423,7 @@ def status(db: Session, tenant_id, env=os.environ) -> dict:
              "webhook": "Sales arrive instantly through the Whop webhook (and a daily check)."}
     return {"mode": m, "words": words[m], "every_minutes": POLL_MINUTES if m == "poll" else None,
             "last_at": last.finished_at.isoformat() if last and last.finished_at else None,
-            "last_ok": (last.status == "succeeded") if last else None,
-            "last_error": (last.error or "")[:200] if last and last.status == "failed" else None,
+            "last_ok": (last.status == "succeeded" and not _err(last)) if last else None,
+            "last_error": ((last.error or "")[:200] if last.status == "failed" else _err(last))
+            if last else None,
             "next_at": nxt.isoformat() if nxt else None}

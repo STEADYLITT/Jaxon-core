@@ -383,8 +383,11 @@ def approve_and_send(tenant_id: uuid.UUID, cid: uuid.UUID, body: KeyIn, writer: 
     audit(db, tenant_id, writer.user_id, "campaign.approved", "OutreachCampaign", k.id,
           queued=_counts(db, k.id).get("queued"))
     run_id = run.id
+    from .jobs import view as job_view
+
+    job = job_view(db, tenant_id, run_id)  # ADR-217
     db.commit()
-    return {"run_id": str(run_id)}
+    return {"run_id": str(run_id), "job": job}
 
 
 @router.post("/tenants/{tenant_id}/campaigns/{cid}/cancel", response_model=CampaignOut)

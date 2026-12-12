@@ -1,6 +1,415 @@
 # Jackson OS: status
 
-_Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before that: 4 December 2026, daytime: "Do this next", Payments, the first-sale check, run history and a QA pass. The overnight brief and the key list are below._
+_Last updated: 11 December 2026: the Deal Finder reads the sheriff sale lists and the investor portal shows what's ready to present (ADR-221). Earlier, 10 December (later): approvals are jobs (ADR-217), the setup wizard (ADR-218), approve once per launch with weekly Preview batches (ADR-219), the City feels alive (ADR-220). Earlier on 10 December: Idea to Launch (ADR-215) and the AI influencer pilot (ADR-216). Before that, 8 December: target market is south-central PA (ADR-214); fixed-return funding (ADR-213); the Jackson sourcing service fee (ADR-212); Real Estate is Home (ADR-210)._
+
+## Dec 11: Jackson finds sheriff-sale deals; the portal shows what's ready (ADR-221)
+
+**What it does:**
+- **Find deals now** in the Lead Hub reads the sheriff's public sale list for Dauphin, Cumberland and Franklin: the next two sale dates, active and postponed sales only. Each becomes a lead with the case number, the defendant as printed, the address, the parcel number, the judgment, the sale date and the handbill link.
+- Cancelled sales are counted, not added. One you already had is named so you can dismiss it.
+- **Find automatically once a day** (off until you turn it on) makes the daily pipeline run read first.
+- York, Lancaster and Perry stay paste-only: their lists aren't in a form Jackson can read. The finder says so.
+- **Work this lead** opens the lead's property record (comps, ARV, rehab), then the Deal Desk as before.
+- The Deal Desk's **Investor portal** box lists **Ready to present** (fixed-return terms, numbers filled, gate passed) and **Not ready for her yet** (with what's missing). Presenting is still your tap.
+
+**Not live until you merge and deploy.** The portal API itself is still MOCK until the two Railway variables are set. Wiring the Base44 app: `docs/runbooks/investor-portal-base44.md`.
+
+**Honest limits:** sheriff leads outside Philadelphia have no ARV until Akeem's comps are pasted or paid property data is turned on (needs your cap). The judgment is not a price. Tests use a made-up county page; the parser was also checked against a real Dauphin page by hand, and that page was not saved in the repository.
+
+
+## Dec 10 (later): approvals do something, one step at a time, approve once (ADR-217 to 220)
+- **Every approval is a real job** (ADR-217). Approving anything (an idea, a Launch, a
+  launch plan, a Preview yes, the week's posts, an agent, a pivot, a DM's words, a campaign,
+  an inbox approval) queues a job the worker picks up, and a chip shows **Queued, Running,
+  Done or Failed** with the reason. If no worker picks it up within 10 minutes it says so
+  ("check Health"). Approving an idea (EXECUTE) also starts its Launch Plan and setup.
+- **Setup wizard** (ADR-218): one step at a time, "Setup 2 of 6": the one site, the exact
+  link, numbered steps, and the Railway variable name to paste the key under (Copy button,
+  set / not set). Done → Jackson checks → next. At the last green step: **"Building your
+  business now. Check back tomorrow."** and the daily loop's first job is queued.
+- **Approve once** (ADR-219): one standing approval per launch (scope, caps, rules: AI label,
+  #ad, no income or testimonial claims, no finance/medical/politics). It can be given before
+  setup is done. **Preview → "This week, in one tap"** approves the whole week; each post is
+  queued for its own day. Exceptions stay with you, with the reason: email, DMs and replies,
+  held drafts, PLACEHOLDER links, a clip to watch, anything that fails the rules. Spend over a
+  cap and money/account changes still come to the inbox. The morning brief adds **WHAT RAN
+  (last 24 hours, real jobs)**.
+- **City** (ADR-220, still behind the City flag): real events send the agent across the
+  street to Jackson's tower with a memo or medal; a new approval pops up as a memo; your yes
+  sends a runner from the tower to the building doing the work. Max 10 walkers (4 on phones),
+  none with reduced motion or "Motion: calm". No event, no movement.
+- MOCK vs LIVE: jobs, wizard checks, weekly batches and the City are LIVE against real rows.
+  Posting stays MOCK until Upload-Post is connected (the batch says so). The influencer's
+  daily drafts are MOCK until the Claude key is set (as before).
+
+## Dec 10: Idea to Launch + the AI influencer pilot (ADR-215, ADR-216)
+Home, under "Other businesses": **IDEAS: GIVE JACKSON AN IDEA**.
+- **Build it**: type an idea. Jackson answers on one page with a Launch Plan (what he builds
+  and runs, daily loop, cost a month and per unit as ESTIMATES, risks, platform rules with
+  sources, kill rule) and a Needs List (every login, key and purchase with why, URL, plan,
+  cost, numbered steps, and the exact Railway variable name).
+- **Jackson, find me an idea**: starts the existing sourced scan; "Plan it" on any idea.
+- **Done** on a row runs a read-only check (spends nothing): Verified, or a plain-English
+  reason and the fix. Keys never go in the app or chat: rows only say "set / not set".
+- When every required row is Verified, one approval card (scope, daily and monthly caps, what
+  goes live first). Approve once: an active Launch with your caps and **no auto-posting**;
+  every post waits for Preview. Morning brief and Home show each plan's next step.
+- **First idea seeded: AI influencer pilot.** Niche: home cleaning and organization gadgets
+  (#CleanTok), picked over pets and kitchen with sources. Character "Juni Sweep" (working
+  name), stylized AI, says she's AI in every video. 30-day calendar, 5 products to test,
+  5 scripts that pass the new guardrails, pipeline ESTIMATE $0.85–1.30 a video, $50–74 a
+  month; proposed caps $3/day, $75/month.
+- **Guardrails** for AI characters in content review: affiliate disclosure on promo posts,
+  no "I use/own/tried" claims, no income claims, no testimonials or ratings, no explicit
+  content (on top of AI disclosure, no impersonation, no real likeness).
+- MOCK vs LIVE: nothing is LIVE until its row's check passes. Printify isn't checked (no
+  connector); Amazon is format only.
+
+## Dec 8: your target market, south-central PA (ADR-214)
+Six counties are now the default everywhere in real estate: **Cumberland** (Mechanicsburg,
+Camp Hill, Shippensburg), **Dauphin** (Harrisburg), **Perry**, **York**, **Lancaster** and
+**Franklin** (Chambersburg).
+- **Lead Hub**
+  - Each lead shows its county, miles to Harrisburg and price band, each with where it
+    came from.
+  - "Rank" sorts by score, by distance or by price band. Target counties always come first.
+  - A county you don't type is filled from the ZIP.
+- **Source checklist** (Lead Hub, "Target counties and source checklist")
+  - 6 counties × 6 sources: sheriff sale, tax claim/upset sale, delinquent tax, probate,
+    code violations, lis pendens via the Prothonotary.
+  - Each has the official link and how to get the list (PDF or HTML to copy and paste,
+    search-only, or call or ask).
+  - **All 33 links are UNVERIFIED.** The build machine couldn't open the county sites, so
+    they were found by search. Open each one and press Confirm.
+  - Perry has almost nothing online. No county publishes a code-violation list: ask each
+    borough's codes office.
+- **Price bands**
+  - Type a ZIP's median sale price (from Akeem's MLS) to set its neighborhood band.
+  - Until then, the band is the lead's own ARV or list price, and it says so.
+- **Analyzer**
+  - The county comes from the ZIP, and the county list starts with your six.
+  - The annual-tax line links the county's tax lookup page.
+  - Lancaster City's transfer-tax split is shown with its source. Other municipal rates
+    weren't confirmed, so it uses 1% + 1% until you type the real one.
+- **Daily run and morning brief**
+  - Both count leads per target county. The run traces closest-to-Harrisburg first.
+  - The brief shows the three closest leads and how many links you've confirmed.
+- Still paste-based and MOCK for paid data. Nothing is scraped, no lead or comp is made
+  up, and nothing is sent, called, mailed or bought.
+
+## Dec 8: fixed-return funding and the protected return gate (ADR-213)
+
+**The model now:**
+- She puts **F** into escrow: the price line (purchase, rehab, buffer) **plus** the Jackson sourcing service fee. These are always two lines, never blended, for example $150,000 + $5,000 = $155,000.
+- At **purchase closing**, escrow releases the fee to your service company and the rest buys and rehabs the house.
+- At the **sale closing** she gets **F x (1 + r)**, whatever the house sells for. You keep everything above that and cover any shortfall.
+
+Steady's example: $155,000 in, 15% → **$178,250** back, $23,250 her profit.
+
+**The hard rule: PROTECTED or BLOCKED.** Every deal is checked against a worst case:
+- the sale comes in 15% under the ARV;
+- rehab runs 20% over (her buffer pays first);
+- it takes 90 days;
+- after the sale costs, her payout plus a 5% cushion must still be covered.
+
+All four numbers are defaults you can change in the funding settings. A deal can't loosen them.
+- **PROTECTED** shows how much room is left.
+- **BLOCKED** shows how much it falls short, and the deal:
+  - has no investor memo;
+  - has no "Present to investor" button;
+  - can't be shared to her portal (and disappears from it if it was there);
+  - can't take her yes.
+
+  Nothing overrides it: lower the price, the return, the fee or the rehab until it passes. Every deal shows the **largest fee that still passes**. Manual entry and address intake show the gate too, and the log keeps the numbers it used.
+
+**Example 12 Market St** ($100k purchase, $40k rehab, $10k buffer, $5k fee, 15%, ARV $240k):
+- worst-case sale net $190,260;
+- PROTECTED with $12,010 of room;
+- the largest fee that passes is $8,550.
+
+**What she sees** (memo and portal): what she funds, the price line, the fee line, her return %, the amount returned, the expected return date and the status. She also sees:
+- the fee terms, the refund policy and the security;
+- the fee release (with its date once you confirm it);
+- any request for more money;
+- her payouts.
+
+She never sees the ARV, comps, sale price or your profit. Those are in the new **Team memo** (owner/admin only), with:
+- the team margin (sale net − her payout);
+- the breakeven sale price;
+- the −5/−10/−15% table;
+- the overrun;
+- the yearly-rate flag (36%).
+
+**On each deal's Money panel:**
+- **Fee earned:** at purchase closing (the default), on approval + escrow, or on analysis.
+- **Refund policy:** yes, no or partial %.
+- **Fee charged if there's no deal:** $0 by default.
+- **Security:** a recorded mortgage (recommended) or an unsecured note.
+- **A documents list.** It includes her signed escrow instructions with the fee release at purchase closing.
+- **Ask her for more money:** amount and reason. She approves in the portal, and it then earns the same return.
+
+**On the ledger:**
+- "Funds confirmed in escrow" and "fee released at purchase closing" wait as PENDING until an owner or admin confirms them.
+- Payouts and rollovers keep her principal and her return apart. A rollover shows on both deals.
+
+**Notes for Akeem, not gates:**
+- Lending/securities treatment of a fixed return depends on the state and the structure.
+- Licensing of the sourcing fee: confirm with Akeem.
+
+Nothing was sent, posted or charged.
+
+## Dec 8: the fee is the Jackson sourcing service fee (ADR-212)
+
+**What changed:** the fee on our structure is now named the **Jackson sourcing service fee** everywhere: the Deal Desk, the memo, the Money panel, the agreement draft, the portal and the checklist.
+- **What it is:** what your service company charges the investor for using Jackson to find and analyze deals she buys herself. No contract is assigned or sold to her. It is not a brokerage commission and nothing about it goes through Akeem's brokerage. "Paid via licensed brokerage" is gone, and so are the "brokerage keeps %" box and the "fee to the brokerage" ledger line.
+- **Still a line item off the top**, shown to her up front. Its size varies per deal: the schedule (10% of the spread, $5k floor, $20k cap) or your own number on the deal.
+- **You fill these on each deal's Money panel:**
+  - **Fee payee:** your service company. It is blank until you type it, for example Steady Ventures LLC or P&A Enterprise.
+  - **Investor entity:** as it appears on the agreement. Blank shows [INVESTOR LLC], and no real name is built in.
+  - **Fee earned when:** on analysis delivered, on investor approval, or at purchase closing (the default since ADR-213).
+  - **Refund policy** if the purchase never closes (ADR-213: yes / no / partial).
+
+  All of it shows in the agreement draft.
+- **One small note, not a gate:** "Licensing treatment of a per-deal sourcing fee depends on how it is structured; confirm with Akeem."
+- **Wholesaling a find to another buyer** (assigning the contract) is a separate flow that goes through Akeem. The Act 52 note now shows only on those deals.
+
+Nothing was sent, posted or charged.
+
+## Dec 8: Jackson finds the deals, your investor LLC is buyer #1 (ADR-211)
+
+**What it does:** press **Wholesale** on any deal in the Deal Desk:
+- **Two price views side by side.**
+  - **Jackson:** contract price to the seller, the fee and the spread (ARV − contract − rehab), with the fee as a % of the spread.
+  - **Buyer:** all-in cost including the fee, ARV, rehab, profit, ROI and her return %.
+- **THIN FLIP** shows when the fee eats too much of the spread (over 25%) or leaves the buyer too little.
+- **Your BUY BOX** (on the Deal Desk): counties, price and ARV ranges, most rehab, least ROI, property types. Each deal shows whether it fits, what misses and what isn't known.
+- **Other buyers:** if a deal misses your box, it lists the other cash buyers on your list who fit, so it can go to them (through Akeem). Your fund is never the limit.
+- **Flags on every deal and in the memo:**
+  - **Related party:** the fee, who receives it (your service company, ADR-212) and a related-party disclosure line for your lawyer.
+  - **Licensing:** a small note to confirm with Akeem (ADR-212). On deals Akeem wholesales to another buyer: Act 52 applies.
+  - **Fee split:** shows NOT AGREED until you record it.
+- **Every seller draft now says we contract with the right to assign:** letters, texts, call scripts, postcards, the email and the seller page. Each has a bracket for your lawyer.
+- **The pipeline board adds the wholesaler's stages:** lead → analyzed → skip traced → contacted → seller conversation → offer → under contract → assigned/closed to a buyer → rehab → sold. You can now log "Assigned / closed to a buyer".
+
+Nothing was sent, offered, assigned or charged.
+
+## Dec 8: Real Estate is your Home; the City is hidden, not deleted (ADR-210)
+
+**What changed:**
+- **Home opens on REAL ESTATE:** property intake, the morning brief, the Flip Deal Desk and the Lead Hub come first. STU and the other businesses follow under **OTHER BUSINESSES**.
+- **The City is hidden by default.** Nothing was deleted: tick **Show City views** in the Views card at the bottom of Home and the City links come back. `/city` still opens.
+- **Marketing is $0 until you type a budget.** No $50k is assumed anywhere: not in the brief, the funnel plan, the tracker or the memo. With $0, the plan says start with the free sources (Lead Hub lists, driving for dollars, the funnel page).
+- **Optional: fund marketing from Jackson sourcing service fees.** Type a % in the marketing tracker (default 0). Once a deal is under contract or later, that % of its fee shows as marketing money. It is an estimate until the fee is actually paid at closing.
+
+Nothing was sent, posted or charged.
+
+## Dec 7: Real Estate Team, phase 2 (one PR per piece)
+
+Jackson works as a real estate team that buys houses. Every send or call still goes through your approvals. Nothing is bought, sent, called or mailed without your yes.
+
+- **Daily pipeline and stage board (ADR-197)**
+  - **Where:** a Home card right after the morning brief.
+  - **Columns (13):** Leads in → Unique → Analyzed → Scored 50+ → Skip traced → Passed compliance → Outreach queued → Approved → Sent → Replied → Appointments → Offers → Contracts.
+  - **Numbers:** real counts and real money spent per stage. $0 everywhere until a paid step runs.
+  - **What the daily run does** (once a day when you open Home, or press Run): free steps only.
+    - public comps (Philadelphia);
+    - re-score;
+    - put up to 5 hot leads on the manual trace queue;
+    - draft up to 10 letters into Preview for owners with a mailing address of record.
+  - **Logging outcomes:** you or Akeem record sent, replied, appointment, offer, contract or dead per lead.
+  - **Global Stop** stops the run.
+  - **Screenshots:** `docs/console-shots/197-re-pipeline/`.
+- **Paid data: BatchData skip trace and comps, inside your cap (ADR-198)**
+  - **Where:** a section in the Lead Hub.
+  - **MOCK until you add the keys:** `BATCHDATA_API_TOKEN` and `BATCHDATA_CENTS_PER_RECORD` in Railway. Then only you (the owner) set two caps:
+    - a per-run cap;
+    - a hard daily cap.
+  - **No cap, no lookups.**
+  - **Each run:**
+    - shows records × price first;
+    - must fit both caps;
+    - goes to Approvals: skip trace asks first for the personal-data yes, then for the spend yes.
+  - **Spend:** lands in the ledger and on the pipeline board, with the cost per record.
+  - **Do-Not-Call flags:**
+    - numbers BatchData marks as Do-Not-Call or litigator are kept and marked "listed";
+    - every other number stays "unknown" until the compliance scrub.
+  - **Free fallback:** the manual public-record checklist.
+  - **Screenshots:** `docs/console-shots/198-re-data/`.
+- **Compliance gate for every outbound (ADR-199)**
+  - **Where:** a panel in the Lead Hub, plus "Gate" buttons on each traced contact for letter, email, text, call and AI call. A blocked check says exactly why.
+  - **What it checks:**
+    - Global Stop;
+    - opt-outs (the internal suppression list);
+    - National and PA Do-Not-Call checked in the last 31 days;
+    - 8 a.m. to 9 p.m. in their time zone;
+    - texts: a written-consent record and your 10DLC/A2P attestation;
+    - email: CAN-SPAM postal address and unsubscribe link;
+    - scripts must say who is calling;
+    - the Act 52 placeholder when you wholesale;
+    - AI calls: consent plus a lawyer's review (the FCC treats AI voices as artificial voice).
+  - **Opt-outs:** "stop", "don't call", "remove me" or the Opt out button suppress that person on every channel at once, for good.
+  - **Registry:** the Do-Not-Call registry adapter is MOCK until you have registry access.
+  - **Log:** every decision is in the audit log, with no phone numbers or emails stored.
+  - **Screenshots:** `docs/console-shots/199-re-gate/`.
+- **Seller email through Resend (ADR-200)**
+  - **Where:** "Seller email (Resend)" in the Lead Hub.
+  - **How:** write one email (a default is filled in), set a daily cap and a campaign cap, press Prepare. Every traced owner with an email goes through the compliance gate; anyone who fails is listed with the reason. Nothing is sent.
+  - **Your yes:** read every prepared email, then press "Approve and send". Jackson sends at most your daily cap per day and checks the gate again right before each email. "Cancel campaign" stops it.
+  - **Board:** prepared emails show as Outreach queued, approved ones as Approved, each sent email as Sent on its lead.
+  - **Replies:** paste a reply and press Log reply. "Stop" or "unsubscribe" suppresses them everywhere; anything else moves the lead to Replied.
+  - **MOCK until you add:** `RESEND_API_KEY`, `RESEND_FROM` (sending), `UNSUBSCRIBE_SECRET`, `PUBLIC_BASE_URL` (unsubscribe links), `RESEND_WEBHOOK_SECRET` (bounces and complaints). Also type your mailing address once (sales kit card).
+  - **Screenshots:** `docs/console-shots/200-re-email/`.
+- **Call sheet; texts and AI calls through Twilio (ADR-201)**
+  - **Where:** "Call sheet" in the Lead Hub.
+  - **Call sheet:** owners with a phone, ranked: callbacks due first, then the best leads. Each row shows the property facts, the script, objection answers, and whether the call gate passes right now. "Dial" shows only when it passes; otherwise it says why not.
+  - **Log every call:** no answer, voicemail, not interested, call back (with a time), interested, appointment, wrong number, do not call. "Do not call" opts them out everywhere. Calls feed the pipeline board.
+  - **Texts and AI calls:** off until you (the owner) switch each on with a per-day cap. Each one needs the exact words, passes the gate when asked and again before it goes, and waits in Approvals showing who (name and last 4 digits), what (the words) and when.
+  - **AI calls:** only with written consent and your lawyer's review recorded (the FCC treats AI voices as artificial voice). Cold consumers: a person dials, or send a letter.
+  - **MOCK until you add:** `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and finish 10DLC/A2P registration (then record it in the gate panel).
+  - **Screenshots:** `docs/console-shots/201-re-calls/`.
+- **Direct mail: letters and postcards (ADR-202)**
+  - **Where:** "Direct mail" in the Lead Hub.
+  - **How:** pick letter or postcard, type your name, company and phone, press "Make mail batch". Every traced owner with a mailing address goes through the gate for mail; anyone who fails is listed with the reason. Mail needs no consent, so it is the default for cold owners.
+  - **Your yes:** every piece waits in Preview. Download the CSV and mail the approved pieces yourself (or through a mail vendor). Then press "Mark mailed" and type what one piece really cost. Only approved pieces are marked; they show as Sent on the board with that cost.
+  - **Opt-outs:** an opt-out now also blocks mail to that owner's mailing address.
+  - **No vendor connected:** Jackson never prints or mails.
+  - **Screenshots:** `docs/console-shots/202-re-mail/`.
+- **Seller marketing: live form, instant follow-up, money only after a yes (ADR-203)**
+  - **Where:** "Seller marketing" in the Lead Hub.
+  - **The form:** off until you (the owner) turn it on with your company and phone. Then the landing page is live at a long private link, and its form really works. Each seller who fills it in becomes a Lead Hub lead ("Seller form") with their consent record: whether they ticked the text box, when and how.
+  - **Instant follow-up:** the first text (only if they ticked the box) and email go into Preview at once, filled in. Tick "Queue the first text at once" and Jackson also asks to send it; it still needs texts on, the gate (DNC check, consent, A2P, 8 a.m.-9 p.m.) and your yes.
+  - **Small tests from the money you enter (none is assumed; $0 until you type a budget or a % of Jackson sourcing service fees):** for each test (mail, Google search ads, Facebook/Instagram, driving for dollars, opted-in calls), "Ask for a yes" with an amount and what it buys. Refused over the test's round-1 budget, over what's left, or once a test hits its kill rule. Each ask waits in Approvals. Jackson buys nothing: you pay, then "Record what I paid", up to what you approved.
+  - **Screenshots:** `docs/console-shots/203-re-funnel/`.
+- **Real Estate outcomes dashboard (ADR-204)**
+  - **Where:** "REAL ESTATE OUTCOMES" on Home, under the pipeline.
+  - **What it shows:** leads, contacted, replied, appointments, offers, contracts and deals closed, each with the % of the step before; money spent (pipeline steps plus marketing you recorded) and the cost per lead, contact, appointment, contract and closed deal; reply rate by channel; which lists bring replies and contracts; the last 8 weeks; her $250k fund.
+  - **Real numbers only:** each lead counts once per stage. A cost per X stays "—" until X is at least 1. Closed deals and profit come from deals you marked sold with actuals on the Deal Desk. Today everything reads 0.
+  - **Screenshots:** `docs/console-shots/204-re-outcomes/`.
+- **Real Estate Team agents + "make it real" checklist (ADR-205)**
+  - **Where:** "REAL ESTATE TEAM" on Home, after the Lead Hub.
+  - **Agents:** Deal Finder, Skip Tracer, Analyst, Outreach, Call Coach and Closer / TC, proposed as drafts in the Agent Factory. Approve each card in More → Proposed agents; nothing runs until you do and its sandbox test passes. They only draft; every send, call, purchase and signature still waits for your yes.
+  - **Make it real:** every key, account and registration, who does it and a rough cost, with what's already done. Jackson only checks whether each variable is set (names, never values); you tick the ones it can't see (DNC registry, the lawyer, the mail vendor). Written version: `docs/RE-MAKE-IT-REAL.md`.
+  - **Screenshots:** `docs/console-shots/205-re-team/`.
+
+## Dec 8: the investor portal API (ADR-209)
+
+**What it does:** the investor's Base44 portal can now read the deals you choose to **Share with portal**. She sees only her side: what she funds, the Jackson sourcing service fee (what it is, shown up front), her flat return, her payout, the timeline and the downside table. She can answer yes or no and report money she sent. Her report waits in the Deal Desk under **Investor portal** until you check the bank and press "It's in the bank"; only then does it hit the ledger.
+
+**MOCK until you set two Railway variables (names only):** `INVESTOR_PORTAL_TOKEN` (a long random string; give the same one to the Base44 app) and `INVESTOR_PORTAL_TENANT_ID` (your workspace id).
+
+## Dec 8: the money on each deal (ADR-208)
+
+**What it does:** press **Money** on a deal in the Deal Desk:
+- **Split:** her payout, your service company (the fee payee, ADR-212), LLC 2 (the sale side), and what Steady and Akeem each get. Ownership is 50/50 until you change it, and the split shows NOT AGREED until you tick that everyone agreed.
+- **Tax set-aside** per person: an estimate, not tax advice.
+- **Refi-hold:** keep the house and refinance instead of selling.
+- **Ledger:** one account per deal with a running balance and a CSV for your CPA.
+- **Investor agreement DRAFT** for your lawyer.
+
+On your example: the service company $10,000, LLC 2 $51,600 after selling costs, $30,800 each.
+
+**Still yours to fill:** the lender's rate, rent and taxes for the refi; your real tax brackets (the 24% is a placeholder); every bracket in the agreement.
+
+## Dec 8: the investor waterfall (ADR-207)
+
+**What it does:** the Flip Deal Desk now defaults to **our structure**:
+- She funds purchase + rehab + the Jackson sourcing service fee. The fee comes off the top.
+- At the sale, she gets her money back plus a flat return %.
+
+Your example matches exactly: $150,000 funded, $140,000 buys and rehabs, a $172,500 payout to her, and $77,500 to the team before selling/holding costs. Each deal shows:
+- the fee (suggested at 10% of the spread, $5k floor and $20k cap, or your own number), as % of her money and % of the spread;
+- her flat return and what it is as a yearly rate (15% over 60 days ≈ 91%, flagged very high);
+- team profit after selling and holding costs;
+- the sale price where she is still paid in full;
+- a −5/−10/−15% table showing what your personal guarantee would owe;
+- a +15% rehab overrun line;
+- a 60-day stage plan with the FITS 60 DAYS check, and 45/60/90/120-day sensitivity;
+- a solver grid of team profit by fee × return %.
+
+Set your own defaults under "Fee schedule and return tiers". The memo lists every cost, the fee and the downside table, all as projected. Deal Desk committed money includes the fee.
+
+**For your lawyer:** the fee note is marked [LAWYER-VERIFY] (PA licensing, Act 52, Akeem's license). The guarantee wording stays a placeholder.
+
+## Dec 8: property intake (ADR-206), Steady's priority today
+
+**What it does:** on Home, **Property intake**: type one address or paste a list. Each property gets facts, comps (with source and date), an ARV range with confidence, a rehab estimate, timeline, the 70% max offer, an inspector/contractor checklist and "what we still need". Upload photos, PDFs and notes per property; press **Draft the scope from the photos** for a room-by-room scope with cost ranges labelled ESTIMATE FROM PHOTOS ONLY, plus what an inspector must check. Download a one-page report, send it to the Deal Desk, group several properties under one seller, and enter a deal by hand (source: manual).
+
+**MOCK / limited:** live comps only in Philadelphia (free city records). Everywhere else says "MOCK: comps are manual" until you or Akeem paste sold comps with a source. The photo scope needs the Claude key already on Railway; without it, it says MOCK and shows no numbers. Nothing paid is called, nothing sent.
+
+## Morning summary for Steady (Dec 8): real estate in Jackson
+
+**In one line:** Jackson now has a full real-estate side on Home: a morning brief, a lead hub that takes any list, the address-first analyzer, manual skip tracing, seller outreach drafts, a wholesale desk and the flip deal desk with your fund tracker. Nothing was posted, sent, called, mailed, bid, bought or charged, and no Railway setting or paid key was added.
+
+**What exists (Home, top to bottom):**
+1. **Real Estate This Morning**: what to do first today, from your real data.
+2. **Flip Deal Desk**: type an address; Philadelphia gets public sold comps with links, everywhere gets PA closing/transfer-tax/holding defaults; low/base/high, 70% rule, profit, ROI, the investor's projected return; investor memo (download/Preview, guarantee left for your lawyer); pipeline Found → Sold; the fund tracker and a marketing line that stays $0 until you type a budget (ADR-210); seller-lead landing page and follow-up drafts; PA lead source steps for Akeem.
+3. **Real Estate Lead Hub**: paste or upload any list (MLS export, sheriff, tax, foreclosure, probate, code, absentee, driving for dollars). Duplicates merge, leads are scored and ranked, sheriff sales this week are listed, 17 PA county guides point at the official pages.
+   - Under it: **Skip trace** (free public-record checklist, contacts with source, DNC and consent flags), **Outreach drafts** (letters, texts, call scripts that follow the DNC/consent rules) and **Wholesale** (buyers, matching, assignment fee vs double close, deal packet).
+
+**What is MOCK or limited:**
+- BatchData (skip trace and comps by API): MOCK, no key. It returns no one.
+- Comps: only Philadelphia (the city's free records). Other counties need your or Akeem's ARV.
+- County guides were checked from search results because the build sandbox couldn't open county sites; each says "confirm on the page".
+- Every legal line (Act 52 disclosures, opt-out, TCPA, the memo's guarantee) is a [BRACKET] marked **have a lawyer verify**. Wholesale packets are INTERNAL ONLY until you record a PA licensee.
+
+**Your first three steps this morning:**
+1. When the money lands, type it in the Deal Desk fund. Marketing stays $0 until you type a budget (or a % of Jackson sourcing service fees).
+2. Paste a list into the Lead Hub: this week's sheriff-sale list for your county, or Akeem's MLS export.
+3. Type ARV and rehab on the top lead, or press "Find public comps" for Philadelphia leads.
+
+**Needs your yes (none added; costs not verified, so check pricing):**
+
+| Service | What it adds | Keys (names only) | Cost |
+|---|---|---|---|
+| BatchData skip trace | owner phones and emails by API | `BATCHDATA_API_TOKEN`, `BATCHDATA_CENTS_PER_RECORD` | per matched record, by plan: check pricing |
+| BatchData property search (or ATTOM) | sold comps in every PA county | same key | per record, by plan: check pricing |
+| FTC Do-Not-Call registry account | required before any cold call | none (an account) | first few area codes free, more per area code: check pricing |
+| Twilio (or another SMS provider) | texts to people who gave written consent | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | per message plus 10DLC registration: check pricing |
+| Direct mail vendor | mail the letters at volume | the vendor's API key | per piece: check pricing |
+| Ads, only from a budget you enter | traffic to the landing page | existing ad connectors | your test budgets from the funnel plan |
+| PA real estate lawyer | Act 52, TCPA, guarantee and outreach wording | none | their fee |
+
+## Dec 7: Flip Deal Desk (Pennsylvania fix-and-flip), Steady's priority
+
+Research and drafts only: nothing is offered, sent, called, bought or charged. BatchData stays MOCK. Every number is Steady's or Akeem's own estimate; Jackson never invents comps, ARVs or prices.
+
+- **Deal analyzer (ADR-186)**: Home, "Flip Deal Desk" card. Type a property's numbers. Jackson shows the max offer by the 70% rule and profit-first, the total cost, projected profit, ROI, and the investor's return % (profit split or interest + points, plus annualized). It flags thin or losing deals and blank costs. Deals are saved with history.
+- **Address first (ADR-190)**: on the same card, type an address and press "Look it up". Jackson fills ARV, rehab and months into the form (all editable) and shows low / base / high cases.
+  - In Philadelphia, the ARV comes from sold comps found in the city's free property records, each with a link. Anywhere else, Jackson says it found no comps and leaves ARV for you to type.
+  - Rehab comes from cosmetic / mid / heavy $/sqft rates you can change, with a line-item split.
+  - Pennsylvania-aware: county, transfer tax (Philadelphia 4.578% since July 2025; elsewhere 2% unless you type your municipality's rate), and closing, selling and holding defaults you can change. Type the annual property tax from the county assessment page.
+  - Everything is labelled "ESTIMATE, verify with Akeem's comps and a contractor bid".
+- **Investor deal memo (ADR-187)**: each saved deal has "Download memo" and "Memo to Preview". The memo is one page: the address, her money in and terms, the numbers, her projected return %, the rehab scope, the timeline, risks, what-ifs (ARV 10% lower, rehab 20% over, 3 months longer), how she gets repaid, and Yes/No. Her return is always called "projected". The personal-guarantee section is a marked `[LAWYER-APPROVED GUARANTEE WORDING]` spot for your lawyer's exact words. It ends with "not a promise of any return". You send it yourself.
+- **Deal pipeline + investor fund (ADR-188)**: on the same card. Deals sit in Found → Analyzing → Offer made → Under contract → Rehab → Listed → Sold (or Passed). Record her yes or no, the money committed (only after her yes) and the actual prices. The fund tracker shows made available, committed and available, from what you enter only. Type her $250k once to start it.
+  - The fund shows made available, committed, deployed, available and returned to her. All are $0 until you enter them; her money is only counted after you record her yes.
+  - A separate **marketing budget** line ($0 until you enter one; ADR-210): you enter the budget and record each spend after you pay it. Jackson never spends.
+- **Pennsylvania lead sources for Akeem (ADR-189)**: seven public sources, each with exact next steps, a caution and its source link: MLS saved searches, sheriff sales (Philadelphia/Bid4Assets, Allegheny), Tax Claim Bureau upset/judicial/repository lists, probate estate notices, code violations (OpenDataPhilly, WPRDC, Right-to-Know), driving for dollars, and licensed wholesalers (Act 52). "Mark done today" for each. A lead inbox takes pasted addresses or a CSV export, and "Analyze" puts one in the form for your own estimates.
+- **Seller-lead funnel (ADR-191)**, drafts only, on the same card:
+  - a "we buy houses" landing page draft to download: noindex, PA-careful wording, no false claims, with [BRACKETS] for what only you, Akeem or his broker can confirm;
+  - a lead form with an unchecked, optional text-consent box;
+  - 3 follow-up texts and 3 emails that go to Preview, which Jackson refuses to send;
+  - a test plan sized to the budget you enter (ADR-210: $0 by default; 20% across five small tests, the rest held in reserve), with kill and scale rules built from your profit per deal. Record spend with the test name and type in leads, appointments and contracts, and each test shows KEEP TESTING, KILL, WATCH or SCALE.
+  - Nothing is published, sent or spent.
+- **Real Estate Lead Hub (ADR-192)**: a new card on Home. Paste or upload any list (Akeem's MLS export, sheriff sale, tax sale, foreclosure / lis pendens, probate, code violations, absentee owners, driving-for-dollars notes). The same house on two lists merges into one lead. Each lead is scored out of 100 (deal math, how many distress lists, sale date soon, data known; the rule is printed) and the best ten show first.
+  - Type ARV and rehab on a lead and the analyzer runs. In Philadelphia, "Find public comps" proposes an ARV from the city's sold records, with links. "Open in Deal Desk" fills the analyzer.
+  - "Sheriff sales this week" from any calendar you paste.
+  - County source guides for 17 PA counties: sheriff page, tax claim bureau, legal journal, wills, assessment, deeds, dockets, with the next click. Official pages only; confirm on the page.
+  - Nothing is scraped, looked up about a person, called, mailed or bid. Screenshots: `docs/console-shots/192-re-hub/`.
+- **Skip trace, manual and free (ADR-193)**: "Trace owner" on any hub lead puts it on a queue under the hub.
+  - Each lead gets a checklist of public records with the official links: assessment (owner and mailing address), Recorder of Deeds, court dockets, Register of Wills, tax claim and legal notices. The right one goes first (wills for probate, dockets for foreclosure).
+  - Record what you found and where (required). Add contacts only from a record, with the source.
+  - Each contact has a Do-Not-Call flag (with the date checked) and text consent. Jackson shows Mail / Call / Text OK or NO: calls only after a DNC check in the last 31 days, texts only with written consent. "Have a lawyer verify" is on the rules.
+  - BatchData is **MOCK** (no key): it returns no one. With a key, each paid lookup still waits for your yes in Approvals with the cost first. Screenshots: `docs/console-shots/193-skip-trace/`.
+- **Seller outreach drafts (ADR-194)**: letters, texts and call scripts for nine lead types (probate, foreclosure, sheriff, tax, code, absentee, driving for dollars, MLS, any owner), under the hub.
+  - "Letter draft" on any lead, to "Property Owner". On a traced contact: Letter (needs a mailing address), Call script (needs a DNC check in the last 31 days), Text draft (also needs written consent). Jackson refuses the rest and says why.
+  - Honest wording: a cash offer is usually less than listing; foreclosure letters point to free HUD counselors; no "highest price", "guaranteed" or "stop foreclosure". MLS homes: listing agent only.
+  - Act 52, opt-out and TCPA lines are [BRACKETS] marked **have a lawyer verify**. Drafts go to Preview; Jackson never calls, texts or mails. Screenshots: `docs/console-shots/194-outreach/`.
+- **Wholesale (ADR-195)**: a "Wholesale" button on each hub lead and a section under the hub.
+  - **Buyers list**: investors you know who agreed to get deals, with their counties, ZIPs, max price, max rehab, min beds and strategy. No public sign-up page is published.
+  - **Matching**: each buyer shows FITS or NO, with what fits, what misses and what's unknown.
+  - **Fee calculator**: your contract price, the end buyer's 70% max, the room under it, your fee (blank = half the room), the buyer's projected profit with PA defaults, and assignment vs double close (the second closing's costs).
+  - **Deal packet**: download or Preview. **INTERNAL ONLY** until you record a PA licensee (Act 52: marketing or assigning a contract needs a license). Disclosures are brackets marked have a lawyer verify. Screenshots: `docs/console-shots/195-wholesale/`.
+- **Real Estate This Morning (ADR-196)**: the first real-estate card on Home. New leads, best five deals, sheriff sales this week, pipeline by stage, trace queue, drafts waiting, fund and marketing ($0 until entered), and up to six "Do next" items from your real data. "Needs your yes" lists the paid services, with keys and costs; none is added. Screenshots: `docs/console-shots/196-re-brief/`.
 
 ## Dec 5 (overnight, running log)
 
@@ -38,6 +447,7 @@ _Last updated: 5 December 2026, overnight: see "Dec 5" (running log). Before tha
 - **Objection answers (ADR-182):** six answers each for custom builds and the AI sales coach (the missed-call ones are in the pilot script). No numbers, results or prices; each ends at the free consult. Download from the sales kit card.
 - **Posts for every offer (ADR-183):** 8 Facebook post drafts (4 each for custom builds and the AI sales coach, one per ad-test angle) wait in Preview from the sales kit card. They need the real booking link and your yes before anything goes out.
 - **Booking link, pasted once (ADR-184)**: one field on the Home sales kit card. Saving fills Steady's booking placeholder in every unposted Steady Ventures draft (posts, held ad creatives, emails) and the site and demos pages. Changed drafts need his yes in Preview again; held stays held; prospects' demo links untouched. Nothing posted or sent.
+- **Mailing address, typed once (ADR-185)**: under the booking link on the sales kit card. Fills `{postal_address}` (required in every sales email) in all unposted Steady Ventures email drafts, now and later. Changed drafts need his yes again. Nothing sent.
 - **Marketing mode (ADR-162):** Home now shows **What Jackson would do this week** (Steady Ventures first), the **Steady Ventures 14-day plan** (booked calls, paid projects, posts out, drafts waiting: real counts, plus the success metric and the stop rule) and **Switch on Steady Sales Team** (real zeros and an 8-step checklist). Ideas holds three plans with their cost: Steady Ventures ($70 ad test, needs your yes), the Replay trainer, and classes plus the webinar. Each plan has its offers (prices are ESTIMATES), funnel, calendar, 10 hooks, 3 funnels, ad tests, lead magnets, Instantly email drafts and the ad-policy rules. The first 3 posts and 3 Instantly emails wait in Preview. Posts can't go out until the Atom Labs booking link replaces the placeholder. Jackson never sends the emails. **Download the offer page (draft)** gives you an unpublished one-page site. Screenshots: `docs/console-shots/162-marketing/`.
 - **Preview before posting (ADR-161):** More → **Preview before posting**, also linked from Home, shows every draft exactly as it would go out: the platform, the length, the exact link (and whether it's still a placeholder), both A/B versions, every rule it passed or failed, and its clip or voice-over in a real player. **Approve**, **Edit text**, **Reject (and why)** or **Make it better**. Jackson remembers your reasons for the next drafts. **Post only works after you approved those exact words here**, and Post now shows them to you one last time. Paid video and voice always ask first with the script, a shot plan and the cost, even inside a Launch. A clip can't be approved until you've watched it. **Download all drafts** gives you the whole set as one file. Screenshots: `docs/console-shots/161-preview/`.
 - **Build fix (Dec 4):** A library released today (opentelemetry-api 1.46.0) broke FastAPI: every request in a fresh build failed with a TypeError. It is now held below 1.46 in `services/api/pyproject.toml`, so a fresh Railway build keeps working.
@@ -480,7 +890,7 @@ Nothing is blocked; these only move when you act.
 4. **Key ages:** the Safety section lists any key at 90+ days to rotate.
 5. **Morning email:** switch "Morning scan + email" on if you want the brief emailed. It replaces the automatic email-less daily scan.
 
-## Whop sales check and purchase history fixed (ADR-185, Dec 7)
+## Whop sales check and purchase history fixed (ADR-228)
 - **Bug: the 11th past sale crashed the Whop sync.** After 10 sales in one sync, Postgres plans the save differently and refused it ("no unique or exclusion constraint matching the ON CONFLICT"). The whole sync was undone. That hits the full sync and the 15-minute sales check (which reads the newest 100 payments) once Whop has more than 10 past sales. Fixed with a one-line change; a new test runs the real sync over 25 past sales.
 - **Bug: "last bought" named the first purchase.** Whop lists payments newest first, and the backfill put each older one in front, so a member's history ended up oldest first. The week plan, the contact drafts and Customers read the top of the list as the latest buy, and with more than 50 payments the newest ones were dropped. History is now kept newest first (the newest 50). Histories saved in the wrong order fix themselves on the next full Whop sync, with no migration.
 - Nothing is sent, posted or charged, no Railway setting changes, and Whop is only read.
@@ -489,7 +899,7 @@ Nothing is blocked; these only move when you act.
 1. **Approval expiry and a daily digest.** On hold, as you asked.
 2. **External uptime ping.** A third-party monitor of `/health` that texts you when the app is down. It needs a monitor account.
 3. **Whop promo-code usage.** Read how often BLACKFRIDAY and REPLAY1 were used, if Whop exposes it. You skipped this for now.
-4. ~~**Backfill purchase history.**~~ Not needed: the regular Whop sync already reads every past payment, so every member's history is filled (checked Dec 6). Checking that sync found two bugs, fixed in ADR-185 (above).
+4. ~~**Backfill purchase history.**~~ Not needed: the regular Whop sync already reads every past payment, so every member's history is filled (checked Dec 6). Checking that sync found two bugs, fixed in ADR-228 (above).
 5. **Brand-voice check with Claude.** A second, model-based check on top of the rules gate. It adds a small cost per draft.
 6. **Faster CI.** The Python CI job takes 45 to 60 minutes, and 25 of those are the 3D City browser tests (they draw in software on GitHub's 2-CPU runner; locally they take about 7 minutes). On slow runs a City test can time out (seen on #154 and #155; each passed on its re-run). Running the City browser tests as their own job in parallel would roughly halve the wait per change. It uses a few more GitHub Actions minutes per run, so it's not built without your yes.
 

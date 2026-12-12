@@ -1,19 +1,22 @@
-// The Jackson app (ADR-104): mobile-first tabs over the classic console. Home, Ideas, Ops,
-// Spend read only real rows; "More" is the full classic console. Uses app.js helpers
+// The Jackson app (ADR-104): mobile-first tabs over the classic console. ADR-223: the app
+// opens on the simple Home ("start", simple.js); the old Home ("home", now "Everything"),
+// Ideas, Ops and Spend open from More. "More" is also the full classic console. Uses app.js helpers
 // ($, api, el, li, clear, money, ago).
 (function () {
-  const TABS = ["home", "ideas", "ops", "spend", "more"];
+  const TABS = ["start", "re", "home", "ideas", "ops", "spend", "more"];  // ADR-224: "re"
   const loaders = {};
 
   function tabFromHash() {
     const h = (location.hash || "").replace("#", "").split("/")[0];
-    return TABS.includes(h) ? h : "home";
+    return TABS.includes(h) ? h : "start";
   }
 
   function show(tab) {
     document.body.dataset.tab = tab;
     document.querySelectorAll("#tabs button").forEach((b) => {
-      b.setAttribute("aria-current", b.dataset.tab === tab ? "page" : "false");
+      // ADR-223: the bar has Home and More; the old Home, Ideas, Ops and Spend sit under More
+      const here = b.dataset.tab === tab || (b.dataset.tab === "more" && tab !== "start" && tab !== "re");
+      b.setAttribute("aria-current", here ? "page" : "false");
     });
     const p = loaders[tab] ? loaders[tab]() : null;
     if (tab === "more" && window.renderFirstSale) window.renderFirstSale();  // ADR-142: fresh
@@ -23,9 +26,19 @@
     // ADR-140: "#home/posts44" or "#more/cx-h" opens the tab and scrolls to that section
     const anchor = (location.hash.replace("#", "").split("/")[1] || "");
     if (anchor && /^[a-z0-9-]+$/.test(anchor) && (tab === "home" || tab === "more")) {
-      // twice: sections above it can still grow as their rows load
-      const go = () => { const t = document.getElementById(anchor); if (t) t.scrollIntoView({ block: "start" }); };
-      Promise.resolve(p).then(() => { setTimeout(go, 80); setTimeout(go, 900); });
+      // sections above it can still grow as their rows load (slow phones take seconds), so keep
+      // pulling it to the top until it has held still for a moment, for up to 4 seconds
+      let last = null, still = 0, tries = 0;
+      const go = () => {
+        const t = document.getElementById(anchor);
+        if (t) {
+          t.scrollIntoView({ block: "start" });
+          const y = Math.round(t.getBoundingClientRect().top);
+          still = y === last ? still + 1 : 0; last = y;
+        }
+        if (still < 3 && ++tries < 20) setTimeout(go, 200);
+      };
+      Promise.resolve(p).then(() => setTimeout(go, 80));
     }
   }
 
@@ -87,7 +100,26 @@
       try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { tz = ""; }
       const h = await api(`/app/home${tz ? `?tz=${encodeURIComponent(tz)}` : ""}`);
       clear(box);
-      // ADR-156: on a phone the ONE next step is the very first thing on Home
+      // ADR-210: City views only when Steady turns them on (nothing is deleted)
+      document.body.dataset.city = h.views && h.views.city ? "on" : "off";
+      // ADR-210: Real Estate is the default Home; the other businesses follow
+      const re = el("section", "c44 re-home");
+      re.id = "re210";
+      re.appendChild(el("h2", "home-sec", "REAL ESTATE"));
+      re.appendChild(el("p", "meta", "Find deals, run the numbers, fund them, track every dollar. Nothing is sent, bought or charged without your yes."));
+      box.appendChild(re);
+      if (window.intakeCard) box.appendChild(window.intakeCard());  // ADR-206: property intake
+      if (window.reBriefCard) box.appendChild(window.reBriefCard());  // ADR-196: RE brief
+      if (window.rePipeCard) box.appendChild(window.rePipeCard());  // ADR-197: RE pipeline
+      if (window.reOutcomesCard) box.appendChild(window.reOutcomesCard());  // ADR-204: RE outcomes
+      if (window.flipCard) box.appendChild(window.flipCard());  // ADR-186: Steady's priority
+      if (window.reHubCard) box.appendChild(window.reHubCard());  // ADR-192: Lead Source Hub
+      if (window.reTeamCard) box.appendChild(window.reTeamCard());  // ADR-205: RE team + make it real
+      const other = el("section", "c44 other-home");
+      other.id = "other210";
+      other.appendChild(el("h2", "home-sec", "OTHER BUSINESSES"));
+      box.appendChild(other);
+      // ADR-156: on a phone the ONE next step leads the other businesses
       const phone = window.matchMedia && window.matchMedia("(max-width: 640px)").matches;
       if (phone && h.next) {
         const top = el("section", "c44 next-top");
@@ -98,6 +130,7 @@
       if (h.overnight) box.appendChild(overnightCard(h.overnight));  // ADR-149
       if (h.safe) box.appendChild(safeCard(h.safe));  // ADR-154
       box.appendChild(realityCard(phone ? null : h.next, h.sales_check));  // ADR-140
+      if (window.launchCard) box.appendChild(window.launchCard(h.kits));  // ADR-215: Idea to Launch (after the one next step, ADR-156)
       if (h.pilot && window.pilotCard) box.appendChild(window.pilotCard(h.pilot, () => loaders.home()));  // ADR-164
       if (h.pivot) box.appendChild(pivotCard(h.pivot));  // ADR-158
       if (h.preview) box.appendChild(previewCard(h.preview));  // ADR-161
@@ -147,6 +180,20 @@
       });
       a.appendChild(ol);
       box.appendChild(a);
+      // ADR-210: the City stays, behind this switch
+      const v = card("views210", "Views"); v.id = "views210";
+      const lab = document.createElement("label"); lab.className = "views-city";
+      const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = document.body.dataset.city === "on";
+      lab.appendChild(cb); lab.appendChild(document.createTextNode(" Show City views (the 3D City and its links)"));
+      cb.addEventListener("change", async () => {
+        try {
+          const r = await api("/app/views", { method: "PUT", body: JSON.stringify({ city: cb.checked }) });
+          document.body.dataset.city = r.city ? "on" : "off";
+          window.toast44(r.city ? "City views on." : "City views hidden. Nothing was deleted.");
+        } catch (e) { cb.checked = !cb.checked; window.toast44(`Couldn't change: ${e.message}`, "err"); }
+      });
+      v.appendChild(lab);
+      box.appendChild(v);
     } catch (e) { clear(box); box.appendChild(el("p", "quiet", `Couldn't load Home (${e.message}).`)); }
   };
 

@@ -103,8 +103,11 @@ def test_console_home_shows_overnight_first(client, world, make_token):
     with console(client, world, make_token(world.alice)) as (page, errors):
         page.evaluate("location.hash = 'home'")
         page.wait_for_selector("#night49", timeout=15_000)
-        first = page.locator("#tab-home > *").first
-        assert first.get_attribute("id") == "night49"
+        # ADR-210: the Real Estate cards open Home; the overnight card is still there below them
+        ids = page.eval_on_selector_all("#tab-home > *", "els => els.map(e => e.id)")
+        assert ids[0] == "re210"
+        assert "night49" in ids and ids.index("night49") > ids.index("intake206")
+        assert page.locator("#night49").is_visible()
         text = page.locator("#night49").inner_text()
         assert "Quiet night" in text and "The one thing for you" in text
         assert not errors, errors

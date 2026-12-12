@@ -176,3 +176,21 @@
   padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(255, 209, 102, 0.6);
   background: rgba(8, 12, 22, 0.8); color: #ffd166; font-size: 12px; white-space: nowrap;
   pointer-events: none; }
+
+/* ADR-220: a new approval pops up as a memo; Steady's yes shows the runner leaving */
+.memo-pop { position: fixed; top: 92px; right: 12px; z-index: 30; max-width: min(340px, calc(100vw - 24px));
+  box-sizing: border-box; padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(255, 34, 68, 0.7);
+  background: rgba(8, 12, 22, 0.9); box-shadow: 0 0 28px rgba(255, 34, 68, 0.35); color: #e8f6ff;
+  animation: mp-in 0.4s ease-out; overflow-wrap: anywhere; }
+.memo-pop.delivered { border-color: rgba(255, 209, 102, 0.7); box-shadow: 0 0 28px rgba(255, 209, 102, 0.3); }
+.memo-pop .mp-k { margin: 0; font-size: 11px; letter-spacing: 0.2em; color: #ff6b81; }
+.memo-pop.delivered .mp-k { color: #ffd166; }
+.memo-pop .mp-t { margin: 6px 0 8px; font-size: 14px; }
+.memo-pop .mp-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.memo-pop .mp-go { padding: 6px 12px; border-radius: 8px; background: #ff2244; color: #fff; text-decoration: none; font-size: 13px; }
+.memo-pop .mp-x { padding: 6px 12px; border-radius: 8px; background: transparent; color: #c8d2e1; border: 1px solid #3a4558; font-size: 13px; }
+.calm-toggle { position: fixed; bottom: 12px; left: 12px; z-index: 12; padding: 6px 10px; border-radius: 999px;
+  border: 1px solid #3a4558; background: rgba(8, 12, 22, 0.8); color: #c8d2e1; font-size: 12px; }
+@keyframes mp-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .memo-pop { animation: none; } }
+@media (max-width: 899px) { .memo-pop { top: auto; bottom: 64px; right: 12px; left: 12px; max-width: none; } }

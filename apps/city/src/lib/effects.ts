@@ -1,6 +1,6 @@
 // Turns a real event into what the City draws. No event, no animation.
-import { BUILDING_W, CEO_TOP, anchor, buildingPos, extraLots, factoryPos, facing, roof,
-  type Vec3 } from "./layout";
+import { BUILDING_W, CEO_TOP, TOWER_W, anchor, buildingPos, extraLots, factoryPos, facing,
+  roof, type Vec3 } from "./layout";
 import { streetPath } from "./walk";
 import type { CityEvent, Snapshot } from "./types";
 
@@ -33,6 +33,8 @@ export interface Ring { kind: "ring"; eventId: number; at: Vec3; color: string; 
 export interface Walker {
   kind: "walker"; eventId: number; agentId: string; name: string; path: Vec3[];
   color: string; start: number;
+  /** ADR-220: what a courier carries: a memo (work, a question) or a medal (work done). */
+  carry?: "memo" | "medal";
 }
 export type Effect = Envelope | Beam | Ring | Walker;
 export const lifeMs = (e: Effect) =>
@@ -47,6 +49,58 @@ export function isFirstSale(ev: CityEvent): boolean {
   return ev.type === "revenue.recorded" && p["first_sale"] === true
     && VERIFIED_SALE.includes(String(p["source"])) && typeof p["reference"] === "string"
     && (p["reference"] as string).length > 0;
+}
+
+// --- ADR-220: the City feels alive, from real events only ------------------------------
+/** At most this many couriers walk at once (phones and reduced motion: fewer, or none). */
+export const MAX_WALKERS = 10;
+export const MAX_WALKERS_LOW = 4;
+let walkerCap = MAX_WALKERS;
+export function setWalkerCap(n: number): void { walkerCap = Math.max(0, n); }
+export const walkerLimit = () => walkerCap;
+/** Jackson's tower stands at the plaza's centre; couriers use its front door. */
+export const TOWER_DOOR: Vec3 = [0, 0, TOWER_W / 2 + 1.2];
+export const COURIER_COLOR = { memo: "#00e5ff", medal: "#39ff88", failed: "#ff3355",
+  approval: "#ff2244", runner: "#ffd166" } as const;
+
+function doorOf(s: Snapshot, depId: string | null | undefined): Vec3 | null {
+  const dep = s.departments.find((d) => d.id === depId);
+  if (!dep) return null;
+  const [bx, , bz] = buildingPos(dep, s.departments.length);
+  const r = facing(dep, s.departments.length);
+  return [bx + Math.sin(r) * (BUILDING_W / 2 + 0.8), 0, bz + Math.cos(r) * (BUILDING_W / 2 + 0.8)];
+}
+
+/** Which building a real event belongs to: its own department, or its agent's. */
+function deptOf(ev: CityEvent, s: Snapshot): string | null {
+  for (const e of [ev.to, ev.from]) if (e?.kind === "department") return e.id;
+  return s.agents.find((a) => a.id === ev.agent_id)?.department_id ?? null;
+}
+
+/** A real event in a building sends its agent across the street to Jackson's tower with a
+ *  memo (started, failed, a question for Steady) or a medal (done). Steady's yes sends a
+ *  runner from the tower to the building that will do the work. No event, no walk. */
+export function couriers(ev: CityEvent, s: Snapshot, now: number): Walker[] {
+  const toTower: Record<string, { carry: "memo" | "medal"; color: string }> = {
+    "task.started": { carry: "memo", color: COURIER_COLOR.memo },
+    "task.completed": { carry: "medal", color: COURIER_COLOR.medal },
+    "task.failed": { carry: "memo", color: COURIER_COLOR.failed },
+    "approval.requested": { carry: "memo", color: COURIER_COLOR.approval },
+  };
+  const agent = s.agents.find((a) => a.id === ev.agent_id);
+  const door = doorOf(s, deptOf(ev, s));
+  if (!door) return [];
+  const t = toTower[ev.type];
+  if (t && ev.agent_id) {
+    return [{ kind: "walker", eventId: ev.id, agentId: ev.agent_id, name: agent?.name ?? "agent",
+      path: streetPath(door, TOWER_DOOR), color: t.color, start: now, carry: t.carry }];
+  }
+  if (ev.type === "approval.decided"
+      && (ev.payload as Record<string, unknown>)["decision"] === "approved") {
+    return [{ kind: "walker", eventId: ev.id, agentId: `runner-${ev.id}`, name: "Jackson's runner",
+      path: streetPath(TOWER_DOOR, door), color: COURIER_COLOR.runner, start: now, carry: "memo" }];
+  }
+  return [];
 }
 
 export function effectsFor(ev: CityEvent, s: Snapshot, now: number): Effect[] {
@@ -113,6 +167,7 @@ export function effectsFor(ev: CityEvent, s: Snapshot, now: number): Effect[] {
       break;
     default: break; // logs, tool calls, heartbeats: the orb pulses, nothing flies
   }
+  if (walkerCap > 0) out.push(...couriers(ev, s, now)); // ADR-220
   return out.filter((e): e is Effect => e !== null);
 }
 
@@ -122,9 +177,15 @@ export function admit(active: Effect[], queue: Effect[], now: number): { active:
   if (alive.length === active.length && !queue.length) return { active, queue };
   const q = [...queue];
   let flying = alive.filter((e) => e.kind === "envelope").length;
+  const walking = new Set(alive.flatMap((e) => (e.kind === "walker" ? [e.agentId] : [])));
   while (q.length && (q[0]!.kind !== "envelope" || flying < MAX_ENVELOPES)) {
     const e = q.shift()!;
     if (e.kind === "envelope") flying += 1;
+    if (e.kind === "walker") { // ADR-220: capped; one walk per agent at a time; a walk
+      // that can't start now is dropped (its event still shows as a letter and a line)
+      if (walking.size >= walkerCap || walking.has(e.agentId)) continue;
+      walking.add(e.agentId);
+    }
     alive.push({ ...e, start: now });
   }
   return { active: alive, queue: q };

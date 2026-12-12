@@ -107,11 +107,13 @@ def _steps(db, la: Launch) -> list[dict]:
              "done_at": r.done_at.isoformat() if r.done_at else None} for r in rows]
 
 
-def _run_steps(db, la: Launch, user_id, why: str) -> str | None:
-    """Start (or continue) Jackson's work on a venture's steps inside the launch scope."""
+def _run_steps(db, la: Launch, user_id, why: str, force: bool = False) -> str | None:
+    """Start (or continue) Jackson's work on a venture's steps inside the launch scope.
+    force (ADR-217): an approval always queues a job, even with nothing pending; the
+    worker then reports the plan's real state instead of the approval ending in silence."""
     from .models import LaunchStep
 
-    if not db.scalar(select(func.count()).select_from(LaunchStep).where(
+    if not force and not db.scalar(select(func.count()).select_from(LaunchStep).where(
             LaunchStep.launch_id == la.id, LaunchStep.status.in_(("pending", "running")))):
         return None
     run, _ = create_run(db, la.tenant_id, user_id, {
@@ -121,6 +123,19 @@ def _run_steps(db, la: Launch, user_id, why: str) -> str | None:
         first_task={"kind": "venture_step", "title": f"Run the plan: {la.title}"[:200],
                     "tool_scope": [], "input": {"launch_id": str(la.id)}})
     return str(run.id)
+
+
+def _resume(db, la: Launch, user_id, why: str) -> str | None:
+    """ADR-218: setup is complete: steps that waited for a connection go back in the
+    queue (steps that wait for Steady himself keep waiting) and a job runs them."""
+    from .models import LaunchStep
+
+    for st in db.scalars(select(LaunchStep).where(LaunchStep.launch_id == la.id,
+                                                  LaunchStep.status == "waiting_human",
+                                                  LaunchStep.kind != "human")):
+        st.status, st.ask = "pending", None
+    db.flush()
+    return _run_steps(db, la, user_id, why, force=True) if la.status == "active" else None
 
 
 def _get(db, tenant_id, lid) -> Launch:
@@ -235,11 +250,13 @@ def approve_proposal(tenant_id: uuid.UUID, lid: uuid.UUID, body: Scope, writer: 
     db.flush()
     db.refresh(la)
     try:  # a venture: Jackson starts on its steps right away, no further asks in scope
-        run_id = _run_steps(db, la, writer.user_id, "approved")
+        run_id = _run_steps(db, la, writer.user_id, "approved", force=True)
     except CommandError as e:
         db.rollback()
         raise HTTPException(e.status, {"code": e.code, "message": e.message}) from None
-    out = {**_out(db, la), "run_id": run_id}
+    from .jobs import view as job_view
+
+    out = {**_out(db, la), "run_id": run_id, "job": job_view(db, tenant_id, run_id)}
     db.commit()
     return out
 
