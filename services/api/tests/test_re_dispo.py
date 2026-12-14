@@ -93,7 +93,9 @@ def test_a_buy_drafts_one_email_per_fitting_buyer(owner_db, world, monkeypatch):
     assert "To: pat@example.com" in item.body and "ESTIMATE" in item.body
     assert re_dispo.blast(db, t, ld["id"])["drafted"][0]["new"] is False  # not twice
     board = re_dispo.board(db, t)
-    assert board["deals"][0]["buyers_fit"] == 1 and board["licensed"] is False
+    d0 = board["deals"][0]  # No Mail fits the box but has no email to send to
+    assert d0["buyers_fit"] == 2 and d0["buyers_email"] == 1
+    assert board["licensed"] is False
     db.rollback()
 
 

@@ -287,15 +287,19 @@ def board(db, tenant_id, today: date | None = None) -> dict:
         if v["call"] != "BUY":
             continue
         t = wholesale_terms(v, ld)
-        fit = 0
+        fit = mail = 0
         if t:
             deal = {"address": ld["address"], "county": ld.get("county"),
                     "buyer_price": t["buyer_price"], "rehab": t["rehab"],
                     "beds": ld.get("beds")}
-            fit = sum(1 for m in re_wholesale.match(deal, bs) if m["fits"])
+            fits = [m for m in re_wholesale.match(deal, bs) if m["fits"]]
+            fit = len(fits)  # every buyer whose box the deal fits
+            emails = {b["id"]: b.get("email") for b in bs}
+            mail = sum(1 for m in fits if emails.get(m["buyer_id"]))  # can be emailed
         rows.append({"lead_id": ld["id"], "address": ld["address"],
                      "score": v.get("deal_score"), "grade": v.get("grade"),
-                     "outbid": bool(v.get("outbid")), "terms": t, "buyers_fit": fit})
+                     "outbid": bool(v.get("outbid")), "terms": t, "buyers_fit": fit,
+                     "buyers_email": mail})
     rows.sort(key=lambda r: (r["outbid"], -(r["score"] or 0)))
     return {"deals": rows, "buyers": len(bs),
             "licensed": bool(re_wholesale.license_info(db, tenant_id).get("licensed")),
