@@ -6,11 +6,13 @@ Every line carries where the number came from and how much to trust it:
 - low: a rough estimate or a rule of thumb
 - none: Jackson doesn't have it yet, and "fill" says how to get it
 
-Sources Jackson may use: the lead's own data, the free public records it already reads, an
-MLS export an agent hands Steady (a CSV he imports here), the FEMA flood map, and, once the
+Sources Jackson may use: the lead's own data, the free public records it already reads, a
+comps file Steady imports here (ADR-237: a PropStream or Propwire export, or an agent's MLS
+export), the FEMA flood map, RealEstateAPI once it has a key (reapi_feed.py), and, once the
 broker has a Bright MLS data license, the licensed RESO feed (mls_feed.py). Jackson never
-signs in to the MLS with someone's login and never scrapes it: sharing a login breaks MLS
-rules and puts the agent's license at risk.
+signs in to the MLS, PropStream or Propwire with anyone's login and never scrapes them:
+sharing an MLS login breaks MLS rules and puts the agent's license at risk, and the other two
+forbid scraping in their terms.
 """
 
 from __future__ import annotations
@@ -30,19 +32,51 @@ COMPS_KEY = "re:comps:"
 FLOOD_KEY = "re:flood:"
 MAX_ROWS = 200
 COLUMNS = ("address", "status", "price", "date", "sqft", "beds", "baths", "dom")
+# Column names differ by MLS and by tool, so names are compared in lower case with
+# punctuation dropped ("Est. Value" and "est value" match). ADR-237 adds the names PropStream
+# and Propwire exports commonly use; neither publishes its exact headers, so the matcher also
+# takes any header that contains the key words (see _guess).
 ALIASES = {
-    "address": ("address", "full address", "street address", "property address"),
-    "status": ("status", "standard status", "mls status", "listing status"),
-    "price": ("price", "close price", "sold price", "sale price", "list price",
-              "current price"),
-    "date": ("date", "close date", "sold date", "sale date", "list date", "listing date"),
+    "address": ("address", "full address", "street address", "property address",
+                "site address", "situs address", "property street address", "street",
+                "unparsed address"),
+    "city": ("city", "property city", "site city", "situs city"),
+    "state": ("state", "property state", "site state", "st"),
+    "zip": ("zip", "zip code", "zipcode", "postal code", "property zip", "property zip code",
+            "site zip", "situs zip"),
+    "status": ("status", "standard status", "mls status", "listing status",
+               "property status"),
+    "date": ("close date", "sold date", "sale date", "last sale date",
+             "last sale recording date", "last sold date", "sale recording date",
+             "recording date", "date", "mls date", "list date", "listing date"),
     "sqft": ("sqft", "sq ft", "living area", "above grade finished area", "square feet",
-             "total finished sqft", "gla"),
-    "beds": ("beds", "bedrooms", "bedrooms total", "br"),
-    "baths": ("baths", "bathrooms", "bathrooms total", "bathrooms total integer", "ba"),
-    "dom": ("dom", "days on market", "cdom", "cumulative days on market"),
+             "total finished sqft", "gla", "building sqft", "building square feet",
+             "living square feet", "living sqft", "living sq ft", "bldg sqft",
+             "heated sqft", "square footage", "total living area", "building size"),
+    "beds": ("beds", "bedrooms", "bedrooms total", "br", "bedroom count", "beds total"),
+    "baths": ("baths", "bathrooms", "bathrooms total", "bathrooms total integer", "ba",
+              "total bathrooms", "bathroom count", "baths total"),
+    "dom": ("dom", "days on market", "cdom", "cumulative days on market",
+            "mls days on market"),
 }
+# a sold row uses the first sale price set, a listing the first list price set
+SALE_PRICES = ("close price", "sold price", "sale price", "last sale amount",
+               "last sale price", "last sold price", "sale amount", "price")
+LIST_PRICES = ("list price", "current price", "listing price", "mls amount",
+               "mls list price", "original list price", "asking price")
+SOURCES = {"mls": "the agent's MLS export", "propstream": "your PropStream export",
+           "propwire": "your Propwire export", "reapi": "RealEstateAPI",
+           "other": "your comps file"}
+MLS_HEADS = ("close price", "standard status", "close date", "listing key")
+# public-record sales (deeds) include $1 family transfers and bank deals: a sale under this
+# is dropped from a non-MLS file
+RECORD_FLOOR = 10_000
+# an MLS export says which homes are comparable; a deed list doesn't show condition, so a
+# non-MLS file needs more recent sales before Jackson trusts its ARV as "high"
+MIN_SOLD = {"mls": 3}
+MIN_SOLD_OTHER = 5
 SOLD = ("sold", "closed")
+OTHER = ("failed", "expired", "withdrawn", "cancel", "off market", "off-market")
 ACTIVE = ("active", "coming soon")
 PENDING = ("pending", "under contract", "active under contract", "contingent")
 FEMA_URL = ("https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28/query")
@@ -91,40 +125,84 @@ def _day(v) -> str | None:
     return None
 
 
-# --- the agent's MLS export ---
+# --- a comps file: PropStream, Propwire or an agent's MLS export ---
 
-def parse_comps(text: str) -> dict:
-    """Rows from an MLS export CSV. Column names vary by MLS, so common names are matched.
-    Refuses a file with no address or price column; drops rows it can't read and says how
-    many."""
+def _norm(h: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", str(h or "").lower()).strip()
+
+
+def _guess(key: str, low: str) -> bool:
+    """A header the alias list missed, by its key words (e.g. 'Last Sale Recording Dt')."""
+    w = set(low.split())
+    if key == "sqft":
+        return bool(w & {"sqft", "sf"}) or ("square" in w and bool(w & {"feet", "ft"}))
+    if key == "date":
+        return "sale" in w and bool(w & {"date", "dt"})
+    return False
+
+
+def _source(heads: list[str], given: str | None) -> str:
+    if given in SOURCES:
+        return given
+    return "mls" if any(h in MLS_HEADS for h in heads) else "other"
+
+
+def parse_comps(text: str, source: str | None = None) -> dict:
+    """Rows from a comps CSV: an agent's MLS export, or a PropStream or Propwire export of
+    homes sold nearby. Common column names are matched; a file with no address or price
+    column is refused; rows Jackson can't read are dropped and counted."""
     from .flip import Refused
 
-    text = (text or "").lstrip("﻿")
+    text = (text or "").lstrip("\ufeff")
     if not text.strip():
-        raise Refused("csv: paste or upload the MLS export")
+        raise Refused("csv: pick or paste the comps file (a PropStream, Propwire or MLS "
+                      "export)")
     reader = csv.DictReader(io.StringIO(text))
-    heads = {h: (h or "").strip().lower() for h in reader.fieldnames or []}
+    heads = {h: _norm(h) for h in reader.fieldnames or []}
+    src = _source(list(heads.values()), source)
     cols = {}
     for k, names in ALIASES.items():
-        for h, low in heads.items():
-            if low in names and k not in cols:
+        for name in names:  # alias order is preference order
+            h = next((h for h, low in heads.items() if low == name), None)
+            if h is not None and h not in cols.values():
                 cols[k] = h
-    # a sold row has a close price and a listing only a list price: take the first one set
-    prices = [h for name in ALIASES["price"] for h, low in heads.items() if low == name]
-    if "address" not in cols or not prices:
-        raise Refused("csv: it needs an address column and a price column (a close or "
-                      "list price)")
-    rows, dropped = [], 0
+                break
+        if k not in cols:
+            h = next((h for h, low in heads.items() if _guess(k, low)
+                      and h not in cols.values()), None)
+            if h is not None:
+                cols[k] = h
+    sale = [h for name in SALE_PRICES for h, low in heads.items() if low == name]
+    lst = [h for name in LIST_PRICES for h, low in heads.items() if low == name]
+    if not sale and not lst:
+        sale = [h for h, low in heads.items() if {"sale", "sold"} & set(low.split())
+                and {"amount", "price"} & set(low.split())]
+    if "address" not in cols or not (sale or lst):
+        raise Refused("csv: it needs an address column and a price column (a sale or list "
+                      "price, such as Last Sale Amount)")
+    cols["price"] = (sale or lst)[0]
+    floor = 1000 if src == "mls" else RECORD_FLOOR
+    rows, dropped, low_sales = [], 0, 0
     for raw in reader:
         if len(rows) >= MAX_ROWS:
             dropped += 1
             continue
         addr = str(raw.get(cols["address"]) or "").strip()
-        price = next((p for p in (_num(raw.get(h)) for h in prices) if p), None)
-        if not addr or not price or price < 1000:
+        place = [str(raw.get(cols[k]) or "").strip() for k in ("city", "state", "zip")
+                 if k in cols]
+        if addr and place and place[0] and place[0].lower() not in addr.lower():
+            addr = ", ".join([addr, place[0]] + ([" ".join(place[1:]).strip()]
+                                                 if any(place[1:]) else []))
+        status = str(raw.get(cols.get("status"), "") or "").strip().lower() or "sold"
+        order = (lst + sale) if _kind(status) in ("active", "pending") else (sale + lst)
+        price = next((p for p in (_num(raw.get(h)) for h in order) if p), None)
+        if not addr or not price or (price < 1000 and (src == "mls" or _kind(status) != "sold")):
             dropped += 1
             continue
-        status = str(raw.get(cols.get("status"), "") or "").strip().lower() or "sold"
+        if price < floor and _kind(status) == "sold":
+            dropped += 1
+            low_sales += 1
+            continue
         sqft = _num(raw.get(cols["sqft"])) if "sqft" in cols else None
         rows.append({"address": addr, "status": status, "price": round(price),
                      "date": _day(raw.get(cols["date"])) if "date" in cols else None,
@@ -134,12 +212,13 @@ def parse_comps(text: str) -> dict:
                      "dom": _num(raw.get(cols["dom"])) if "dom" in cols else None})
     if not rows:
         raise Refused("csv: no row had both an address and a price")
-    return {"rows": rows, "dropped": dropped,
+    return {"rows": rows, "dropped": dropped, "low_sales": low_sales, "source": src,
             "columns": {k: cols[k] for k in COLUMNS if k in cols}}
 
 
-def import_comps(db, tenant_id, user_id, lead_id: str, text: str) -> dict:
-    p = parse_comps(text)
+def import_comps(db, tenant_id, user_id, lead_id: str, text: str,
+                 source: str | None = None) -> dict:
+    p = parse_comps(text, source)
     value = {**p, "imported": date.today().isoformat()}
     _put(db, tenant_id, user_id, COMPS_KEY + lead_id, value)
     return summary(value)
@@ -150,8 +229,23 @@ def agent_comps(db, tenant_id, lead_id: str) -> dict | None:
     return json.loads(r.content) if r is not None else None
 
 
+def save_rows(db, tenant_id, user_id, lead_id: str, rows: list[dict], source: str) -> dict:
+    """Comps that came from a feed (RealEstateAPI or the Bright feed), stored like a file."""
+    value = {"rows": rows[:MAX_ROWS], "dropped": max(0, len(rows) - MAX_ROWS),
+             "low_sales": 0, "source": source, "columns": None,
+             "imported": date.today().isoformat()}
+    _put(db, tenant_id, user_id, COMPS_KEY + lead_id, value)
+    return summary(value)
+
+
+def label(value: dict | None) -> str:
+    return SOURCES.get((value or {}).get("source") or "mls", SOURCES["other"])
+
+
 def _kind(status: str) -> str:
     s = status.lower()
+    if any(w in s for w in OTHER):
+        return "other"
     if any(w in s for w in PENDING):
         return "pending"
     if any(w == s or s.startswith(w) for w in ACTIVE):
@@ -166,8 +260,19 @@ def summary(value: dict) -> dict:
     n = {k: sum(1 for r in rows if _kind(r["status"]) == k)
          for k in ("sold", "active", "pending", "other")}
     return {"imported": value.get("imported"), "rows": len(rows),
-            "dropped": value.get("dropped", 0), "counts": n,
-            "columns": value.get("columns")}
+            "dropped": value.get("dropped", 0), "low_sales": value.get("low_sales", 0),
+            "counts": n, "columns": value.get("columns"),
+            "source": value.get("source") or "mls", "source_label": label(value)}
+
+
+def recent_sold(value: dict, today: date) -> list[dict]:
+    """Sold rows from the last 12 months. An MLS export is already a chosen set of comps, so
+    an undated row there counts; a deed list can hold sales from years ago, so it needs a
+    date."""
+    cut = (today - timedelta(days=366)).isoformat()
+    mls = (value.get("source") or "mls") == "mls"
+    return [r for r in value["rows"] if _kind(r["status"]) == "sold"
+            and ((r.get("date") or "") >= cut if r.get("date") else mls)]
 
 
 def _adjusted(sold: list[dict], sqft: float | None) -> list[dict]:
@@ -190,22 +295,19 @@ def agent_arv(db, tenant_id, lead_id: str, sqft: float | None,
     v = agent_comps(db, tenant_id, lead_id)
     if not v:
         return None
-    today = today or date.today()
-    cut = (today - timedelta(days=366)).isoformat()
-    sold = [r for r in v["rows"] if _kind(r["status"]) == "sold"
-            and (not r.get("date") or r["date"] >= cut)]
+    sold = recent_sold(v, today or date.today())
     if len(sold) < 3:
         return None
+    need = MIN_SOLD.get(v.get("source") or "mls", MIN_SOLD_OTHER)
     adj = [r["adjusted"] for r in _adjusted(sold, sqft) if r.get("adjusted")]
     if sqft and len(adj) >= 3:
         return {"value": round(statistics.median(adj)), "n": len(adj),
-                "confidence": "high",
-                "source": f"the agent's MLS export: median of {len(adj)} sold comps, "
-                          f"adjusted to {round(sqft):,} sqft"}
+                "confidence": "high" if len(adj) >= need else "medium",
+                "source": f"{label(v)}: median of {len(adj)} sold comps from the last 12 "
+                          f"months, adjusted to {round(sqft):,} sqft"}
     return {"value": round(statistics.median(r["price"] for r in sold)), "n": len(sold),
             "confidence": "medium",
-            "source": f"the agent's MLS export: median of {len(sold)} sold prices, not "
-                      "adjusted for size"}
+            "source": f"{label(v)}: median of {len(sold)} sold prices, not adjusted for size"}
 
 
 # --- flood zone (FEMA's National Flood Hazard Layer, free and public) ---
@@ -267,24 +369,31 @@ def _guide(county: str | None) -> dict:
 def _comps_section(ld: dict, agent: dict | None, today: date) -> dict:
     sqft = ld.get("sqft")
     if agent:
-        sold = [r for r in agent["rows"] if _kind(r["status"]) == "sold"]
+        src = label(agent)
+        mls = (agent.get("source") or "mls") == "mls"
+        sold = recent_sold(agent, today)
         rows = _adjusted(sorted(sold, key=lambda r: r.get("date") or "", reverse=True), sqft)
         arv = None
         adj = [r["adjusted"] for r in rows if r.get("adjusted")]
         if adj:
             arv = round(statistics.median(adj))
-        conf = "high" if len(adj) >= 3 else ("medium" if rows else "none")
-        return {"title": "Sold comps", "source": "the agent's MLS export",
+        need = 3 if mls else MIN_SOLD_OTHER
+        conf = "high" if len(adj) >= need else ("medium" if rows else "none")
+        return {"title": "Sold comps", "source": src,
                 "rows": rows[:12],
-                "items": [_it("Sold comps in the export", len(rows), "the agent's MLS export",
+                "items": [_it("Sold comps from the last 12 months", len(rows) or None, src,
                               "high" if rows else "none",
-                              "Ask the agent to include sold homes nearby from the last 6 "
-                              "to 12 months."),
+                              "Export homes sold near this house in the last 6 to 12 months "
+                              "(PropStream or Propwire: filter to sold, within half a mile, "
+                              "similar size) and load the file again."),
                           _it("ARV from size-adjusted comps", arv,
                               "median $ per sqft of the sold comps x this house's size",
                               conf, "Needs the house's sqft and comps with sqft.")],
-                "note": "Adjusted for size only. An agent also adjusts for beds, baths, "
-                        "condition, lot and garage; ask them to check this number."}
+                "note": ("Adjusted for size only. An agent also adjusts for beds, baths, "
+                         "condition, lot and garage; ask them to check this number." if mls
+                         else "These are recorded sales: real prices, but the file doesn't "
+                         "say which homes were fixed up. Use comps that sold renovated, and "
+                         f"Jackson wants {MIN_SOLD_OTHER} or more before it trusts the ARV.")}
     comps = ld.get("comps") or []
     src = ld.get("comps_source") or (comps[0].get("source") if comps else None)
     rows = [{"address": c.get("address"), "status": "sold", "price": c.get("sale_price"),
@@ -296,19 +405,19 @@ def _comps_section(ld: dict, agent: dict | None, today: date) -> dict:
     conf = "none" if not rows else ("low" if paid or len(rows) < 3 else "medium")
     return {"title": "Sold comps", "source": src, "rows": rows,
             "items": [_it("Comps found", len(rows) or None, src, conf,
-                          "Import an MLS export from an agent on this page, or wait for the "
-                          "daily run where the county publishes sales."),
+                          "Load a PropStream or Propwire export of homes sold nearby on this "
+                          "page, or wait for the daily run where the county publishes sales."),
                       _it("ARV", ld.get("arv"), ld.get("arv_is") or src,
                           "none" if not ld.get("arv") else conf,
-                          "Import an agent's sold comps.")],
+                          "Load a PropStream or Propwire export of homes sold nearby.")],
             "note": ("RentCast's comps are nearby listings, not confirmed sales." if paid
                      else "Public deed sales: real prices, but they include family and "
                           "distressed sales.") if rows else None}
 
 
 def _market_section(agent: dict | None, today: date) -> dict:
-    fill = ("Ask the agent to include active and pending listings in the export, or connect "
-            "the Bright MLS feed once the broker is licensed.")
+    fill = ("Export active and pending listings near this house too (PropStream shows MLS "
+            "status), or load an agent's MLS export.")
     if not agent:
         return {"title": "Competition and market", "source": None, "items": [
             _it("Homes for sale nearby", None, None, "none", fill),
@@ -321,7 +430,7 @@ def _market_section(agent: dict | None, today: date) -> dict:
     pend = [r for r in rows if _kind(r["status"]) == "pending"]
     sold = [r for r in rows if _kind(r["status"]) == "sold"]
     doms = [r["dom"] for r in sold if r.get("dom") is not None]
-    src = "the agent's MLS export"
+    src = label(agent)
     items = [
         _it("Homes for sale nearby", len(act), src, "high",
             median_price=round(statistics.median(r["price"] for r in act)) if act else None),
@@ -355,7 +464,7 @@ def _market_section(agent: dict | None, today: date) -> dict:
 def report(db, tenant_id, lead_id: str, today: date | None = None) -> dict:
     """The full report for one lead. Reads only what's stored: no web calls here (the flood
     check is its own button)."""
-    from . import re_guard, re_hub, re_verdict
+    from . import re_guard, re_hub, re_verdict, reapi_feed
 
     today = today or date.today()
     ld = next((x for x in re_hub.hub(db, tenant_id, today)["leads"] if x["id"] == lead_id),
@@ -451,9 +560,10 @@ def report(db, tenant_id, lead_id: str, today: date | None = None) -> dict:
             "sections": sections, "gaps": gaps,
             "agent_comps": summary(agent) if agent else None,
             "confidence_words": {
-                "high": "an official record, or an agent's MLS export",
+                "high": "an official record, or enough recent sold comps from your file",
                 "medium": "a good estimate", "low": "a rough estimate or rule of thumb",
                 "none": "missing: see how to get it"},
-            "mls_line": ("Comps come from what an agent exports to you or, once licensed, "
-                         "the Bright MLS feed. Jackson never signs in to the MLS with "
-                         "someone's login.")}
+            "mls_line": ("Comps come from a file you load (PropStream, Propwire or an "
+                         "agent's MLS export) or, once connected, RealEstateAPI or the Bright "
+                         "MLS feed. Jackson never signs in to the MLS with someone's login."),
+            "reapi": reapi_feed.status()}

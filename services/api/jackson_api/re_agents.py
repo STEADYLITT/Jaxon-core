@@ -283,12 +283,20 @@ def checklist(db, tenant_id) -> dict:
                  "it's yours or an investor's, so Jackson can stop any deal that overcommits "
                  "it", "Steady, on Real estate > Money", "$0",
                  guard_cap is not None),
-            item("mls_csv", "An agent's MLS export (CSV) of sold, active and pending homes "
-                 "near a deal, imported on that deal's page. Never use or share someone's "
-                 "MLS login: it breaks MLS rules and puts the agent's license at risk",
-                 "A licensed agent exports it and sends it to Steady; Steady imports it",
-                 "$0 from the MLS; the agent may want a fee or a referral for their time",
+            item("comps_file", "Sold comps for a deal from PropStream or Propwire: filter to "
+                 "homes sold in the last 6 to 12 months within half a mile, export the list "
+                 "as a CSV, and load it on that deal's page (an agent's MLS export works too)",
+                 "Steady exports it from his PropStream or Propwire account and loads it",
+                 "Your PropStream or Propwire plan; exports may count against its limit",
                  comps_in),
+            item("reapi", "RealEstateAPI key, so Jackson pulls sold comps for a deal with one "
+                 "press instead of a file (PropStream and Propwire have no public API, and "
+                 "Jackson doesn't scrape them)",
+                 "Steady signs up at RealEstateAPI and adds the key in Railway",
+                 "RealEstateAPI's usage pricing or quote; it publishes no fixed price list",
+                 _set("REALESTATEAPI_KEY"), ("REALESTATEAPI_KEY",),
+                 note="Built and switched off until the key exists; one call per press; "
+                      "untested against RealEstateAPI until then."),
             item("mls_feed", "Bright MLS data feed (RESO Web API) for automatic comps on every "
                  "deal", "The agent's broker requests a data license for this app from "
                  "Bright MLS's data licensing team; Steady adds the two variables in Railway",
