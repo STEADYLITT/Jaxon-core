@@ -284,7 +284,8 @@ def run(db, tenant_id, user_id, today: date | None = None, client=None,
                   f"({', '.join(mk['counties'])})",
                   "note": "Lists come in by paste or CSV in the Lead Hub, and from the Deal "
                           "Finder, which reads the sheriff's public sale list for Dauphin, "
-                          "Cumberland and Franklin (ADR-221). Other counties stay paste-only."})
+                          "Cumberland, Franklin, York, Lancaster and Perry (ADR-221, "
+                          "ADR-234). Other counties stay paste-only."})
     stacked = sum(1 for ld in h["leads"] if len(set(ld.get("sources") or [])) > 1)
     steps.append({"key": "unique", "did": f"{h['total']} unique address(es), {stacked} "
                   "on more than one list", "note": "Duplicates merge by address on import."})
@@ -346,6 +347,14 @@ def run(db, tenant_id, user_id, today: date | None = None, client=None,
                   "yes", "note": "Nothing goes out without it."})
     rec = {"date": today.isoformat(), "at": _now().isoformat(timespec="seconds"),
            "trigger": trigger, "steps": steps, "counts": c["n"], "cost_cents": 0}
+    # ADR-234: the BUYs that are new since the last run, best first (shown, never sent)
+    try:
+        from . import re_deal
+
+        rec["alerts"] = re_deal.alerts(db, tenant_id, user_id, today)
+    except Exception as e:  # noqa: BLE001 - a ranking problem mustn't lose the run record
+        rec["alerts"] = {"line": f"new-deal check didn't finish ({type(e).__name__})",
+                         "new": []}
     old = next((r for r in _records(db, tenant_id, RUN_KEY)
                 if r.key == f"{RUN_KEY}{today.isoformat()}"), None)
     _put(db, tenant_id, user_id, f"{RUN_KEY}{today.isoformat()}", rec, old)

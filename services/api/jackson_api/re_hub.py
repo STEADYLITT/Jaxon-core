@@ -14,7 +14,8 @@ Rule Zero:
 - Owner names are kept only as the list printed them.
 - MLS data arrives only by Akeem's own export; public records only by the official pages
   the county guides point to. The one automatic read is the Deal Finder (ADR-221): the
-  sheriff's public sale list in Dauphin, Cumberland and Franklin, at most once a day.
+  sheriff's public sale list in Dauphin, Cumberland, Franklin, York, Lancaster and
+  Perry, at most once a day.
 
 Nothing is called, mailed, bid or bought.
 """

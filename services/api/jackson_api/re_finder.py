@@ -1,14 +1,18 @@
 """ADR-221: the Deal Finder. Jackson reads the county sheriff's public sale list itself
 and puts every upcoming property in the Lead Hub, so Steady stops copying lists by hand.
 
-Where it reads (checked by hand on Dec 11, 2026; each is a CountySuite Sheriff page made by
-Teleosoft, the same software in all three):
+Where it reads (each is a CountySuite Sheriff page made by Teleosoft, the same software in
+every county; Dauphin, Cumberland and Franklin checked by hand Dec 11, 2026, ADR-221; York,
+Lancaster and Perry Dec 13-14, 2026, ADR-234, same table: case, parties, attorney, address,
+judgment, status, handbill):
 - Dauphin:    https://sheriffportal.dauphinc.org/SaleListing/
 - Cumberland: https://sheriff.cumberlandcountypa.gov/Sheriff.SaleListing/
 - Franklin:   https://sheriffportal.franklincountypa.gov/Sheriff.SaleListing/
-York, Lancaster and Perry publish no list in that form (York: poster pages and an online
-auction site; Lancaster: a county page; Perry: no online list), so they stay paste-only and
-the finder says so instead of guessing.
+- York:       https://attorneyportal.yorkcountypa.gov/Sheriff.SaleListing/
+- Lancaster:  https://portal.lancaster.pa.countysuite-azuregov.us/sheriff.salelisting/
+- Perry:      https://portal.perry.pa.countysuite-azuregov.us/sheriff.salelisting/
+Any other county (Adams sells on an auction site) stays paste-only, and the finder says so
+instead of guessing.
 
 How it reads:
 - One page per county (the sale list page, which names every sale date), then one list per
@@ -45,17 +49,17 @@ RUN_KEY = "re:find:"
 SALES_AHEAD = 2
 TIMEOUT = 20
 UA = "Jackson deal finder (reads the public sheriff sale list, at most once a day)"
-FEEDS = {  # county: the CountySuite Sheriff root, checked Dec 11, 2026
+FEEDS = {  # county: the CountySuite Sheriff root (see the module notes for when checked)
     "Dauphin": "https://sheriffportal.dauphinc.org/SaleListing/",
     "Cumberland": "https://sheriff.cumberlandcountypa.gov/Sheriff.SaleListing/",
     "Franklin": "https://sheriffportal.franklincountypa.gov/Sheriff.SaleListing/",
+    "York": "https://attorneyportal.yorkcountypa.gov/Sheriff.SaleListing/",  # ADR-234
+    "Lancaster": "https://portal.lancaster.pa.countysuite-azuregov.us/sheriff.salelisting/",
+    "Perry": "https://portal.perry.pa.countysuite-azuregov.us/sheriff.salelisting/",
 }
 NO_FEED = {
-    "York": "York posts sale posters and runs its auction online, not a list Jackson can "
-            "read. Paste or upload the list in the Lead Hub.",
-    "Lancaster": "Lancaster publishes its list on a county page that isn't in a form Jackson "
-                 "can read yet. Paste or upload it in the Lead Hub.",
-    "Perry": "Perry has no online sale list. Paste it from the paper or the courthouse.",
+    "Adams": "Adams sells its sheriff sales on an online auction site, not a list Jackson "
+             "can read. Paste or upload the list in the Lead Hub.",
 }
 KEEP = ("active", "postponed")
 RULE = ("Reads only the sheriff's public sale list, at most once a day when automatic is on. "

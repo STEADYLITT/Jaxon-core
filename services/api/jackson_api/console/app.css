@@ -1322,3 +1322,12 @@ body.re-only #tabs, body.re-only .top-actions .btn, body.re-only #banner { displ
 .s44-preview ul { list-style: disc; padding-left: 1.2rem; }
 .s44-watch summary { cursor: pointer; color: #38e8ff; margin-top: .8rem; }
 .s44-missing { list-style: disc; padding-left: 1.2rem; }
+
+/* ADR-234: deal card */
+.s44-grade { border-color: rgba(120, 230, 160, .45); color: #9be7b4; margin-left: .35rem; }
+.s44-exit { color: #9be7b4; }
+.s44-sheet { margin-top: .55rem; font-size: .85rem; }
+.s44-sheet summary { cursor: pointer; color: #8fd8ff; }
+.s44-sheet b { display: block; margin-top: .5rem; }
+.s44-offers li.best { color: #ffd24a; }
+.s44-comps li.s44-out { color: #8a97ab; text-decoration: line-through; }

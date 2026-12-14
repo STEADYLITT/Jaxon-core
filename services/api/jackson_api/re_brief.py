@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import func, select
 
-from . import flip, re_hub, re_market, re_skip, re_wholesale
+from . import flip, re_deal, re_hub, re_market, re_skip, re_wholesale
 from .models import ContentItem
 
 NEEDS_YES = [  # paid services this would use; Jackson adds none without Steady's yes
@@ -103,6 +103,7 @@ def brief(db, tenant_id, today: date | None = None) -> dict:
         "leads": {"total": h["total"], "new": len(new), "counts": {
             k: v for k, v in h["counts"].items() if v}},
         "best": best, "sales_this_week": h["sales_this_week"],
+        "new_deals": re_deal.latest(db, tenant_id),  # ADR-234: new BUYs, best first
         "market": {"counties": mk["counties"], "by_county": mk["by_county"],
                    "outside": mk["outside"], "unplaced": mk["unplaced"],
                    "nearest": [{"id": ld["id"], "address": ld["address"],
