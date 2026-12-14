@@ -736,6 +736,18 @@
       } catch (e) { window.toast44(`Not added: ${e.message}`, "err"); }
     });
     [bn, bc, be, bp, bco, bz, bmax, brh, bbd, bst, pof, oil, ba].forEach((x) => f.appendChild(x));
+    // ADR-235: a whole buyers list from a spreadsheet (CSV); only rows marked agreed are added
+    const imp = document.createElement("textarea"); imp.className = "re-b-import"; imp.rows = 3;
+    imp.placeholder = "Or paste a CSV: name,email,counties,max price,agreed (yes)"; imp.setAttribute("aria-label", "Buyers CSV");
+    const ib = el("button", "btn44 ghost re-b-import-go", "Import buyers");
+    ib.addEventListener("click", async () => {
+      try {
+        const o = await api("/app/re/wholesale/buyers/import", { method: "POST", body: JSON.stringify({ csv: imp.value }) });
+        renderOv(o.overview); imp.value = "";
+        window.toast44(o.line + (o.skipped.length ? `. Row ${o.skipped[0].row}: ${o.skipped[0].why}` : "."));
+      } catch (e) { window.toast44(`Not imported: ${e.message}`, "err"); }
+    });
+    f.appendChild(imp); f.appendChild(ib);
     const contract = txt("re-w-contract", "Your contract price", "", 12), fee = txt("re-w-fee", "Assignment fee (blank = half the room)", "", 12);
     const go = el("button", "btn44 re-w-run", "Run the numbers");
     const out = el("div", "re-w-out");

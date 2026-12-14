@@ -95,3 +95,22 @@ def test_a_buy_drafts_one_email_per_fitting_buyer(owner_db, world, monkeypatch):
     board = re_dispo.board(db, t)
     assert board["deals"][0]["buyers_fit"] == 1 and board["licensed"] is False
     db.rollback()
+
+
+def test_buyers_import_from_a_spreadsheet(owner_db, world):
+    db, t = owner_db, world.tenant_a
+    text = ("Name,Email,County,Max Price,Agreed\n"
+            "Pat Flipper,pat@example.com,York;Lancaster,\"$150,000\",yes\n"
+            "Cold Lead,cold@example.com,York,90000,\n"
+            ",nobody@example.com,York,90000,yes\n")
+    out = re_dispo.import_buyers(db, t, None, text)
+    assert out["added"] == 1 and out["updated"] == 0 and len(out["skipped"]) == 2
+    why = {s["row"]: s["why"] for s in out["skipped"]}
+    assert "agreed" in why[3] and "name" in why[4]
+    b = re_wholesale.buyers(db, t)[0]
+    assert b["counties"] == ["York", "Lancaster"] and b["max_price"] == 150_000
+    again = re_dispo.import_buyers(db, t, None, "name,email,max price,agreed\n"
+                                   "Pat Flipper,PAT@example.com,175000,y\n")
+    assert again["updated"] == 1 and len(re_wholesale.buyers(db, t)) == 1
+    assert re_wholesale.buyers(db, t)[0]["max_price"] == 175_000
+    db.rollback()

@@ -24,7 +24,10 @@ schedule, and the buyers list (ADR-195) only matched buyers one deal at a time.
 - The daily run drafts due follow-ups and buyer emails for the day's new BUYs (ADR-234
   alerts), up to 25. Home shows follow-ups due with a "Draft due follow-ups" button and a
   "Draft buyer emails" button on each BUY.
-- `GET /app/re/dispo`, `POST /app/re/followups/draft`,
+- **Buyers from a spreadsheet**: a CSV (name, email, counties, max price, agreed, and the
+  other buy-box columns) is imported in one step. Only rows marked as agreeing to get deals
+  are added; a known email updates that buyer; skipped rows say why.
+- `POST /app/re/wholesale/buyers/import`, `GET /app/re/dispo`, `POST /app/re/followups/draft`,
   `POST /app/re/wholesale/deal/{lead_id}/blast`.
 - The go-live checklist (ADR-205) adds RentCast (key and monthly limit) and the buyers list,
   and BatchData's cost line now quotes its pricing page.
@@ -36,5 +39,5 @@ recorded from public records.
 
 ## Tests
 `test_re_dispo.py`: the cadence from outcomes, the channel fallback, numbered drafts made once,
-one buyer draft per fitting buyer with reasons for the rest, INTERNAL ONLY without a licensee.
+one buyer draft per fitting buyer with reasons for the rest, INTERNAL ONLY without a licensee, the CSV import (agreed rows only, email updates).
 `test_re_team.py`: the two new checklist items and variables.

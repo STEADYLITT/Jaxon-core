@@ -20,6 +20,8 @@ and each send still passes the compliance gate (ADR-199). ARV and rehab are esti
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 from datetime import UTC, date, datetime, timedelta
 
@@ -298,3 +300,50 @@ def board(db, tenant_id, today: date | None = None) -> dict:
     return {"deals": rows, "buyers": len(bs),
             "licensed": bool(re_wholesale.license_info(db, tenant_id).get("licensed")),
             "followups": followups(db, tenant_id, today)}
+
+
+# --- buyer list import ---
+
+YES = ("yes", "y", "true", "1", "x", "agreed", "opted in")
+COLS = {"name": ("name", "buyer", "full name", "contact"), "company": ("company", "llc"),
+        "email": ("email", "e-mail", "email address"), "phone": ("phone", "cell", "mobile"),
+        "counties": ("counties", "county", "areas"), "zips": ("zips", "zip", "zip codes"),
+        "max_price": ("max_price", "max price", "max purchase", "budget"),
+        "max_rehab": ("max_rehab", "max rehab"), "min_beds": ("min_beds", "min beds", "beds"),
+        "strategy": ("strategy", "exit"),
+        "opted_in": ("opted_in", "opted in", "agreed", "ok to send", "consent")}
+
+
+def import_buyers(db, tenant_id, user_id, text: str) -> dict:
+    """Buyers from a spreadsheet (CSV). Only rows marked as agreeing to get deals are added;
+    a row with an email already on the list updates that buyer."""
+    rows = list(csv.DictReader(io.StringIO((text or "").strip())))
+    if not rows:
+        raise flip.Refused("paste a CSV with a header row: name, email, counties, max price, "
+                           "agreed")
+    if len(rows) > 500:
+        raise flip.Refused("500 buyers at a time")
+    have = {(b.get("email") or "").lower(): b["id"]
+            for b in re_wholesale.buyers(db, tenant_id) if b.get("email")}
+    added, updated, skipped = 0, 0, []
+    for n, r in enumerate(rows, start=2):
+        low = {(k or "").strip().lower(): (v or "").strip() for k, v in r.items()}
+        raw = {k: next((low[a] for a in names if low.get(a)), "") for k, names in COLS.items()}
+        raw["opted_in"] = raw["opted_in"].lower() in YES
+        raw["strategy"] = raw["strategy"].lower() or "any"
+        bid = have.get(raw["email"].lower()) if raw["email"] else None
+        if bid:
+            raw["id"] = bid
+        try:
+            b = re_wholesale.save_buyer(db, tenant_id, user_id, raw)
+        except flip.Refused as e:
+            skipped.append({"row": n, "name": raw["name"] or "?", "why": str(e)})
+            continue
+        if bid:
+            updated += 1
+        else:
+            added += 1
+            if b.get("email"):
+                have[b["email"].lower()] = b["id"]
+    return {"added": added, "updated": updated, "skipped": skipped,
+            "line": f"{added} buyer(s) added, {updated} updated, {len(skipped)} skipped"}

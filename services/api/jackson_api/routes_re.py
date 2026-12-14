@@ -1016,3 +1016,16 @@ def wholesale_blast(tenant_id: uuid.UUID, lead_id: str, body: dict, writer: Tena
               lead_id=lead_id, n=sum(1 for d in out["drafted"] if d["new"]))
     db.commit()
     return out
+
+
+@router.post(P + "/wholesale/buyers/import")
+def wholesale_buyers_import(tenant_id: uuid.UUID, body: dict, writer: TenantWriter,
+                            db: DB) -> dict:
+    """Buyers from a CSV. Only rows marked as agreeing to get deals are added."""
+    try:
+        out = re_dispo.import_buyers(db, tenant_id, writer.user_id, str(body.get("csv") or ""))
+    except flip.Refused as e:
+        raise _bad(e) from None
+    out["overview"] = re_wholesale.overview(db, tenant_id)
+    db.commit()
+    return out
