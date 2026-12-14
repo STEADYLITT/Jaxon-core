@@ -150,6 +150,15 @@ def checklist(db, tenant_id) -> dict:
     cap = re_data.get_cap(db, tenant_id)
     funnel = re_funnel.settings(db, tenant_id)
     postal = bool(booking.address(db, tenant_id))
+    from . import flip, re_guard
+    from .models import MemoryRecord
+
+    guard_cap = re_guard.settings(db, tenant_id)["capital_total"]
+    if guard_cap is None:
+        guard_cap = flip.fund_total(db, tenant_id)
+    comps_in = db.scalar(select(MemoryRecord.id).where(
+        MemoryRecord.tenant_id == tenant_id, MemoryRecord.status == "active",
+        MemoryRecord.key.like("re:comps:%")).limit(1)) is not None
 
     def item(key, what, who, cost, done, needs=(), note=""):
         return {"key": key, "what": what, "who": who, "cost": cost, "done": bool(done),
@@ -267,6 +276,27 @@ def checklist(db, tenant_id) -> dict:
                  "Railway and gives the same token to the Base44 app", "$0",
                  _set("INVESTOR_PORTAL_TOKEN", "INVESTOR_PORTAL_TENANT_ID"),
                  ("INVESTOR_PORTAL_TOKEN", "INVESTOR_PORTAL_TENANT_ID")),
+        ]),
+        # ADR-236: the profit guard's money and real comps, the legitimate MLS paths only
+        ("Your money and real comps", [
+            item("capital", "Enter the cash you can put into deals (buy and rehab) and whether "
+                 "it's yours or an investor's, so Jackson can stop any deal that overcommits "
+                 "it", "Steady, on Real estate > Money", "$0",
+                 guard_cap is not None),
+            item("mls_csv", "An agent's MLS export (CSV) of sold, active and pending homes "
+                 "near a deal, imported on that deal's page. Never use or share someone's "
+                 "MLS login: it breaks MLS rules and puts the agent's license at risk",
+                 "A licensed agent exports it and sends it to Steady; Steady imports it",
+                 "$0 from the MLS; the agent may want a fee or a referral for their time",
+                 comps_in),
+            item("mls_feed", "Bright MLS data feed (RESO Web API) for automatic comps on every "
+                 "deal", "The agent's broker requests a data license for this app from "
+                 "Bright MLS's data licensing team; Steady adds the two variables in Railway",
+                 "Set by Bright's license contract; Bright publishes no price, so ask them",
+                 _set("BRIGHT_RESO_URL", "BRIGHT_RESO_TOKEN"),
+                 ("BRIGHT_RESO_URL", "BRIGHT_RESO_TOKEN"),
+                 note="Built and switched off until the credentials exist; untested against "
+                      "Bright until then."),
         ]),
         ("People", [
             item("agents", "Approve the Real Estate Team agents you want switched on",

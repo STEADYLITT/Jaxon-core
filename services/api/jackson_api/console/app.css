@@ -1331,3 +1331,47 @@ body.re-only #tabs, body.re-only .top-actions .btn, body.re-only #banner { displ
 .s44-sheet b { display: block; margin-top: .5rem; }
 .s44-offers li.best { color: #ffd24a; }
 .s44-comps li.s44-out { color: #8a97ab; text-decoration: line-through; }
+
+/* ADR-236: the Real estate pages, the profit check and the research report */
+.g44-nav { display: flex; gap: .4rem; overflow-x: auto; padding: .2rem 0 .8rem; position: sticky; top: 0; z-index: 2; background: #050a12; }
+.g44-tab { flex: none; padding: .5rem .9rem; border-radius: 999px; font-size: .9rem; color: #c9d6e8; background: #0a111d; text-decoration: none; border: 1px solid rgba(143, 216, 255, .15); }
+.g44-tab[aria-current=page] { background: #8fd8ff; color: #04111f; font-weight: 600; }
+.g44-page { display: grid; gap: .9rem; }
+.g44-money { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; padding: .7rem .9rem; border-radius: 12px; background: #0a111d; font-size: .9rem; }
+.g44-money p { margin: 0; flex: 1 1 16rem; color: #d9e4f2; }
+.g44-money.over { border: 1px solid #ff7a7a; }
+.g44-chip { display: inline-block; flex: none; padding: .15rem .55rem; border-radius: 999px; font-size: .75rem; font-weight: 700; letter-spacing: .02em; }
+.g44-go { background: #5cf2a8; color: #04111f; }
+.g44-check { background: #ffd24a; color: #04111f; }
+.g44-nogo { background: #ff7a7a; color: #04111f; }
+.g44-need { background: #3a4659; color: #e6edf6; }
+.g44-deal { display: grid; gap: .3rem; padding: .7rem 0; border-bottom: 1px solid rgba(143, 216, 255, .08); }
+.g44-deal .s44-row { gap: .5rem; align-items: center; }
+.g44-why, .g44-means { margin: 0; font-size: .9rem; line-height: 1.45; color: #e6edf6; }
+.g44-reasons, .g44-must { margin: .6rem 0; padding-left: 1.1rem; display: grid; gap: .3rem; font-size: .9rem; line-height: 1.45; }
+.g44-costs { width: 100%; border-collapse: collapse; font-size: .88rem; margin-top: .5rem; }
+.g44-costs th { text-align: left; font-weight: 500; padding: .45rem .3rem .45rem 0; vertical-align: top; }
+.g44-costs th small { display: block; color: #8a97ab; font-size: .74rem; font-weight: 400; line-height: 1.3; }
+.g44-costs td { text-align: right; padding: .45rem 0; white-space: nowrap; vertical-align: top; }
+.g44-costs tr + tr { border-top: 1px solid rgba(143, 216, 255, .08); }
+.g44-sum th, .g44-sum td { font-weight: 700; color: #f2f8ff; }
+.g44-title { margin: .2rem 0 0; font-size: 1.2rem; color: #f2f8ff; }
+.g44-back { font-size: .88rem; color: #8fd8ff; }
+.g44-items { list-style: none; padding: 0; margin: 0; display: grid; gap: .7rem; }
+.g44-item { display: grid; gap: .15rem; }
+.g44-item .s44-row { justify-content: space-between; gap: .5rem; }
+.g44-lab { font-size: .85rem; color: #c9d6e8; }
+.g44-val { font-size: .98rem; color: #f2f8ff; font-weight: 600; line-height: 1.4; }
+.g44-src, .g44-fill { font-size: .74rem; color: #8a97ab; line-height: 1.35; }
+.g44-fill { color: #ffb020; }
+.g44-link { font-size: .8rem; color: #8fd8ff; }
+.g44-conf { flex: none; font-size: .7rem; padding: .1rem .45rem; border-radius: 999px; text-transform: uppercase; letter-spacing: .03em; }
+.g44-conf.conf-high { background: rgba(92, 242, 168, .18); color: #5cf2a8; }
+.g44-conf.conf-medium { background: rgba(143, 216, 255, .18); color: #8fd8ff; }
+.g44-conf.conf-low { background: rgba(255, 210, 74, .18); color: #ffd24a; }
+.g44-conf.conf-none { background: rgba(255, 122, 122, .18); color: #ff7a7a; }
+.g44-key { list-style: none; padding: 0; display: grid; gap: .35rem; font-size: .86rem; }
+.g44-dl dt { font-weight: 600; color: #f2f8ff; margin-top: .6rem; }
+.g44-dl dd { margin: .2rem 0 0; font-size: .9rem; line-height: 1.45; color: #c9d6e8; }
+.g44-learnrow { margin: .5rem 0; font-size: .9rem; line-height: 1.45; }
+#g44-import textarea, #g44-bimport textarea { margin: .5rem 0; }

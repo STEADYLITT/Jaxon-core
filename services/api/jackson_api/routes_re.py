@@ -9,15 +9,18 @@ from fastapi.responses import PlainTextResponse, Response
 
 from . import (
     flip,
+    mls_feed,
     re_agents,
     re_brief,
     re_calls,
     re_data,
+    re_diligence,
     re_dispo,
     re_email,
     re_finder,
     re_funnel,
     re_gate,
+    re_guard,
     re_guides,
     re_hub,
     re_intake,
@@ -1027,5 +1030,67 @@ def wholesale_buyers_import(tenant_id: uuid.UUID, body: dict, writer: TenantWrit
     except flip.Refused as e:
         raise _bad(e) from None
     out["overview"] = re_wholesale.overview(db, tenant_id)
+    db.commit()
+    return out
+
+
+# --- ADR-236: the profit guard, the capital, and the research report on one deal ---
+
+@router.get(P + "/guard")
+def guard_board(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """Every live lead with GO / CHECK FIRST / NEED NUMBERS / NO-GO, and the capital."""
+    out = re_guard.deals(db, tenant_id)
+    out["explain"] = re_guard.EXPLAIN
+    out["mls"] = mls_feed.status()
+    return out
+
+
+@router.put(P + "/guard/settings")
+def guard_settings(tenant_id: uuid.UUID, body: dict, writer: TenantWriter, db: DB) -> dict:
+    try:
+        s = re_guard.save_settings(db, tenant_id, writer.user_id, body)
+    except flip.Refused as e:
+        raise _bad(e) from None
+    audit(db, tenant_id, writer.user_id, "re.guard_settings", "Tenant", tenant_id,
+          keys=sorted(k for k in body if k in re_guard.DEFAULTS))
+    db.commit()
+    return {"settings": s, "capital": re_guard.capital(db, tenant_id, s)}
+
+
+@router.get(P + "/deal/{lead_id}/report")
+def deal_report(tenant_id: uuid.UUID, lead_id: str, member: TenantMember, db: DB) -> dict:
+    try:
+        return re_diligence.report(db, tenant_id, lead_id)
+    except KeyError:
+        raise HTTPException(404, "no such lead") from None
+
+
+@router.post(P + "/deal/{lead_id}/comps/import")
+def deal_comps_import(tenant_id: uuid.UUID, lead_id: str, body: dict, writer: TenantWriter,
+                      db: DB) -> dict:
+    """An agent's MLS export (CSV) for this deal: sold, active and pending homes nearby."""
+    try:
+        re_diligence.report(db, tenant_id, lead_id)  # 404 for an unknown lead
+        out = re_diligence.import_comps(db, tenant_id, writer.user_id, lead_id,
+                                        str(body.get("csv") or ""))
+    except KeyError:
+        raise HTTPException(404, "no such lead") from None
+    except flip.Refused as e:
+        raise _bad(e) from None
+    audit(db, tenant_id, writer.user_id, "re.comps_imported", "Tenant", tenant_id,
+          lead_id=lead_id, rows=out["rows"])
+    out["report"] = re_diligence.report(db, tenant_id, lead_id)
+    db.commit()
+    return out
+
+
+@router.post(P + "/deal/{lead_id}/flood")
+def deal_flood(tenant_id: uuid.UUID, lead_id: str, writer: TenantWriter, db: DB) -> dict:
+    """FEMA's public flood map for this address (one free lookup)."""
+    try:
+        lead = re_diligence.report(db, tenant_id, lead_id)["lead"]
+    except KeyError:
+        raise HTTPException(404, "no such lead") from None
+    out = re_diligence.look_flood(db, tenant_id, writer.user_id, lead_id, lead["address"])
     db.commit()
     return out

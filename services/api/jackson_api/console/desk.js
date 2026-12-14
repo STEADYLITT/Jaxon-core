@@ -180,6 +180,11 @@
       go.type = "button";
       go.addEventListener("click", () => run(d.address));
       li.appendChild(go);
+      if (d.id && role() !== "realestate") {  // ADR-236: the profit check and the research on its own page
+        const full = el("a", "btn44 ghost", "Profit check and research");
+        full.href = `#re/deal/${encodeURIComponent(d.id)}`;
+        li.appendChild(full);
+      }
       ol.appendChild(li);
     });
     c.appendChild(ol);
@@ -301,9 +306,16 @@
     }
     const keep = $("d44-addr") ? $("d44-check") : null;  // keep what was typed
     clear(root);
+    const parts = (location.hash || "").replace("#", "").split("/");
+    const owner = role() === "owner";
+    if (window.rePages44) {  // ADR-236: separate pages, Deals first
+      await window.rePages44.render(root, parts, {
+        owner, limited: role() === "realestate", board: b, checkForm: () => keep || checkForm(), bestCard, teamCard });
+      return;
+    }
     root.appendChild(keep || checkForm());
     root.appendChild(bestCard(b));
-    if (role() === "owner") root.appendChild(await teamCard());
+    if (owner) root.appendChild(await teamCard());
   }
 
   // A real estate login: this screen only (the server refuses everything else anyway).
@@ -311,7 +323,7 @@
     document.body.classList.add("re-only");
     $("signin").hidden = true;
     $("dash").hidden = false;
-    if (location.hash !== "#re") history.replaceState(null, "", "#re");
+    if (!/^#re(\/|$)/.test(location.hash)) history.replaceState(null, "", "#re");
     window.app44.show("re");
   };
 

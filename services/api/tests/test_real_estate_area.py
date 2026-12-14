@@ -212,7 +212,7 @@ def test_a_real_estate_login_opens_on_the_desk_only(client, world, make_token, w
 def test_the_owner_makes_a_login_link_on_the_desk(client, world, make_token):
     tok = make_token(world.alice)
     with console(client, world, tok, viewport=SIZES["phone"]) as (page, errors):
-        page.evaluate("location.hash = '#re'")
+        page.evaluate("location.hash = '#re/team'")  # ADR-236: its own page
         page.wait_for_selector("#d44-team")
         page.fill("#d44-tname", "Dana Flip")
         page.click("#d44-team button[type=submit]")
