@@ -159,10 +159,22 @@ def checklist(db, tenant_id) -> dict:
             item("batchdata", "BatchData account and API token (property data and skip "
                  "trace). Until then it stays MOCK and the free public-record workflow is "
                  "used.", "Steady signs up; Steady adds the variables in Railway",
-                 "Rough: about $0.10 to $0.25 per skip-traced record; property-data plans "
-                 "vary. Check BatchData's current pricing.",
+                 "BatchData's pricing page (Dec 2026): skip-trace API plans from $2,000 a "
+                 "month (100k records, annual commitment); pay-as-you-go needs a $50 wallet, "
+                 "per-record rate from their sales team. PropStream lists skip tracing from "
+                 "$0.12 a contact if you'd rather trace there by hand.",
                  _set("BATCHDATA_API_TOKEN"), ("BATCHDATA_API_TOKEN",
                                                "BATCHDATA_CENTS_PER_RECORD")),
+            # ADR-235: real comps everywhere (free county records cover only some counties)
+            item("rentcast", "RentCast API key and a monthly lookup limit: sold and listed "
+                 "comps, ARV and property facts in every county, not only where free county "
+                 "records exist", "Steady signs up at rentcast.io; Steady adds the variables "
+                 "in Railway", "RentCast's API page (Dec 2026): Developer $0 for 50 lookups a "
+                 "month; Foundation $74 for 1,000; Growth $199 for 5,000; Scale $449 for "
+                 "25,000", _set("RENTCAST_API_KEY", "RENTCAST_MONTHLY_CALLS"),
+                 ("RENTCAST_API_KEY", "RENTCAST_MONTHLY_CALLS"),
+                 note="Set RENTCAST_MONTHLY_CALLS to the plan's number so Jackson never goes "
+                      "over it."),
             item("datacap", "A per-run and daily spending cap for paid lookups (nothing paid "
                  "runs without it)", "Steady, on the Lead Hub data panel", "$0 (it's a limit)",
                  cap is not None),
@@ -238,6 +250,10 @@ def checklist(db, tenant_id) -> dict:
             item("buybox", "Set your buy box (buyer #1: the investor LLC) so every deal is "
                  "checked against it", "Steady, on the Flip Deal Desk", "$0",
                  wholesaler.buybox(db, tenant_id)["set_by_steady"]),
+            item("buyers", "Add your cash buyers (each one's OK to get deals, buy box and "
+                 "email) so every new BUY drafts a buyer email for your yes", "Steady or "
+                 "Akeem, in the Wholesale section", "$0",
+                 bool(re_wholesale.buyers(db, tenant_id))),
             item("licensee", "Record the PA licensee (Akeem) before any packet goes to "
                  "buyers", "Steady, in the Wholesale section", "$0",
                  bool(re_wholesale.license_info(db, tenant_id).get("name"))),

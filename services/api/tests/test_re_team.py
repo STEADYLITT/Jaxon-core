@@ -16,7 +16,8 @@ SIZES = {"desktop": {"width": 1440, "height": 900}, "phone": {"width": 390, "hei
 OUT = Path(__file__).resolve().parents[3] / "docs" / "console-shots" / "205-re-team"
 VARS = ["BATCHDATA_API_TOKEN", "BATCHDATA_CENTS_PER_RECORD", "ELEVENLABS_API_KEY",
         "INVESTOR_PORTAL_TENANT_ID", "INVESTOR_PORTAL_TOKEN", "PUBLIC_BASE_URL",
-        "RESEND_API_KEY", "RESEND_FROM", "RESEND_WEBHOOK_SECRET",
+        "RENTCAST_API_KEY", "RENTCAST_MONTHLY_CALLS", "RESEND_API_KEY", "RESEND_FROM",
+        "RESEND_WEBHOOK_SECRET",
         "TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER", "UNSUBSCRIBE_SECRET"]
 
 
@@ -74,7 +75,7 @@ def test_checklist_names_only_and_reads_what_is_set(client, world, make_token, m
     items = {i["key"]: i for g in k["groups"] for i in g["items"]}
     assert set(items) >= {"batchdata", "datacap", "dnc", "pa", "lawyer", "postal", "resend",
                           "replies", "twilio", "a2p", "aivoice", "mailvendor", "form",
-                          "budget", "agents"}
+                          "budget", "agents", "rentcast", "buyers"}
     assert all(i["who"] and i["cost"] for i in items.values())
     monkeypatch.setenv("TWILIO_ACCOUNT_SID", "AC-secret-value-xyz")
     monkeypatch.setenv("TWILIO_AUTH_TOKEN", "tok-secret-value-xyz")

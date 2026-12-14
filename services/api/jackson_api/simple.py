@@ -124,6 +124,18 @@ def _handbill(ld: dict) -> str | None:
     return m[0] if m else None
 
 
+def _followups(db, tenant_id, today: date) -> dict | None:
+    """ADR-235: how many seller follow-up touches are due and warm callbacks waiting."""
+    from . import re_dispo
+
+    try:
+        f = re_dispo.followups(db, tenant_id, today)
+    except Exception:  # noqa: BLE001 - Home must load even if this count fails
+        return None
+    return {"due": len(f["due"]), "warm": len(f["warm"]), "upcoming": f["upcoming"],
+            "lines": [r["line"] for r in (f["warm"] + f["due"])[:5]], "rule": f["rule"]}
+
+
 def board(db, tenant_id, today: date | None = None) -> dict:
     today = today or _now().date()
     t = db.get(Tenant, tenant_id)
@@ -177,6 +189,7 @@ def board(db, tenant_id, today: date | None = None) -> dict:
         "best": [_card(ld, today) for ld in live[:BEST_N]],
         **_deals(db, tenant_id, live, today),
         "new_deals": re_deal.latest(db, tenant_id),  # ADR-234: new BUYs from the daily run
+        "followups": _followups(db, tenant_id, today),  # ADR-235
         "investor": {"connected": ps["connected"], "ready": ps["ready"],
                      "not_yet": ps["not_yet"][:5], "sent": ps["shared"],
                      "note": None if ps["connected"] else

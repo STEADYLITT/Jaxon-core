@@ -355,6 +355,16 @@ def run(db, tenant_id, user_id, today: date | None = None, client=None,
     except Exception as e:  # noqa: BLE001 - a ranking problem mustn't lose the run record
         rec["alerts"] = {"line": f"new-deal check didn't finish ({type(e).__name__})",
                          "new": []}
+    # ADR-235: drafts only: follow-up touches that are due, and buyer emails for new BUYs
+    try:
+        from . import re_dispo
+
+        rec["followups"] = re_dispo.draft_due(db, tenant_id, today)
+        rec["blasts"] = re_dispo.blast_new(db, tenant_id, rec.get("alerts"), today)
+    except Exception as e:  # noqa: BLE001 - a draft problem mustn't lose the run record
+        rec["followups"] = {"drafted": [], "skipped": [], "due": 0, "warm": 0,
+                            "error": type(e).__name__}
+        rec["blasts"] = {"drafted": 0, "lines": []}
     old = next((r for r in _records(db, tenant_id, RUN_KEY)
                 if r.key == f"{RUN_KEY}{today.isoformat()}"), None)
     _put(db, tenant_id, user_id, f"{RUN_KEY}{today.isoformat()}", rec, old)
