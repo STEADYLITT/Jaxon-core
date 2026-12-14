@@ -131,6 +131,22 @@
       } catch (e) { window.toast44(`No preview: ${e.message}`, "err"); send.disabled = false; }
     });
     row.appendChild(send);
+    // ADR-235: one email draft per fitting buyer, into Preview; nothing is sent
+    if (d.kind === "lead" && d.id) {
+      const bl = el("button", "btn44 ghost", "Draft buyer emails");
+      bl.type = "button";
+      bl.addEventListener("click", async () => {
+        bl.disabled = true;
+        try {
+          const o = await api(`/app/re/wholesale/deal/${encodeURIComponent(d.id)}/blast`, { method: "POST", body: "{}" });
+          const n = o.drafted.filter((x) => x.new).length;
+          window.toast44(n ? `${n} buyer email draft(s) in Preview${o.internal_only ? " (internal only: no licensee yet)" : ""}.`
+            : o.drafted.length ? "Already drafted." : "No buyer fits yet. Add buyers in Wholesale.");
+        } catch (e) { window.toast44(`No drafts: ${e.message}`, "err"); }
+        bl.disabled = false;
+      });
+      row.appendChild(bl);
+    }
     if (d.handbill) {
       const a = el("a", "btn44 ghost", "County handbill");
       a.href = d.handbill; a.target = "_blank"; a.rel = "noopener noreferrer";
@@ -188,6 +204,22 @@
     const c = section(`Today's best deals${v.buy ? ` (${v.buy} BUY)` : ""}`, "s44-best");
     const nd = b.new_deals;
     if (nd && (nd.new || []).length) c.appendChild(el("p", "s44-meta s44-exit", `New since the last run: ${nd.line}`));
+    const fu = b.followups;
+    if (fu && (fu.due || fu.warm)) {
+      const p = el("p", "s44-meta s44-exit", `Seller follow-ups: ${fu.due} touch(es) due, ${fu.warm} warm callback(s).`);
+      const go = el("button", "btn44 ghost", "Draft due follow-ups");
+      go.type = "button";
+      go.addEventListener("click", async () => {
+        go.disabled = true;
+        try {
+          const o = await api("/app/re/followups/draft", { method: "POST", body: "{}" });
+          window.toast44(`${o.drafted.length} follow-up draft(s) in Preview.`);
+        } catch (e) { window.toast44(`No drafts: ${e.message}`, "err"); }
+        go.disabled = false;
+      });
+      p.appendChild(go);
+      c.appendChild(p);
+    }
     c.appendChild(el("p", "s44-meta", `${v.buy + v.maybe + v.pass} checked: ${v.buy} BUY, ${v.maybe} MAYBE, ${v.pass} PASS.`));
     if ((b.deals || []).length) {
       const ol = el("ol", "s44-list");

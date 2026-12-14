@@ -166,8 +166,10 @@ def _kind(lead: dict) -> str:
     return next((k for k in order if k in src), "general")
 
 
-def draft(db, tenant_id, lead_id: str, channel: str, contact_id: str | None = None) -> dict:
-    """Put one draft in Preview for a hub lead (and a traced contact, if given)."""
+def draft(db, tenant_id, lead_id: str, channel: str, contact_id: str | None = None,
+          touch: int | None = None) -> dict:
+    """Put one draft in Preview for a hub lead (and a traced contact, if given). `touch`
+    (ADR-235) numbers a follow-up so the second letter isn't taken for the first."""
     if channel not in CHANNELS:
         raise flip.Refused("channel: letter, text or call")
     lead = next((re_hub._lead(r) for r in re_hub._rows(db, tenant_id)
@@ -202,7 +204,8 @@ def draft(db, tenant_id, lead_id: str, channel: str, contact_id: str | None = No
     if bad:  # a template bug, never shipped
         raise flip.Refused(f"draft has a claim we don't make: {bad}")
     title = (f"Seller {channel} ({TYPES[kind][0]}): {lead['address']}"
-             f"{f' to {name}' if name else ''} ({TAG})")[:300]
+             f"{f' to {name}' if name else ''}{f', touch {touch}' if touch else ''} "
+             f"({TAG})")[:300]
     have = db.scalar(select(ContentItem).where(
         ContentItem.tenant_id == tenant_id, ContentItem.title == title,
         ContentItem.status.in_(("draft", "in_review", "approved"))))

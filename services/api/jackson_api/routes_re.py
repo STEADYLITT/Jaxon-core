@@ -13,6 +13,7 @@ from . import (
     re_brief,
     re_calls,
     re_data,
+    re_dispo,
     re_email,
     re_finder,
     re_funnel,
@@ -978,4 +979,40 @@ def desk_check(tenant_id: uuid.UUID, body: dict, member: TenantMember, db: DB) -
     except flip.Refused as e:
         raise HTTPException(422, {"code": "bad_input", "message": str(e)}) from None
     db.commit()  # ADR-226: a paid RentCast lookup is counted toward the month's limit
+    return out
+
+
+# --- ADR-235: the wholesaling machine: follow-up cadence and buyer blasts, drafts only ---
+
+@router.get(P + "/dispo")
+def dispo(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """Every BUY with its wholesale terms and fitting buyers, and the follow-ups due."""
+    return re_dispo.board(db, tenant_id)
+
+
+@router.post(P + "/followups/draft")
+def followups_draft(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """Each follow-up touch that is due, into Preview. Nothing is sent."""
+    out = re_dispo.draft_due(db, tenant_id)
+    if out["drafted"]:
+        audit(db, tenant_id, writer.user_id, "re.followups_drafted", "Tenant", tenant_id,
+              n=len(out["drafted"]))
+    db.commit()
+    return out
+
+
+@router.post(P + "/wholesale/deal/{lead_id}/blast")
+def wholesale_blast(tenant_id: uuid.UUID, lead_id: str, body: dict, writer: TenantWriter,
+                    db: DB) -> dict:
+    """One email draft per fitting buyer, into Preview. INTERNAL ONLY without a licensee."""
+    try:
+        out = re_dispo.blast(db, tenant_id, lead_id, body)
+    except KeyError:
+        raise HTTPException(404, "no such lead") from None
+    except flip.Refused as e:
+        raise _bad(e) from None
+    if any(d["new"] for d in out["drafted"]):
+        audit(db, tenant_id, writer.user_id, "re.blast_drafted", "Tenant", tenant_id,
+              lead_id=lead_id, n=sum(1 for d in out["drafted"] if d["new"]))
+    db.commit()
     return out
