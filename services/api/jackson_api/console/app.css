@@ -1356,6 +1356,9 @@ body.re-only #tabs, body.re-only .top-actions .btn, body.re-only #banner { displ
 .g44-costs tr + tr { border-top: 1px solid rgba(143, 216, 255, .08); }
 .g44-sum th, .g44-sum td { font-weight: 700; color: #f2f8ff; }
 .g44-title { margin: .2rem 0 0; font-size: 1.2rem; color: #f2f8ff; }
+/* the global h2 is a small all-caps label; these pages are for a beginner, so headings read in
+   normal case ("Public records", "45 Pine Rd, York, PA") */
+.g44-page h2 { text-transform: none; letter-spacing: normal; }
 .g44-back { font-size: .88rem; color: #8fd8ff; }
 .g44-items { list-style: none; padding: 0; margin: 0; display: grid; gap: .7rem; }
 .g44-item { display: grid; gap: .15rem; }
