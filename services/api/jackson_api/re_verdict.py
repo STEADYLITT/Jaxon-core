@@ -85,6 +85,14 @@ def confidence(n: int, paid: bool, basis: str | None, months: int | None) -> str
 
 
 def judge(f: dict) -> dict:
+    """The call (below), then ADR-234: offers by strategy, the deal score, a check of the
+    comps and the next steps. The call and its line are unchanged by the extras."""
+    from . import re_deal
+
+    return re_deal.enrich(_judge(f), f)
+
+
+def _judge(f: dict) -> dict:
     """f: address, county, price (+price_src), arv (+arv_low, arv_high, arv_src, arv_date),
     comps, paid, basis, months_back, rehab (+rehab_src), sqft, market_value, judgment,
     why_no_arv, scope. Returns the call, the one line and every number with its source."""

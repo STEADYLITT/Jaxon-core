@@ -48,6 +48,7 @@
     head.appendChild(el("span", "s44-rank", String(i + 1)));
     head.appendChild(el("b", "s44-addr", niceAddr(d.address)));
     head.appendChild(el("span", `s44-score ${d.score >= 50 ? "hot" : ""}`, `score ${d.score}`));
+    if (d.deal_score != null && d.call !== "MAYBE") head.appendChild(el("span", "s44-score s44-grade", `deal ${d.grade} ${d.deal_score}`));
     li.appendChild(head);
     const bits = [d.county ? `${d.county} County` : null, d.sale_in,
       d.judgment ? `owes ${usd(d.judgment)} on the judgment (lien, not a price)` : null].filter(Boolean);
@@ -86,8 +87,10 @@
     head.appendChild(el("span", "s44-rank", String(i + 1)));
     head.appendChild(el("b", "s44-addr", niceAddr(d.address)));
     if (d.profit != null) head.appendChild(el("span", "s44-score hot", `+${usd(d.profit)}`));
+    if (d.deal_score != null) head.appendChild(el("span", "s44-score s44-grade", `${d.grade} ${d.deal_score}`));
     li.appendChild(head);
     li.appendChild(el("p", "s44-verdict v-buy", d.line));
+    if (d.offers && d.offers.best_line) li.appendChild(el("p", "s44-meta s44-exit", d.offers.best_line));
     const bits = [d.county ? `${d.county} County` : null, d.sale_in].filter(Boolean);
     if (bits.length) li.appendChild(el("p", "s44-meta", bits.join(" · ")));
     (d.risks || []).forEach((r) => li.appendChild(el("p", "s44-need", r)));
@@ -135,12 +138,56 @@
     }
     li.appendChild(row);
     li.appendChild(box);
+    li.appendChild(dealSheet(d));
     return li;
+  }
+
+  // ADR-234: the one-screen deal card, folded: offers by strategy, comps, score, next steps
+  function dealSheet(d) {
+    const det = el("details", "s44-sheet");
+    det.appendChild(el("summary", "", "Deal card: offers, comps, score, next steps"));
+    if (d.offers) {
+      det.appendChild(el("b", "", "Most to pay, by how you'd make money"));
+      const ul = el("ul", "s44-list s44-offers");
+      d.offers.rows.forEach((r) => {
+        const m = r.most == null ? "doesn't work" : usd(r.most);
+        const ok = r.works == null ? "" : r.works ? " ✓ works at the price" : " ✗ under the price";
+        const li = el("li", r.key === d.offers.best ? "best" : "", `${r.label}: ${m}${ok}`);
+        li.appendChild(el("span", "s44-need", ` (${r.how})`));
+        ul.appendChild(li);
+      });
+      det.appendChild(ul);
+      det.appendChild(el("p", "s44-note", d.offers.label));
+    }
+    if ((d.card_comps || []).length) {
+      det.appendChild(el("b", "", "Comps"));
+      const ul = el("ul", "s44-list s44-comps");
+      d.card_comps.forEach((c) => {
+        const bits = [c.address, usd(c.price), c.date, c.sqft ? `${c.sqft.toLocaleString("en-US")} sqft` : null,
+          c.per_sqft ? `${usd(c.per_sqft)}/sqft` : null, c.miles != null ? `${c.miles} mi` : null, c.kind,
+          c.outlier ? "looks out of line" : null].filter(Boolean);
+        ul.appendChild(el("li", c.outlier ? "s44-out" : "", bits.join(" · ")));
+      });
+      det.appendChild(ul);
+    }
+    if (d.deal_score != null) {
+      const parts = Object.entries(d.score_parts || {}).map(([k, v]) => `${k} ${v}`).join(", ");
+      det.appendChild(el("p", "s44-meta", `Deal score ${d.deal_score} (${d.grade}): ${parts}`));
+    }
+    if ((d.next_steps || []).length) {
+      det.appendChild(el("b", "", "Next steps"));
+      const ol = el("ol", "s44-list");
+      d.next_steps.forEach((t) => ol.appendChild(el("li", "", t)));
+      det.appendChild(ol);
+    }
+    return det;
   }
 
   function best(b) {
     const v = b.verdicts || { buy: 0, maybe: 0, pass: 0, top_missing: [] };
     const c = section(`Today's best deals${v.buy ? ` (${v.buy} BUY)` : ""}`, "s44-best");
+    const nd = b.new_deals;
+    if (nd && (nd.new || []).length) c.appendChild(el("p", "s44-meta s44-exit", `New since the last run: ${nd.line}`));
     c.appendChild(el("p", "s44-meta", `${v.buy + v.maybe + v.pass} checked: ${v.buy} BUY, ${v.maybe} MAYBE, ${v.pass} PASS.`));
     if ((b.deals || []).length) {
       const ol = el("ol", "s44-list");

@@ -1,7 +1,7 @@
 """ADR-221: the Deal Finder reads the sheriff's public sale list (CountySuite Sheriff pages in
-Dauphin, Cumberland and Franklin) into the Lead Hub, and the investor portal shows which
-deals are ready to present. Fixture pages only: every name, address and number here is
-made up. No real county site is called in tests."""
+Dauphin, Cumberland and Franklin; York, Lancaster and Perry since ADR-234) into the Lead
+Hub, and the investor portal shows which deals are ready to present. Fixture pages only:
+every name, address and number here is made up. No real county site is called in tests."""
 
 from datetime import UTC, date, datetime
 
@@ -50,12 +50,17 @@ LISTING = f"""<table class="ts-table"><thead><tr><th>Case No.</th><th>Case Parti
 </tbody></table>"""
 
 
-def county_site(seen=None, down=()):
-    """Dauphin answers; the counties in `down` fail."""
+def county_site(seen=None, down=(), up=()):
+    """Dauphin answers; the counties in `down` fail. York, Lancaster and Perry (ADR-234)
+    answer 404 unless named in `up`, so the older tests keep one county's rows."""
     def h(req: httpx.Request) -> httpx.Response:
         url = str(req.url)
         if seen is not None:
             seen.append(url)
+        for name, host in (("york", "yorkcountypa"), ("lancaster", "lancaster.pa"),
+                           ("perry", "perry.pa")):
+            if host in url and name not in up:
+                return httpx.Response(404)
         if "cumberland" in url and "cumberland" in down:
             return httpx.Response(500)
         if "franklin" in url and "franklin" in down:
@@ -101,8 +106,8 @@ def test_finder_fills_the_hub_from_target_counties(owner_db, world):
     assert (d["added"], d["skipped"], d["read"]) == (2, 1, True)
     assert by["Cumberland"]["error"] == "the county site answered 500"
     assert by["Franklin"]["error"] == "the county site didn't answer (ConnectError)"
-    for c in ("York", "Lancaster", "Perry"):  # no list Jackson can read: says so
-        assert by[c]["read"] is False and "aste" in by[c]["why"]
+    for c in ("York", "Lancaster", "Perry"):  # ADR-234: read too (404 in this fixture)
+        assert by[c]["error"] == "the county site answered 404"
     assert rec["line"].startswith("2 new sheriff-sale lead(s) from Dauphin; Cumberland:")
     h = re_hub.hub(owner_db, world.tenant_a, TODAY)
     ld = next(x for x in h["leads"] if x["address"].startswith("12 Test St"))
@@ -166,7 +171,8 @@ def test_finder_api_and_lead_to_property_record(client, world, make_token, monke
     b = client.get(u(world, "/finder"), headers=h).json()
     assert b["settings"] == {"auto": False} and b["runs"] == []
     reads = [f["county"] for f in b["feeds"] if f["reads"]]
-    assert sorted(reads) == ["Cumberland", "Dauphin", "Franklin"]
+    assert sorted(reads) == ["Cumberland", "Dauphin", "Franklin", "Lancaster", "Perry",
+                             "York"]
     r = client.put(u(world, "/finder"), headers=h, json={"auto": True})
     assert r.status_code == 200 and r.json()["settings"]["auto"] is True
     assert client.put(u(world, "/finder"), headers=h, json={"auto": 1}).status_code == 422
@@ -209,3 +215,44 @@ def test_portal_lists_what_is_ready_to_present(client, world, make_token):
     assert r.status_code == 200, r.text
     assert flat not in [x["id"] for x in r.json()["ready"]]
     assert flat in [x["id"] for x in r.json()["shared"]]
+
+
+YORK_ROW = """<tr><td class="ws-nw">2026-SU-000999</td>
+<td class="ws-w">TEST MORTGAGE LLC<br>vs.<br>DOE, JOHN</td>
+<td class="ws-w">TEST LAW GROUP<br>555-010-0000</td>
+<td class="ws-w">77 FIXTURE ROAD<br>YORK, PA 17402<br>YORK TOWNSHIP</td>
+<td class="ta-r">$99,000.00</td><td class="ws-w">Active</td>
+<td class="ta-c"><a href="https://attorneyportal.yorkcountypa.gov/Sheriff.SaleListing/\
+PropertySales/Poster/700001" title="View Handbill">view handbill</a></td></tr>"""
+LANCASTER_ROW = """<tr><td>CI-26-00001</td><td>TEST BANK<br>vs.<br>ROE, RITA</td>
+<td>TEST LAW<br>555-010-0001</td>
+<td>8 W MAIN ST<br>REINHOLDS, PA 17569<br>WEST COCALICO TOWNSHIP<br>UPI#: 090-00000-0-0000</td>
+<td>$150,000.00</td><td>Active</td>
+<td><a href="https://portal.lancaster.pa.countysuite-azuregov.us/sheriff.salelisting/\
+PropertySales/Poster/966700">view handbill</a></td></tr>"""
+
+
+def test_new_counties_read_with_the_same_parser():
+    """ADR-234: York, Lancaster and Perry use the same CountySuite table (as printed on
+    their portals, Dec 13-14, 2026: full absolute Poster links, UPI#: in Lancaster)."""
+    y = re_finder.parse_listing(f"<table>{YORK_ROW}</table>", re_finder.FEEDS["York"])
+    assert y[0]["address"] == "77 FIXTURE ROAD, YORK, PA 17402"
+    assert y[0]["municipality"] == "YORK TOWNSHIP" and y[0]["judgment"] == 99000.0
+    assert y[0]["defendant"] == "DOE, JOHN" and y[0]["status"] == "active"
+    assert y[0]["handbill"].startswith("https://attorneyportal.yorkcountypa.gov/")
+    la = re_finder.parse_listing(f"<table>{LANCASTER_ROW}</table>",
+                                 re_finder.FEEDS["Lancaster"])
+    assert la[0]["upi"] == "090-00000-0-0000"
+    assert la[0]["address"] == "8 W MAIN ST, REINHOLDS, PA 17569"
+    assert la[0]["handbill"].endswith("/Poster/966700")
+    for c in ("York", "Lancaster", "Perry"):
+        assert re_finder.FEEDS[c].startswith("https://")
+    assert "York" not in re_finder.NO_FEED
+
+
+def test_finder_reads_york_when_its_site_answers(owner_db, world):
+    rec = re_finder.run(owner_db, world.tenant_a, None, TODAY,
+                        county_site(down=("cumberland", "franklin"), up=("york",)))
+    by = {c["county"]: c for c in rec["counties"]}
+    assert by["York"]["read"] is True and by["York"]["error"] is None
+    owner_db.rollback()

@@ -32,7 +32,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 
-from . import flip, portal, re_finder, re_hub, re_intake, re_pipeline, re_verdict
+from . import flip, portal, re_deal, re_finder, re_hub, re_intake, re_pipeline, re_verdict
 from .models import Membership, Tenant
 
 log = logging.getLogger("jackson.autopilot")
@@ -106,6 +106,7 @@ def _card(ld: dict, today: date) -> dict:
     return {
         "call": v["call"], "line": v["line"], "max_offer": v["max_offer"],
         "est_profit": v["profit"], "confidence": v["confidence"], "risks": v["risks"],
+        "deal_score": v.get("deal_score"), "grade": v.get("grade"),  # ADR-234
         "id": ld["id"], "address": ld["address"], "county": ld.get("county"),
         "score": ld["score"], "why": ld.get("why", [])[:3],
         "sale_date": ld.get("sale_date"), "sale_in": when,
@@ -175,6 +176,7 @@ def board(db, tenant_id, today: date | None = None) -> dict:
                    "ready_to_send": len(ps["ready"]), "sent": len(ps["shared"])},
         "best": [_card(ld, today) for ld in live[:BEST_N]],
         **_deals(db, tenant_id, live, today),
+        "new_deals": re_deal.latest(db, tenant_id),  # ADR-234: new BUYs from the daily run
         "investor": {"connected": ps["connected"], "ready": ps["ready"],
                      "not_yet": ps["not_yet"][:5], "sent": ps["shared"],
                      "note": None if ps["connected"] else
@@ -212,8 +214,8 @@ def _verdicts(db, tenant_id, live: list, today: date) -> list[dict]:
 def _deals(db, tenant_id, live: list, today: date) -> dict:
     vs = _verdicts(db, tenant_id, live, today)
     # ADR-232: a BUY the lender will likely outbid ranks below one Steady can win
-    buys = sorted((v for v in vs if v["call"] == "BUY"),
-                  key=lambda v: (bool(v.get("outbid")), -(v["profit"] or 0)))
+    # ADR-234: then by the deal score (profit, return, cushion, comps, timing)
+    buys = sorted((v for v in vs if v["call"] == "BUY"), key=re_deal.rank_key)
     maybe = [v for v in vs if v["call"] == "MAYBE"]
     missing: dict[str, int] = {}
     for v in maybe:
