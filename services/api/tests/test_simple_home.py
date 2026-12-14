@@ -38,7 +38,8 @@ def test_simple_home_reads_real_rows_and_finds_deals(client, world, make_token, 
     assert [j["key"] for j in b["jobs"]] == ["find", "score", "portal"]
     find = b["jobs"][0]
     assert find["result"] == "Hasn't run yet" and find["on"] is False  # off outside the image
-    assert "Dauphin" in find["what"] and "York" in find["paste_only"]
+    assert "Dauphin" in find["what"] and "York" in find["what"]  # ADR-234: York reads now
+    assert find["paste_only"] == ["Adams"]
     assert b["investor"]["connected"] is False and "isn't linked" in b["investor"]["note"]
 
     r = client.post(s(world, "/find"), headers=h)  # the Find deals button
@@ -121,7 +122,9 @@ def test_autopilot_runs_once_a_day_after_7am(app_maker, owner_db, world, monkeyp
     seven = datetime(2026, 12, 11, 12, 5, tzinfo=UTC)  # 7:05 AM
     out = tick(seven)
     assert out["ran"] == 1
-    assert sorted(out["problems"]) == ["Cumberland list not read", "Franklin list not read"]
+    # Cumberland and Franklin are down; the fixture answers 404 for York, Lancaster and Perry
+    assert sorted(out["problems"]) == [f"{c} list not read" for c in (
+        "Cumberland", "Franklin", "Lancaster", "Perry", "York")]
     later = datetime(2026, 12, 11, 15, 0, tzinfo=UTC)
     assert tick(later)["ran"] == 0  # once a day
     with app_maker() as db:
