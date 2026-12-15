@@ -3,6 +3,7 @@
 rise; low equity costs points; phone and email columns are left out. Made-up rows."""
 
 from conftest import auth
+from test_re_comps_fix import _ahead
 
 from jackson_api import re_hub
 
@@ -86,7 +87,7 @@ def test_importing_a_seller_list(client, world, make_token):
     assert "flags" not in leads["12 Oak S"]
     # the sheriff list names 14 Oak too: it stacks and keeps its equity
     r = client.post(u(world, "/hub/import"), headers=h, json={
-        "text": "Property Address,Sale Date\n14 Oak St York PA 17401,2026-12-30\n",
+        "text": f"Property Address,Sale Date\n14 Oak St York PA 17401,{_ahead(15)}\n",
         "list_type": "sheriff"}).json()
     oak = next(ld for ld in r["hub"]["leads"] if ld["address"].startswith("14 Oak"))
     assert r["merged"] == 1 and "sheriff" in oak["sources"] and oak["equity_pct"] == 10

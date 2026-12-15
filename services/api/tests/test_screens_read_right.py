@@ -5,6 +5,7 @@ the words make sense: addresses read like addresses, counts add up, nothing cont
 BUY cards. Comps are faked: nothing reaches a real site."""
 
 import os
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from conftest import auth
@@ -17,15 +18,21 @@ from jackson_api import re_hub
 SHOTS = os.environ.get("NIGHT_SHOTS")
 
 
+def _ahead(days: int) -> str:
+    """A sheriff sale date `days` from today (UTC), so the lead stays an upcoming sale as
+    the calendar moves on."""
+    return (datetime.now(UTC).date() + timedelta(days=days)).strftime("%m/%d/%Y")
+
+
 def _leads(owner_db, world):
     re_hub.import_rows(owner_db, world.tenant_a, None,
                        "sale date,address,judgment\n"
-                       "12/30/2026,45 PINE RD YORK PA 17401,61000\n"
-                       "01/06/2027,47 PINE RD YORK PA 17401,88000\n", "sheriff", "York")
+                       f"{_ahead(15)},45 PINE RD YORK PA 17401,61000\n"
+                       f"{_ahead(22)},47 PINE RD YORK PA 17401,88000\n", "sheriff", "York")
     re_hub.import_rows(owner_db, world.tenant_a, None,
                        "sale date,address,judgment\n"
-                       "01/02/2027,119 E DAUPHIN ST HARRISBURG PA 17102,42000\n"
-                       "01/02/2027,1 FRONT ST HARRISBURG PA 17101,50000\n", "sheriff",
+                       f"{_ahead(18)},119 E DAUPHIN ST HARRISBURG PA 17102,42000\n"
+                       f"{_ahead(18)},1 FRONT ST HARRISBURG PA 17101,50000\n", "sheriff",
                        "Dauphin")
     re_hub.research(owner_db, world.tenant_a, None, client=fake())
     owner_db.commit()
