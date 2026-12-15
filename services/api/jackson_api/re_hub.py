@@ -369,6 +369,11 @@ def _lead(r: MemoryRecord) -> dict:
     return d
 
 
+def has_export_list(db, tenant_id) -> bool:
+    """True once any lead came in on a PropStream / Propwire list (ADR-238)."""
+    return any("export" in _lead(r)["sources"] for r in _rows(db, tenant_id))
+
+
 def _save(db, tenant_id, user_id, lead: dict, old: MemoryRecord | None = None) -> None:
     body = {k: v for k, v in lead.items() if k not in ("id", "score", "why", "market")}
     if old is not None:

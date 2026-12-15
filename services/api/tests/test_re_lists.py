@@ -64,6 +64,12 @@ def test_old_lists_read_as_before():
 
 def test_importing_a_seller_list(client, world, make_token):
     h = auth(make_token, world.alice)
+
+    def seller_list_done():
+        k = client.get(u(world, "/team"), headers=h).json()["checklist"]
+        return {i["key"]: i for g in k["groups"] for i in g["items"]}["sellerlist"]["done"]
+
+    assert seller_list_done() is False
     r = client.post(u(world, "/hub/import"), headers=h,
                     json={"text": LIST, "list_type": "export"})
     assert r.status_code == 200, r.text
@@ -86,3 +92,5 @@ def test_importing_a_seller_list(client, world, make_token):
     assert r["merged"] == 1 and "sheriff" in oak["sources"] and oak["equity_pct"] == 10
     keys = [t["key"] for t in r["hub"]["list_types"]]
     assert "export" in keys and "vacant" in keys
+    # the morning checklist ticks once a real seller list is in
+    assert seller_list_done() is True

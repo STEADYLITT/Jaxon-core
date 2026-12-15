@@ -144,7 +144,7 @@ def _set(*names: str) -> bool:
 def checklist(db, tenant_id) -> dict:
     """Every key, account and registration, who does it and a rough cost. `done` is read
     from whether the variables are set (names only) and Steady's own saved settings."""
-    from . import booking, re_data, re_funnel, re_gate, re_wholesale, wholesaler
+    from . import booking, re_data, re_funnel, re_gate, re_hub, re_wholesale, wholesaler
 
     gate = re_gate.settings(db, tenant_id)
     cap = re_data.get_cap(db, tenant_id)
@@ -165,6 +165,16 @@ def checklist(db, tenant_id) -> dict:
                 "vars": list(needs), "note": note}
     groups = [
         ("Data and skip trace", [
+            # ADR-238: the seller list is the deal finder's fuel
+            item("sellerlist", "A motivated-seller list from PropStream or Propwire "
+                 "(pre-foreclosure, tax delinquent, vacant, absentee, high equity, probate) "
+                 "exported as a spreadsheet and imported on the Lead Hub as \"PropStream / "
+                 "Propwire list\". Jackson stacks each row's own flags and ranks the leads",
+                 "Steady exports it in PropStream or Propwire; Steady imports it",
+                 "PropStream's plan or Propwire's free exports (check each site's current "
+                 "limits); importing costs $0", re_hub.has_export_list(db, tenant_id),
+                 note="Phone and email columns are left out on import; numbers go in only "
+                      "through Trace owner with its Do-Not-Call check."),
             item("batchdata", "BatchData account and API token (property data and skip "
                  "trace). Until then it stays MOCK and the free public-record workflow is "
                  "used.", "Steady signs up; Steady adds the variables in Railway",
