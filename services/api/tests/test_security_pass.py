@@ -192,3 +192,18 @@ def test_backup_check_passes_at_the_new_head(client, world, alice):
     assert b["ok"], b["checks"]
     assert {c["check"] for c in b["checks"]} >= {"schema_at_head", "row_level_security",
                                                   "guard_triggers", "append_only_grants"}
+
+
+def test_uvicorn_access_lines_keep_their_args_and_stay_redacted(monkeypatch):
+    """ADR-240: the filter used to set record.args to None, which broke uvicorn's access
+    formatter on every request ("cannot unpack non-iterable NoneType object")."""
+    from uvicorn.logging import AccessFormatter
+
+    monkeypatch.setenv("YOUTUBE_API_KEY", YT)
+    rec = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1,
+                            '%s - "%s %s HTTP/%s" %d',
+                            ("1.2.3.4:5", "GET", f"/x?key={YT}", "1.1", 200), None)
+    assert R.SecretFilter().filter(rec)
+    out = AccessFormatter(fmt="%(client_addr)s %(request_line)s %(status_code)s",
+                          use_colors=False).format(rec)
+    assert YT not in out and "key=[redacted" in out and "200" in out

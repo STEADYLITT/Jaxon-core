@@ -1,0 +1,77 @@
+"""ADR-240: Jackson's CEO board. Ranked pitches with a verdict, the hands registry, one list
+of what Jackson needs from Steady, and each business as a live workflow. Read-only."""
+
+from conftest import auth
+
+from jackson_api import ceo_board as B
+from jackson_api.models import Opportunity
+
+IDEA = ("Jackson, build an AI influencer: one AI character with its own TikTok account "
+        "that sells products in a niche.")
+
+
+def _idea(owner_db, world, title, p, reason="", step="test it"):
+    owner_db.add(Opportunity(
+        tenant_id=world.tenant_a, title=title, category="courses", created_by="run",
+        dedupe_key=f"idea:courses:{title.lower().replace(' ', '-')}", signals=[],
+        summary=f"{title} sells. Second sentence is cut.", score=p * 100 if p else None,
+        uncertainty=1 - (p or 0), sources=[{"url": "https://example.org/a", "fact": "x"}],
+        scores={"probability": p, "reason": reason, "next_step": step}))
+
+
+def test_verdicts_are_rules_not_opinions():
+    assert B.verdict(72, top=True)[0] == "BEST"
+    assert B.verdict(72, top=False)[0] == "GOOD"  # only one BEST on the board
+    assert B.verdict(45, top=True)[0] == "GOOD"
+    assert B.verdict(12, top=True)[0] == "SKIP"
+    assert B.verdict(None, top=True)[0] == "UNSCORED"
+
+
+def test_ceo_board_pitches_needs_and_workflows(client, world, make_token, owner_db,
+                                               monkeypatch):
+    for v in ("ANTHROPIC_API_KEY", "FAL_KEY"):
+        monkeypatch.delenv(v, raising=False)
+    _idea(owner_db, world, "Options basics course", 0.71, "three creators sell out monthly")
+    _idea(owner_db, world, "Notary leads from title companies", 0.52)
+    _idea(owner_db, world, "Fidget spinner revival", 0.1)
+    owner_db.commit()
+    h = auth(make_token, world.alice)
+    k = client.post(f"/tenants/{world.tenant_a}/app/kits", json={"idea": IDEA},
+                    headers=h).json()
+
+    r = client.get(f"/tenants/{world.tenant_a}/app/ceo", headers=h)
+    assert r.status_code == 200, r.text
+    b = r.json()
+    calls = {p["title"]: p for p in b["pitches"]}
+    best = calls["Options basics course"]
+    assert best["verdict"] == "BEST" and best["say"].startswith("Hey Steady, Options basics")
+    assert "71%" in best["say"] and "three creators sell out monthly" in best["say"]
+    assert "Second sentence" not in best["say"]
+    assert calls["Notary leads from title companies"]["verdict"] == "GOOD"
+    assert calls["Fidget spinner revival"]["verdict"] == "SKIP"
+    assert [p["verdict"] for p in b["pitches"]].count("BEST") == 1
+    assert any(p["id"] == k["id"] and p["verdict"] == "IN PROGRESS" for p in b["pitches"])
+
+    # hands: names only, and an unset key reads MOCK
+    models = next(x for x in b["hands"] if x["id"] == "models")
+    assert models["mode"] == "MOCK" and models["missing"] == ["ANTHROPIC_API_KEY"]
+    assert "sk-" not in r.text
+
+    # one deduplicated list of what Jackson still needs
+    keys = [n["key"] for n in b["needs"]]
+    assert len(keys) == len(set(keys)) and keys
+    assert all(n["for"][0]["kit"] == k["id"] for n in b["needs"])
+    assert any(n["jackson_checks_it"] for n in b["needs"])
+
+    # the business as a workflow
+    w = next(x for x in b["businesses"] if x["id"] == k["id"])
+    assert [s["key"] for s in w["stages"]] == list(B.STAGES)
+    assert w["stages"][0]["state"] == "done" and w["stages"][2]["state"] == "waiting"
+    assert w["posts"] == [] and w["report"] is None
+    assert isinstance(b["waiting_on_yes"], int) and "daily_scan" in b
+
+    # viewers read; other tenants can't
+    assert client.get(f"/tenants/{world.tenant_a}/app/ceo",
+                      headers=auth(make_token, world.carol)).status_code == 200
+    assert client.get(f"/tenants/{world.tenant_a}/app/ceo",
+                      headers=auth(make_token, world.bob)).status_code in (403, 404)

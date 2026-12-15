@@ -17,6 +17,7 @@ from .routes_ads import router as ads_router
 from .routes_agents import router as agents_router
 from .routes_analytics import router as analytics_router
 from .routes_browser import router as browser_router
+from .routes_ceo import router as ceo_router
 from .routes_city import router as city_router
 from .routes_clips import router as clips_router
 from .routes_community import router as community_router
@@ -118,6 +119,7 @@ app.include_router(sites_router)
 app.include_router(city_router)
 app.include_router(connections_router)
 app.include_router(launchkit_router)
+app.include_router(ceo_router)
 app.include_router(jobs_router)
 app.include_router(simple_router)  # ADR-223
 app.include_router(team_router)  # ADR-224
@@ -132,6 +134,17 @@ def _start_autopilot() -> None:
 
 
 app.router.on_startup.append(_start_autopilot)
+
+
+def _start_kit_sweep() -> None:
+    """ADR-240: Jackson checks the hands already connected on open launch kits."""
+    from . import idea_launch
+
+    if not STARTUP_PROBLEMS:
+        idea_launch.start_sweep()
+
+
+app.router.on_startup.append(_start_kit_sweep)
 
 
 @app.get("/", include_in_schema=False)

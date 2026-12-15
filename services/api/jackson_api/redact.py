@@ -58,16 +58,28 @@ def redact(text, env=os.environ) -> str:
 
 
 class SecretFilter(logging.Filter):
-    """Redacts the formatted message (and the exception text) of every log record."""
+    """Redacts the message, its arguments and the exception text of every log record.
+
+    ADR-240: the arguments keep their shape. uvicorn's access formatter unpacks
+    record.args as a 5-tuple, so setting it to None broke every access line (about 60
+    lines of "--- Logging error ---" per request, burying the worker's real logs)."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        try:
-            msg = record.getMessage()
-        except Exception:  # noqa: BLE001 - a bad format string must not drop the log
-            msg = str(record.msg)
-        clean = redact(msg)
-        if clean != msg or record.args:
-            record.msg, record.args = clean, None
+        if isinstance(record.msg, str):
+            record.msg = redact(record.msg)
+        args = record.args
+        if isinstance(args, tuple):
+            record.args = tuple(redact(a) if isinstance(a, str) else a for a in args)
+        elif isinstance(args, dict):
+            record.args = {k: redact(v) if isinstance(v, str) else v for k, v in args.items()}
+        if record.name != "uvicorn.access":  # its formatter needs the 5-tuple untouched
+            try:
+                msg = record.getMessage()
+            except Exception:  # noqa: BLE001 - a bad format string must not drop the log
+                msg = str(record.msg)
+            clean = redact(msg)
+            if clean != msg:  # a secret appeared only once formatted (e.g. inside an object)
+                record.msg, record.args = clean, None
         if record.exc_info and not record.exc_text:
             record.exc_text = logging.Formatter().formatException(record.exc_info)
         if record.exc_text:

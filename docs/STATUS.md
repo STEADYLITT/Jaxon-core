@@ -1,7 +1,13 @@
 # Jackson OS: status
 
-_Last updated: 12 December 2026: Real Estate gives a verdict, BUY / PASS / MAYBE, for every deal and finds the comps itself (ADR-227, ADR-228). Earlier, 11 December: the Deal Finder reads the sheriff sale lists and the investor portal shows what's ready to present (ADR-221). Earlier, 10 December (later): approvals are jobs (ADR-217), the setup wizard (ADR-218), approve once per launch with weekly Preview batches (ADR-219), the City feels alive (ADR-220). Earlier on 10 December: Idea to Launch (ADR-215) and the AI influencer pilot (ADR-216). Before that, 8 December: target market is south-central PA (ADR-214); fixed-return funding (ADR-213); the Jackson sourcing service fee (ADR-212); Real Estate is Home (ADR-210)._
+_Last updated: 15 December 2026: Jackson as CEO, one board, and hands that check themselves (ADR-240). Earlier, 12 December: Real Estate gives a verdict, BUY / PASS / MAYBE, for every deal and finds the comps itself (ADR-227, ADR-228). Earlier, 11 December: the Deal Finder reads the sheriff sale lists and the investor portal shows what's ready to present (ADR-221). Earlier, 10 December (later): approvals are jobs (ADR-217), the setup wizard (ADR-218), approve once per launch with weekly Preview batches (ADR-219), the City feels alive (ADR-220). Earlier on 10 December: Idea to Launch (ADR-215) and the AI influencer pilot (ADR-216). Before that, 8 December: target market is south-central PA (ADR-214); fixed-return funding (ADR-213); the Jackson sourcing service fee (ADR-212); Real Estate is Home (ADR-210)._
 
+
+## Dec 15: Jackson as CEO, one board (ADR-240)
+
+- **New: the CEO tab.** It shows Jackson's ranked pitches ("Hey Steady, ...") with BEST / GOOD / SKIP from the scan's own odds, and real-estate BUYs. Each running business shows as a workflow (Idea -> Hands -> Approved -> Running -> Results) with the agents doing the work and the real numbers. It also lists everything Jackson still needs from you, once each, and every hand LIVE / MOCK / ERROR. It refreshes every 30 seconds. It is read-only.
+- **Fixed: approve, then nothing happens.** The Dec 11 EXECUTE launch waited for Done taps on setup rows whose keys were already in Railway. Jackson now checks those rows himself every 10 minutes (read-only) and starts the launch when the last one is green. Rows only you can do (an account, a link) still wait for you.
+- **Fixed: unreadable logs.** Every request printed about 60 lines of "Logging error". Real errors show again.
 ## For Sunday (Dec 12): find the deal, give the verdict (ADR-227, ADR-228)
 
 - **Live:** every lead and typed address gets one line: `BUY: <address> - ARV $X, rehab $Y (estimate), max offer $Z, profit about $P (confidence). Comps: ...`, or `PASS: <reason>`, or `MAYBE: <exactly what's missing>`. Home's **Today's best deals** shows the top 5 BUYs; **Send to investor** shows a preview (and runs her protected-return check) and sends only when you press **Approve and send**.

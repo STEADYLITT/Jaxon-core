@@ -290,3 +290,78 @@ def test_banned_topics_only_for_characters_that_list_them():
                 {**PERSONA, "brand_bible": {"banned_topics": True}})
     assert any("off-limits topic" in p for p in rv["problems"]), rv["problems"]
     assert review({"channel": "tiktok", "body": body, "hashtags": []}, PERSONA)["passed"]
+
+
+# --- ADR-240: Jackson checks connected hands himself ------------------------------------
+
+@pytest.fixture
+def app_maker(database):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    eng = create_engine(database["app_url"])
+    yield sessionmaker(bind=eng, expire_on_commit=False)
+    eng.dispose()
+
+
+def test_sweep_checks_connected_hands_and_starts_the_launch(client, world, make_token,
+                                                            checks, owner_db, app_maker,
+                                                            monkeypatch):
+    """The Dec 11 stall: a standing approval, keys already in Railway, nobody tapped Done.
+    The kit sweep checks those rows read-only and starts the launch itself."""
+    def sweep():
+        return K.sweep(app_maker, only=[world.tenant_a])
+
+    h = auth(make_token, world.alice)
+    k = client.post(u(world), json={"idea": IDEA}, headers=h).json()
+    kid = k["id"]
+    r = client.post(u(world, f"/{kid}/approve"), json={"daily_cap_usd": 3,
+                                                       "monthly_cap_usd": 75}, headers=h)
+    assert r.json()["status"] == "setup"
+    raw = K.load(owner_db, world.tenant_a, kid)
+    auto = [x for x in raw["needs"] if x["required"] and K._auto_vars(x)]
+    manual = [x for x in raw["needs"] if x["required"] and not K._auto_vars(x)]
+    assert auto, "the influencer kit has connector rows Jackson can check"
+    for row in manual:  # Steady's own steps (a link, an account) still need his Done
+        body = {"value": "https://juni.example.org"} if row["value_label"] else {}
+        assert client.post(u(world, f"/{kid}/needs/{row['key']}/done"), json=body,
+                           headers=h).status_code == 200
+    for row in auto:
+        for name in K._auto_vars(row):
+            monkeypatch.setenv(name, "set-in-railway-0000")
+    # a row whose check fails and that Steady never touched stays "not started"
+    checks["fail"].add(auto[0]["key"])
+    sweep()
+    owner_db.expire_all()
+    kit = K.load(owner_db, world.tenant_a, kid)
+    first = next(x for x in kit["needs"] if x["key"] == auto[0]["key"])
+    assert first["status"] == "not_started" and first["last_check"]["auto"]
+    assert kit["status"] == "setup" and not kit.get("launch_id")
+    # the next sweep inside the retry window does not hammer the provider
+    calls = len(checks["calls"])
+    sweep()
+    assert len(checks["calls"]) == calls
+
+    checks["fail"].clear()
+    first["last_check"]["at"] = "2026-01-01T00:00:00+00:00"  # past the retry window
+    K._write(owner_db, world.tenant_a, None, kit)
+    owner_db.commit()
+    out = sweep()
+    assert out and out[0]["kit"] == kid and out[0]["started"]
+    owner_db.expire_all()
+    kit = K.load(owner_db, world.tenant_a, kid)
+    assert kit["status"] == "running" and kit["launch_id"] and kit["building"] == K.BUILDING
+    assert all(x["status"] == "verified" and x.get("auto") for x in kit["needs"]
+               if x["key"] in {a["key"] for a in auto})
+    acts = client.get(u(world, f"/{kid}/activity"), headers=h).json()["activity"]
+    assert any(a["what"] == "need_verified" and a["data"].get("auto") for a in acts)
+    assert any(a["what"] == "started" for a in acts)
+
+
+def test_auto_check_skips_rows_whose_keys_are_missing(checks, monkeypatch):
+    row = K.connector_need("video")
+    for n in row["railway"]:
+        monkeypatch.delenv(n, raising=False)
+    kit = {"needs": [row]}
+    assert K.auto_check(kit) == [] and checks["calls"] == []
+    assert row["status"] == "not_started" and row["last_check"] is None

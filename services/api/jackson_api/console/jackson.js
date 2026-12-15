@@ -3,7 +3,7 @@
 // Ideas, Ops and Spend open from More. "More" is also the full classic console. Uses app.js helpers
 // ($, api, el, li, clear, money, ago).
 (function () {
-  const TABS = ["start", "re", "home", "ideas", "ops", "spend", "more"];  // ADR-224: "re"
+  const TABS = ["start", "ceo", "re", "home", "ideas", "ops", "spend", "more"];  // ADR-224: "re"; ADR-240: "ceo"
   const loaders = {};
 
   function tabFromHash() {
@@ -15,7 +15,7 @@
     document.body.dataset.tab = tab;
     document.querySelectorAll("#tabs button").forEach((b) => {
       // ADR-223: the bar has Home and More; the old Home, Ideas, Ops and Spend sit under More
-      const here = b.dataset.tab === tab || (b.dataset.tab === "more" && tab !== "start" && tab !== "re");
+      const here = b.dataset.tab === tab || (b.dataset.tab === "more" && !["start", "re", "ceo"].includes(tab));
       b.setAttribute("aria-current", here ? "page" : "false");
     });
     const p = loaders[tab] ? loaders[tab]() : null;
