@@ -3,14 +3,22 @@ record theirs, is sized like them (their median), and every number says so: the 
 the rehab source, a risk line and low confidence. A sale-price ARV (Adams: no living areas)
 is never 'high confidence'. Comps are faked: nothing reaches a real site."""
 
+from datetime import UTC, datetime, timedelta
+
 from test_county_comps import fake, geo
 
 from jackson_api import re_hub, re_verdict
 
 
+def _ahead(days: int) -> str:
+    """A sheriff sale date `days` from today (UTC), so the lead stays an upcoming sale as
+    the calendar moves on."""
+    return (datetime.now(UTC).date() + timedelta(days=days)).strftime("%m/%d/%Y")
+
+
 def _lead(owner_db, world, address, county, client):
     re_hub.import_rows(owner_db, world.tenant_a, None,
-                       f"sale date,address,judgment\n12/30/2026,{address},61000\n",
+                       f"sale date,address,judgment\n{_ahead(15)},{address},61000\n",
                        "sheriff", county)
     re_hub.research(owner_db, world.tenant_a, None, client=client)
     owner_db.commit()

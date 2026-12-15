@@ -26,6 +26,9 @@
     if (ld.sqft) bits.push(`${ld.sqft} sqft`);
     if (ld.sale_date) bits.push(`sale ${ld.sale_date}`);
     if (ld.owner) bits.push(`owner on list: ${ld.owner}`);
+    if (ld.est_value) bits.push(`list est. value ${$$(ld.est_value)} (as-is, not ARV)`);
+    if (ld.equity_pct != null) bits.push(`equity ~${ld.equity_pct}% (list's estimate)`);
+    if (ld.owner_occupied === false) bits.push("owner doesn't live there");
     bits.push(ld.sources.join(" + "));
     li.appendChild(el("p", "meta", bits.join(" · ")));
     const m = ld.market;
@@ -1219,7 +1222,8 @@
       try {
         const o = await api("/app/re/hub/import", { method: "POST", body: JSON.stringify({ text: ta.value, list_type: sel.value, county: county.value.trim() || null }) });
         ta.value = ""; file.value = "";
-        window.toast44(`${o.added} new lead(s), ${o.merged} merged with leads you had.`);
+        const left = (o.contacts_left_out || []).length ? ` Left out ${o.contacts_left_out.join(", ")}: add a number through Trace owner so its Do-Not-Call check runs.` : "";
+        window.toast44(`${o.added} new lead(s), ${o.merged} merged with leads you had.${left}`);
         last = o.hub; render(o.hub);
       } catch (e) { window.toast44(`Not imported: ${e.message}`, "err"); }
     });

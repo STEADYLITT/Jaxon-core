@@ -3,6 +3,8 @@ max offer, profit, confidence and the comps, every number with its source. Home 
 top 5 BUYs; Send to investor shows a preview first and sends only on Approve and send.
 Comps are faked (test_county_comps' York records): nothing reaches a real site."""
 
+from datetime import UTC, datetime, timedelta
+
 from conftest import auth
 from test_county_comps import fake
 
@@ -16,6 +18,12 @@ BASE = {"address": "45 Pine Rd, York, PA 17401", "county": "York", "arv": 210_00
         "arv_low": 196_000, "arv_high": 224_000, "arv_src": "ESTIMATE from 5 public sold comps",
         "arv_date": "2026-12-12", "comps": COMPS, "rehab": 70_000,
         "rehab_src": "ESTIMATE: mid scope at $50/sqft"}
+
+
+def _ahead(days: int) -> str:
+    """A sheriff sale date `days` from today (UTC), so the lead stays an upcoming sale as
+    the calendar moves on."""
+    return (datetime.now(UTC).date() + timedelta(days=days)).strftime("%m/%d/%Y")
 
 
 def test_a_sheriff_lead_with_good_comps_is_a_buy_with_a_max_bid():
@@ -64,7 +72,7 @@ def test_rentcast_comps_are_listings_and_cap_the_confidence():
 
 def _york_lead(owner_db, world):
     re_hub.import_rows(owner_db, world.tenant_a, None,
-                       "sale date,address,judgment\n12/30/2026,45 PINE RD YORK PA 17401,"
+                       f"sale date,address,judgment\n{_ahead(15)},45 PINE RD YORK PA 17401,"
                        "61000\n", "sheriff", "York")
     assert re_hub.research(owner_db, world.tenant_a, None, client=fake())["arv_found"] == 1
     owner_db.commit()
@@ -124,7 +132,7 @@ def test_a_typed_address_that_passes_goes_to_her_portal_on_approve(client, world
 
 def test_a_maybe_cannot_be_sent(client, owner_db, world, make_token):
     re_hub.import_rows(owner_db, world.tenant_a, None,
-                       "sale date,address,judgment\n12/30/2026,1 FRONT ST HARRISBURG PA 17101,"
+                       f"sale date,address,judgment\n{_ahead(15)},1 FRONT ST HARRISBURG PA 17101,"
                        "50000\n", "sheriff", "Dauphin")
     owner_db.commit()
     h = auth(make_token, world.alice)
