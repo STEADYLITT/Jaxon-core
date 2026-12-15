@@ -45,6 +45,19 @@ LIST_TYPES = {  # key: (label, distress points)
     "mls": ("MLS export (Akeem's own access)", 4),
     "wholesalers": ("Wholesaler deal", 4),
     "seller_form": ("Seller form on our site (they asked us to contact them)", 15),
+    # ADR-238: a PropStream or Propwire seller list. The list itself scores nothing; each
+    # row's own flags below count, so a row that is vacant, absentee and in pre-foreclosure
+    # is on three lists at once (stacked).
+    "export": ("PropStream / Propwire list (each row's own flags count)", 0),
+    "vacant": ("Vacant", 8),
+    "high_equity": ("High equity (50%+ by the list's estimate)", 8),
+    "free_clear": ("Free and clear (no open loans on the list)", 10),
+    "liens": ("Liens / judgments", 6),
+    "bankruptcy": ("Bankruptcy", 10),
+    "divorce": ("Divorce", 10),
+    "expired": ("Expired, failed or withdrawn listing", 8),
+    "landlord": ("Tired landlord", 6),
+    "long_owned": ("Owned 15+ years", 4),
 }
 SCORE_RULE = ("Score out of 100, Jackson's ranking rule, not a valuation: deal math up to "
               "50 (margin of ARV, price under the 70% max), distress up to 30 (each list "
@@ -81,6 +94,71 @@ COLS = {  # header words -> field
     "notes": ("notes", "remarks", "comments", "violation", "description"),
 }
 _NUM = ("price", "sqft", "beds", "baths", "year_built", "dom", "arv", "rehab", "judgment")
+SKIP = {  # a header with one of these words is never that field
+    "address": ("mailing", "mail ", "owner", "email"),
+    "city": ("mailing", "mail "), "zip": ("mailing", "mail "),
+    "price": ("last sale", "prior sale", "loan"),
+    "sqft": ("lot",),
+    "baths": ("balance", "bank", "probate"), "beds": ("balance",),
+    "owner": ("occupied", "occupancy", "type", "mailing", "phone", "email", "first name",
+              "last name", "owner 2"),
+    "sale_date": ("last sale", "prior sale", "recording", "listing"),
+}
+
+# ADR-238: what a PropStream or Propwire export adds. Neither company publishes its exact
+# column names, so these are matched loosely (lowercase, punctuation as spaces).
+EXTRA = {
+    "est_value": ("estimated value", "est value", "avm"),
+    "equity_pct": ("equity percent", "equity pct"),
+    "est_equity": ("estimated equity", "est equity", "equity amount", "equity"),
+    "open_loans": ("remaining balance of open loans", "open loans balance", "remaining balance",
+                   "open mortgage balance", "mortgage balance", "loan balance"),
+    "ltv": ("loan to value", "ltv"),
+    "owner_occupied": ("owner occupied",),
+    "mailing": ("mailing address", "mailing street", "mail address"),
+    "last_sale_date": ("last sale recording date", "last sale date", "sale recording date"),
+    "last_sale_amount": ("last sale amount", "last sale price"),
+    "years_owned": ("years owned", "length of ownership", "ownership length"),
+}
+EXTRA_SKIP = {"est_equity": ("percent", "pct", "high"), "est_value": ("assessed", "tax"),
+              "owner_occupied": ("non",)}
+FLAGS = (  # tag, header words; a header counts for its first tag only
+    ("foreclosure", ("pre foreclosure", "preforeclosure", "foreclosure", "lis pendens",
+                     "notice of default", "default amount", "auction date")),
+    ("tax", ("tax delinquent", "tax default", "delinquent tax", "tax lien")),
+    ("probate", ("probate", "deceased", "inherited")),
+    ("vacant", ("vacant",)),
+    ("absentee", ("absentee", "out of state owner", "non owner occupied")),
+    ("bankruptcy", ("bankruptcy",)),
+    ("divorce", ("divorce",)),
+    ("landlord", ("tired landlord",)),
+    ("free_clear", ("free and clear", "free clear")),
+    ("high_equity", ("high equity",)),
+    ("code", ("code violation",)),
+    ("liens", ("involuntary lien", "judgment lien", "liens", "lien")),
+)
+FALSE = ("", "no", "n", "false", "0", "none", "null", "n a", "na", "unknown")
+EXPIRED = ("expired", "failed", "withdrawn", "cancel", "off market")
+CONTACT = ("phone", "email", "wireless", "landline", "mobile", "cell")
+LOW_EQUITY = 20  # percent: under this a cash offer rarely works (often a short sale)
+
+
+def _h(h: str) -> str:
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", h.lower().replace("%", " percent ")).split())
+
+
+def _pick(head: list[str], words: tuple, skip: tuple = (), used=()) -> int | None:
+    for w in words:  # longest phrases first; exact header beats a header that contains it
+        for exact in (True, False):
+            i = next((i for i, h in enumerate(head) if i not in used and
+                      (h == w if exact else w in h) and not any(x in h for x in skip)), None)
+            if i is not None:
+                return i
+    return None
+
+
+def _yes(v: str) -> bool:
+    return _h(v) not in FALSE
 
 
 def norm_key(address: str) -> str:
@@ -143,15 +221,30 @@ def parse_rows(text: str) -> list[dict]:
         return []
     first = text.splitlines()[0]
     delim = "\t" if first.count("\t") > first.count(",") else ","
-    head = [h.strip().lower() for h in next(csv.reader([first], delimiter=delim))]
+    head = [_h(h) for h in next(csv.reader([first], delimiter=delim))]
     cols = {}
-    for field, words in COLS.items():
-        for w in words:  # longest phrases first; a column is used once
-            i = next((i for i, h in enumerate(head) if (h == w or w in h) and
-                      i not in cols.values()), None)
-            if i is not None:
-                cols[field] = i
-                break
+    for field, words in COLS.items():  # a column is used once
+        i = _pick(head, words, SKIP.get(field, ()), cols.values())
+        if i is not None:
+            cols[field] = i
+    names = [i for i, h in enumerate(head) if ("first name" in h or "last name" in h) and
+             ("owner" in h or h in ("first name", "last name")) and "2" not in h]
+    ext = {}
+    for field, words in EXTRA.items():
+        i = _pick(head, words, EXTRA_SKIP.get(field, ()), list(cols.values()) +
+                  list(ext.values()))
+        if i is not None:
+            ext[field] = i
+    mail_more = [i for i, h in enumerate(head) if h in ("mailing city", "mailing zip",
+                                                        "mailing zip code", "mail city",
+                                                        "mail zip")]
+    flags = []
+    for i, h in enumerate(head):
+        tag = next((t for t, ws in FLAGS if any(f" {w} " in f" {h} " for w in ws)), None)
+        if tag and not any(c in h for c in CONTACT + ("factor", "score")):
+            flags.append((i, tag))
+    mls_status = next((i for i, h in enumerate(head) if h in ("mls status", "listing status")),
+                      None)
     if "address" not in cols:  # plain lines; a leading date is the sale date
         out = []
         for ln in text.splitlines():
@@ -188,10 +281,75 @@ def parse_rows(text: str) -> list[dict]:
                 r[f] = " ".join(get(f).split())[:300]
         if get("sale_date"):
             r["sale_date"] = parse_date(get("sale_date"))
+        if names:
+            who = " ".join(row[i].strip() for i in names if i < len(row) and row[i].strip())
+            if who:
+                r["owner"] = " ".join(who.split())[:300]
+        if ext or flags or mls_status is not None:
+            _export_row(r, row, ext, flags, mls_status, mail_more)
         out.append(r)
         if len(out) >= MAX_ROWS:
             break
     return out
+
+
+def _export_row(r: dict, row: list[str], extra: dict, flags: list, mls_status,
+                mail_more: list[int]) -> None:
+    """ADR-238: a seller list row's equity and its own flags (stacked lists)."""
+    def get(i):
+        return row[i].strip() if i is not None and i < len(row) else ""
+    tags = {t for i, t in flags if _yes(get(i))}
+    if mls_status is not None and any(w in get(mls_status).lower() for w in EXPIRED):
+        tags.add("expired")
+    for f in ("est_value", "est_equity", "open_loans", "last_sale_amount"):
+        n = _num(get(extra.get(f)))
+        if n is not None:
+            r[f] = round(n)
+    if get(extra.get("last_sale_date")):
+        r["last_sale_date"] = parse_date(get(extra["last_sale_date"]))
+    occ = get(extra.get("owner_occupied"))
+    if occ:
+        r["owner_occupied"] = _yes(occ)
+        if not r["owner_occupied"]:
+            tags.add("absentee")
+    mail = get(extra.get("mailing"))
+    if mail:  # mailed somewhere else: absentee. The mailing address itself isn't kept.
+        m = norm_key(" ".join([mail] + [get(i) for i in mail_more]))
+        if not _same(m, norm_key(r["address"])):
+            tags.add("absentee")
+    pct = _num(get(extra.get("equity_pct")))
+    value = r.get("est_value")
+    if pct is None and value and r.get("est_equity") is not None:
+        pct = r["est_equity"] / value * 100
+    if pct is None and value and r.get("open_loans") is not None:
+        pct = (value - r["open_loans"]) / value * 100
+    ltv = _num(get(extra.get("ltv")))
+    if pct is None and ltv is not None:
+        pct = 100 - ltv
+    if pct is not None:
+        r["equity_pct"] = round(max(-100.0, min(100.0, pct)))
+        if r["equity_pct"] >= 50:
+            tags.add("high_equity")
+    if r.get("open_loans") == 0 and value:
+        tags.add("free_clear")
+    years = _num(get(extra.get("years_owned")))
+    if years is None and r.get("last_sale_date"):
+        years = (datetime.now(UTC).date() - date.fromisoformat(r["last_sale_date"])).days / 365
+    if years is not None and years >= 15:
+        tags.add("long_owned")
+    if tags:
+        r["flags"] = sorted(tags)
+
+
+def contact_columns(text: str) -> list[str]:
+    """Phone and email columns in a list (skip-traced exports have them). Jackson leaves
+    them out: a number goes in only through Trace owner, with its Do-Not-Call check."""
+    first = (text or "").strip().splitlines()[:1]
+    if not first:
+        return []
+    delim = "\t" if first[0].count("\t") > first[0].count(",") else ","
+    head = next(csv.reader(first, delimiter=delim))
+    return [h.strip() for h in head if any(c in _h(h) for c in CONTACT)]
 
 
 # --- storage: each lead is a MemoryRecord; edits supersede ---
@@ -255,11 +413,22 @@ def score(ld: dict, today: date | None = None) -> tuple[int, list[str]]:
         why.append(f"deal math {p}/50 (margin {a['margin_pct']}%)")
     else:
         why.append("deal math 0/50: needs price, ARV and rehab")
+        if ld.get("est_value") and not ld.get("arv"):
+            why.append(f"the list's est. value ${ld['est_value']:,} is an as-is guess, "
+                       "not an ARV")
     d = sum(LIST_TYPES.get(s, ("", 0))[1] for s in set(ld.get("sources") or []))
     d = min(d, 30)
     pts += d
     if d:
         why.append(f"distress {d}/30 ({', '.join(sorted(set(ld['sources'])))})")
+    hits = [s for s in set(ld.get("sources") or []) if LIST_TYPES.get(s, ("", 0))[1]]
+    if len(hits) >= 3:
+        why.append(f"stacked on {len(hits)} lists")
+    eq = ld.get("equity_pct")
+    if eq is not None and eq < LOW_EQUITY:  # ADR-238
+        pts -= 10
+        why.append(f"low equity (~{eq}% by the list's estimate): little room for a cash "
+                   "offer, often a short sale (-10)")
     if ld.get("sale_date"):
         try:
             days = (date.fromisoformat(ld["sale_date"]) - today).days
@@ -273,7 +442,7 @@ def score(ld: dict, today: date | None = None) -> tuple[int, list[str]]:
             why.append(f"sale in {days} days")
     data = sum(3 for k in ("price", "sqft", "arv") if ld.get(k)) + (1 if ld.get("rehab") else 0)
     pts += data
-    return min(pts, 100), why
+    return max(0, min(pts, 100)), why
 
 
 def import_rows(db, tenant_id, user_id, text: str, list_type: str,
@@ -285,11 +454,13 @@ def import_rows(db, tenant_id, user_id, text: str, list_type: str,
     added = merged = 0
     today = datetime.now(UTC).date().isoformat()
     for row in rows:
+        tags = set(row.pop("flags", None) or [])
         k = norm_key(row["address"])
         hit = next(((r, ld) for r, ld in have if _same(ld["key"], k)), None)
         if hit:
             r, ld = hit
-            new = {**ld, "sources": sorted(set(ld["sources"]) | {list_type}), "updated": today}
+            new = {**ld, "sources": sorted(set(ld["sources"]) | {list_type} | tags),
+                   "updated": today}
             for f, v in row.items():  # fill blanks only; what was there stays
                 if f != "address" and v not in (None, "") and new.get(f) in (None, ""):
                     new[f] = v
@@ -298,7 +469,8 @@ def import_rows(db, tenant_id, user_id, text: str, list_type: str,
             have = [(x, y) for x, y in have if x is not r]
             merged += 1
             continue
-        ld = {**row, "id": uuid.uuid4().hex[:12], "key": k, "sources": [list_type],
+        ld = {**row, "id": uuid.uuid4().hex[:12], "key": k,
+              "sources": sorted({list_type} | tags),
               "source": list_type, "added": today, "updated": today, "status": "new"}
         if county and not ld.get("county"):
             ld["county"] = county
@@ -309,7 +481,8 @@ def import_rows(db, tenant_id, user_id, text: str, list_type: str,
         have.append((None, ld))
         added += 1
     db.flush()
-    return {"read": len(rows), "added": added, "merged": merged}
+    return {"read": len(rows), "added": added, "merged": merged,
+            "contacts_left_out": contact_columns(text)}
 
 
 def hub(db, tenant_id, today: date | None = None, sort: str = "score") -> dict:
@@ -347,6 +520,9 @@ def hub(db, tenant_id, today: date | None = None, sort: str = "score") -> dict:
                        "dist_rule": re_market.DIST_RULE, "band_rule": re_market.BAND_RULE,
                        "zip_medians": st["zip_medians"]},
             "rules": ["Plug in any list by paste or CSV upload. Duplicates merge by address.",
+                      "A PropStream or Propwire seller list: each row's own flags "
+                      "(pre-foreclosure, vacant, absentee, equity) count as lists, so "
+                      "stacked rows rise. Phone and email columns are left out.",
                       "MLS rows only from Akeem's own export. The only automatic read "
                       "is the sheriff's public sale list (Deal Finder, ADR-221).",
                       "Owner names stay exactly as the list printed them. Nothing is "
