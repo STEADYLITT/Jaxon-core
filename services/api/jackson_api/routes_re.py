@@ -31,6 +31,7 @@ from . import (
     re_pipeline,
     re_skip,
     re_wholesale,
+    reapi_feed,
 )
 from .db import bind_tenant
 from .deps import DB, TenantMember, TenantWriter
@@ -1068,17 +1069,46 @@ def deal_report(tenant_id: uuid.UUID, lead_id: str, member: TenantMember, db: DB
 @router.post(P + "/deal/{lead_id}/comps/import")
 def deal_comps_import(tenant_id: uuid.UUID, lead_id: str, body: dict, writer: TenantWriter,
                       db: DB) -> dict:
-    """An agent's MLS export (CSV) for this deal: sold, active and pending homes nearby."""
+    """A comps file for this deal (ADR-237): a PropStream or Propwire export of homes sold
+    nearby, or an agent's MLS export. body.source names it (propstream, propwire, mls,
+    other); left out, Jackson tells an MLS export by its column names."""
     try:
         re_diligence.report(db, tenant_id, lead_id)  # 404 for an unknown lead
+        src = str(body.get("source") or "").strip().lower() or None
+        if src is not None and src not in re_diligence.SOURCES:
+            raise flip.Refused("source: propstream, propwire, mls or other")
         out = re_diligence.import_comps(db, tenant_id, writer.user_id, lead_id,
-                                        str(body.get("csv") or ""))
+                                        str(body.get("csv") or ""), src)
     except KeyError:
         raise HTTPException(404, "no such lead") from None
     except flip.Refused as e:
         raise _bad(e) from None
     audit(db, tenant_id, writer.user_id, "re.comps_imported", "Tenant", tenant_id,
-          lead_id=lead_id, rows=out["rows"])
+          lead_id=lead_id, rows=out["rows"], source=out["source"])
+    out["report"] = re_diligence.report(db, tenant_id, lead_id)
+    db.commit()
+    return out
+
+
+@router.post(P + "/deal/{lead_id}/comps/pull")
+def deal_comps_pull(tenant_id: uuid.UUID, lead_id: str, writer: TenantWriter,
+                    db: DB) -> dict:
+    """One RealEstateAPI comps call for this deal (ADR-237), only when Steady presses it and
+    only with a key set; the answer replaces this deal's comps."""
+    try:
+        r = re_diligence.report(db, tenant_id, lead_id)
+    except KeyError:
+        raise HTTPException(404, "no such lead") from None
+    got = reapi_feed.fetch(r["lead"]["address"])
+    if not got["ok"]:
+        raise HTTPException(422, {"code": "not_pulled", "message": got["line"]})
+    if not got["rows"]:
+        return {"rows": 0, "line": got["line"], "report": r}
+    out = re_diligence.save_rows(db, tenant_id, writer.user_id, lead_id, got["rows"],
+                                 "reapi")
+    audit(db, tenant_id, writer.user_id, "re.comps_pulled", "Tenant", tenant_id,
+          lead_id=lead_id, rows=out["rows"], source="reapi")
+    out["line"] = got["line"]
     out["report"] = re_diligence.report(db, tenant_id, lead_id)
     db.commit()
     return out

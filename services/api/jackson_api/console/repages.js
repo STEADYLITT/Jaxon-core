@@ -196,33 +196,63 @@
     return c;
   }
 
+  const SOURCE_OPTS = [["", "Pick for me"], ["propstream", "PropStream export"], ["propwire", "Propwire export"],
+    ["mls", "An agent's MLS export"], ["other", "Another file"]];
+
   function compsImport(id, r, reload) {
-    const c = card("Add an agent's comps (MLS export)", "g44-import");
-    c.appendChild(el("p", "s44-note", "Ask a licensed agent to export sold, active and pending homes near this house from the MLS as a CSV, then load it here. " +
-      "Never use or share an agent's MLS login: it breaks MLS rules and puts their license at risk."));
+    const c = card("Add sold comps (PropStream, Propwire or MLS)", "g44-import");
+    c.appendChild(el("p", "s44-note", "In PropStream or Propwire, search this address, filter to homes sold in the last 6 to 12 months within half a mile and close in size, then export the list as a CSV and load it here. " +
+      "An agent's MLS export works too."));
     if (r.agent_comps) {
       const a = r.agent_comps;
-      c.appendChild(el("p", "s44-meta", `Loaded ${a.imported || ""}: ${a.counts.sold} sold, ${a.counts.active} for sale, ${a.counts.pending} under contract` +
-        (a.dropped ? ` (${a.dropped} rows skipped)` : "")));
+      c.appendChild(el("p", "s44-meta", `Loaded ${a.imported || ""} from ${a.source_label}: ${a.counts.sold} sold, ${a.counts.active} for sale, ${a.counts.pending} under contract` +
+        (a.dropped ? ` (${a.dropped} rows skipped${a.low_sales ? `, ${a.low_sales} of them sales under $10,000` : ""})` : "")));
     }
+    const src = el("select", "d44-in");
+    src.id = "g44-source";
+    src.setAttribute("aria-label", "Where the file came from");
+    SOURCE_OPTS.forEach(([v, t]) => { const o = el("option", null, t); o.value = v; src.appendChild(o); });
     const file = el("input");
     file.type = "file"; file.accept = ".csv,text/csv"; file.id = "g44-file";
     const ta = el("textarea", "d44-in");
     ta.id = "g44-csv"; ta.rows = 4; ta.placeholder = "Or paste the CSV here";
-    file.addEventListener("change", async () => { if (file.files[0]) ta.value = await file.files[0].text(); });
+    file.addEventListener("change", async () => {
+      const f = file.files[0];
+      if (!f) return;
+      ta.value = await f.text();
+      const n = f.name.toLowerCase();
+      if (!src.value) src.value = n.includes("propstream") ? "propstream" : n.includes("propwire") ? "propwire" : "";
+    });
     const go = el("button", "btn44", "Load these comps");
     go.type = "button"; go.id = "g44-load";
     go.addEventListener("click", async () => {
       if (!ta.value.trim()) { window.toast44("Pick the CSV file or paste it first.", "err"); return; }
       go.disabled = true;
       try {
-        const o = await api(`/app/re/deal/${encodeURIComponent(id)}/comps/import`, { method: "POST", body: JSON.stringify({ csv: ta.value }) });
-        window.toast44(`Loaded ${o.rows} rows.`);
+        const o = await api(`/app/re/deal/${encodeURIComponent(id)}/comps/import`, { method: "POST", body: JSON.stringify({ csv: ta.value, source: src.value || null }) });
+        window.toast44(`Loaded ${o.rows} rows from ${o.source_label}.`);
         reload();
       } catch (e) { window.toast44(`Not loaded: ${e.message}`, "err"); }
       finally { go.disabled = false; }
     });
-    c.appendChild(file); c.appendChild(ta); c.appendChild(go);
+    c.appendChild(src); c.appendChild(file); c.appendChild(ta); c.appendChild(go);
+    const rp = r.reapi || {};
+    if (rp.mode === "ready") {
+      const pull = el("button", "btn44 ghost", "Pull comps from RealEstateAPI (one paid call)");
+      pull.type = "button"; pull.id = "g44-pull";
+      pull.addEventListener("click", async () => {
+        pull.disabled = true;
+        try {
+          const o = await api(`/app/re/deal/${encodeURIComponent(id)}/comps/pull`, { method: "POST", body: "{}" });
+          window.toast44(o.line);
+          reload();
+        } catch (e) { window.toast44(`No comps pulled: ${e.message}`, "err"); }
+        finally { pull.disabled = false; }
+      });
+      c.appendChild(pull);
+    } else {
+      c.appendChild(el("p", "s44-meta", "Automatic comps: add a RealEstateAPI key in Railway and a Pull comps button shows up here."));
+    }
     return c;
   }
 
@@ -423,10 +453,11 @@
     WORDS.forEach(([k, v]) => { dl.appendChild(el("dt", null, k)); dl.appendChild(el("dd", null, v)); });
     w.appendChild(dl);
     root.appendChild(w);
-    const m = card("Getting MLS comps the right way", "g44-mls");
-    m.appendChild(el("p", null, "1. Ask a licensed agent to export comps from the MLS as a CSV and load it on the deal's page. Free from the MLS; the agent may want something for their time."));
-    m.appendChild(el("p", null, "2. For automatic comps on every deal, the agent's broker asks Bright MLS's data licensing team for a data license for this app. Bright sets the fee in its contract."));
-    m.appendChild(el("p", "s44-note", "Never use someone else's MLS login and never copy data off the MLS website. It breaks MLS rules and can cost the agent their license."));
+    const m = card("Getting sold comps", "g44-mls");
+    m.appendChild(el("p", null, "1. PropStream or Propwire: search the deal's address, filter to homes sold in the last 6 to 12 months within half a mile and close in size, export the list as a CSV, and load it on the deal's page."));
+    m.appendChild(el("p", null, "2. Or let Jackson pull them: add a RealEstateAPI key in Railway and press Pull comps on a deal. Each press is one paid call."));
+    m.appendChild(el("p", null, "3. An agent's MLS export works too, and shows which homes were fixed up. For automatic MLS comps, the agent's broker asks Bright MLS for a data license."));
+    m.appendChild(el("p", "s44-note", "Sales from PropStream or Propwire are recorded prices: real, but they don't say which homes were renovated, so Jackson wants 5 recent sales before it trusts the ARV. Never use someone else's MLS login and never copy data off the MLS website: it breaks MLS rules and can cost the agent their license."));
     root.appendChild(m);
   }
 

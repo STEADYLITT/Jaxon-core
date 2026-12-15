@@ -365,8 +365,8 @@ def guard(inp: dict, s: dict, cap: dict | None = None) -> dict:
         if inp.get("sheriff"):
             must.append(SHERIFF_TITLE)
         if conf != "high":
-            must.append("Recent sold comps back up the ARV: ask an agent for an MLS export of "
-                        "sold homes nearby and import it on this deal.")
+            must.append("Recent sold comps back up the ARV: export homes sold nearby from "
+                        "PropStream or Propwire and load the file on this deal.")
     return {**base, "decision": decision, "means": DECISIONS[decision],
             "reasons": reasons + ([] if reasons else unproven),
             "unproven": unproven, "missing": [],
@@ -392,8 +392,8 @@ def guard(inp: dict, s: dict, cap: dict | None = None) -> dict:
 # --- leads ---
 
 def inputs_for_lead(db, tenant_id, ld: dict, v: dict) -> dict:
-    """The guard's inputs from a lead and its verdict; an agent's MLS export (ADR-236
-    diligence) replaces the ARV when it has enough sold comps."""
+    """The guard's inputs from a lead and its verdict; a comps file (PropStream, Propwire or
+    an agent's MLS export; ADR-236/237) replaces the ARV when it has enough sold comps."""
     from . import re_diligence
 
     n = v.get("numbers") or {}
