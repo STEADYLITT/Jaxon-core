@@ -50,7 +50,7 @@ SECRET_VARS = ("ANTHROPIC_API_KEY", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_ADMIN_API_
                "AMAZON_SP_CLIENT_SECRET", "AMAZON_SP_REFRESH_TOKEN", "EBAY_CLIENT_SECRET",
                "CLIP_PAYOUTS_TOKEN",
                "CREATOR_EARNINGS_TOKEN", "TIKTOK_DISPLAY_TOKEN",
-               "TWILIO_AUTH_TOKEN")
+               "TWILIO_AUTH_TOKEN", "N8N_API_KEY", "JACKSON_N8N_KEY")
 
 
 def _new_client() -> httpx.Client:
@@ -115,6 +115,8 @@ WEBHOOKS = {
     "gateway_discord": ("/webhooks/discord/{t}", "Discord Developer Portal > your app > "
                                                  "Interactions Endpoint URL: paste this URL "
                                                  "after pressing Connect"),
+    "n8n": ("/hooks/n8n/{t}", "nothing to paste: Jackson puts this address and the "
+                              "JACKSON_N8N_KEY header into each workflow it installs in n8n"),
 }
 
 
@@ -426,6 +428,22 @@ def test_firecrawl(ctx: dict) -> dict:
         raise TestFailed(str(e)) from None
     return {"credits_left": d.get("remaining_credits"), "daily_cap_calls": daily_limit(),
             "access": "read-only page reading and search, capped per call and per day"}
+
+
+def test_n8n(ctx: dict) -> dict:
+    """Read-only: n8n answers with the key and how many workflows it has (none is run)."""
+    from .connectors.n8n import N8n
+    from .n8n_bridge import KEY_VAR, MIN_KEY
+
+    try:
+        wfs = N8n(client=_new_client()).workflows(250)
+    except Exception as e:  # noqa: BLE001
+        raise TestFailed(str(e)) from None
+    if len(os.environ.get(KEY_VAR, "").strip()) < MIN_KEY:
+        raise TestFailed(f"n8n answered ({len(wfs)} workflows), but {KEY_VAR} is not set "
+                         f"or shorter than {MIN_KEY} characters, so n8n can't post to Jackson")
+    return {"workflows": len(wfs), "switched_on": sum(1 for w in wfs if w.get("active")),
+            "access": "Jackson installs its own templates switched off; you turn them on"}
 
 
 def test_discord(ctx: dict) -> dict:
@@ -779,6 +797,13 @@ CONNECTORS = [
               test=test_firecrawl,
               note="read-only; about 1-2 cents a call (ESTIMATE), at most 100 calls a day",
               without='no Firecrawl page research (Jackson reads only the pages you link)'),
+    Connector("n8n", "Automations (n8n)", ["N8N_BASE_URL", "N8N_API_KEY", "JACKSON_N8N_KEY"],
+              test=test_n8n,
+              note="n8n watches Facebook lead forms, Google Sheets, Gmail and web forms and "
+                   "posts what it sees to Jackson; workflows install switched off, you turn "
+                   "them on (docs/N8N.md)",
+              without="no Facebook/Sheets/Gmail/form automations; add leads and lists by "
+                      "hand"),
     Connector("gateway_telegram", "Chat with Jackson on Telegram",
               ["TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET", "OWNER_TELEGRAM_ID"],
               test=test_gateway_telegram,

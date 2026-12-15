@@ -1,0 +1,125 @@
+{
+ "meta": {
+  "id": "re-sheet-new-rows",
+  "name": "Google Sheet rows \u2192 Lead Hub list",
+  "business": "realestate",
+  "line": "realestate",
+  "what": "New rows added to a Google Sheet (a PropStream/Propwire export, a driving-for-dollars sheet, a VA's list) are imported into the Lead Hub, merged by address.",
+  "reaches_people": false,
+  "you_connect_in_n8n": [
+   "Google Sheets account (pick the sheet and tab)"
+  ],
+  "event": "property.list",
+  "settings": {
+   "list_type": "export"
+  }
+ },
+ "workflow": {
+  "name": "Jackson \u00b7 Google Sheet rows \u2192 Lead Hub",
+  "nodes": [
+   {
+    "id": "trigger",
+    "name": "New sheet rows",
+    "type": "n8n-nodes-base.googleSheetsTrigger",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "pollTimes": {
+      "item": [
+       {
+        "mode": "everyHour"
+       }
+      ]
+     },
+     "authentication": "triggerOAuth2",
+     "documentId": {
+      "__rl": true,
+      "mode": "list",
+      "value": ""
+     },
+     "sheetName": {
+      "__rl": true,
+      "mode": "list",
+      "value": ""
+     },
+     "event": "rowAdded",
+     "options": {}
+    }
+   },
+   {
+    "id": "shape",
+    "name": "Shape for Jackson",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     240,
+     0
+    ],
+    "parameters": {
+     "mode": "runOnceForAllItems",
+     "language": "javaScript",
+     "jsCode": "\n// New rows from the sheet go to the Lead Hub as one list. Only the sheet's own columns go.\nconst rows = $input.all().map(i => i.json).filter(r => r && Object.keys(r).length);\nif (!rows.length) return [];\nreturn [{ json: { type: 'property.list', source: 'n8n:re-sheet-new-rows',\n  event_id: 'sheet-' + $execution.id,\n  data: { list_type: '__LIST_TYPE__', rows: rows.slice(0, 2000) } } }];\n"
+    }
+   },
+   {
+    "id": "jackson-post",
+    "name": "Send to Jackson",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     480,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "__JACKSON_HOOK_URL__",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json) }}",
+     "options": {
+      "timeout": 20000
+     }
+    },
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "__JACKSON_CRED_ID__",
+      "name": "Jackson"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "New sheet rows": {
+    "main": [
+     [
+      {
+       "node": "Shape for Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Shape for Jackson": {
+    "main": [
+     [
+      {
+       "node": "Send to Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1",
+   "saveDataSuccessExecution": "none"
+  }
+ }
+}

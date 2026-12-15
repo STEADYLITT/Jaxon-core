@@ -1205,6 +1205,7 @@ function renderHome(h) {
   loadScans();
   loadTiles(false);
   loadWebhook();
+  loadN8n();
   loadCustomers();
   loadWork();
   loadSafety();
@@ -1356,6 +1357,53 @@ async function loadWebhook() {
   } catch (e) { $("wh-sum").textContent = `Couldn't load the webhook log (${e.message}).`; }
 }
 
+// ADR-239: n8n is Jackson's hands. Install a workflow (it goes in switched off), turn it on
+// or off, and see the last calls n8n made to Jackson. Owner only for the buttons.
+async function n8nAct(path, body, done) {
+  try {
+    await api(path, { method: "POST", body: JSON.stringify(body) });
+    $("jk-msg").textContent = done;
+  } catch (e) { $("jk-msg").textContent = `n8n: ${e.message}`; }
+  loadN8n();
+}
+
+async function loadN8n() {
+  try {
+    const r = await api("/n8n");
+    $("n8-sum").textContent = !r.connected
+      ? "n8n isn't connected yet: set N8N_BASE_URL, N8N_API_KEY and JACKSON_N8N_KEY (docs/N8N.md)."
+      : (r.n8n_reachable === false ? "n8n is set but didn't answer just now. "
+        : "n8n is connected. ") + (r.key_set ? "" : "JACKSON_N8N_KEY is not set: n8n's calls are refused. ") +
+        "Workflows install switched off; turn each on after its account is connected in n8n.";
+    const ul = $("n8-list"); clear(ul);
+    r.templates.forEach((t) => {
+      const el = li(ul, `${t.name}: ${t.what}` + (t.you_connect_in_n8n.length
+        ? ` Connect in n8n: ${t.you_connect_in_n8n.join(", ")}.` : "") +
+        (t.installed ? (t.on === true ? " · ON" : t.on === false ? " · off" : " · installed") : ""));
+      const b = document.createElement("button");
+      b.className = "btn"; b.type = "button";
+      if (!t.installed) {
+        b.textContent = "Install (off)";
+        b.disabled = !r.connected;
+        b.addEventListener("click", () => n8nAct("/n8n/install", { template: t.id },
+          `${t.name}: installed in n8n, switched off.`));
+      } else {
+        const on = t.on === true;
+        b.textContent = on ? "Turn off" : "Turn on";
+        b.addEventListener("click", () => n8nAct("/n8n/switch", { template: t.id, on: !on },
+          `${t.name}: turned ${on ? "off" : "on"}.`));
+      }
+      el.appendChild(document.createTextNode(" "));
+      el.appendChild(b);
+    });
+    const ol = $("n8-log"); clear(ol);
+    r.receipts.forEach((x) => li(ol, `${ago(x.at)} · ${x.test ? "TEST · " : ""}` +
+      `${x.event_type || "(no event type)"} · ${x.key_ok ? "key OK" : "refused"} (${x.status_code})` +
+      (x.status_code === 200 ? (x.result ? ` · ${x.result}` : "") : ` · ${x.reason}`),
+      x.status_code === 200 ? "" : "warn"));
+  } catch (e) { $("n8-sum").textContent = `Couldn't load automations (${e.message}).`; }
+}
+
 // ADR-102: who the customers are (real Whop purchase history; owner only).
 async function loadCustomers() {
   const box = $("mn-cu");
@@ -1440,6 +1488,14 @@ function wireHome() {
         : `Test event refused: ${r.reason}`;
     } catch (e) { $("jk-msg").textContent = `Couldn't run the test (${e.message}).`; }
     loadWebhook();
+  });
+  $("n8-test").addEventListener("click", async () => {  // ADR-239: changes nothing
+    try {
+      const r = await api("/n8n/test", { method: "POST" });
+      $("jk-msg").textContent = r.ok ? "n8n test event: key OK. Nothing was changed."
+        : `n8n test refused: ${r.reason}`;
+    } catch (e) { $("jk-msg").textContent = `Couldn't run the n8n test (${e.message}).`; }
+    loadN8n();
   });
   $("jk-scan").addEventListener("click", async () => {
     $("jk-msg").textContent = "Scanning...";

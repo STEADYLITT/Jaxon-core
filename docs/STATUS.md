@@ -1,6 +1,13 @@
 # Jackson OS: status
 
-_Last updated: 12 December 2026: Real Estate gives a verdict, BUY / PASS / MAYBE, for every deal and finds the comps itself (ADR-227, ADR-228). Earlier, 11 December: the Deal Finder reads the sheriff sale lists and the investor portal shows what's ready to present (ADR-221). Earlier, 10 December (later): approvals are jobs (ADR-217), the setup wizard (ADR-218), approve once per launch with weekly Preview batches (ADR-219), the City feels alive (ADR-220). Earlier on 10 December: Idea to Launch (ADR-215) and the AI influencer pilot (ADR-216). Before that, 8 December: target market is south-central PA (ADR-214); fixed-return funding (ADR-213); the Jackson sourcing service fee (ADR-212); Real Estate is Home (ADR-210)._
+_Last updated: 15 December 2026: n8n is Jackson's hands, with six workflows ready to install (ADR-239). Earlier, 12 December: Real Estate gives a verdict, BUY / PASS / MAYBE, for every deal and finds the comps itself (ADR-227, ADR-228). Earlier, 11 December: the Deal Finder reads the sheriff sale lists and the investor portal shows what's ready to present (ADR-221). Earlier, 10 December (later): approvals are jobs (ADR-217), the setup wizard (ADR-218), approve once per launch with weekly Preview batches (ADR-219), the City feels alive (ADR-220). Earlier on 10 December: Idea to Launch (ADR-215) and the AI influencer pilot (ADR-216). Before that, 8 December: target market is south-central PA (ADR-214); fixed-return funding (ADR-213); the Jackson sourcing service fee (ADR-212); Real Estate is Home (ADR-210)._
+
+## Dec 15: n8n is Jackson's hands (ADR-239)
+
+- **Built, not live yet:** Jackson installs its own n8n workflows (switched off) and you turn each on. Six are ready: Facebook/Instagram seller leads to the Lead Hub, Google Sheet rows to the Lead Hub, Gmail to Signal tickets, Steady University sign-ups to the CRM, BIDYARD contractor applications to the CRM (a hosted form), and workflow errors to the City.
+- **Tested against a real n8n (local):** the sign-up address, the BIDYARD form and the error alert each went n8n to Jackson's hook to the CRM or the City. The Facebook, Sheets and Gmail ones need your accounts connected in n8n first.
+- **Nothing sends:** n8n only records into Jackson; messages still go through Preview and Approvals.
+- **Needs your yes:** running n8n adds about $6 to $8 a month on Railway (ESTIMATE from measured memory). Steps in docs/N8N.md.
 
 ## For Sunday (Dec 12): find the deal, give the verdict (ADR-227, ADR-228)
 
