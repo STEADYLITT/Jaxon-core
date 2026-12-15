@@ -1,0 +1,118 @@
+{
+ "meta": {
+  "id": "ops-gmail-to-ticket",
+  "name": "Gmail inbox \u2192 Signal tickets",
+  "business": "steady-trades-university",
+  "line": "courses",
+  "what": "New emails in one Gmail inbox become Signal tickets for a business, so Jackson sorts them and drafts replies for your approval. n8n only reads the inbox.",
+  "reaches_people": false,
+  "you_connect_in_n8n": [
+   "Gmail account (read-only use; set a label filter if you like)"
+  ],
+  "event": "ticket.new"
+ },
+ "workflow": {
+  "name": "Jackson \u00b7 Gmail \u2192 Signal tickets",
+  "nodes": [
+   {
+    "id": "trigger",
+    "name": "New email",
+    "type": "n8n-nodes-base.gmailTrigger",
+    "typeVersion": 1.2,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "pollTimes": {
+      "item": [
+       {
+        "mode": "everyX",
+        "value": 15,
+        "unit": "minutes"
+       }
+      ]
+     },
+     "authentication": "oAuth2",
+     "event": "messageReceived",
+     "simple": true,
+     "filters": {
+      "readStatus": "unread"
+     },
+     "options": {}
+    }
+   },
+   {
+    "id": "shape",
+    "name": "Shape for Jackson",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     240,
+     0
+    ],
+    "parameters": {
+     "mode": "runOnceForAllItems",
+     "language": "javaScript",
+     "jsCode": "\n// Each new email becomes a ticket in Signal so Jackson can sort it and draft a reply for\n// your approval. Only the sender, subject and a short preview go.\nreturn $input.all().map(item => {\n  const j = item.json;\n  return { json: { type: 'ticket.new', source: 'n8n:ops-gmail-to-ticket',\n    event_id: String(j.id || $execution.id),\n    data: { business: '__BUSINESS__', from: String(j.From || j.from || '').slice(0, 300),\n            subject: String(j.Subject || j.subject || '(no subject)').slice(0, 300),\n            body: String(j.snippet || j.text || '').slice(0, 4000) } } };\n});\n"
+    }
+   },
+   {
+    "id": "jackson-post",
+    "name": "Send to Jackson",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     480,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "__JACKSON_HOOK_URL__",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json) }}",
+     "options": {
+      "timeout": 20000
+     }
+    },
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "__JACKSON_CRED_ID__",
+      "name": "Jackson"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "New email": {
+    "main": [
+     [
+      {
+       "node": "Shape for Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Shape for Jackson": {
+    "main": [
+     [
+      {
+       "node": "Send to Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1",
+   "saveDataSuccessExecution": "none"
+  }
+ }
+}

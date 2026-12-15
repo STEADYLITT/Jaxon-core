@@ -1,0 +1,117 @@
+{
+ "meta": {
+  "id": "re-meta-lead-ads",
+  "name": "Facebook/Instagram seller leads \u2192 Lead Hub",
+  "business": "realestate",
+  "line": "realestate",
+  "what": "When someone fills your Facebook or Instagram lead form, the lead lands in the Real Estate Lead Hub with its follow-up drafts. Nothing is texted or emailed.",
+  "reaches_people": false,
+  "you_connect_in_n8n": [
+   "Facebook Lead Ads account (pick the page and form)"
+  ],
+  "event": "seller.lead"
+ },
+ "workflow": {
+  "name": "Jackson \u00b7 Facebook seller leads \u2192 Lead Hub",
+  "nodes": [
+   {
+    "id": "trigger",
+    "name": "New Facebook lead",
+    "type": "n8n-nodes-base.facebookLeadAdsTrigger",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "webhookId": "__WEBHOOK_ID__",
+    "parameters": {
+     "event": "newLead",
+     "page": {
+      "__rl": true,
+      "mode": "list",
+      "value": ""
+     },
+     "form": {
+      "__rl": true,
+      "mode": "list",
+      "value": ""
+     },
+     "options": {
+      "simplifyOutput": true
+     }
+    }
+   },
+   {
+    "id": "shape",
+    "name": "Shape for Jackson",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     240,
+     0
+    ],
+    "parameters": {
+     "mode": "runOnceForAllItems",
+     "language": "javaScript",
+     "jsCode": "\n// Facebook lead forms use their own field names; pick the usual ones.\n// Only what the form gave is sent. Text consent is true only when the form had a\n// consent question the person said yes to.\nconst pick = (o, names) => { for (const n of names) { const v = o[n]; if (v !== undefined && v !== null && String(v).trim() !== '') return String(Array.isArray(v) ? v[0] : v).trim(); } return ''; };\nreturn $input.all().map(item => {\n  const j = item.json;\n  let f = j.data && typeof j.data === 'object' ? { ...j.data } : { ...j };\n  if (Array.isArray(j.field_data)) for (const x of j.field_data) f[x.name] = (x.values || [])[0];\n  const first = pick(f, ['first_name']), last = pick(f, ['last_name']);\n  const name = pick(f, ['full_name', 'name']) || [first, last].filter(Boolean).join(' ');\n  const street = pick(f, ['street_address', 'address', 'property_address']);\n  const city = pick(f, ['city']), state = pick(f, ['state', 'province']);\n  const zip = pick(f, ['zip_code', 'zip', 'post_code', 'postal_code']);\n  const address = [street, city, [state, zip].filter(Boolean).join(' ')].filter(Boolean).join(', ');\n  const c = pick(f, ['sms_consent', 'text_consent', 'consent']).toLowerCase();\n  return { json: {\n    type: 'seller.lead', source: 'n8n:re-meta-lead-ads',\n    event_id: String(j.id || j.leadgen_id || $execution.id),\n    data: { name, phone: pick(f, ['phone_number', 'phone']), email: pick(f, ['email']),\n            address, consent: ['yes', 'true', '1', 'on', 'i agree'].includes(c) }\n  } };\n});\n"
+    }
+   },
+   {
+    "id": "jackson-post",
+    "name": "Send to Jackson",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     480,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "__JACKSON_HOOK_URL__",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json) }}",
+     "options": {
+      "timeout": 20000
+     }
+    },
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "__JACKSON_CRED_ID__",
+      "name": "Jackson"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "New Facebook lead": {
+    "main": [
+     [
+      {
+       "node": "Shape for Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Shape for Jackson": {
+    "main": [
+     [
+      {
+       "node": "Send to Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1",
+   "saveDataSuccessExecution": "none"
+  }
+ }
+}

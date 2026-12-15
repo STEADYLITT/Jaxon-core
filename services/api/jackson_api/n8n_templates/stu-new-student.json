@@ -1,0 +1,105 @@
+{
+ "meta": {
+  "id": "stu-new-student",
+  "name": "Steady University sign-ups \u2192 CRM",
+  "business": "steady-trades-university",
+  "line": "courses",
+  "what": "A private web address your landing page or quiz posts sign-ups to. Each one is added to the CRM under Steady Trades University. Whop sales still go straight to Jackson.",
+  "reaches_people": false,
+  "you_connect_in_n8n": [],
+  "event": "contact.new"
+ },
+ "workflow": {
+  "name": "Jackson \u00b7 Steady University sign-ups \u2192 CRM",
+  "nodes": [
+   {
+    "id": "trigger",
+    "name": "Sign-up received",
+    "type": "n8n-nodes-base.webhook",
+    "typeVersion": 2,
+    "position": [
+     0,
+     0
+    ],
+    "webhookId": "__WEBHOOK_ID__",
+    "parameters": {
+     "httpMethod": "POST",
+     "path": "__WEBHOOK_PATH__",
+     "responseMode": "onReceived",
+     "options": {}
+    }
+   },
+   {
+    "id": "shape",
+    "name": "Shape for Jackson",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     240,
+     0
+    ],
+    "parameters": {
+     "mode": "runOnceForAllItems",
+     "language": "javaScript",
+     "jsCode": "\n// A sign-up from any page or tool that can post to a web address (landing page, quiz,\n// webinar sign-up). Consent is true only when the sign-up said yes to being contacted.\nreturn $input.all().map(item => {\n  const b = item.json.body || {};\n  const c = String(b.consent ?? b.marketing_consent ?? '').toLowerCase();\n  return { json: { type: 'contact.new', source: 'n8n:stu-new-student',\n    event_id: String(b.id || b.event_id || $execution.id),\n    data: { business: '__BUSINESS__', name: String(b.name || [b.first_name, b.last_name].filter(Boolean).join(' ') || '').slice(0, 200),\n            email: String(b.email || '').slice(0, 200), phone: String(b.phone || '').slice(0, 40),\n            where: String(b.where || b.page || 'sign-up form').slice(0, 200),\n            consent: ['yes', 'true', '1', 'on'].includes(c),\n            notes: String(b.interest || b.notes || '').slice(0, 1000) } } };\n});\n"
+    }
+   },
+   {
+    "id": "jackson-post",
+    "name": "Send to Jackson",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     480,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "__JACKSON_HOOK_URL__",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json) }}",
+     "options": {
+      "timeout": 20000
+     }
+    },
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "__JACKSON_CRED_ID__",
+      "name": "Jackson"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "Sign-up received": {
+    "main": [
+     [
+      {
+       "node": "Shape for Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Shape for Jackson": {
+    "main": [
+     [
+      {
+       "node": "Send to Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1",
+   "saveDataSuccessExecution": "none"
+  }
+ }
+}

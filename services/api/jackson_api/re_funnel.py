@@ -126,8 +126,11 @@ def leads_today(db, tenant_id) -> int:
                if json.loads(r.content)["date"] == day)
 
 
-def capture(db, tenant_id, form: dict) -> dict:
-    """One form submission. Returns what happened; raises Refused for bad input."""
+def capture(db, tenant_id, form: dict, *, where: str = "Seller form on our site",
+            consent_how: str = CONSENT_HOW) -> dict:
+    """One form submission. Returns what happened; raises Refused for bad input. `where`
+    and `consent_how` say truthfully which form it came from (ADR-239: n8n sends leads
+    from Facebook lead forms through here)."""
     if _clean(form.get("website"), 200):
         return {"ok": True, "spam": True}  # the honeypot: look fine, keep nothing
     name, phone = _clean(form.get("name"), 120), _clean(form.get("phone"), 40)
@@ -149,14 +152,13 @@ def capture(db, tenant_id, form: dict) -> dict:
                                                                                   tenant_id)):
         re_skip.queue(db, tenant_id, None, lead["id"])
     contact = {"name": name, "phone": phone, "email": email,
-               "source": f"Seller form on our site {now.date().isoformat()} (they asked us "
-                         "to contact them)",
+               "source": f"{where} {now.date().isoformat()} (they asked us to contact them)",
                "kind": "consumer",
                "notes": _clean(" · ".join(x for x in (
                    _clean(form.get("condition"), 60), _clean(form.get("timeline"), 60),
                    _clean(form.get("notes"), 500)) if x), 600)}
     if consent:
-        contact.update({"consent": "written", "consent_how": CONSENT_HOW,
+        contact.update({"consent": "written", "consent_how": consent_how,
                         "consent_at": now.date().isoformat()})
     t = re_skip.update(db, tenant_id, None, lead["id"], {"contact": contact})
     c = t["contacts"][-1]
