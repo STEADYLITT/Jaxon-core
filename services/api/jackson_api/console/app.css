@@ -1390,7 +1390,8 @@ body.re-only #tabs, body.re-only .top-actions .btn, body.re-only #banner { displ
 .ceo-tag.SKIP, .ceo-tag.MOCK, .ceo-tag.UNSCORED { background: rgba(138, 151, 171, .14); color: #a7b3c4; }
 .ceo-tag.ERROR { background: rgba(255, 90, 90, .16); color: #ff9c9c; }
 .ceo-tag.IN { background: rgba(255, 176, 32, .16); color: #ffc960; }
-.ceo-why { font-size: .78rem; color: #8a97ab; }
+.ceo-why { font-size: .78rem; color: #8a97ab; overflow-wrap: anywhere; }
+.ceo-say { overflow-wrap: anywhere; }
 .ceo-flow { display: flex; gap: .3rem; margin: .6rem 0; flex-wrap: wrap; }
 .ceo-stage { flex: 1 1 110px; min-width: 100px; border-radius: 12px; padding: .5rem .6rem;
   background: rgba(143, 216, 255, .05); border: 1px solid rgba(143, 216, 255, .1); font-size: .78rem; }
