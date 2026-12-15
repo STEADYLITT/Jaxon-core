@@ -1,0 +1,99 @@
+{
+ "meta": {
+  "id": "ops-errors-to-jackson",
+  "name": "Workflow errors \u2192 Jackson",
+  "business": null,
+  "line": null,
+  "what": "If any Jackson workflow in n8n fails, the error shows up in Jackson (the City and the n8n log) so nothing breaks quietly. Install this one first.",
+  "reaches_people": false,
+  "you_connect_in_n8n": [],
+  "event": "n8n.error"
+ },
+ "workflow": {
+  "name": "Jackson \u00b7 Workflow errors \u2192 Jackson",
+  "nodes": [
+   {
+    "id": "trigger",
+    "name": "A workflow failed",
+    "type": "n8n-nodes-base.errorTrigger",
+    "typeVersion": 1,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {}
+   },
+   {
+    "id": "shape",
+    "name": "Shape for Jackson",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     240,
+     0
+    ],
+    "parameters": {
+     "mode": "runOnceForAllItems",
+     "language": "javaScript",
+     "jsCode": "\n// When a Jackson workflow fails, Jackson shows it to you. Only the workflow name, the\n// failed step and the error message go (never the data it was handling).\nreturn $input.all().map(item => {\n  const j = item.json, e = j.execution || {};\n  return { json: { type: 'n8n.error', source: 'n8n:ops-errors-to-jackson',\n    event_id: 'err-' + String(e.id || $execution.id),\n    data: { workflow: String((j.workflow || {}).name || '').slice(0, 200),\n            step: String(e.lastNodeExecuted || '').slice(0, 200),\n            message: String((e.error || {}).message || '').slice(0, 500) } } };\n});\n"
+    }
+   },
+   {
+    "id": "jackson-post",
+    "name": "Send to Jackson",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     480,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "__JACKSON_HOOK_URL__",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json) }}",
+     "options": {
+      "timeout": 20000
+     }
+    },
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "__JACKSON_CRED_ID__",
+      "name": "Jackson"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "A workflow failed": {
+    "main": [
+     [
+      {
+       "node": "Shape for Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Shape for Jackson": {
+    "main": [
+     [
+      {
+       "node": "Send to Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1",
+   "saveDataSuccessExecution": "none"
+  }
+ }
+}

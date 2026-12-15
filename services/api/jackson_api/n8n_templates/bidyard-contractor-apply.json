@@ -1,0 +1,213 @@
+{
+ "meta": {
+  "id": "bidyard-contractor-apply",
+  "name": "BIDYARD contractor applications \u2192 CRM",
+  "business": "bidyard",
+  "line": "factory",
+  "what": "A hosted n8n form contractors fill to join BIDYARD (company, trade, counties, license and insurance yes/no). Each application lands in the CRM under BIDYARD for you to review. No tax ids or file uploads are asked.",
+  "reaches_people": false,
+  "you_connect_in_n8n": [],
+  "event": "contact.new"
+ },
+ "workflow": {
+  "name": "Jackson \u00b7 BIDYARD contractor applications \u2192 CRM",
+  "nodes": [
+   {
+    "id": "trigger",
+    "name": "Contractor applies",
+    "type": "n8n-nodes-base.formTrigger",
+    "typeVersion": 2.2,
+    "position": [
+     0,
+     0
+    ],
+    "webhookId": "__WEBHOOK_ID__",
+    "parameters": {
+     "formTitle": "Join BIDYARD as a contractor",
+     "formDescription": "Tell us about your company. We review every application and reach out to the ones that fit.",
+     "formFields": {
+      "values": [
+       {
+        "fieldLabel": "Company name",
+        "requiredField": true
+       },
+       {
+        "fieldLabel": "Your name",
+        "requiredField": true
+       },
+       {
+        "fieldLabel": "Email",
+        "fieldType": "email",
+        "requiredField": true
+       },
+       {
+        "fieldLabel": "Phone",
+        "requiredField": true
+       },
+       {
+        "fieldLabel": "Trade",
+        "requiredField": true,
+        "placeholder": "e.g. roofing, framing, HVAC"
+       },
+       {
+        "fieldLabel": "Counties you work in",
+        "requiredField": true
+       },
+       {
+        "fieldLabel": "Licensed?",
+        "fieldType": "dropdown",
+        "fieldOptions": {
+         "values": [
+          {
+           "option": "Yes"
+          },
+          {
+           "option": "No"
+          }
+         ]
+        },
+        "requiredField": true
+       },
+       {
+        "fieldLabel": "General liability insurance?",
+        "fieldType": "dropdown",
+        "fieldOptions": {
+         "values": [
+          {
+           "option": "Yes"
+          },
+          {
+           "option": "No"
+          }
+         ]
+        },
+        "requiredField": true
+       },
+       {
+        "fieldLabel": "Workers' comp?",
+        "fieldType": "dropdown",
+        "fieldOptions": {
+         "values": [
+          {
+           "option": "Yes"
+          },
+          {
+           "option": "No"
+          }
+         ]
+        },
+        "requiredField": true
+       },
+       {
+        "fieldLabel": "LLC or corporation?",
+        "fieldType": "dropdown",
+        "fieldOptions": {
+         "values": [
+          {
+           "option": "Yes"
+          },
+          {
+           "option": "No"
+          }
+         ]
+        },
+        "requiredField": true
+       },
+       {
+        "fieldLabel": "Contact consent",
+        "fieldType": "checkbox",
+        "fieldOptions": {
+         "values": [
+          {
+           "option": "BIDYARD may contact me about this application and jobs"
+          }
+         ]
+        },
+        "requiredField": true
+       }
+      ]
+     },
+     "responseMode": "onReceived",
+     "options": {
+      "respondWithOptions": {
+       "values": {
+        "formSubmittedText": "Thanks, we got your application."
+       }
+      }
+     }
+    }
+   },
+   {
+    "id": "shape",
+    "name": "Shape for Jackson",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     240,
+     0
+    ],
+    "parameters": {
+     "mode": "runOnceForAllItems",
+     "language": "javaScript",
+     "jsCode": "\n// The n8n form's answers, keyed by the question labels. No tax ids, no uploads.\nreturn $input.all().map(item => {\n  const a = item.json;\n  const g = k => String(a[k] ?? '').trim();\n  const agreed = Array.isArray(a['Contact consent']) ? a['Contact consent'].length > 0 : !!a['Contact consent'];\n  const facts = ['Trade: ' + g('Trade'), 'Counties: ' + g('Counties you work in'),\n    'Licensed: ' + g('Licensed?'), 'Insured: ' + g('General liability insurance?'),\n    \"Workers' comp: \" + g(\"Workers' comp?\"), 'LLC or corp: ' + g('LLC or corporation?')];\n  return { json: { type: 'contact.new', source: 'n8n:bidyard-contractor-apply',\n    event_id: 'form-' + $execution.id,\n    data: { business: '__BUSINESS__', name: g('Your name'), company: g('Company name'),\n            email: g('Email'), phone: g('Phone'), industry: 'construction',\n            where: 'BIDYARD contractor application form', consent: agreed,\n            notes: facts.join('; ') } } };\n});\n"
+    }
+   },
+   {
+    "id": "jackson-post",
+    "name": "Send to Jackson",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     480,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "__JACKSON_HOOK_URL__",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json) }}",
+     "options": {
+      "timeout": 20000
+     }
+    },
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "__JACKSON_CRED_ID__",
+      "name": "Jackson"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "Contractor applies": {
+    "main": [
+     [
+      {
+       "node": "Shape for Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Shape for Jackson": {
+    "main": [
+     [
+      {
+       "node": "Send to Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1",
+   "saveDataSuccessExecution": "none"
+  }
+ }
+}

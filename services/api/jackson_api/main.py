@@ -38,6 +38,7 @@ from .routes_lines import router as lines_router
 from .routes_marketing import router as marketing_router
 from .routes_marketplaces import router as marketplaces_router
 from .routes_memory import router as memory_router
+from .routes_n8n import router as n8n_router
 from .routes_offers import router as offers_router
 from .routes_opportunities import router as opportunities_router
 from .routes_payouts import router as payouts_router
@@ -100,6 +101,7 @@ app.include_router(launches_router)
 app.include_router(lines_router)
 app.include_router(courses_router)
 app.include_router(whop_router)
+app.include_router(n8n_router)
 app.include_router(voice_router)
 app.include_router(web_research_router)
 app.include_router(community_router)

@@ -45,6 +45,7 @@ OWNER_BUSINESSES = [  # (source_id, name, kind, description, business line — A
     ("steady-growth-os", "Steady Growth OS", "brand", None, "marketing"),
     ("shred-90", "SHRED 90", "brand", None, "marketing"),
     ("gottink", "GOTTINK / InkFlow CRM", "software", None, "factory"),
+    ("bidyard", "BIDYARD", "software", None, "factory"),
 ]
 
 

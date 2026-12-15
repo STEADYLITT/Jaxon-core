@@ -1,0 +1,57 @@
+# n8n: turn on Jackson's hands (ADR-239)
+
+n8n watches apps Jackson has no connector for and posts what it sees to Jackson. Jackson
+installs its own workflows into n8n switched off; you turn each one on. Nothing n8n does
+texts, emails or pays anyone.
+
+## What it costs (ESTIMATE, checked Dec 15, 2026)
+
+- **Self-hosted on Railway (recommended):** n8n used about 555 MB of memory idle in a test
+  run (n8n 2.50.12). Railway charges $10 per GB of memory a month, $20 per vCPU a month and
+  $0.15 per GB of volume a month (docs.railway.com/pricing/plans). That is about **$6 to $8
+  a month** on top of Jackson's usage, on the same Hobby plan. It is usage-based, so it can
+  be higher if n8n is busy.
+- **n8n Cloud instead:** Starter is €20 a month billed yearly (2,500 runs a month), Pro €50
+  a month billed yearly (n8n.io/pricing). No setup, but more than self-hosting.
+
+## Go live, step by step
+
+1. **Make the n8n service.** In Railway, open the Jackson project > **+ Create** > **Docker
+   Image** > `n8nio/n8n:2.50.12` (the version Jackson was tested with). Give it a
+   **volume** mounted at `/home/node/.n8n` and a public domain (Settings > Networking >
+   Generate Domain).
+2. **Set its variables** (the n8n service, not Jackson):
+   - `N8N_ENCRYPTION_KEY` = a long random value. Keep a copy somewhere safe: without it
+     n8n can't read its saved logins after a rebuild.
+   - `WEBHOOK_URL` = `https://<the n8n domain>/`
+   - `N8N_PROTOCOL` = `https`, `N8N_PORT` = `5678`, `GENERIC_TIMEZONE` = `America/New_York`
+   - If n8n can't write to its volume on first start, add `RAILWAY_RUN_UID` = `0`.
+3. **Open n8n** at its domain, create your owner login, then **Settings > n8n API > Create
+   API key** with these scopes: workflow:list, workflow:read, workflow:create,
+   workflow:activate, workflow:deactivate, credential:create.
+4. **Tell Jackson** (Jackson service variables in Railway):
+   - `N8N_BASE_URL` = `https://<the n8n domain>` (nothing after it)
+   - `N8N_API_KEY` = the key from step 3
+   - `JACKSON_N8N_KEY` = another long random value you make (24+ characters)
+5. **Test.** Jackson > More > Connections > **Automations (n8n)** > Test. Then
+   `POST /tenants/{t}/n8n/test` (the Test on the n8n page) should say "key OK".
+6. **Install, in this order** (each goes in switched off):
+   1. `ops-errors-to-jackson` first, so every later workflow reports its failures.
+   2. `bidyard-contractor-apply`: no account needed. Turn it on; the form's address is in
+      n8n (open the workflow, the first step shows the production form URL).
+   3. `stu-new-student`: no account needed. Turn it on and give its production address to
+      the landing page or quiz that collects sign-ups.
+   4. `re-meta-lead-ads`: open it in n8n, connect your Facebook account, pick the page and
+      lead form, then turn it on in Jackson. n8n refuses to turn it on until that's done.
+   5. `re-sheet-new-rows`: connect Google, pick the sheet and tab, then turn it on.
+   6. `ops-gmail-to-ticket`: connect the Gmail inbox, then turn it on. Install it with
+      `business` set to the business that inbox belongs to.
+7. **Watch the log.** The n8n page in Jackson lists the last 15 calls with the reason for
+   any refusal.
+
+## What it will not do
+
+- Message anyone. Seller leads get follow-up drafts in Preview; you send them.
+- Run when the key is wrong or missing: every call is refused and logged.
+- Let anyone but the owner install or turn on a workflow.
+- Bulk-import workflows from GitHub collections. They are ideas only.
