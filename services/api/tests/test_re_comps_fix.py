@@ -4,6 +4,7 @@ state, ZIP). A sheriff sale judgment is a lien line, never the price. Every answ
 faked: tests never reach RentCast or the Census Bureau."""
 
 import json
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from conftest import auth
@@ -79,9 +80,15 @@ def test_a_failed_lookup_carries_the_code_not_just_the_exception_name(monkeypatc
 
 # --- the daily research: stop on a settings problem, retry later, never spend the month ---
 
+def _ahead(days: int) -> str:
+    """A sale date `days` from today (UTC, as research() orders), so the order test never
+    turns into a past-date test as the calendar moves on."""
+    return (datetime.now(UTC).date() + timedelta(days=days)).strftime("%m/%d/%Y")
+
+
 SHERIFF = ("sale date,address,judgment\n"
-           "12/20/2026,1 FRONT ST HARRISBURG PA 17101,61000\n"
-           "12/14/2026,3 FRONT ST HARRISBURG PA 17101,52000\n")
+           f"{_ahead(12)},1 FRONT ST HARRISBURG PA 17101,61000\n"
+           f"{_ahead(6)},3 FRONT ST HARRISBURG PA 17101,52000\n")
 
 
 def test_a_wrong_key_stops_the_run_and_the_leads_wait_for_a_retry(owner_db, world,
