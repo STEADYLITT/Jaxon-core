@@ -174,7 +174,7 @@ def _kit(db, tenant_id, eid, data):
         return {"summary": "Standing approval saved and the launch is running."}
     nxt = next((r["title"] for r in req if r["status"] != "verified"), None)
     return {"summary": f"Standing approval saved. Setup {ok} of {len(req)} done; next: "
-                       f"{nxt}. Jackson starts by himself when the last one is green."}
+                       f"{nxt}. Tap Run it on the board when the last one is green."}
 
 
 def _week(db, tenant_id, eid, data):

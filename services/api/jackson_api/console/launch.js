@@ -1,7 +1,7 @@
 // ADR-215: Idea to Launch on Home. "Give Jackson an idea" or "find me an idea"; Jackson
 // answers with a Launch Plan and a setup wizard (ADR-218: one step at a time). Steady
 // approves once (ADR-219: scope, caps, rules); Jackson checks each step (read-only) and
-// starts by himself when the last one is green. Keys are
+// waits for your Run it tap once the last one is green. Keys are
 // never typed or shown here: each row names the Railway variable and says set / not set.
 (function () {
   function el(tag, cls, text) {
@@ -113,7 +113,12 @@
     if (wz.complete) {
       const done = el("div", "lk-building");
       done.appendChild(el("b", "lk-building-h", wz.message));
-      if (k.standing) done.appendChild(el("p", "meta", "Jackson runs the daily loop by himself inside your caps and rules. Posts go out in the weekly batch you approve in Preview."));
+      if (k.standing && k.building) done.appendChild(el("p", "meta", "Jackson runs the daily loop by himself inside your caps and rules. Posts go out in the weekly batch you approve in Preview."));
+      else if (k.standing) {
+        const go = el("a", "lk-run", "Open the CEO board to tap Run it");
+        go.href = "#ceo";
+        done.appendChild(go);
+      }
       box.appendChild(done);
     } else {
       const r = k.needs.find((x) => x.key === wz.key);
@@ -182,7 +187,7 @@
     }
     if (k.standing) {
       const s = k.standing;
-      box.appendChild(el("p", "meta lk-standing", `Approved once: caps $${s.daily_cap_usd}/day and $${s.monthly_cap_usd}/month, AI label and #ad on, no income or testimonial claims. Jackson starts by himself when the last setup step is green.`));
+      box.appendChild(el("p", "meta lk-standing", `Approved once: caps $${s.daily_cap_usd}/day and $${s.monthly_cap_usd}/month, AI label and #ad on, no income or testimonial claims. When setup is green, tap Run it on the CEO board to start.`));
       return;
     }
     const a = k.approval;

@@ -26,7 +26,7 @@ from sqlalchemy import func, select
 
 from . import connections as C
 from . import idea_launch as K
-from .models import ContentItem, Launch, Opportunity, Task, WorkflowRun
+from .models import ContentItem, Launch, LaunchStep, MemoryRecord, Opportunity, Task, WorkflowRun
 
 BEST_AT, GOOD_AT = 60.0, 40.0
 PITCHES = 8
@@ -240,6 +240,123 @@ def daily_scan(db, tenant_id) -> dict:
     return {"on": on is not None, "last": scans[0] if scans else None}
 
 
+
+# --- the Jarvis board (Dec 16): one screen, nothing starts by itself -------------------------
+
+NOBODY = ("Nobody on its own. Every email, DM or reply to a real person waits for your yes.")
+
+
+def _usd(v) -> str | None:
+    return None if v is None else f"${float(v):,.0f}"
+
+
+def plan_card(db, tenant_id, kit: dict) -> dict:
+    """What a launch would actually do, said plainly, before Steady taps Run it: its caps,
+    its steps, who it contacts, where it posts and how it is meant to make money. Thin plans
+    say they are thin (the general playbook starts with research only)."""
+    plan = kit.get("plan") or {}
+    st = kit.get("standing") or {}
+    req = [r for r in kit["needs"] if r["required"]]
+    steps: list[str] = []
+    if kit.get("launch_id"):
+        steps = [f"{s.title} ({s.status.replace('_', ' ')})" for s in db.scalars(
+            select(LaunchStep).where(LaunchStep.tenant_id == tenant_id,
+                                     LaunchStep.launch_id == uuid.UUID(kit["launch_id"]))
+            .order_by(LaunchStep.seq)).all()]
+    if not steps:
+        steps = [s.get("title") for s in plan.get("steps") or [] if s.get("title")]
+    channels = plan.get("channels") or []
+    products = [p.get("name") for p in plan.get("products") or [] if p.get("name")]
+    thin = plan.get("kind") == "general"
+    if products:
+        money = "Sells: " + "; ".join(products[:3]) + "."
+    elif thin:
+        money = ("No money plan yet. Step 1 is research, and the plan is filled in from "
+                 "what it finds. Treat this one as a test, not a business.")
+    else:
+        money = " ".join(plan.get("builds") or [])[:300] or "Not written down in the plan."
+    return {
+        "id": kit["id"], "title": kit["title"], "status": kit.get("status"),
+        "department": plan.get("department"), "thin": thin,
+        "caps": {"daily_usd": st.get("daily_cap_usd"), "monthly_usd": st.get("monthly_cap_usd"),
+                 "set_at": st.get("at"),
+                 "words": (f"{_usd(st.get('daily_cap_usd'))} a day, "
+                           f"{_usd(st.get('monthly_cap_usd'))} a month, set when you "
+                           "approved it") if st else "No caps yet: it isn't approved."},
+        "does": steps[:6],
+        "every_day": list(plan.get("daily_loop") or [])[:5],
+        "contacts": NOBODY,
+        "posts": (("Posts on " + ", ".join(channels) + ", only after your weekly Preview tap.")
+                  if channels else "Posts nowhere yet: no channel is set."),
+        "money": money,
+        "stop_rule": (plan.get("kill_rule") or {}).get("words"),
+        "waiting_on": [r["title"] for r in req if r["status"] != "verified"],
+        "can_run": bool(st and K.ready(kit) and not kit.get("building")
+                        and kit.get("status") in ("needs", "ready", "setup", "running")),
+        "running": bool(kit.get("building")),
+    }
+
+
+def agents_live(db, tenant_id, now: datetime) -> list[dict]:
+    """The company agents with real tasks in the last 24 hours: what each is doing now and
+    what it last finished. Read from the task table; nothing is animated without a row."""
+    from .company import agent_for_kind
+
+    since = now - timedelta(hours=24)
+    rows = db.execute(select(Task.kind, Task.status, Task.updated_at).where(
+        Task.tenant_id == tenant_id, Task.updated_at >= since)).all()
+    by: dict[str, dict] = {}
+    for kind, status, at in rows:
+        a = agent_for_kind(kind)
+        name, chief = (a.name, a.chief.upper()) if a else (kind.replace("_", " "), "")
+        x = by.setdefault(name, {"name": name, "chief": chief, "working": 0, "done": 0,
+                                 "failed": 0, "waiting": 0, "last": None})
+        key = {"running": "working", "queued": "working", "succeeded": "done",
+               "failed": "failed", "waiting_approval": "waiting"}.get(status)
+        if key:
+            x[key] += 1
+        if at and (x["last"] is None or at.isoformat() > x["last"]):
+            x["last"] = at.isoformat()
+    return sorted(by.values(), key=lambda x: (-x["working"], -x["done"], x["name"]))[:12]
+
+
+def brain(db, tenant_id) -> dict:
+    """Jackson's memory, the way Steady asked to see it (Dec 16): how much he remembers,
+    of which kind, and the latest things he learned. Owner-only notes are counted, never
+    shown here. Launch kits are kept in memory too; they are counted apart."""
+    base = (MemoryRecord.tenant_id == tenant_id, MemoryRecord.status == "active")
+    kits = MemoryRecord.key.like("launchkit:%")
+    counts = dict(db.execute(select(MemoryRecord.kind, func.count()).where(
+        *base, ~kits).group_by(MemoryRecord.kind)).all())
+    latest = db.scalars(select(MemoryRecord).where(
+        *base, ~kits, MemoryRecord.access_scope == "tenant",
+        MemoryRecord.kind.in_(("preference", "business_fact", "decision", "lesson",
+                               "playbook")))
+        .order_by(MemoryRecord.created_at.desc()).limit(5)).all()
+    return {"total": int(sum(counts.values())), "by_kind": counts,
+            "latest": [{"kind": m.kind, "text": _first_sentence(m.content, 140),
+                        "epistemic": m.epistemic,
+                        "at": m.created_at.isoformat() if m.created_at else None}
+                       for m in latest],
+            "how": "Agents read up to 8 of these before planning each job, matched by words."}
+
+
+def top_card(launches: list[dict], ideas: list[dict], deals: list[dict]) -> dict | None:
+    """The one thing the board leads with: a launch waiting on Run it, else the best idea,
+    else the best real-estate deal."""
+    for c in launches:
+        if c["can_run"]:
+            return {"kind": "launch", **c}
+    for p in ideas:
+        if p["verdict"] in ("BEST", "GOOD"):
+            return {"kind": "idea", **p}
+    if deals:
+        return {"kind": "deal", **deals[0]}
+    for p in ideas:
+        if p["verdict"] != "IN PROGRESS":
+            return {"kind": "idea", **p}
+    return None
+
 def board(db, tenant_id, now: datetime | None = None) -> dict:
     from .company import waiting_on_yes
 
@@ -250,9 +367,16 @@ def board(db, tenant_id, now: datetime | None = None) -> dict:
     need = needs_from_steady(kits)
     active = db.scalar(select(func.count()).select_from(Launch).where(
         Launch.tenant_id == tenant_id, Launch.status == "active")) or 0
-    return {
-        "pitches": pitches(db, tenant_id, by_id),
-        "deals": deal_pitches(db, tenant_id),
+    ideas = pitches(db, tenant_id, by_id)
+    deals = deal_pitches(db, tenant_id)
+    launches = [plan_card(db, tenant_id, k) for k in live]
+    out = {
+        "top": top_card(launches, ideas, deals),
+        "launches": launches,
+        "agents": agents_live(db, tenant_id, now),
+        "brain": brain(db, tenant_id),
+        "pitches": ideas,
+        "deals": deals,
         "hands": hands(db, tenant_id),
         "needs": need,
         "businesses": [workflow(db, tenant_id, k, now) for k in live],
@@ -262,6 +386,10 @@ def board(db, tenant_id, now: datetime | None = None) -> dict:
         "sweep": {"on": K.SWEEP_STATE["on"], "every_min": int(K.SWEEP_SECONDS // 60),
                   "last_check": K.SWEEP_STATE["last_check"].isoformat()
                   if K.SWEEP_STATE["last_check"] else None},
-        "rule": "Every number here is a real row. Approving, connecting, posting and "
-                "spending still need your tap.",
+        "rule": "Every number here is a real row. Nothing starts by itself: a launch runs "
+                "when you tap Run it, and posting and spending still need your tap.",
     }
+    from . import command_center
+
+    out.update(command_center.build(db, tenant_id, now, out))
+    return out

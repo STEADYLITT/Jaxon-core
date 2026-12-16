@@ -379,7 +379,7 @@ def wizard(kit: dict) -> dict:
     cur = next((r for r in steps if r["status"] != "verified"), None)
     if cur is None:
         msg = kit.get("building") or ("Setup is complete. Approve once and Jackson starts."
-                                      if not kit.get("standing") else BUILDING)
+                                      if not kit.get("standing") else READY_TO_RUN)
         return {"done": done, "total": total, "complete": True, "message": msg}
     return {"done": done, "total": total, "complete": False,
             "n": steps.index(cur) + 1, "label": f"Setup {steps.index(cur) + 1} of {total}",
@@ -404,6 +404,7 @@ POLICY = {  # ADR-219: what one standing approval allows Jackson to do on his ow
                    "an account"],
 }
 BUILDING = "Building your business now. Check back tomorrow."
+READY_TO_RUN = "Setup is complete. Tap Run it on the CEO board to start."
 
 
 def _uid(who):
@@ -460,12 +461,9 @@ def undo(db, tenant_id, writer, kid, key) -> dict:
 
 
 def _settle(db, tenant_id, writer, kit) -> dict:
-    """After a check: when the last required row turns green under a standing approval,
-    Jackson starts (ADR-218): the Launch begins, or its waiting steps resume."""
+    """After a check: save it. A green setup no longer starts the launch by itself
+    (Steady, Dec 16): it waits on the Jarvis board for his Run it tap (run_now)."""
     _refresh_status(kit)
-    if ready(kit) and kit.get("standing") and not kit.get("building"):
-        _write(db, tenant_id, _uid(writer), kit)
-        return _go(db, tenant_id, writer, kit["id"])
     _write(db, tenant_id, _uid(writer), kit)
     return view(db, tenant_id, kit)
 
@@ -504,7 +502,7 @@ def setup_steps(kit: dict) -> list[dict]:
 
 def approval_card(kit: dict) -> dict | None:
     """The one standing approval (ADR-219): scope, caps, policy. Given once, up front;
-    Jackson starts by himself when the last setup step is green."""
+    the launch then waits for his Run it tap on the board (Dec 16)."""
     if kit.get("standing") or kit["status"] in ("approved", "running"):
         return None
     p = kit["plan"]
@@ -517,14 +515,14 @@ def approval_card(kit: dict) -> dict | None:
             "kill_rule": p["kill_rule"]["words"],
             "policy": POLICY,
             "posting": POLICY["posting"],
-            "starts": "now" if ready(kit) else "when your last setup step is green",
+            "starts": "now" if ready(kit) else "when you tap Run it after setup is green",
             "optional_open": [r["title"] for r in kit["needs"]
                               if not r["required"] and r["status"] != "verified"]}
 
 
 def approve(db, tenant_id, writer, kid, daily_cap_usd: float, monthly_cap_usd: float) -> dict:
-    """Steady's one standing approval: scope, caps and the policy (ADR-219). Jackson starts
-    now if setup is complete, else by himself when the last required step turns green."""
+    """Steady's one standing approval: scope, caps and the policy (ADR-219). The approve tap
+    starts it now if setup is complete; otherwise it waits for his Run it tap on the board."""
     from .jobs import dispatch
     from .jobs import view as job_view
 
@@ -717,9 +715,10 @@ def _writer_for(kit: dict):
 
 
 def sweep(maker, now: datetime | None = None, only: list | None = None) -> list[dict]:
-    """Auto-check open kits; start or resume any whose setup is now complete under a
-    standing approval (the same _settle as a Done tap). One transaction per tenant; a
-    stopped tenant (Global Stop) is skipped. Returns what changed."""
+    """Auto-check open kits and turn rows green whose keys are in Railway. It never starts
+    or resumes a launch (Steady, Dec 16: nothing starts by itself): a kit whose setup turns
+    green waits on the Jarvis board for his Run it tap. One transaction per tenant; a stopped
+    tenant (Global Stop) is skipped. Returns what changed."""
     from .db import bind_tenant
     from .models import Tenant
 
@@ -735,37 +734,48 @@ def sweep(maker, now: datetime | None = None, only: list | None = None) -> list[
             for kit in all_kits(db, tid):
                 if kit.get("status") not in ("needs", "ready", "setup", "running"):
                     continue
-                stuck = bool(ready(kit) and kit.get("standing") and not kit.get("building"))
-                if ready(kit) and not stuck:
+                if ready(kit):
                     continue
                 try:
                     before = json.dumps(kit["needs"], sort_keys=True)
                     turned = auto_check(kit, now)
-                    if not turned and not stuck:
-                        if json.dumps(kit["needs"], sort_keys=True) != before:
-                            _write(db, tid, None, kit)  # keeps check times (retry pacing)
-                            db.commit()
-                            bind_tenant(db, tid)
+                    if json.dumps(kit["needs"], sort_keys=True) == before:
                         continue
                     w = _writer_for(kit)
                     for key in turned:
-                        _audit(db, tid, _uid(w), "need_verified", kit["id"], row=key,
-                               auto=True)
-                    if w is not None:
-                        res = _settle(db, tid, w, kit)
-                    else:  # no standing approval: show the green rows, start nothing
-                        _refresh_status(kit)
-                        _write(db, tid, None, kit)
-                        res = {}
+                        _audit(db, tid, _uid(w) if w else None, "need_verified", kit["id"],
+                               row=key, auto=True)
+                    _refresh_status(kit)
+                    _write(db, tid, None, kit)  # keeps check times (retry pacing)
                     db.commit()
                     bind_tenant(db, tid)
-                    out.append({"kit": kit["id"], "tenant": str(tid), "verified": turned,
-                                "started": bool(res.get("building"))})
+                    if turned:
+                        out.append({"kit": kit["id"], "tenant": str(tid), "verified": turned,
+                                    "started": False, "ready": ready(kit)})
                 except Exception:  # noqa: BLE001 - one bad kit never stops the others
                     log.exception("kit sweep failed for %s", kit["id"])
                     db.rollback()
                     bind_tenant(db, tid)
     return out
+
+
+def run_now(db, tenant_id, writer, kid: str) -> dict:
+    """Steady's Run it tap on the Jarvis board: start (or resume) a launch whose setup is
+    green, under the standing approval and caps he already gave. Owner only."""
+    kit = load(db, tenant_id, kid)
+    if kit is None:
+        raise LookupError("launch not found")
+    if not kit.get("standing"):
+        raise Refused("approve this idea first (Ideas, EXECUTE) so it has caps")
+    if kit.get("building"):
+        raise Refused("it is already running")
+    if kit.get("status") not in ("needs", "ready", "setup", "running"):
+        raise Refused(f"this launch is {kit.get('status')}")
+    left = [r["title"] for r in kit["needs"] if r["required"] and r["status"] != "verified"]
+    if left:
+        raise Refused("still waiting on: " + "; ".join(left))
+    _audit(db, tenant_id, _uid(writer), "run_tapped", kid)
+    return _go(db, tenant_id, writer, kid)
 
 
 SWEEP_SECONDS = float(os.environ.get("KIT_SWEEP_SECONDS", "600"))

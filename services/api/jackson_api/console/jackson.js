@@ -1,5 +1,5 @@
 // The Jackson app (ADR-104): mobile-first tabs over the classic console. ADR-223: the app
-// opens on the simple Home ("start", simple.js); the old Home ("home", now "Everything"),
+// opened on the simple Home ("start", simple.js); ADR-240 opens on the CEO board ("ceo"); the old Home ("home", now "Everything"),
 // Ideas, Ops and Spend open from More. "More" is also the full classic console. Uses app.js helpers
 // ($, api, el, li, clear, money, ago).
 (function () {
@@ -8,7 +8,7 @@
 
   function tabFromHash() {
     const h = (location.hash || "").replace("#", "").split("/")[0];
-    return TABS.includes(h) ? h : "start";
+    return TABS.includes(h) ? h : "ceo";  // ADR-240: the Jarvis board is the first screen
   }
 
   function show(tab) {

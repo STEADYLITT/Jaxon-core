@@ -49,6 +49,34 @@ The same logs were unreadable for a second reason: every request printed about 6
 3. **Logging fixed.** The filter redacts the message and each argument in place and keeps
    the args' shape. It never collapses `uvicorn.access` records.
 
+## Dec 16 revision: the Jarvis board, Run it, the Command Center
+Steady saw the first board on Dec 16 and said it was still a lot of scrolling, nothing like
+the Jarvis board he asked for, and asked what the Dec 11 launch would actually do. So:
+
+1. **Nothing starts by itself.** The 10-minute sweep still checks connected hands
+   (read-only) but never starts a launch. When setup is green the kit shows READY and the
+   board leads with it: its name, caps, what it does, who it contacts ("Nobody" when it
+   contacts no one), what it posts, how it makes money and when it stops, behind a
+   **Run it** tap. `POST /tenants/{t}/app/ceo/kits/{kid}/run` is owner only; it refuses
+   (409) a kit that isn't approved, is already running or still waits on a setup row.
+2. **The Jarvis board is the first screen** (default tab "ceo", first in the bar). One
+   screen: a top bar of live counts; the brain map (JAXON core, his agents in a ring,
+   memory nodes, pulses only for agents with real jobs, tap an agent for its numbers);
+   Ask and Talk (POST /jarvis/ask, read-only; voice answers only when ElevenLabs is LIVE);
+   the "Hey Steady" card; the dispatch list of real jobs; then panels Today, Money lanes,
+   Agents, Brain and Everything (the old board).
+3. **The Command Center folded in** (`command_center.py`): Today's mission (your moves vs
+   Jackson's moves), a scoreboard (sales, posts, emails, calls, booked, new leads, deals
+   closed), the activity log from the audit trail. Every tile names its source row.
+4. **Money lanes**, in order: real-estate sellers (Leads -> Comps run -> Owner found ->
+   Contacted -> Replied -> Appointment -> Offer -> Contract, from the RE pipeline), then
+   Steady University, then his other active businesses. Seller outreach is cold email with
+   an opt-out and a postal address plus his own calls from the call sheet, one script per
+   lead. No mass texting; nothing sends without his yes.
+5. **Keys by name only.** The Brain panel lists which Railway variables are set and which
+   lane each missing one blocks (BATCHDATA_API_TOKEN for owner lookup, UNSUBSCRIBE_SECRET
+   for the opt-out link, the mailing address typed once). Values are never read or shown.
+
 ## Not changed (on purpose)
 - Posting still goes through the weekly Preview (ADR-219). Spend still needs his yes and
   stays inside the caps. Accounts on social platforms and accepting terms are his.

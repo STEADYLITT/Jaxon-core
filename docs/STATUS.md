@@ -1,6 +1,6 @@
 # Jackson OS: status
 
-_Last updated: 15 December 2026: Jackson as CEO, one board, and hands that check themselves (ADR-240), and n8n as his hands (ADR-239). Earlier, 12 December: Real Estate gives a verdict, BUY / PASS / MAYBE, for every deal and finds the comps itself (ADR-227, ADR-228). Earlier, 11 December: the Deal Finder reads the sheriff sale lists and the investor portal shows what's ready to present (ADR-221). Earlier, 10 December (later): approvals are jobs (ADR-217), the setup wizard (ADR-218), approve once per launch with weekly Preview batches (ADR-219), the City feels alive (ADR-220). Earlier on 10 December: Idea to Launch (ADR-215) and the AI influencer pilot (ADR-216). Before that, 8 December: target market is south-central PA (ADR-214); fixed-return funding (ADR-213); the Jackson sourcing service fee (ADR-212); Real Estate is Home (ADR-210)._
+_Last updated: 16 December 2026: the Jarvis board is the first screen, nothing starts without Run it, and the Command Center and money lanes are on it (ADR-240 revision). Earlier, 15 December: Jackson as CEO, one board, and hands that check themselves (ADR-240), and n8n as his hands (ADR-239). Earlier, 12 December: Real Estate gives a verdict, BUY / PASS / MAYBE, for every deal and finds the comps itself (ADR-227, ADR-228). Earlier, 11 December: the Deal Finder reads the sheriff sale lists and the investor portal shows what's ready to present (ADR-221). Earlier, 10 December (later): approvals are jobs (ADR-217), the setup wizard (ADR-218), approve once per launch with weekly Preview batches (ADR-219), the City feels alive (ADR-220). Earlier on 10 December: Idea to Launch (ADR-215) and the AI influencer pilot (ADR-216). Before that, 8 December: target market is south-central PA (ADR-214); fixed-return funding (ADR-213); the Jackson sourcing service fee (ADR-212); Real Estate is Home (ADR-210)._
 
 ## Dec 15: n8n is Jackson's hands (ADR-239)
 
@@ -9,6 +9,13 @@ _Last updated: 15 December 2026: Jackson as CEO, one board, and hands that check
 - **Nothing sends:** n8n only records into Jackson; messages still go through Preview and Approvals.
 - **Needs your yes:** running n8n adds about $6 to $8 a month on Railway (ESTIMATE from measured memory). Steps in docs/N8N.md.
 
+
+## Dec 16: the Jarvis board (ADR-240 revision)
+
+- **New: the CEO board opens first** and fits one screen: live counts, a brain map with Jackson at the center and his agents around him (pulses only for real jobs), Ask and Talk, the one thing to decide, and the jobs running now. Tabs below it: Today (mission and scoreboard), Money lanes, Agents, Brain, Everything. Every number is a real row.
+- **Changed: nothing starts by itself.** When a launch's setup is green it waits for your **Run it** tap on the board, which shows its caps, what it does, who it contacts, how it makes money and when it stops.
+- **New: money lanes.** Real-estate sellers first (leads through contract), then Steady University, then your other businesses.
+- **Needs from you:** `BATCHDATA_API_TOKEN` in Railway (owner lookup) and your mailing address typed once (required on every cold email). `UNSUBSCRIBE_SECRET` gets set when this ships.
 
 ## Dec 15: Jackson as CEO, one board (ADR-240)
 

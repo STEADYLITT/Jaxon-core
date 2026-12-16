@@ -70,6 +70,29 @@ def test_ceo_board_pitches_needs_and_workflows(client, world, make_token, owner_
     assert w["posts"] == [] and w["report"] is None
     assert isinstance(b["waiting_on_yes"], int) and "daily_scan" in b
 
+    # Dec 16 Jarvis board: nothing auto-starts; the launch waits for Run it with its words
+    la = next(x for x in b["launches"] if x["id"] == k["id"])
+    assert la["can_run"] is False and la["waiting_on"] and la["contacts"].startswith("Nobody")
+    assert "caps" in la and la["money"]
+    assert isinstance(b["agents"], list) and "total" in b["brain"]
+
+    # Command Center on real rows: an empty tenant scores zeros, never made-up numbers
+    sc = {x["key"]: x for x in b["score"]}
+    assert set(sc) == {"sales", "posts", "emails", "calls", "booked", "leads", "deals"}
+    assert all(x["value"] == 0 and x["from"] for x in sc.values())
+    assert b["lanes"][0]["key"] == "sellers" and b["lanes"][0]["stages"][0]["label"] == "Leads"
+    assert all(s["value"] == 0 for s in b["lanes"][0]["stages"])
+    assert set(b["mission"]) == {"yours", "jackson"}
+    kn = b["keys"]
+    assert "never read" in kn["note"]
+    names = {m["name"] for m in kn["missing"]}
+    assert "postal_address" in names  # typed once, not a key
+    monkeypatch.setenv("BATCHDATA_API_TOKEN", "x" * 20)
+    b2 = client.get(f"/tenants/{world.tenant_a}/app/ceo", headers=h).json()
+    assert "BATCHDATA_API_TOKEN" not in {m["name"] for m in b2["keys"]["missing"]}
+    assert "x" * 20 not in client.get(f"/tenants/{world.tenant_a}/app/ceo", headers=h).text
+    assert isinstance(b["dispatch"], list) and isinstance(b["log"], list)
+
     # viewers read; other tenants can't
     assert client.get(f"/tenants/{world.tenant_a}/app/ceo",
                       headers=auth(make_token, world.carol)).status_code == 200
