@@ -63,6 +63,7 @@
     const work = el("button", "btn44", "Work it up");
     work.type = "button";
     work.addEventListener("click", () => {
+      leadsOpen = true;
       work.disabled = true;
       workPanel(d, box, () => { work.disabled = false; });
     });
@@ -78,6 +79,9 @@
   }
 
   const num = (v) => String(v || "").replace(/[$,\s]/g, "");
+  // Once he works a lead up, keep the lead list open on the re-render: a Check it that makes
+  // a BUY must not fold away the other leads he is working through.
+  let leadsOpen = false;
 
   function workPanel(d, box, onClose) {
     clear(box);
@@ -355,7 +359,7 @@
     }
     if (b.best.length) {
       const d2 = el("details", "s44-watch");
-      d2.open = !(b.deals || []).length;  // no BUY yet: the leads are the news
+      d2.open = leadsOpen || !(b.deals || []).length;  // no BUY yet: the leads are the news
       d2.appendChild(el("summary", "", "Leads by score"));
       const ol = el("ol", "s44-list");
       b.best.forEach((d, i) => ol.appendChild(dealCard(d, i)));
