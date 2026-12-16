@@ -170,7 +170,7 @@ def test_phone_home_shows_a_buy_card_and_its_preview(client, world, make_token,
                       "sqft": 1400, "scope": "cosmetic"})
     with console(client, world, make_token(world.alice),
                  viewport={"width": 390, "height": 844}) as (page, errors):
-        page.evaluate("location.hash = ''")
+        page.evaluate("location.hash = 'start'")
         page.wait_for_selector("#s44-best .s44-buy .s44-verdict.v-buy")
         assert page.locator("#s44-best .s44-buy").first.inner_text().count("BUY: 45 Pine Road")
         assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 1

@@ -110,7 +110,7 @@ def need_undo(tenant_id: uuid.UUID, kid: uuid.UUID, key: str, writer: TenantWrit
 def approve_kit(tenant_id: uuid.UUID, kid: uuid.UUID, body: ApproveIn, writer: TenantWriter,
                 db: DB) -> dict:
     """The one standing approval (ADR-219): scope, caps, policy. Jackson starts now if
-    setup is complete, else by himself when the last required step is green."""
+    setup is complete; otherwise it waits for Run it on the CEO board."""
     _owner(writer)
     _kit(db, tenant_id, str(kid))
     return _run(K.approve, db, tenant_id, writer, str(kid), body.daily_cap_usd,

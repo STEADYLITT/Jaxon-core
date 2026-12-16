@@ -161,9 +161,26 @@ def test_phone_opens_on_the_simple_home(client, world, make_token, counties, vp)
     from test_console_ui import console
 
     with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
-        page.evaluate("location.hash = ''")
+        page.evaluate("location.hash = 'ceo'")  # ADR-240: the CEO board, then Home one tap away
+        page.wait_for_selector("#tab-ceo .jv-hero canvas")
+        page.wait_for_selector("#tab-ceo .jv-score .jv-tile")
+        assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 1
+        if SHOTS:
+            Path(SHOTS).mkdir(parents=True, exist_ok=True)
+            tag = "phone" if vp is PHONE else "desktop"
+            page.wait_for_timeout(1200)
+            page.screenshot(path=f"{SHOTS}/ceo-board-{tag}.png", full_page=False)
+            page.screenshot(path=f"{SHOTS}/ceo-board-{tag}-full.png", full_page=True)
+            for k in ("lanes", "agents", "brain"):
+                page.click(f"#tab-ceo .jv-tabs button[data-panel={k}]")
+                on = f"#tab-ceo .jv-tabs button[data-panel={k}][aria-pressed=true]"
+                page.wait_for_selector(on)
+                page.wait_for_timeout(300)
+                page.screenshot(path=f"{SHOTS}/ceo-{k}-{tag}.png", full_page=True)
+            page.click("#tab-ceo .jv-tabs button[data-panel=today]")
+        page.evaluate("location.hash = 'start'")
         page.wait_for_selector("#tab-start #s44-find")
-        assert page.locator("#tabs button").count() == 3  # Home, Real estate, More
+        assert page.locator("#tabs button").count() == 4  # CEO, Home, Real estate, More
         assert page.is_visible("#tabs button[data-tab=start][aria-current=page]")
         assert not page.is_visible("#jackson") and not page.is_visible("#tab-home")
         assert page.locator("#tab-start input, #tab-start textarea").count() == 0  # no typing
@@ -183,7 +200,7 @@ def test_phone_opens_on_the_simple_home(client, world, make_token, counties, vp)
         page.locator("#s44-best .s44-deal button:has-text('Work it up')").first.click()
         page.wait_for_selector("body[data-tab=home]")  # its property record, on the old Home
         page.wait_for_selector("#intake206")
-        page.evaluate("location.hash = ''")
+        page.evaluate("location.hash = 'start'")
         page.wait_for_selector("#tab-start #s44-find")
         page.click("#tabs button[data-tab=more]")
         page.wait_for_selector("#more223 a[href='#home']", state="visible")

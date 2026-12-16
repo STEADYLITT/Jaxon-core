@@ -3,6 +3,7 @@ Needs List; Steady does each row and taps Done; Jackson checks it read-only; one
 when every required row is Verified starts a Preview-gated Launch. Keys are never asked
 for, stored or shown. Checks that would call a provider are replaced by fakes here."""
 
+import uuid
 from pathlib import Path
 
 import pytest
@@ -124,7 +125,7 @@ def test_idea_to_plan_to_verified_to_one_approval(client, world, make_token, che
 
     card = k["approval"]  # ADR-219: one standing approval, given up front
     assert card["policy"]["ai_label"] and card["policy"]["no_income_claims"]
-    assert card["starts"] == "when your last setup step is green" and card["optional_open"]
+    assert card["starts"] == "when you tap Run it after setup is green" and card["optional_open"]
     assert "Preview" in card["posting"]
     wz = k["wizard"]  # ADR-218: one step at a time
     assert wz["label"] == f"Setup 1 of {wz['total']}" and 1 <= wz["total"] <= K.MAX_SETUP
@@ -156,8 +157,17 @@ def test_idea_to_plan_to_verified_to_one_approval(client, world, make_token, che
             r = client.post(u(world, f"/{kid}/needs/{row['key']}/done"), json=body,
                             headers=h)
             assert r.status_code == 200, r.text
-    k = r.json()  # the last green step starts the business by itself (ADR-218)
+    k = r.json()  # Dec 16: a green setup waits for his Run it tap; nothing starts itself
+    assert k["status"] == "setup" and not k.get("launch_id") and not k.get("building")
+    assert k["wizard"]["complete"] and k["wizard"]["message"] == K.READY_TO_RUN
+    run = f"/tenants/{world.tenant_a}/app/ceo/kits/{kid}/run"
+    r = client.post(run, headers=auth(make_token, world.carol))  # a viewer cannot run it
+    assert r.status_code == 403
+    r = client.post(run, headers=h)
+    assert r.status_code == 200, r.text
+    k = r.json()
     assert k["status"] == "running" and k["launch_id"]
+    assert client.post(run, headers=h).status_code == 409  # already running
     assert k["wizard"]["complete"] and k["wizard"]["message"] == K.BUILDING
     assert k["building"] == K.BUILDING and k["loop_run_id"]
     loop = owner_db.execute(text("select kind, status, input from tasks where run_id = :r"),
@@ -277,7 +287,9 @@ def test_console_idea_to_launch(client, world, make_token, checks, where):
             page.click("#lk215 .lk-step .lk-done")
             page.wait_for_selector(f"#lk215 .lk-building, #lk215 .lk-step:not([data-key='{key}'])")
         page.wait_for_selector("#lk215 .lk-building")
-        assert K.BUILDING in page.inner_text("#lk215 .lk-building")
+        # ADR-240: setup done means ready, not started; it waits for Run it on the CEO board
+        assert K.READY_TO_RUN in page.inner_text("#lk215 .lk-building")
+        assert page.is_visible("#lk215 a.lk-run[href='#ceo']")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         OUT.mkdir(parents=True, exist_ok=True)
         page.locator("#lk215").screenshot(path=str(OUT / f"{where}.png"))
@@ -290,3 +302,97 @@ def test_banned_topics_only_for_characters_that_list_them():
                 {**PERSONA, "brand_bible": {"banned_topics": True}})
     assert any("off-limits topic" in p for p in rv["problems"]), rv["problems"]
     assert review({"channel": "tiktok", "body": body, "hashtags": []}, PERSONA)["passed"]
+
+
+# --- ADR-240: Jackson checks connected hands himself ------------------------------------
+
+@pytest.fixture
+def app_maker(database):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    eng = create_engine(database["app_url"])
+    yield sessionmaker(bind=eng, expire_on_commit=False)
+    eng.dispose()
+
+
+def test_sweep_checks_connected_hands_but_waits_for_run_it(client, world, make_token,
+                                                            checks, owner_db, app_maker,
+                                                            monkeypatch):
+    """The Dec 11 stall: a standing approval, keys already in Railway, nobody tapped Done.
+    The kit sweep checks those rows read-only; the launch waits for his Run it tap."""
+    def sweep():
+        return K.sweep(app_maker, only=[world.tenant_a])
+
+    h = auth(make_token, world.alice)
+    k = client.post(u(world), json={"idea": IDEA}, headers=h).json()
+    kid = k["id"]
+    r = client.post(u(world, f"/{kid}/approve"), json={"daily_cap_usd": 3,
+                                                       "monthly_cap_usd": 75}, headers=h)
+    assert r.json()["status"] == "setup"
+    raw = K.load(owner_db, world.tenant_a, kid)
+    auto = [x for x in raw["needs"] if x["required"] and K._auto_vars(x)]
+    manual = [x for x in raw["needs"] if x["required"] and not K._auto_vars(x)]
+    assert auto, "the influencer kit has connector rows Jackson can check"
+    for row in manual:  # Steady's own steps (a link, an account) still need his Done
+        body = {"value": "https://juni.example.org"} if row["value_label"] else {}
+        assert client.post(u(world, f"/{kid}/needs/{row['key']}/done"), json=body,
+                           headers=h).status_code == 200
+    for row in auto:
+        for name in K._auto_vars(row):
+            monkeypatch.setenv(name, "set-in-railway-0000")
+    # a row whose check fails and that Steady never touched stays "not started"
+    checks["fail"].add(auto[0]["key"])
+    sweep()
+    owner_db.expire_all()
+    kit = K.load(owner_db, world.tenant_a, kid)
+    first = next(x for x in kit["needs"] if x["key"] == auto[0]["key"])
+    assert first["status"] == "not_started" and first["last_check"]["auto"]
+    assert kit["status"] == "setup" and not kit.get("launch_id")
+    # the next sweep inside the retry window does not hammer the provider
+    calls = len(checks["calls"])
+    sweep()
+    assert len(checks["calls"]) == calls
+
+    checks["fail"].clear()
+    first["last_check"]["at"] = "2026-01-01T00:00:00+00:00"  # past the retry window
+    K._write(owner_db, world.tenant_a, None, kit)
+    owner_db.commit()
+    out = sweep()
+    assert out and out[0]["kit"] == kid and out[0]["started"] is False and out[0]["ready"]
+    owner_db.expire_all()
+    kit = K.load(owner_db, world.tenant_a, kid)
+    assert kit["status"] == "setup" and not kit.get("launch_id")  # nothing starts itself
+    r = client.post(f"/tenants/{world.tenant_a}/app/ceo/kits/{kid}/run", headers=h)
+    assert r.status_code == 200, r.text
+    owner_db.expire_all()
+    kit = K.load(owner_db, world.tenant_a, kid)
+    assert kit["status"] == "running" and kit["launch_id"] and kit["building"] == K.BUILDING
+    assert all(x["status"] == "verified" and x.get("auto") for x in kit["needs"]
+               if x["key"] in {a["key"] for a in auto})
+    acts = client.get(u(world, f"/{kid}/activity"), headers=h).json()["activity"]
+    assert any(a["what"] == "need_verified" and a["data"].get("auto") for a in acts)
+    assert any(a["what"] == "started" for a in acts)
+
+
+def test_auto_check_skips_rows_whose_keys_are_missing(checks, monkeypatch):
+    row = K.connector_need("video")
+    for n in row["railway"]:
+        monkeypatch.delenv(n, raising=False)
+    kit = {"needs": [row]}
+    assert K.auto_check(kit) == [] and checks["calls"] == []
+    assert row["status"] == "not_started" and row["last_check"] is None
+
+
+def test_run_it_refuses_a_kit_that_is_not_ready(client, world, make_token, checks):
+    h = auth(make_token, world.alice)
+    kid = client.post(u(world), json={"idea": IDEA}, headers=h).json()["id"]
+    run = f"/tenants/{world.tenant_a}/app/ceo/kits/{kid}/run"
+    r = client.post(run, headers=h)  # no standing approval yet
+    assert r.status_code == 409 and "approve" in r.text
+    client.post(u(world, f"/{kid}/approve"), json={"daily_cap_usd": 3, "monthly_cap_usd": 75},
+                headers=h)
+    r = client.post(run, headers=h)  # setup not green yet
+    assert r.status_code == 409 and "still waiting on" in r.text
+    r = client.post(f"/tenants/{world.tenant_a}/app/ceo/kits/{uuid.uuid4()}/run", headers=h)
+    assert r.status_code == 404

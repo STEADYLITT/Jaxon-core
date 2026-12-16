@@ -25,6 +25,7 @@ Rules kept here:
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import uuid
@@ -35,6 +36,8 @@ from sqlalchemy import select
 
 from .flip import Refused
 from .models import AuditEvent, Business, Launch, MemoryRecord, Opportunity
+
+log = logging.getLogger(__name__)
 
 KEY = "launchkit:"
 STATUSES = ("not_started", "steady_done", "verified", "failed")
@@ -376,7 +379,7 @@ def wizard(kit: dict) -> dict:
     cur = next((r for r in steps if r["status"] != "verified"), None)
     if cur is None:
         msg = kit.get("building") or ("Setup is complete. Approve once and Jackson starts."
-                                      if not kit.get("standing") else BUILDING)
+                                      if not kit.get("standing") else READY_TO_RUN)
         return {"done": done, "total": total, "complete": True, "message": msg}
     return {"done": done, "total": total, "complete": False,
             "n": steps.index(cur) + 1, "label": f"Setup {steps.index(cur) + 1} of {total}",
@@ -401,6 +404,7 @@ POLICY = {  # ADR-219: what one standing approval allows Jackson to do on his ow
                    "an account"],
 }
 BUILDING = "Building your business now. Check back tomorrow."
+READY_TO_RUN = "Setup is complete. Tap Run it on the CEO board to start."
 
 
 def _uid(who):
@@ -457,12 +461,9 @@ def undo(db, tenant_id, writer, kid, key) -> dict:
 
 
 def _settle(db, tenant_id, writer, kit) -> dict:
-    """After a check: when the last required row turns green under a standing approval,
-    Jackson starts (ADR-218): the Launch begins, or its waiting steps resume."""
+    """After a check: save it. A green setup no longer starts the launch by itself
+    (Steady, Dec 16): it waits on the Jarvis board for his Run it tap (run_now)."""
     _refresh_status(kit)
-    if ready(kit) and kit.get("standing") and not kit.get("building"):
-        _write(db, tenant_id, _uid(writer), kit)
-        return _go(db, tenant_id, writer, kit["id"])
     _write(db, tenant_id, _uid(writer), kit)
     return view(db, tenant_id, kit)
 
@@ -501,7 +502,7 @@ def setup_steps(kit: dict) -> list[dict]:
 
 def approval_card(kit: dict) -> dict | None:
     """The one standing approval (ADR-219): scope, caps, policy. Given once, up front;
-    Jackson starts by himself when the last setup step is green."""
+    the launch then waits for his Run it tap on the board (Dec 16)."""
     if kit.get("standing") or kit["status"] in ("approved", "running"):
         return None
     p = kit["plan"]
@@ -514,14 +515,14 @@ def approval_card(kit: dict) -> dict | None:
             "kill_rule": p["kill_rule"]["words"],
             "policy": POLICY,
             "posting": POLICY["posting"],
-            "starts": "now" if ready(kit) else "when your last setup step is green",
+            "starts": "now" if ready(kit) else "when you tap Run it after setup is green",
             "optional_open": [r["title"] for r in kit["needs"]
                               if not r["required"] and r["status"] != "verified"]}
 
 
 def approve(db, tenant_id, writer, kid, daily_cap_usd: float, monthly_cap_usd: float) -> dict:
-    """Steady's one standing approval: scope, caps and the policy (ADR-219). Jackson starts
-    now if setup is complete, else by himself when the last required step turns green."""
+    """Steady's one standing approval: scope, caps and the policy (ADR-219). The approve tap
+    starts it now if setup is complete; otherwise it waits for his Run it tap on the board."""
     from .jobs import dispatch
     from .jobs import view as job_view
 
@@ -654,6 +655,175 @@ def report(db, tenant_id, kit: dict) -> dict | None:
             "revenue_usd": m["revenue_cents"] / 100, "posts": counts,
             "note": "Real numbers from the launch ledger and posts. Followers and views show "
                     "once follower analytics is LIVE."}
+
+
+# --- ADR-240: Jackson checks the hands that are already connected, by himself ------------
+# The Dec 11 EXECUTE launch stalled because every setup row waited for a Done tap, though
+# most keys were already in Railway. Rows Jackson can check read-only, whose Railway
+# variables are all set, are now checked by the worker every KIT_SWEEP_SECONDS. A failed
+# check is retried at most every AUTO_RETRY_MIN minutes. Nothing here posts, sends, spends
+# or opens an account: the same read-only checks as the Done button.
+
+AUTO_KINDS = {"connector", "uploadpost_profile"}
+AUTO_RETRY_MIN = 30
+UPLOADPOST_VARS = ("UPLOADPOST_API_KEY", "UPLOADPOST_USER")
+
+
+def _auto_vars(row: dict) -> list[str]:
+    kind = (row.get("check") or {}).get("kind")
+    if kind == "uploadpost_profile":
+        return list(row.get("railway") or UPLOADPOST_VARS)
+    if kind == "connector" and row["check"].get("connector") in READONLY_CONNECTORS:
+        return list(row.get("railway") or [])
+    return []
+
+
+def auto_check(kit: dict, now: datetime | None = None) -> list[str]:
+    """Check every row Jackson can check alone. Returns the keys that turned green.
+    A row Steady never touched stays 'not_started' if its check fails (the reason is kept
+    on last_check), so the setup list never shows red for something he hasn't done."""
+    now = now or datetime.now(UTC)
+    turned = []
+    for row in kit.get("needs") or []:
+        if row["status"] == "verified":
+            continue
+        names = _auto_vars(row)
+        if not names or not all(os.environ.get(n) for n in names):
+            continue
+        last = (row.get("last_check") or {}).get("at")
+        if last and (now - datetime.fromisoformat(last)).total_seconds() < AUTO_RETRY_MIN * 60:
+            continue
+        before = row["status"]
+        _verify(kit, row)
+        row["last_check"]["auto"] = True
+        if row["status"] == "verified":
+            row["auto"] = True
+            turned.append(row["key"])
+        elif before == "not_started":
+            row["status"] = "not_started"
+    return turned
+
+
+def _writer_for(kit: dict):
+    """Who the sweep acts as: the person who gave the standing approval. Only the owner
+    can give one (approve and EXECUTE are owner-only), so this acts on the owner's yes,
+    inside the scope and caps they set. Without a standing approval nothing starts."""
+    from types import SimpleNamespace
+
+    by = (kit.get("standing") or {}).get("by")
+    return SimpleNamespace(user_id=uuid.UUID(by), role="owner") if by else None
+
+
+def sweep(maker, now: datetime | None = None, only: list | None = None) -> list[dict]:
+    """Auto-check open kits and turn rows green whose keys are in Railway. It never starts
+    or resumes a launch (Steady, Dec 16: nothing starts by itself): a kit whose setup turns
+    green waits on the Jarvis board for his Run it tap. One transaction per tenant; a stopped
+    tenant (Global Stop) is skipped. Returns what changed."""
+    from .db import bind_tenant
+    from .models import Tenant
+
+    with maker() as db:
+        q = select(Tenant.id).where(Tenant.stopped_at.is_(None))
+        if only is not None:
+            q = q.where(Tenant.id.in_(only))
+        tids = list(db.scalars(q))
+    out = []
+    for tid in tids:
+        with maker() as db:
+            bind_tenant(db, tid)
+            for kit in all_kits(db, tid):
+                if kit.get("status") not in ("needs", "ready", "setup", "running"):
+                    continue
+                if ready(kit):
+                    continue
+                try:
+                    before = json.dumps(kit["needs"], sort_keys=True)
+                    turned = auto_check(kit, now)
+                    if json.dumps(kit["needs"], sort_keys=True) == before:
+                        continue
+                    w = _writer_for(kit)
+                    for key in turned:
+                        _audit(db, tid, _uid(w) if w else None, "need_verified", kit["id"],
+                               row=key, auto=True)
+                    _refresh_status(kit)
+                    _write(db, tid, None, kit)  # keeps check times (retry pacing)
+                    db.commit()
+                    bind_tenant(db, tid)
+                    if turned:
+                        out.append({"kit": kit["id"], "tenant": str(tid), "verified": turned,
+                                    "started": False, "ready": ready(kit)})
+                except Exception:  # noqa: BLE001 - one bad kit never stops the others
+                    log.exception("kit sweep failed for %s", kit["id"])
+                    db.rollback()
+                    bind_tenant(db, tid)
+    return out
+
+
+def run_now(db, tenant_id, writer, kid: str) -> dict:
+    """Steady's Run it tap on the Jarvis board: start (or resume) a launch whose setup is
+    green, under the standing approval and caps he already gave. Owner only."""
+    kit = load(db, tenant_id, kid)
+    if kit is None:
+        raise LookupError("launch not found")
+    if not kit.get("standing"):
+        raise Refused("approve this idea first (Ideas, EXECUTE) so it has caps")
+    if kit.get("building"):
+        raise Refused("it is already running")
+    if kit.get("status") not in ("needs", "ready", "setup", "running"):
+        raise Refused(f"this launch is {kit.get('status')}")
+    left = [r["title"] for r in kit["needs"] if r["required"] and r["status"] != "verified"]
+    if left:
+        raise Refused("still waiting on: " + "; ".join(left))
+    _audit(db, tenant_id, _uid(writer), "run_tapped", kid)
+    return _go(db, tenant_id, writer, kid)
+
+
+SWEEP_SECONDS = float(os.environ.get("KIT_SWEEP_SECONDS", "600"))
+SWEEP_FIRST_DELAY = float(os.environ.get("KIT_SWEEP_FIRST_DELAY", "90"))
+SWEEP_STATE: dict = {"on": False, "last_check": None, "last_changed": []}
+_sweep_thread = None
+_sweep_stop = None
+
+
+def start_sweep() -> bool:
+    """Start the kit sweep once per API process (it runs as the app role, like the
+    autopilot: starting a Launch needs the same rights as Steady's Done tap)."""
+    global _sweep_thread, _sweep_stop
+    import threading
+
+    from .simple import enabled
+
+    if not enabled() or (_sweep_thread and _sweep_thread.is_alive()):
+        return False
+    from .db import make_sessionmaker
+    from .settings import load_settings
+
+    url = load_settings().database_url
+    if not url:
+        return False
+    maker = make_sessionmaker(url)
+    _sweep_stop = threading.Event()
+
+    def loop():
+        if _sweep_stop.wait(SWEEP_FIRST_DELAY):
+            return
+        while not _sweep_stop.is_set():
+            try:
+                changed = sweep(maker)
+                SWEEP_STATE.update(last_check=_now(), last_changed=changed)
+                for c in changed:
+                    log.warning("launch kit %s: verified %s%s", c["kit"],
+                                ", ".join(c["verified"]) or "nothing new",
+                                "; started" if c["started"] else "")
+            except Exception:  # noqa: BLE001 - a missed check waits for the next one
+                log.exception("kit sweep error")
+            _sweep_stop.wait(SWEEP_SECONDS)
+
+    SWEEP_STATE["on"] = True
+    _sweep_thread = threading.Thread(target=loop, name="kit-sweep", daemon=True)
+    _sweep_thread.start()
+    log.info("kit sweep started: every %ss", int(SWEEP_SECONDS))
+    return True
 
 
 def activity(db, tenant_id, kid, limit=40) -> list[dict]:
