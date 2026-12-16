@@ -550,6 +550,17 @@ def update(db, tenant_id, user_id, lead_id: str, raw: dict) -> dict:
             ld[f] = round(v) if v is not None else None
             if f == "arv":
                 ld["arv_is"] = "your estimate" if v is not None else None
+            if f == "rehab":
+                ld["rehab_is"] = "your number" if v is not None else None
+    if "sqft" in raw and "rehab" not in raw and ld.get("sqft") and (
+            ld.get("rehab") is None or str(ld.get("rehab_is") or "").startswith("ESTIMATE")):
+        # the Home's Work it up: a typed size gives the same mid-scope rehab ESTIMATE the
+        # daily run makes from a recorded size, so ARV + size is enough for a BUY or PASS
+        from . import flip_research as fr
+
+        ld["rehab"] = fr.rehab_range("mid", ld["sqft"])["base"]
+        ld["rehab_is"] = "ESTIMATE: mid scope at $50/sqft on the size you typed"
+        ld.pop("assumed_sqft", None)
     if "notes" in raw:
         ld["notes"] = " ".join(str(raw["notes"] or "").split())[:300]
     ld["analysis"] = analyze_lead(ld)

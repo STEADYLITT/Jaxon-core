@@ -115,6 +115,9 @@ def _card(ld: dict, today: date) -> dict:
         "sources": ld.get("sources", []), "status": ld.get("status"),
         "prop_id": ld.get("prop_id"), "handbill": _handbill(ld),
         "needs_numbers": not a,
+        # what Work it up asks for, and what's already there to start from
+        "missing": v["missing"], "arv": ld.get("arv"), "sqft": ld.get("sqft"),
+        "rehab": ld.get("rehab"),
     }
 
 
@@ -195,11 +198,62 @@ def board(db, tenant_id, today: date | None = None) -> dict:
                      "note": None if ps["connected"] else
                      "Her portal isn't linked to Jackson yet. A deal you send waits here "
                      "and shows in her portal once the link is set."},
+        "blocker": _blocker(db, tenant_id),
         "jobs": jobs, "auto_find": f["settings"]["auto"],
         "autopilot": {"on": STATE["on"], "last_check": _when(STATE["last_check"])},
         "rule": "Every number here is a real row. Nothing is sent, called, mailed, bought "
                 "or shared without your tap.",
     }
+
+
+VARS_WHERE = "Railway: Jackson OS, Jaxon-core, Variables"
+
+
+def _blocker(db, tenant_id) -> dict | None:
+    """Why the leads can't turn into BUY or PASS on their own, said on the Home itself.
+    Comps (the ARV) come from RentCast in Steady's counties; when RentCast is off or refuses
+    the key, every lead stays MAYBE and the Home used to show only the MAYBEs. Names of the
+    Railway variables only, never a value."""
+    from . import rentcast_comps
+
+    try:
+        st = rentcast_comps.status(db, tenant_id)
+    except Exception:  # noqa: BLE001 - Home must load even if this check fails
+        return None
+    err = st.get("last_error") or {}
+    meanwhile = ("Until then, press Work it up on any lead below, type its ARV and size, and "
+                 "Jackson calls it BUY or PASS on the spot.")
+    if st["mode"] == "off":
+        return {"key": "rentcast_off", "title": "Jackson can't get comps, so no lead can "
+                "become a BUY", "line": st["line"],
+                "fix": [f"Put the RentCast API key in RENTCAST_API_KEY ({VARS_WHERE}).",
+                        "Set RENTCAST_MONTHLY_CALLS to the plan's included lookups.",
+                        "Press Find deals."],
+                "vars": ["RENTCAST_API_KEY", "RENTCAST_MONTHLY_CALLS"], "meanwhile": meanwhile,
+                "test": False}
+    if st["mode"] == "needs_limit":
+        return {"key": "rentcast_limit", "title": "Jackson can't get comps, so no lead can "
+                "become a BUY", "line": st["line"],
+                "fix": [f"Set RENTCAST_MONTHLY_CALLS ({VARS_WHERE}) to the plan's included "
+                        "lookups, so Jackson never runs into overage charges.",
+                        "Press Find deals."],
+                "vars": ["RENTCAST_MONTHLY_CALLS"], "meanwhile": meanwhile, "test": False}
+    if err.get("kind") == "config":
+        fix = (["Sign in at app.rentcast.io and open the API dashboard.",
+                "Turn on an API plan for this key (RentCast says the key isn't on an active "
+                "one), or make a new key under a plan that is active and put it in "
+                f"RENTCAST_API_KEY ({VARS_WHERE}).",
+                "Set RENTCAST_MONTHLY_CALLS to that plan's included lookups.",
+                "Press Test RentCast below (one lookup), then Find deals."]
+               if err.get("code") in (401, 402, 403) else
+               ["Check the RentCast account and key, then press Test RentCast below."])
+        return {"key": "rentcast_refused", "title": "RentCast is refusing Jackson's comps "
+                "lookups, so no lead can become a BUY",
+                "line": err.get("line") or "RentCast refused the lookup.",
+                "since": _when(err.get("at")), "fix": fix,
+                "vars": ["RENTCAST_API_KEY", "RENTCAST_MONTHLY_CALLS"],
+                "meanwhile": meanwhile, "test": True}
+    return None
 
 
 def _verdicts(db, tenant_id, live: list, today: date) -> list[dict]:
@@ -355,8 +409,19 @@ def send(db, tenant_id, user_id, key: str) -> dict:
         re_intake.update(db, tenant_id, user_id, prop_id, fix)
     deal = re_intake.to_deal(db, tenant_id, user_id, prop_id)
     portal.share(db, tenant_id, user_id, deal["id"], True)  # Refused if the gate blocks
+    ps = portal.status(db, tenant_id)
+    price = fix.get("asking_price") or facts.get("asking_price")
+    done = [f"Opened the property record for {v['address']}.",
+            "Put it on the Deal Desk" + (f" at ${round(price):,}" if price else "")
+            + (" (Jackson's max bid for the sheriff sale)" if "asking_price" in fix else "")
+            + ".",
+            "Sent it to her investor portal: she sees it now." if ps["connected"] else
+            "Marked it for her investor portal. It shows there once the portal is linked: "
+            f"{' and '.join(ps['vars'])} in {VARS_WHERE}."]
+    nxt = ["Draft buyer emails for it (drafts only, into Preview; nothing is sent)."]
     return {"sent": True, "deal_id": deal["id"], "prop_id": prop_id,
-            "connected": portal.status(db, tenant_id)["connected"]}
+            "connected": ps["connected"], "address": v["address"], "done": done,
+            "next": nxt, "lead_id": v["id"] if v["kind"] == "lead" else None}
 
 
 def _headline(stopped: bool, live: list, h: dict, today: date) -> str:

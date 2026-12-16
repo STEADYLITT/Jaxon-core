@@ -98,3 +98,22 @@ def test_ceo_board_pitches_needs_and_workflows(client, world, make_token, owner_
                       headers=auth(make_token, world.carol)).status_code == 200
     assert client.get(f"/tenants/{world.tenant_a}/app/ceo",
                       headers=auth(make_token, world.bob)).status_code in (403, 404)
+
+
+def test_board_loads_after_the_kit_sweep_has_run(client, world, make_token, monkeypatch):
+    """Dec 16: the kit sweep keeps its last check as a string; the board called
+    .isoformat() on it and the whole CEO tab answered 500 once the sweep had run."""
+    from datetime import UTC, datetime
+
+    from jackson_api import idea_launch as K
+
+    monkeypatch.setitem(K.SWEEP_STATE, "on", True)
+    monkeypatch.setitem(K.SWEEP_STATE, "last_check", "2026-12-16T18:00:00+00:00")
+    h = auth(make_token, world.alice)
+    r = client.get(f"/tenants/{world.tenant_a}/app/ceo", headers=h)
+    assert r.status_code == 200, r.text
+    assert r.json()["sweep"] == {"on": True, "every_min": int(K.SWEEP_SECONDS // 60),
+                                 "last_check": "2026-12-16T18:00:00+00:00"}
+    assert B._iso(datetime(2026, 12, 16, 18, tzinfo=UTC)) == "2026-12-16T18:00:00+00:00"
+    assert B._iso(None) is None
+

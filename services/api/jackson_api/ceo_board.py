@@ -357,6 +357,15 @@ def top_card(launches: list[dict], ideas: list[dict], deals: list[dict]) -> dict
             return {"kind": "idea", **p}
     return None
 
+def _iso(t) -> str | None:
+    """The kit sweep keeps its last check as an ISO string (idea_launch._now); older code
+    kept a datetime. Either reads; a string is passed through, never called .isoformat()
+    (that 500'd the whole board once the sweep had run, Dec 16)."""
+    if not t:
+        return None
+    return t.isoformat() if hasattr(t, "isoformat") else str(t)
+
+
 def board(db, tenant_id, now: datetime | None = None) -> dict:
     from .company import waiting_on_yes
 
@@ -384,8 +393,7 @@ def board(db, tenant_id, now: datetime | None = None) -> dict:
         "active_launches": int(active),
         "daily_scan": daily_scan(db, tenant_id),
         "sweep": {"on": K.SWEEP_STATE["on"], "every_min": int(K.SWEEP_SECONDS // 60),
-                  "last_check": K.SWEEP_STATE["last_check"].isoformat()
-                  if K.SWEEP_STATE["last_check"] else None},
+                  "last_check": _iso(K.SWEEP_STATE["last_check"])},
         "rule": "Every number here is a real row. Nothing starts by itself: a launch runs "
                 "when you tap Run it, and posting and spending still need your tap.",
     }

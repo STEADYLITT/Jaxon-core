@@ -197,7 +197,16 @@ def test_phone_opens_on_the_simple_home(client, world, make_token, counties, vp)
             page.wait_for_timeout(300)
             page.screenshot(path=f"{SHOTS}/simple-home.png", full_page=False)
             page.screenshot(path=f"{SHOTS}/simple-home-full.png", full_page=True)
+        # Work it up opens the numbers on the card itself and Check it answers on the spot
         page.locator("#s44-best .s44-deal button:has-text('Work it up')").first.click()
+        page.wait_for_selector("#s44-best .s44-work li:has-text('ARV')")
+        page.fill("#s44-best .s44-work .s44-in-arv", "210,000")
+        page.fill("#s44-best .s44-work .s44-in-sqft", "1,400")
+        page.click("#s44-best .s44-work .s44-check")
+        page.wait_for_selector("#toast44:has-text('BUY'), #toast44:has-text('PASS')")
+        assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 1
+        page.locator("#s44-best .s44-deal button:has-text('Work it up')").first.click()
+        page.click("#s44-best .s44-work button:has-text('full record')")
         page.wait_for_selector("body[data-tab=home]")  # its property record, on the old Home
         page.wait_for_selector("#intake206")
         page.evaluate("location.hash = 'start'")
