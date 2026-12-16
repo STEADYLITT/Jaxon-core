@@ -56,18 +56,15 @@
     if (d.why && d.why.length) li.appendChild(el("p", "s44-why", d.why.join(", ")));
     if (d.line) li.appendChild(el("p", `s44-verdict v-${(d.call || "maybe").toLowerCase()}`, d.line));
     const row = el("div", "s44-btns");
-    const work = el("button", "btn44", d.prop_id ? "Open its record" : "Work it up");
+    const box = el("div", "s44-workbox");
+    // Work it up opens the numbers right here on the card: what's missing, two boxes, and
+    // Check it, which answers BUY, PASS or what's still missing on the spot. (It used to
+    // open a record on another screen and look like nothing happened.)
+    const work = el("button", "btn44", "Work it up");
     work.type = "button";
-    work.addEventListener("click", async () => {
+    work.addEventListener("click", () => {
       work.disabled = true;
-      try {
-        await api(`/app/re/hub/leads/${d.id}/record`, { method: "POST", body: "{}" });
-        window.toast44("Property record open. Add the numbers there.");
-        location.hash = "home/intake206";
-      } catch (e) {
-        window.toast44(`Not opened: ${e.message}`, "err");
-        work.disabled = false;
-      }
+      workPanel(d, box, () => { work.disabled = false; });
     });
     row.appendChild(work);
     if (d.handbill) {
@@ -76,7 +73,126 @@
       row.appendChild(a);
     }
     li.appendChild(row);
+    li.appendChild(box);
     return li;
+  }
+
+  const num = (v) => String(v || "").replace(/[$,\s]/g, "");
+
+  function workPanel(d, box, onClose) {
+    clear(box);
+    box.classList.add("s44-work");
+    box.appendChild(el("b", "", "What Jackson needs to call this one"));
+    const ul = el("ul", "s44-list s44-need-list");
+    (d.missing && d.missing.length ? d.missing : ["Nothing: press Check it."]).forEach((m) => ul.appendChild(el("li", "", m)));
+    box.appendChild(ul);
+    const field = (cls, label, v) => {
+      const i = document.createElement("input");
+      i.type = "text"; i.inputMode = "decimal"; i.className = cls;
+      i.placeholder = label; i.setAttribute("aria-label", label);
+      if (v != null) i.value = Math.round(v).toLocaleString("en-US");
+      return i;
+    };
+    const arv = field("s44-in-arv", "ARV $ (from your comps)", d.arv);
+    const sq = field("s44-in-sqft", "Size in sqft (Jackson estimates the rehab)", d.sqft);
+    const reh = field("s44-in-rehab", "Or your rehab $ (optional)", null);
+    [arv, sq, reh].forEach((x) => box.appendChild(x));
+    const r2 = el("div", "s44-btns");
+    const go = el("button", "btn44 s44-check", "Check it");
+    go.type = "button";
+    const out = el("p", "s44-verdict s44-check-out");
+    go.addEventListener("click", async () => {
+      const body = {};
+      if (num(arv.value)) body.arv = num(arv.value);
+      if (num(reh.value)) body.rehab = num(reh.value);
+      if (num(sq.value)) body.sqft = num(sq.value);
+      if (!Object.keys(body).length) { window.toast44("Type the ARV and the size (or a rehab number) first.", "err"); return; }
+      go.disabled = true; go.textContent = "Checking...";
+      try {
+        await api(`/app/re/hub/leads/${encodeURIComponent(d.id)}`, { method: "PUT", body: JSON.stringify(body) });
+        const b = await api("/app/simple");
+        const now = (b.best || []).concat(b.deals || []).find((x) => x.id === d.id);
+        const line = now ? now.line : "Saved.";
+        window.toast44(line.split(" - ")[0] + (now && now.call === "BUY" ? ": it's in Today's best deals with Send to investor." : ""));
+        render(b);
+        const here = document.querySelector(`#s44-best [data-lead="${CSS.escape(d.id)}"], #s44-best [data-key="lead:${CSS.escape(d.id)}"]`);
+        if (here) {
+          here.scrollIntoView({ block: "center" });
+          if (now && now.call !== "BUY") here.appendChild(el("p", `s44-verdict s44-check-out v-${now.call.toLowerCase()}`, now.line));
+        }
+      } catch (e) {
+        out.textContent = `Not checked: ${e.message}`;
+        go.disabled = false; go.textContent = "Check it";
+      }
+    });
+    const rec = el("button", "btn44 ghost", d.prop_id ? "Open its full record" : "Open a full record");
+    rec.type = "button";
+    rec.addEventListener("click", async () => {
+      rec.disabled = true;
+      try {
+        await api(`/app/re/hub/leads/${encodeURIComponent(d.id)}/record`, { method: "POST", body: "{}" });
+        window.toast44("Its property record is in Property intake: upload comps (PropStream, Propwire, MLS) or photos there.");
+        location.hash = "home/intake206";
+      } catch (e) { window.toast44(`Not opened: ${e.message}`, "err"); rec.disabled = false; }
+    });
+    const no = el("button", "btn44 ghost", "Close");
+    no.type = "button";
+    no.addEventListener("click", () => { clear(box); box.classList.remove("s44-work"); onClose(); });
+    [go, rec, no].forEach((x) => r2.appendChild(x));
+    box.appendChild(r2);
+    box.appendChild(out);
+    arv.focus();
+  }
+
+  // What the blocker says on the Home: why no lead becomes a BUY, and the exact fix
+  function blockerBox(k) {
+    const c = el("div", "s44-blocker");
+    c.id = "s44-blocker";
+    c.appendChild(el("b", "", k.title));
+    c.appendChild(el("p", "s44-warn", k.line + (k.since ? ` (last seen ${k.since})` : "")));
+    const ol = el("ol", "s44-list");
+    k.fix.forEach((t) => ol.appendChild(el("li", "", t)));
+    c.appendChild(ol);
+    c.appendChild(el("p", "s44-meta", k.meanwhile));
+    if (k.test) {
+      const t = el("button", "btn44 ghost s44-rc-test", "Test RentCast (uses 1 lookup)");
+      t.type = "button";
+      t.addEventListener("click", async () => {
+        t.disabled = true; t.textContent = "Asking RentCast...";
+        try {
+          const o = await api("/app/re/desk/rentcast-test", { method: "POST", body: "{}" });
+          window.toast44(o.line, o.ok ? "" : "err");
+          render(await api("/app/simple"));
+        } catch (e) { window.toast44(`Not tested: ${e.message}`, "err"); t.disabled = false; t.textContent = "Test RentCast (uses 1 lookup)"; }
+      });
+      c.appendChild(t);
+    }
+    return c;
+  }
+
+  // After Approve and send: what Jackson did, in order, and the next tap
+  function doneBox(o) {
+    const c = el("section", "c44 s44-card s44-done");
+    c.id = "s44-done";
+    c.appendChild(el("h2", "s44-h", `Done: ${niceAddr(o.address)}`));
+    const ol = el("ol", "s44-list");
+    o.done.forEach((t) => ol.appendChild(el("li", "", t)));
+    c.appendChild(ol);
+    if (o.lead_id) {
+      const bl = el("button", "btn44", "Draft buyer emails");
+      bl.type = "button";
+      bl.addEventListener("click", async () => {
+        bl.disabled = true;
+        try {
+          const r = await api(`/app/re/wholesale/deal/${encodeURIComponent(o.lead_id)}/blast`, { method: "POST", body: "{}" });
+          const n = r.drafted.filter((x) => x.new).length;
+          window.toast44(n ? `${n} buyer email draft(s) in Preview. Nothing is sent.` : r.drafted.length ? "Already drafted." : "No buyer fits yet. Add buyers in Wholesale.");
+        } catch (e) { window.toast44(`No drafts: ${e.message}`, "err"); }
+        bl.disabled = false;
+      });
+      c.appendChild(bl);
+    }
+    return c;
   }
 
   // ADR-228: one BUY verdict per card, its profit, and Send to investor (Preview first)
@@ -117,8 +233,10 @@
           go.disabled = true;
           try {
             const o = await api(`/app/simple/deals/${encodeURIComponent(d.key)}/send`, { method: "POST", body: "{}" });
-            window.toast44(o.connected ? "Sent to her portal." : "Marked to send. It shows once her portal is linked.");
+            window.toast44(o.connected ? "Sent to her portal." : "On the Deal Desk and marked for her portal. It shows once her portal is linked.");
             render(o.board);
+            const tb = $("tab-start");
+            if (tb && o.done) { const dn = doneBox(o); tb.insertBefore(dn, tb.children[1] || null); dn.scrollIntoView({ block: "start" }); }
           } catch (e) { window.toast44(`Not sent: ${e.message}`, "err"); go.disabled = false; }
         });
         const no = el("button", "btn44 ghost", "Cancel");
@@ -220,6 +338,7 @@
       p.appendChild(go);
       c.appendChild(p);
     }
+    if (b.blocker) c.appendChild(blockerBox(b.blocker));
     c.appendChild(el("p", "s44-meta", `${v.buy + v.maybe + v.pass} checked: ${v.buy} BUY, ${v.maybe} MAYBE, ${v.pass} PASS.`));
     if ((b.deals || []).length) {
       const ol = el("ol", "s44-list");

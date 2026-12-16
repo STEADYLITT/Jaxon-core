@@ -1323,6 +1323,18 @@ body.re-only #tabs, body.re-only .top-actions .btn, body.re-only #banner { displ
 .s44-watch summary { cursor: pointer; color: #38e8ff; margin-top: .8rem; }
 .s44-missing { list-style: disc; padding-left: 1.2rem; }
 
+/* Work it up on the card, the comps blocker, and what Approve and send did */
+.s44-work { margin-top: .7rem; padding: .7rem; border: 1px dashed rgba(143, 216, 255, .3);
+  border-radius: 10px; display: grid; gap: .45rem; }
+.s44-work ul, .s44-blocker ol, .s44-done ol { list-style: disc; padding-left: 1.2rem; margin: .2rem 0; }
+.s44-blocker ol, .s44-done ol { list-style: decimal; }
+.s44-work input { width: 100%; box-sizing: border-box; padding: .6rem .7rem; border-radius: 8px;
+  border: 1px solid rgba(143, 216, 255, .35); background: rgba(5, 12, 24, .7); color: #e8f1ff;
+  font-size: 1rem; }
+.s44-blocker { margin: .6rem 0; padding: .7rem; border: 1px solid rgba(255, 210, 74, .55);
+  border-radius: 10px; background: rgba(255, 210, 74, .06); }
+.s44-done { border-color: rgba(80, 230, 150, .55); }
+
 /* ADR-234: deal card */
 .s44-grade { border-color: rgba(120, 230, 160, .45); color: #9be7b4; margin-left: .35rem; }
 .s44-exit { color: #9be7b4; }
