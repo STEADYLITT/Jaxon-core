@@ -250,3 +250,16 @@ def test_a_venture_is_one_approval_then_jackson_asks_for_one_thing(client, world
     first = owner_db.scalar(select(LaunchStep).where(LaunchStep.seq == 1,
                                                      LaunchStep.tenant_id == world.tenant_a))
     assert first.status == "done" and first.result == {"by": "steady"}
+
+
+def test_brain_screen_is_wired_into_the_console(client):
+    # ADR-244: More -> Jackson's brain (history import + safeguards)
+    page = client.get("/console").text
+    assert 'id="tab-brain"' in page and 'href="#brain"' in page
+    assert "/console/brain.js" in page
+    js = client.get("/console/brain.js")
+    assert js.status_code == 200
+    for needed in ("/memory/import", "dry_run", "private_owner_only", "/safeguards",
+                   "/ai/routes", "/safeguards/log"):
+        assert needed in js.text
+    assert '"brain"' in client.get("/console/jackson.js").text
