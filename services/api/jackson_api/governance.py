@@ -66,7 +66,13 @@ def decide(db: Session, task: Task, run: WorkflowRun, action: Action) -> Decisio
     # ADR-067: the company agent this task runs as has an owner-set autonomy level.
     from .company import BY_KEY, agent_for_kind, autonomy_for
     from .launches import ROUTINE
+    from .safeguards import check as safeguards_check
 
+    # ADR-243: Steady's own Safeguards come first. They can only add caution (block, ask,
+    # cap), so they apply inside Launches and at every autonomy level.
+    mine = safeguards_check(db, task.tenant_id, action, _approved(db, task, action))
+    if mine is not None:
+        return mine
     agent_level = autonomy_for(db, run.business_id, task.kind)
     if agent_level is not None and action.category not in ROUTINE:
         who = (agent_for_kind(task.kind) or BY_KEY["brain"]).name

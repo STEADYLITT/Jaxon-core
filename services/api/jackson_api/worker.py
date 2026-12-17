@@ -628,18 +628,25 @@ class Worker:
             raise ModelBudgetExhausted(
                 f"this job's AI budget is used up ({run_spent / 1e6:.2f} of {run_cap:.2f} "
                 "USD per job; MODEL_RUN_BUDGET_USD)")
-        if spent >= self.model_budget_micros:
+        from .safeguards import ai_cap_micros
+
+        with self.maker() as db:
+            cap = ai_cap_micros(db, tenant_id, self.model_budget_micros)  # ADR-243
+            db.rollback()
+        if spent >= cap:
+            mine = " (your Safeguards cap)" if cap < self.model_budget_micros else ""
             raise ModelBudgetExhausted(
                 f"monthly model budget used up ({spent / 1e6:.2f} of "
-                f"{self.model_budget_micros / 1e6:.2f} USD)")
+                f"{cap / 1e6:.2f} USD{mine})")
         route = self.router.select(profile)
         try:
             resp = route.provider.complete(replace(req, effort=route.effort), route.model)
             resp.notes = [route.reason, *resp.notes]
-        except Exception as e:  # noqa: BLE001 - the cheap lane falls back, the rest raise
+        except Exception as e:  # noqa: BLE001 - lanes with a fallback fall back, the rest raise
             if route.fallback is None:
                 raise
-            why = f"local model unreachable ({type(e).__name__}: {str(e)[:160]}); " \
+            what = "local model" if route.provider.name == "local" else route.provider.name
+            why = f"{what} unreachable ({type(e).__name__}: {str(e)[:160]}); " \
                   f"fell back to Claude"
             with self.maker() as db:
                 db.add(RunEvent(tenant_id=tenant_id, run_id=run_id, type="model.fallback",
