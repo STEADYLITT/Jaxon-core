@@ -136,6 +136,64 @@ def delete_memory(db: Session, rec: MemoryRecord) -> list[uuid.UUID]:
     return ids
 
 
+# --- ADR-242: recall by meaning ------------------------------------------------------------
+# No embedding provider is connected, so "meaning" comes from three cheap, explainable steps:
+# word stems with prefix match ("seller" finds "sellers", "selling"), a small vocabulary of
+# Steady's business words that mean the same thing, and a ranking that puts his own words,
+# lessons and decisions ahead of tool output. Nothing here calls a model or costs money.
+STOP = frozenset("a an and are as at be by can do for from has have how i in is it its jackson "
+                 "me my of on or our should so that the their them then there this to us was "
+                 "we what when where which who why will with you your".split())
+SYNONYMS = (
+    {"house", "home", "property", "listing", "parcel", "rental"},
+    {"seller", "owner", "homeowner", "lead", "prospect"},
+    {"buyer", "investor", "cashbuyer"},
+    {"price", "cost", "offer", "bid", "spend", "budget"},
+    {"sale", "sales", "revenue", "income", "money", "profit"},
+    {"ad", "ads", "marketing", "facebook", "meta", "campaign"},
+    {"email", "outreach", "mail", "message", "text", "sms"},
+    {"course", "class", "university", "student", "lesson"},
+    {"deal", "flip", "wholesale", "auction", "sheriff"},
+    {"customer", "client", "member", "subscriber"},
+    {"video", "clip", "reel", "tiktok", "youtube", "short"},
+    {"refund", "chargeback", "complaint"},
+    {"product", "item", "store", "shopify"},
+    {"influencer", "creator", "character", "persona"},
+)
+_SYN = {w: g for g in SYNONYMS for w in g}
+KIND_BOOST = {"preference": 0.30, "decision": 0.30, "lesson": 0.25, "playbook": 0.20,
+              "business_fact": 0.10, "project_state": 0.0, "tool_result": -0.05}
+OWNER_BOOST = 0.20
+RECENT_DAYS = 30  # memories newer than this get up to +0.1
+STATE_FACTOR = 0.3  # a JSON state record (a kit, a funnel) is read by its key, not recalled
+
+
+def meaning_terms(query: str | None) -> list[str]:
+    """The words recall searches for: the query's words minus filler, plus the words that
+    mean the same thing in Steady's businesses. Lowercase letters and digits only, so the
+    result is always safe inside a tsquery."""
+    words = [w for w in "".join(c.lower() if c.isalnum() else " " for c in query or "").split()
+             if len(w) > 1 and w not in STOP]
+    out: list[str] = []
+    for w in words:
+        for t in [w, *sorted(_SYN.get(w, ()))]:
+            if t not in out:
+                out.append(t)
+    return out[:24]
+
+
+def _score(rec: MemoryRecord, rank: float, now: datetime) -> float:
+    """Relevance first: the boosts scale the text rank, they never lift a poor match over
+    a good one by themselves. Ties go to the newer memory."""
+    age = (now - rec.created_at).days if rec.created_at else RECENT_DAYS
+    fresh = max(0.0, 1 - age / RECENT_DAYS) * 0.1
+    boost = 1 + KIND_BOOST.get(rec.kind, 0.0) + (
+        OWNER_BOOST if rec.source_type == "owner" else 0.0) + fresh
+    if (rec.content or "").lstrip()[:1] in ("{", "["):
+        boost *= STATE_FACTOR
+    return (rank + 0.001) * boost
+
+
 def recall(
     db: Session, tenant_id: uuid.UUID, query: str | None = None, *,
     business_id: uuid.UUID | None = None, kinds: list[str] | None = None,
@@ -153,17 +211,26 @@ def recall(
                         MemoryRecord.business_id.is_(None)))
     if kinds:
         q = q.where(MemoryRecord.kind.in_(kinds))
-    if query and query.strip():
-        doc = func.to_tsvector("english", MemoryRecord.content)
-        # OR the query words together: recall should surface anything relevant.
-        terms = [w for w in "".join(c if c.isalnum() else " " for c in query).split() if w]
-        tsq = func.to_tsquery("english", " | ".join(terms)) if terms else None
-        if tsq is not None:
-            q = q.where(doc.op("@@")(tsq)).order_by(func.ts_rank(doc, tsq).desc(),
-                                                    MemoryRecord.created_at.desc())
-    else:
-        q = q.order_by(MemoryRecord.created_at.desc())
-    return list(db.scalars(q.limit(limit)))
+    terms = meaning_terms(query)
+    if not terms:
+        return list(db.scalars(q.order_by(MemoryRecord.created_at.desc()).limit(limit)))
+    doc = func.to_tsvector("english", MemoryRecord.content)
+    # every word (and its stem's prefix) ORed: recall should surface anything relevant
+    tsq = func.to_tsquery("english", " | ".join(f"{t}:*" for t in terms))
+    # normalization 1: divide by 1 + log(length), so a long state dump that repeats the
+    # words doesn't outrank a one-line lesson that says what happened
+    rank = func.ts_rank(doc, tsq, 1)
+    rows = db.execute(q.add_columns(rank).where(doc.op("@@")(tsq))
+                      .order_by(rank.desc(), MemoryRecord.created_at.desc())
+                      .limit(limit * 4)).all()
+    if not rows:  # stems can miss a name or code ("propstream", "BIDYARD"): plain text match
+        like = or_(*[MemoryRecord.content.ilike(f"%{t}%") for t in terms],
+                   *[MemoryRecord.key.ilike(f"%{t}%") for t in terms])
+        rows = [(r, 0.0) for r in db.scalars(q.where(like).order_by(
+            MemoryRecord.created_at.desc()).limit(limit * 4))]
+    now = datetime.now(UTC)
+    ranked = sorted(rows, key=lambda x: _score(x[0], float(x[1] or 0), now), reverse=True)
+    return [r for r, _ in ranked[:limit]]
 
 
 def purge_expired(db: Session) -> int:
