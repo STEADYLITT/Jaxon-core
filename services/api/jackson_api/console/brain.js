@@ -1,7 +1,6 @@
-// ADR-244: Jackson's brain settings on one screen (More > Jackson's brain).
-// 1. Import your history: pick the exports, see the dry-run counts, then tap Store.
-// 2. Safeguards: what Jackson may never do, what always waits for your yes, spend limits.
-// 3. AI routing: whether the model router is on and what it spent this month.
+// ADR-244: Jackson's Safeguards on one screen (More > Safeguards).
+// What Jackson may never do, what always waits for your yes, spend limits, the AI router's
+// state, and the last decisions. Importing history lives in teach.js (ADR-245).
 // Uses app.js helpers (state, bearer, api, reasonOf, clear). Values set with textContent only.
 (function () {
   function el(tag, cls, text) {
@@ -20,99 +19,6 @@
     return Number.isFinite(x) && x >= 0 ? Math.round(x * 100) : NaN;
   };
 
-  async function sendFile(file, dryRun) {
-    const q = `dry_run=${dryRun ? "true" : "false"}&name=${encodeURIComponent(file.name)}`;
-    const r = await fetch(`/tenants/${encodeURIComponent(state.tenant)}/memory/import?${q}`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${await bearer()}`, "Content-Type": "application/octet-stream" },
-      body: file,
-    });
-    if (!r.ok) throw new Error(await reasonOf(r));
-    return r.json();
-  }
-
-  function counts(sum) {
-    // summary(): items, private, skipped, by kind; tolerate missing keys
-    const total = sum.would_store || 0;
-    const priv = sum.private_owner_only || 0;
-    return { total, priv };
-  }
-
-  // --- 1. Import ------------------------------------------------------------------------
-  function importCard() {
-    const c = el("section", "c44 br-import");
-    c.appendChild(el("h3", "c44-h", "Import your history"));
-    c.appendChild(el("p", "meta",
-      "Pick your claude.ai memory export (.zip), your ChatGPT or Claude export (.zip or conversations.json), " +
-      "or a written archive (.pdf, .txt, .md). Jackson reads them first and shows you the counts. Nothing is " +
-      "stored until you tap Store. Passwords, keys and card or account numbers are always dropped. Personal " +
-      "notes are stored private: only you see them, and no agent ever uses them in anything sent to other people."));
-    const pick = el("input", "br-files");
-    pick.type = "file"; pick.multiple = true; pick.id = "br-files";
-    pick.accept = ".zip,.json,.pdf,.txt,.md";
-    const lab = el("label", "btn44", "Choose files");
-    lab.htmlFor = "br-files";
-    c.appendChild(lab); c.appendChild(pick);
-    const list = el("ol", "br-list"); c.appendChild(list);
-    const totals = el("p", "br-total"); c.appendChild(totals);
-    const store = el("button", "btn44 br-store", "Store all in Jackson");
-    store.hidden = true; c.appendChild(store);
-    let ready = [];
-
-    pick.addEventListener("change", async () => {
-      clear(list); totals.textContent = ""; store.hidden = true; ready = [];
-      const files = Array.from(pick.files || []);
-      let all = 0, priv = 0;
-      for (const f of files) {
-        const row = el("li", "br-row");
-        row.appendChild(el("b", "", f.name));
-        const st = el("span", "meta", " reading…"); row.appendChild(st);
-        list.appendChild(row);
-        try {
-          const s = await sendFile(f, true);
-          const k = counts(s);
-          all += k.total; priv += k.priv;
-          st.textContent = ` ${n(k.total)} memories, ${n(k.priv)} private`;
-          if (s.skipped && Object.keys(s.skipped).length) {
-            const sk = Object.entries(s.skipped).map(([why, x]) => `${why}: ${x}`).join(" · ");
-            row.appendChild(el("p", "meta", `Left out: ${sk}`));
-          }
-          if (k.total > 0) ready.push(f);
-        } catch (e) {
-          st.textContent = ` couldn't read it (${e.message})`;
-          row.classList.add("err");
-        }
-      }
-      if (ready.length) {
-        totals.textContent = `Together: ${n(all)} memories, ${n(priv)} private. Files already stored before add nothing twice.`;
-        store.hidden = false;
-      } else if (files.length) {
-        totals.textContent = "Nothing to store from these files.";
-      }
-    });
-
-    store.addEventListener("click", async () => {
-      store.disabled = true; store.textContent = "Storing…";
-      let added = 0, same = 0, failed = 0;
-      for (const f of ready) {
-        try {
-          const r = await sendFile(f, false);
-          added += Number(r.stored || 0); same += Number(r.already_there || 0);
-        } catch (e) {
-          failed += 1;
-          window.toast44(`${f.name}: ${e.message}`, "err");
-        }
-      }
-      store.textContent = "Store all in Jackson"; store.disabled = false;
-      totals.textContent = failed
-        ? `Stored ${n(added)} new memories. ${failed} file(s) failed; see the message.`
-        : `Stored ${n(added)} new memories in Jackson${same ? ` (${n(same)} were already there)` : ""}.`;
-      if (!failed) { store.hidden = true; window.toast44(`Jackson now has ${n(added)} more memories.`); }
-    });
-    return c;
-  }
-
-  // --- 2. Safeguards --------------------------------------------------------------------
   async function safeguardsCard() {
     const c = el("section", "c44 br-safe");
     c.appendChild(el("h3", "c44-h", "Safeguards"));
@@ -208,8 +114,7 @@
     const box = $("tab-brain");
     if (!box) return;
     clear(box);
-    box.appendChild(el("h2", "br-title", "Jackson's brain"));
-    box.appendChild(importCard());
+    box.appendChild(el("h2", "br-title", "Safeguards"));
     box.appendChild(await safeguardsCard());
     box.appendChild(await routesCard());
     box.appendChild(await logCard());

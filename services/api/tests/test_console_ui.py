@@ -253,13 +253,12 @@ def test_a_venture_is_one_approval_then_jackson_asks_for_one_thing(client, world
 
 
 def test_brain_screen_is_wired_into_the_console(client):
-    # ADR-244: More -> Jackson's brain (history import + safeguards)
+    # ADR-244: More -> Safeguards (the import panel is teach.js, ADR-245)
     page = client.get("/console").text
     assert 'id="tab-brain"' in page and 'href="#brain"' in page
     assert "/console/brain.js" in page
     js = client.get("/console/brain.js")
     assert js.status_code == 200
-    for needed in ("/memory/import", "dry_run", "private_owner_only", "/safeguards",
-                   "/ai/routes", "/safeguards/log"):
+    for needed in ("/safeguards", "/ai/routes", "/safeguards/log", "daily_spend_cap_cents"):
         assert needed in js.text
     assert '"brain"' in client.get("/console/jackson.js").text

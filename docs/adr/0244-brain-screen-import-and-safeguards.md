@@ -1,4 +1,4 @@
-# ADR-244: "Jackson's brain" screen for history import and Safeguards
+# ADR-244: Safeguards screen and a bigger limit for history imports
 
 Status: accepted (2026-12-17)
 
@@ -9,11 +9,9 @@ without a terminal. The production image also lacked `pdftotext`, so PDF archive
 skipped, and the 5 MB body limit was too small for a full chat export.
 
 ## Decision
-- Console: More -> "Jackson's brain" (`#brain`, `console/brain.js`). Import: pick files,
-  see a dry-run count per file (including private, owner-only ones), tap Store to write.
-  Safeguards: Never / Always ask per category and the three dollar limits. Also shows the
-  model router state and the last 20 Safeguards decisions.
-- Dockerfile installs `poppler-utils` so the importer reads PDF exports.
+- Console: More -> Safeguards (`#brain`, `console/brain.js`): Never / Always ask per
+  category and the three dollar limits, the model router state, and the last 20 Safeguards
+  decisions. The import panel itself is ADR-245 (`teach.js`), which also adds `poppler-utils`.
 - `IMPORT_MAX_BYTES` (default 50 MB) applies to `/memory/import` only; every other route
   keeps `MAX_REQUEST_BYTES` (5 MB).
 
