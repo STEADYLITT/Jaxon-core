@@ -48,6 +48,12 @@ Before this change:
    its source, file or chat, the date he said it when known, and a stable key, so importing
    the same file twice adds nothing. `POST /tenants/{t}/memory/import` is a dry run unless
    `dry_run=false`; the real write is owner-only and audited as `memory.imported`.
+   It also reads a written history archive (`.txt`, `.md`, or `.pdf` when the server has
+   `pdftotext`; otherwise send the text version). From dated notes it keeps only the ones
+   marked as his own report or request, with that date; notes marked as an assistant's
+   earlier output are skipped. Sections and saved documents are kept as business facts. A
+   part or group of notes about health, relationships, family, legal or recovery is private
+   whole, and the archive's own closing limits section is left out.
 
 ## Prices used (read 2026-12-17, providers' own pages)
 - OpenRouter: list price, no markup on inference; 5.5% fee on credit purchases; `:free`

@@ -107,6 +107,66 @@ def _post(client, world, headers, blob, dry_run=True):
         content=blob)
 
 
+ARCHIVE = "\n".join([
+    "SAMPLE PRIVATE ARCHIVE",
+    "Contents",
+    "PART I — THE OWNER'S VISION",
+    "SAMPLE PRIVATE ARCHIVE",
+    "1. The founder and the mission",
+    "The owner runs several online businesses and wants an AI operator to find and run more of",
+    "them. He wants proposals before any money is spent.",
+    "SAMPLE PRIVATE ARCHIVE",
+    "PART II — PERSONAL HISTORY, HEALTH AND RELATIONSHIPS",
+    "11. Health and everyday wellness",
+    "He trains five days a week and tracks his sleep with a ring every night of the week.",
+    "SAMPLE PRIVATE ARCHIVE",
+    "PART III — DATED NOTES",
+    "Business ideas and targets",
+    "2025-10-21 | User report / request — Wants unscheduled business ideas only when trend",
+    "data shows a real spike, with approval before anything runs.",
+    "2025-10-21 | Prior assistant output — Proposed a daily idea email at 7 AM for the owner.",
+    "2025-10-22 | User report / request — Wants every store to start as a draft he approves.",
+    "2025-10-23 | User report / request — His api key is sk-ant-abcdefghijklmnopqrstuvwx1234 ok.",
+    "Longevity and health conversations",
+    "2025-09-29 | User report / request — Wants to live past one hundred with help from science.",
+    "2025-09-30 | User report / request — Asked which wearable ring tracks sleep stages best.",
+    "SAMPLE PRIVATE ARCHIVE",
+    "PART IV — SAVED DOCUMENTS",
+    "Document 1. Operator Blueprint",
+    "Original saved file: operator.pdf | Saved 2026-03-15",
+    "The operator proposes, the owner approves, and every action is logged for review later.",
+    "SAMPLE PRIVATE ARCHIVE",
+    "PART V — LIMITS",
+    "This archive is a reconstruction and may be missing chats that were never recovered.",
+] + [f"filler line for the page count of the archive number {i} here" for i in range(30)])
+
+
+def test_written_history_archive_keeps_his_words_and_hides_personal_parts():
+    p = H.plan({"archive.txt": ARCHIVE.encode()})
+    text = {i.content: i for i in p.items}
+    joined = "\n".join(text)
+    # his own dated reports are kept, with the date he said them
+    spike = next(i for i in p.items if "real spike" in i.content)
+    assert spike.said_on == "2025-10-21" and spike.source == "history-archive"
+    assert not spike.private
+    # an assistant's suggestion is never stored as his fact
+    assert "daily idea email" not in joined
+    assert p.skipped.get("assistant suggestion, not his own words") == 1
+    # secrets dropped, running page headers and the archive's own limits part left out
+    assert "sk-ant" not in joined and "SAMPLE PRIVATE ARCHIVE" not in joined
+    assert "reconstruction" not in joined
+    # a personal part, and a personal group of dated notes, are private whole
+    assert next(i for i in p.items if "trains five days" in i.content).private
+    assert next(i for i in p.items if "wearable ring" in i.content).private
+    # sections and saved documents are kept as business facts
+    assert any(i.subject.startswith("History archive: The founder") and not i.private
+               for i in p.items)
+    assert any(i.subject == "Saved doc: Operator Blueprint" for i in p.items)
+    # not an archive: plain text is skipped, not guessed at
+    q = H.plan({"notes.txt": b"just a note\nanother line"})
+    assert not q.items and q.skipped
+
+
 def test_import_endpoint_dry_run_then_store_once(client, world, alice, make_token, owner_db,
                                                  maker):
     blob = memory_zip()

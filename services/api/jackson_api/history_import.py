@@ -5,7 +5,11 @@ Reads three kinds of export:
 - claude.ai memory export: a zip of markdown notes (profile, preferences, areas, people,
   projects, topics), one fact per bullet line;
 - ChatGPT data export: conversations.json (conversations with a `mapping` of messages);
-- Claude data export: conversations.json (conversations with `chat_messages`).
+- Claude data export: conversations.json (conversations with `chat_messages`);
+- a written history archive (.txt, .md, or .pdf where the server has pdftotext): a long
+  document in parts, with dated notes ("2025-09-21 | User report / request — ...") and
+  saved documents. From dated notes it keeps only what he reported, never what an
+  assistant suggested; whole parts about his personal life are private.
 
 From chats it keeps only Steady's own messages, and from those only sentences that state
 something lasting (who he is, what he owns or runs, what he wants, how he likes things
@@ -99,7 +103,11 @@ _PERSONAL_RE = re.compile(
     r"supplement\w*|anxiety|depress\w*|adhd|poker|casino|blackjack|gambl\w*|draftkings|"
     r"sportsbook|bet(s|ting)?|my (son|daughter|wife|girlfriend|kids?|mom|dad|mother|father)|"
     r"his son|her son|custody|divorce|pregnan\w*|arrest\w*|court date|probation|lawsuit|"
-    r"debt|credit score|bankrupt\w*|salary)\b", re.I)
+    r"debt|credit score|bankrupt\w*|salary|payroll|paystubs?|cys|child services|"
+    r"work[- ]release|jail|born (on |in )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*|"
+    r"date of birth|dob|"
+    r"incarcerat\w*|rehab|relaps\w*|addict\w*|subutex|suboxone|buprenorphine|seizures?|"
+    r"overdos\w*|sobriety|recovery from)\b", re.I)
 
 
 def is_personal(text: str, file: str = "", about: str = "") -> bool:
@@ -361,6 +369,197 @@ def claude_chats(data: list, plan: Plan) -> list[Item]:
     return _chat_items(convs, "claude-chat", plan)
 
 
+# --- written history archive -------------------------------------------------------------
+_DOT_LEADER = re.compile(r"(\s\.){3,}\s*\d*\s*$")
+_PART_RE = re.compile(r"^PART\s+([IVX]+)\b")
+_SECTION_RE = re.compile(r"^(\d{1,2}[A-H]?)\.\s+(\S.{2,90})$")
+_DOC_RE = re.compile(r"^Document\s+(\d+)\.\s+(.{3,100})$")
+_ENTRY_RE = re.compile(r"^(?P<d>(?:19|20)\d\d-\d\d-\d\d)\s*\|\s*(?P<who>[^—–|]{3,60}?)\s*[—–-]\s+"
+                       r"(?P<t>.*)$")
+_TAG_RE = re.compile(r"^\[[A-Z_]+\]")
+# A group of dated notes about his personal life: every note under it is private.
+_PERSONAL_GROUP_RE = re.compile(
+    r"\b(health|longevity|living (longer|forever)|relationship|family|legal|personal|"
+    r"reconciliation|recovery|fitness|consciousness|immortal\w*)\b", re.I)
+_ARCHIVE_MIN_LINES = 40
+
+
+def _archive_lines(text: str) -> list[str]:
+    lines = [ln.strip() for ln in text.replace("\f", "\n").splitlines()]
+    lines = [ln for ln in lines if ln and not ln.isdigit()]
+    # running page headers: a short line that repeats on many pages
+    counts: dict[str, int] = {}
+    for ln in lines:
+        if len(ln) < 80:
+            counts[ln] = counts.get(ln, 0) + 1
+    headers = {ln for ln, n in counts.items() if n >= 5 and not _ENTRY_RE.match(ln)}
+    return [ln for ln in lines if ln not in headers and not _DOT_LEADER.search(ln)]
+
+
+def is_archive(text: str) -> bool:
+    """At least five dated notes ("2025-09-21 | User report — ...") in the first lines."""
+    dated = sum(1 for ln in text.splitlines()[:20_000] if _ENTRY_RE.match(ln.strip()))
+    return dated >= 5
+
+
+def archive(text: str, name: str, plan: Plan) -> list[Item]:
+    """A long written history: parts, numbered sections, dated notes, saved documents.
+
+    Part II-style personal parts (a PART heading about personal history, health or
+    relationships) are private whole. Dated notes keep only what he reported himself.
+    """
+    lines = _archive_lines(text)
+    if len(lines) < _ARCHIVE_MIN_LINES:
+        return []
+    plan.files += 1
+    out: list[Item] = []
+    part, part_private = "", False
+    section = ""
+    group, group_private = "", False
+    doc = ""
+    entry: dict | None = None
+    para: list[str] = []
+    started = False
+    title_open = False  # the line after a heading may finish its title
+
+    def add(content: str, subject: str, private: bool, when: str | None, conf: float,
+            kind: str | None = None) -> None:
+        content = re.sub(r"\s+", " ", content).strip()
+        if len(content) < MIN_LEN + 10:
+            plan.skip("too short to be a fact")
+            return
+        if secret_reason(content):
+            plan.skip("secret (key, password, card, account or ID number)")
+            return
+        if "[" in content and "omitted]" in content and len(content) < 120:
+            plan.skip("only a redacted detail")
+            return
+        out.append(Item(
+            content=f"{subject}: {content[:MAX_LEN]}", kind=kind or kind_of(content, ""),
+            source="history-archive", file=name, subject=subject[:120], said_on=when,
+            private=private or is_personal(content), confidence=conf))
+
+    def flush_entry() -> None:
+        nonlocal entry
+        if entry:
+            who = entry["who"].lower()
+            if "user" in who or "owner" in who:
+                add(entry["text"], f"Steady said ({entry['d']}, {group or 'history'})",
+                    part_private or group_private, entry["d"], 0.7)
+            else:
+                plan.skip("assistant suggestion, not his own words")
+        entry = None
+
+    def flush_para() -> None:
+        nonlocal para
+        if not para:
+            return
+        text_ = " ".join(para)
+        para = []
+        if doc:
+            subject, conf, kind = f"Saved doc: {doc}", 0.5, "business_fact"
+        else:
+            subject, conf, kind = f"History archive: {section or part or 'summary'}", 0.6, None
+        # one item per two or three sentences, so each memory stays one idea
+        chunk = ""
+        for s in _sentences(text_):
+            if chunk and len(chunk) + len(s) > 420:
+                add(chunk, subject, part_private, None, conf, kind)
+                chunk = ""
+            chunk = f"{chunk} {s}".strip()
+        if chunk:
+            add(chunk, subject, part_private, None, conf, kind)
+
+    for ln in lines:
+        m = _PART_RE.match(ln)
+        if m:
+            flush_entry()
+            flush_para()
+            started = True
+            part = f"Part {m.group(1)}"
+            part_private = bool(_PERSONAL_GROUP_RE.search(ln))
+            section, group, group_private, doc = "", "", False, ""
+            title_open = False
+            continue
+        if part == "Part V":
+            continue  # notes about the archive itself, not about him
+        if not started or _TAG_RE.match(ln):
+            continue
+        m = _DOC_RE.match(ln)
+        if m:
+            flush_entry()
+            flush_para()
+            doc = m.group(2).strip()
+            title_open = True
+            continue
+        if title_open and entry is None and len(ln) < 45 and not ln.endswith("."):
+            if doc:
+                doc = f"{doc} {ln}"
+            elif section:
+                section = f"{section} {ln}"
+            title_open = False
+            continue
+        title_open = False
+        m = _ENTRY_RE.match(ln)
+        if m:
+            flush_entry()
+            flush_para()
+            entry = {"d": m.group("d"), "who": m.group("who"), "text": m.group("t")}
+            continue
+        m = _SECTION_RE.match(ln)
+        if m and not doc and not entry and not ln.endswith("."):
+            flush_para()
+            section = m.group(2).strip()
+            title_open = True
+            continue
+        if entry is not None:
+            # a short line with no full stop after a note is the next group's heading
+            if len(ln) < 70 and not ln.endswith((".", ",", ";", ":", "”", "\"", ")")) \
+                    and ln[:1].isupper() \
+                    and entry["text"].rstrip().endswith((".", ")", "”", "\"")):
+                flush_entry()
+                group = ln
+                group_private = bool(_PERSONAL_GROUP_RE.search(ln))
+                continue
+            entry["text"] += " " + ln
+            continue
+        if part.startswith("Part III") and len(ln) < 70 and not ln.endswith("."):
+            group = ln
+            group_private = bool(_PERSONAL_GROUP_RE.search(ln))
+            continue
+        if not section and not doc:
+            continue  # a part's own heading lines and introduction: about the archive
+        para.append(ln)
+    flush_entry()
+    flush_para()
+    return out
+
+
+def _pdf_text(blob: bytes, plan: Plan) -> str:
+    """Text of a PDF with the poppler pdftotext tool, where the server has it."""
+    import shutil
+    import subprocess
+    import tempfile
+
+    exe = shutil.which("pdftotext")
+    if not exe:
+        plan.skip("PDF (this server can't read PDFs: send the text version)")
+        return ""
+    with tempfile.NamedTemporaryFile(suffix=".pdf") as f:
+        f.write(blob)
+        f.flush()
+        try:
+            res = subprocess.run([exe, "-enc", "UTF-8", f.name, "-"], capture_output=True,
+                                 timeout=120, check=False)
+        except subprocess.TimeoutExpired:
+            plan.skip("PDF took too long to read")
+            return ""
+    if res.returncode != 0:
+        plan.skip("PDF could not be read")
+        return ""
+    return res.stdout.decode("utf-8", "replace")
+
+
 def _conversations(raw: bytes, plan: Plan) -> list[Item]:
     data = json.loads(raw)
     if not isinstance(data, list) or not data:
@@ -412,6 +611,15 @@ def plan(blobs: dict[str, bytes]) -> Plan:
             items += found
             src = found[0].source if found else "unknown"
             p.sources[src] = p.sources.get(src, 0) + len(found)
+        elif base.endswith((".txt", ".pdf")) or (base.endswith(".md") and "/" not in name):
+            text = _pdf_text(blob, p) if base.endswith(".pdf") else blob.decode("utf-8",
+                                                                                "replace")
+            if text and is_archive(text):
+                found = archive(text, name.rsplit("/", 1)[-1], p)
+                items += found
+                p.sources["history-archive"] = p.sources.get("history-archive", 0) + len(found)
+            elif text:
+                p.skip("text file that isn't a history archive")
         elif base.endswith(".md"):
             # path inside the memory export: from the first known folder on
             parts = name.split("/")
