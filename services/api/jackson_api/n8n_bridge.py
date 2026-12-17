@@ -29,8 +29,8 @@ HEADER = "X-Jackson-Key"
 MIN_KEY = 24
 DAILY_CAP = 500  # events a tenant takes from n8n per day; more are refused and logged
 MAX_ROWS = 2000
-EVENTS = ("seller.lead", "property.list", "ticket.new", "contact.new", "n8n.error",
-          "jackson.test")
+EVENTS = ("seller.lead", "property.list", "ticket.new", "contact.new", "sales.reply",
+          "n8n.error", "jackson.test")
 
 
 class Refused(Exception):
@@ -168,6 +168,8 @@ def handle(db, tenant_id, kind: str, data: dict, source: str) -> dict:
         return _ticket(db, tenant_id, data)
     if kind == "contact.new":
         return _contact(db, tenant_id, data, source)
+    if kind == "sales.reply":
+        return _sales_reply(db, tenant_id, data, source)
     if kind == "n8n.error":
         return _error(db, tenant_id, data)
     raise Refused(422, f"unknown event type '{_txt(kind, 64)}' (Jackson takes: "
@@ -278,6 +280,20 @@ def _contact(db, tenant_id, data: dict, source: str) -> dict:
     db.commit()
     basis = "consent" if body.lawful_basis == "consent" else "no contact consent"
     return {"ok": True, "recorded": f"contact added to {bname} ({basis})"}
+
+
+def _sales_reply(db, tenant_id, data: dict, source: str) -> dict:
+    """ADR-244: a reply to a Make It Command cold email, from Instantly via n8n. Filed in
+    the CRM, opted out for good on STOP / not interested / bounce, and a reply drafted in
+    Preview for an interested lead or a question. Nothing is sent."""
+    from .make_it_sales import handle_reply
+
+    b = _business(db, tenant_id, data.get("business"))
+    try:
+        return handle_reply(db, tenant_id, b, data, source)
+    except ValueError as e:  # no usable email, or a bad field
+        db.rollback()
+        raise Refused(422, _txt(e, 200)) from None
 
 
 def _error(db, tenant_id, data: dict) -> dict:

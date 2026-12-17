@@ -220,6 +220,21 @@ def emails_prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
             "message": "The email drafts wait in Preview. Load them into Instantly yourself."}
 
 
+@router.post("/tenants/{tenant_id}/app/marketing/make-it/prepare")
+def make_it_prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """ADR-244: the Make It Command cold-email sequence as drafts in Preview."""
+    from .make_it_sales import ensure_drafts
+
+    made = ensure_drafts(db, tenant_id)
+    audit(db, tenant_id, writer.user_id, "marketing.make_it_prepared", "Tenant", tenant_id,
+          drafts=made)
+    db.commit()
+    return {"drafts_added": made,
+            "message": "The Make It Command emails wait in Preview. Load them into Instantly "
+                       "yourself; replies come back through the n8n workflow "
+                       "sales-instantly-replies."}
+
+
 @router.get("/tenants/{tenant_id}/app/marketing/objections.md")
 def objections(tenant_id: uuid.UUID, member: TenantMember) -> Response:
     """ADR-182: objection answers for custom builds and the AI sales coach."""

@@ -1,0 +1,105 @@
+{
+ "meta": {
+  "id": "sales-instantly-replies",
+  "name": "Make It cold email replies \u2192 Jackson",
+  "business": "steady-ventures",
+  "line": "sales",
+  "what": "Instantly posts every reply to your Make It Command cold emails here. Jackson files it in the CRM, opts out anyone who says STOP or not interested for good, and drafts an answer in Preview for anyone interested or asking a question. Nothing is sent; you answer from Instantly's inbox.",
+  "reaches_people": false,
+  "you_connect_in_n8n": [],
+  "event": "sales.reply"
+ },
+ "workflow": {
+  "name": "Jackson \u00b7 Make It cold email replies \u2192 Jackson",
+  "nodes": [
+   {
+    "id": "trigger",
+    "name": "Instantly reply received",
+    "type": "n8n-nodes-base.webhook",
+    "typeVersion": 2,
+    "position": [
+     0,
+     0
+    ],
+    "webhookId": "__WEBHOOK_ID__",
+    "parameters": {
+     "httpMethod": "POST",
+     "path": "__WEBHOOK_PATH__",
+     "responseMode": "onReceived",
+     "options": {}
+    }
+   },
+   {
+    "id": "shape",
+    "name": "Shape for Jackson",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     240,
+     0
+    ],
+    "parameters": {
+     "mode": "runOnceForAllItems",
+     "language": "javaScript",
+     "jsCode": "\n// Instantly sends each reply here (Instantly > Settings > Webhooks, events: reply_received,\n// lead_unsubscribed, lead_interested, lead_not_interested, lead_meeting_booked,\n// lead_out_of_office, lead_wrong_person, auto_reply_received, email_bounced).\n// Field names from developer.instantly.ai/guides/webhook-events. Nothing is sent from here:\n// Jackson files the reply, opts out STOPs and drafts answers in Preview.\nreturn $input.all().map(item => {\n  const b = item.json.body || {};\n  const s = (v, n) => String(v ?? '').slice(0, n);\n  return { json: { type: 'sales.reply', source: 'n8n:sales-instantly-replies',\n    event_id: s([b.event_type, b.lead_email, b.timestamp, b.step].join('|'), 128),\n    data: { business: '__BUSINESS__', event_id: s([b.event_type, b.lead_email, b.timestamp].join('|'), 128),\n            event_type: s(b.event_type, 64), lead_email: s(b.lead_email || b.email, 320),\n            first_name: s(b.first_name || b.firstName, 100), last_name: s(b.last_name || b.lastName, 100),\n            company: s(b.company_name || b.companyName || b.company, 200),\n            campaign_name: s(b.campaign_name, 200), timestamp: s(b.timestamp, 64),\n            reply_subject: s(b.reply_subject, 300),\n            reply_text: s(b.reply_text || b.reply_text_snippet, 8000),\n            unibox_url: s(b.unibox_url, 500) } } };\n});\n"
+    }
+   },
+   {
+    "id": "jackson-post",
+    "name": "Send to Jackson",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     480,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "__JACKSON_HOOK_URL__",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json) }}",
+     "options": {
+      "timeout": 20000
+     }
+    },
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "__JACKSON_CRED_ID__",
+      "name": "Jackson"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "Instantly reply received": {
+    "main": [
+     [
+      {
+       "node": "Shape for Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Shape for Jackson": {
+    "main": [
+     [
+      {
+       "node": "Send to Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1",
+   "saveDataSuccessExecution": "none"
+  }
+ }
+}
