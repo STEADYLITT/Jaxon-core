@@ -183,7 +183,8 @@ def test_idea_to_plan_to_verified_to_one_approval(client, world, make_token, che
     assert len(items) == len(AI.SCRIPTS)
     assert {i.status for i in items} == {"in_review"}  # waiting for Preview, none posted
     p = owner_db.execute(text("select kind, fictional, disclosure from personas where "
-                              "name = :n"), {"n": AI.CHARACTER["name"]}).one()
+                              "name = :n and tenant_id = :t"),
+                         {"n": AI.CHARACTER["name"], "t": world.tenant_a}).one()
     assert p.kind == "virtual_influencer" and p.fictional
     assert k["report"]["spend_usd"] == 0 and k["report"]["posts"]["published"] == 0
 

@@ -817,6 +817,15 @@ def start_sweep() -> bool:
                                 "; started" if c["started"] else "")
             except Exception:  # noqa: BLE001 - a missed check waits for the next one
                 log.exception("kit sweep error")
+            try:  # ADR-242: lessons from launches that ended and ideas Steady passed on
+                from . import lessons
+
+                wrote = lessons.sweep(maker)
+                SWEEP_STATE["lessons_written"] = SWEEP_STATE.get("lessons_written", 0) + wrote
+                if wrote:
+                    log.warning("lessons: wrote %s", wrote)
+            except Exception:  # noqa: BLE001
+                log.exception("lesson sweep error")
             _sweep_stop.wait(SWEEP_SECONDS)
 
     SWEEP_STATE["on"] = True
