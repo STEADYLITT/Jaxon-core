@@ -210,3 +210,42 @@ def test_import_endpoint_dry_run_then_store_once(client, world, alice, make_toke
 def test_bad_file_is_refused(client, world, alice):
     assert _post(client, world, alice, b"not a zip").status_code == 422
     assert _post(client, world, alice, b"").status_code == 422
+
+
+def test_console_serves_the_import_panel(client):
+    page = client.get("/console")
+    assert 'id="teach245"' in page.text and "/console/teach.js" in page.text
+    js = client.get("/console/teach.js")
+    assert js.status_code == 200 and "memory/import" in js.text
+    assert "innerHTML" not in js.text  # text only
+
+
+def test_console_check_then_store(client, world, make_token, owner_db, tmp_path):
+    """ADR-245: Steady picks his export in the console, presses Check (nothing saved), then
+    Store, and sees how many notes landed."""
+    pytest.importorskip("playwright")
+    from test_console_ui import console
+
+    f = tmp_path / "claude-memory.zip"
+    f.write_bytes(memory_zip())
+    tok = make_token(world.alice)
+    with console(client, world, tok) as (page, errors):
+        page.goto("http://console.test/console#more/th-h")
+        page.wait_for_selector("#th-check")
+        page.set_input_files("#th-files", str(f))
+        page.click("#th-check")
+        page.wait_for_function(
+            "document.getElementById('th-sum').textContent.includes('would learn')")
+        assert "would learn 3 notes (1 private to you)" in page.text_content("#th-sum")
+        assert owner_db.scalar(select(MemoryRecord.id).where(
+            MemoryRecord.tenant_id == world.tenant_a,
+            MemoryRecord.source_type == "import")) is None
+        page.click("#th-store")
+        page.wait_for_function(
+            "document.getElementById('th-sum').textContent.startsWith('Stored')")
+        assert "Stored 3 new notes" in page.text_content("#th-sum")
+        assert errors == []
+    owner_db.expire_all()
+    assert len(owner_db.scalars(select(MemoryRecord.id).where(
+        MemoryRecord.tenant_id == world.tenant_a,
+        MemoryRecord.source_type == "import")).all()) == 3
