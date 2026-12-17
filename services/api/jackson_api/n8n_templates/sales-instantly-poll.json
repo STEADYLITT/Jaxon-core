@@ -1,0 +1,187 @@
+{
+ "meta": {
+  "id": "sales-instantly-poll",
+  "name": "Make It cold email replies, every 15 minutes \u2192 Jackson",
+  "business": "steady-ventures",
+  "line": "sales",
+  "what": "For Instantly's Growth plan, which has no webhooks. Every 15 minutes n8n reads new replies to your Make It Command cold emails from Instantly and gives them to Jackson. Jackson files each one in the CRM, opts out anyone who says STOP or not interested (and bounces) for good, and drafts an answer in Preview for anyone interested or asking a question. It only reads Instantly; nothing is sent. You answer from Instantly's inbox. Use this or sales-instantly-replies, not both.",
+  "reaches_people": false,
+  "you_connect_in_n8n": [
+   "Instantly API key: in n8n make a Header Auth login named Instantly, name Authorization, value Bearer and then your key (Instantly > Settings > Integrations > API keys, scope emails:read), and pick it on the 'Read Instantly replies' step"
+  ],
+  "event": "sales.reply"
+ },
+ "workflow": {
+  "name": "Jackson \u00b7 Make It cold email replies (every 15 min) \u2192 Jackson",
+  "nodes": [
+   {
+    "id": "trigger",
+    "name": "Every 15 minutes",
+    "type": "n8n-nodes-base.scheduleTrigger",
+    "typeVersion": 1.2,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "rule": {
+      "interval": [
+       {
+        "field": "minutes",
+        "minutesInterval": 15
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "since",
+    "name": "Since when",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     220,
+     0
+    ],
+    "parameters": {
+     "mode": "runOnceForAllItems",
+     "language": "javaScript",
+     "jsCode": "// Where to start reading: the newest reply seen last time, minus a minute of overlap\n// (Jackson drops a reply it already has, by its Instantly id). First run: the last hour.\nconst st = $getWorkflowStaticData('global');\nconst last = st.lastSeen ? Date.parse(st.lastSeen) : NaN;\nconst from = Number.isNaN(last) ? Date.now() - 60 * 60 * 1000 : last - 60 * 1000;\nreturn [{ json: { since: new Date(from).toISOString() } }];\n"
+    }
+   },
+   {
+    "id": "read",
+    "name": "Read Instantly replies",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     440,
+     0
+    ],
+    "parameters": {
+     "method": "GET",
+     "url": "https://api.instantly.ai/api/v2/emails",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendQuery": true,
+     "queryParameters": {
+      "parameters": [
+       {
+        "name": "email_type",
+        "value": "received"
+       },
+       {
+        "name": "min_timestamp_created",
+        "value": "={{ $json.since }}"
+       },
+       {
+        "name": "sort_order",
+        "value": "asc"
+       },
+       {
+        "name": "limit",
+        "value": "100"
+       }
+      ]
+     },
+     "options": {
+      "timeout": 20000
+     }
+    }
+   },
+   {
+    "id": "shape",
+    "name": "Shape for Jackson",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     660,
+     0
+    ],
+    "parameters": {
+     "mode": "runOnceForAllItems",
+     "language": "javaScript",
+     "jsCode": "// Instantly's GET /api/v2/emails?email_type=received (developer.instantly.ai/api-reference/\n// email/list-email). Each reply becomes one sales.reply for Jackson. Nothing is sent from\n// here: Jackson files the reply, opts out STOPs and bounces, and drafts answers in Preview.\nconst st = $getWorkflowStaticData('global');\nconst s = (v, n) => String(v ?? '').slice(0, n);\nlet newest = s(st.lastSeen, 64);\nconst out = [];\nfor (const item of $input.all()) {\n  for (const e of (item.json.items || [])) {\n    if (!e || !e.id) continue;\n    const created = s(e.timestamp_created, 64);\n    if (created > newest) newest = created;\n    const sender = s(e.from_address_email, 320);\n    const bounce = /mailer-daemon|postmaster/i.test(sender);\n    const ref = s('instantly-email:' + e.id, 128);\n    out.push({ json: { type: 'sales.reply', source: 'n8n:sales-instantly-poll', event_id: ref,\n      data: { business: '__BUSINESS__', event_id: ref,\n              event_type: bounce ? 'email_bounced' : (e.is_auto_reply ? 'auto_reply_received' : 'reply_received'),\n              lead_email: s(e.lead || (bounce ? '' : sender), 320),\n              timestamp: s(e.timestamp_email || e.timestamp_created, 64),\n              reply_subject: s(e.subject, 300),\n              reply_text: s((e.body && e.body.text) || e.content_preview, 8000),\n              campaign_name: '', unibox_url: '' } } });\n  }\n}\nif (newest) st.lastSeen = newest;\nreturn out.filter(o => o.json.data.lead_email);\n"
+    }
+   },
+   {
+    "id": "jackson-post",
+    "name": "Send to Jackson",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     880,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "__JACKSON_HOOK_URL__",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json) }}",
+     "options": {
+      "timeout": 20000
+     }
+    },
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "__JACKSON_CRED_ID__",
+      "name": "Jackson"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "Every 15 minutes": {
+    "main": [
+     [
+      {
+       "node": "Since when",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Since when": {
+    "main": [
+     [
+      {
+       "node": "Read Instantly replies",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Read Instantly replies": {
+    "main": [
+     [
+      {
+       "node": "Shape for Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Shape for Jackson": {
+    "main": [
+     [
+      {
+       "node": "Send to Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1",
+   "saveDataSuccessExecution": "none"
+  }
+ }
+}

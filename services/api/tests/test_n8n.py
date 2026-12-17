@@ -150,7 +150,7 @@ def test_templates_are_safe_and_fill_cleanly():
     ts = B.templates()
     assert set(ts) == {"re-meta-lead-ads", "re-sheet-new-rows", "ops-gmail-to-ticket",
                        "stu-new-student", "bidyard-contractor-apply", "ops-errors-to-jackson",
-                       "sales-instantly-replies"}
+                       "sales-instantly-replies", "sales-instantly-poll"}
     for tid, t in ts.items():
         assert t["meta"]["reaches_people"] is False
         wf = B.fill(t, hook="https://j.example.test/hooks/n8n/T", cred_id="c1",
@@ -162,7 +162,7 @@ def test_templates_are_safe_and_fill_cleanly():
         senders = {"n8n-nodes-base.gmail", "n8n-nodes-base.twilio", "n8n-nodes-base.emailSend",
                    "n8n-nodes-base.sendGrid", "n8n-nodes-base.slack"}
         assert not types & senders, tid
-        post_ = next(n for n in wf["nodes"] if n["type"] == "n8n-nodes-base.httpRequest")
+        post_ = next(n for n in wf["nodes"] if n["name"] == "Send to Jackson")
         assert post_["parameters"]["url"] == "https://j.example.test/hooks/n8n/T"
         assert post_["credentials"]["httpHeaderAuth"]["id"] == "c1"
         json.loads(s)  # an odd business name can't break the JSON

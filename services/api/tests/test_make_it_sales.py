@@ -141,3 +141,63 @@ def test_the_reply_template_reaches_nobody():
     wf = B.fill(t, hook="https://j.example.test/hooks/n8n/T", cred_id="c1")
     s = json.dumps(wf)
     assert "steady-ventures" in s and "sales.reply" in s and "__" not in s
+
+
+# --- ADR-245: the same replies read from Instantly every 15 minutes (Growth plan) -------
+
+def polled(text="", event_type="reply_received", email="ray@ortizroofing.test", eid="e1"):
+    """What sales-instantly-poll's 'Shape for Jackson' step posts: Instantly's list-emails
+    API gives no name, company or campaign, only the lead's email and the reply."""
+    ref = f"instantly-email:{eid}"
+    return {"type": "sales.reply", "source": "n8n:sales-instantly-poll", "event_id": ref,
+            "data": {"business": "steady-ventures", "event_id": ref, "event_type": event_type,
+                     "lead_email": email, "timestamp": "2026-12-17T20:00:00.000Z",
+                     "reply_subject": "Re: quick question", "reply_text": text,
+                     "campaign_name": "", "unibox_url": ""}}
+
+
+def test_the_poll_template_only_reads_instantly():
+    t = B.templates()["sales-instantly-poll"]
+    m = t["meta"]
+    assert m["reaches_people"] is False and m["event"] == "sales.reply"
+    assert m["you_connect_in_n8n"] and "emails:read" in m["you_connect_in_n8n"][0]
+    wf = B.fill(t, hook="https://j.example.test/hooks/n8n/T", cred_id="c1")
+    s = json.dumps(wf)
+    assert "steady-ventures" in s and "sales.reply" in s and "__" not in s
+    nodes = {n["name"]: n for n in wf["nodes"]}
+    trig = nodes["Every 15 minutes"]
+    assert trig["type"] == "n8n-nodes-base.scheduleTrigger"
+    assert trig["parameters"]["rule"]["interval"][0]["minutesInterval"] == 15
+    read = nodes["Read Instantly replies"]
+    assert read["parameters"]["method"] == "GET"
+    assert read["parameters"]["url"] == "https://api.instantly.ai/api/v2/emails"
+    q = {p["name"]: p["value"] for p in read["parameters"]["queryParameters"]["parameters"]}
+    assert q["email_type"] == "received" and q["sort_order"] == "asc"
+    assert "credentials" not in read  # Steady picks his own Instantly login in n8n
+    shape = nodes["Shape for Jackson"]["parameters"]["jsCode"]
+    assert "instantly-email:" in shape and "lastSeen" in shape
+    # every other web call is the post to Jackson
+    posts = [n for n in wf["nodes"] if n["type"] == "n8n-nodes-base.httpRequest"
+             and n["name"] != "Read Instantly replies"]
+    assert [p["parameters"]["url"] for p in posts] == ["https://j.example.test/hooks/n8n/T"]
+
+
+def test_a_polled_reply_is_filed_once_and_a_bounce_is_opted_out(client, world, owner_db,
+                                                                keyed):
+    biz(owner_db, world, "steady-ventures", "Steady Ventures")
+    ev = polled("Yes, call me" + QUOTED)
+    r = post(client, world, ev)
+    assert r.status_code == 200, r.text
+    assert r.json()["kind"] == "interested"
+    # the next run overlaps by a minute and reads the same reply again
+    assert post(client, world, ev).json()["recorded"].startswith("already filed")
+    d = owner_db.scalars(select(ContentItem).where(
+        ContentItem.tenant_id == world.tenant_a, ContentItem.title.like("%reply to%"))).all()
+    assert len(d) == 1 and d[0].status == "in_review"
+    assert "Hi there," in d[0].body  # the list-emails API gives no first name
+    b = post(client, world, polled("Address not found", "email_bounced",
+                                   email="gone@shop.test", eid="e2"))
+    assert b.status_code == 200 and b.json()["kind"] == "bounced"
+    hashes = set(owner_db.scalars(select(Suppression.value_hash).where(
+        Suppression.tenant_id == world.tenant_a)).all())
+    assert address_hash("gone@shop.test") in hashes

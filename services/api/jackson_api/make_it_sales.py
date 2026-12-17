@@ -5,8 +5,9 @@ Two halves, both draft-only:
   local businesses), same shape as ADR-181: plain text, one real detail about the business,
   a free 15-minute call, postal address and opt-out in every email (CAN-SPAM), no prices,
   results or clients claimed (FTC). Steady loads it into Instantly himself.
-- The reply handler: Instantly posts each reply to an n8n workflow (template
-  `sales-instantly-replies`), n8n posts it to Jackson as `sales.reply`, and Jackson sorts it.
+- The reply handler: n8n reads each Instantly reply (template `sales-instantly-poll`
+  every 15 minutes on Growth, ADR-245, or Instantly posts it to `sales-instantly-replies`
+  on Hypergrowth), n8n posts it to Jackson as `sales.reply`, and Jackson sorts it.
   A STOP, unsubscribe, "not interested" or bounce is opted out for good (hashed
   Suppression). An interested lead or a question gets a reply drafted in Preview with the
   booking link. Everything lands in the CRM and the City.
