@@ -1573,3 +1573,21 @@ class PropertyFile(Base):
     removed: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     created_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = _created()
+
+
+class Safeguards(Base):
+    """ADR-243: Steady's own rules for Jackson, set by the owner in the Console.
+
+    They only ever add caution: a blocked category is refused, an always-ask category waits
+    for his yes even inside a launch, and spend over a cap waits for his yes. They can't
+    loosen what policy.py already requires (ALWAYS_APPROVE, NEVER)."""
+
+    __tablename__ = "safeguards"
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    blocked: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    always_ask: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    max_single_spend_cents: Mapped[int | None] = mapped_column(Integer)
+    daily_spend_cap_cents: Mapped[int | None] = mapped_column(Integer)
+    ai_monthly_cap_cents: Mapped[int | None] = mapped_column(Integer)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    updated_at: Mapped[datetime] = _updated()
