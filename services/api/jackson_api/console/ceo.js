@@ -397,6 +397,21 @@
     } catch (_) { /* voice is optional */ }
   }
 
+  // ---- ADR-255: "Up next": what Jackson wants to do, why, GO (gocard.js) ----------------------
+  function upNext(b) {
+    const c = el("section", "jv-panel jv-up");
+    const h = el("div", "jv-h");
+    h.appendChild(el("span", null, "Up next"));
+    const all = safeLink(el("a", "jv-dim", "Open the Command board"), "#galaxy");
+    h.appendChild(all);
+    c.appendChild(h);
+    const stack = el("div", "go-stack");
+    if (window.goCards) window.goCards.mount(stack, b, { onDone: (k) => { if (k === "go") setTimeout(load, 4000); } });
+    else c.appendChild(topCard(b));
+    c.appendChild(stack);
+    return c;
+  }
+
   // ---- "Hey Steady": the one thing the board leads with, behind his tap ---------------------
   function topCard(b) {
     const c = el("section", "jv-panel jv-hey");
@@ -661,11 +676,10 @@
     root.appendChild(topbar(b));
     const hero = el("div", "jv-hero");
     const left = el("div", "jv-stack");
-    left.appendChild(brainMap(b));
+    left.appendChild(upNext(b));  // ADR-255: GO cards in place of the brain map and the long plan
     left.appendChild(askBox());
     hero.appendChild(left);
     const right = el("div", "jv-stack");
-    right.appendChild(topCard(b));
     right.appendChild(dispatch(b));
     hero.appendChild(right);
     root.appendChild(hero);
@@ -694,7 +708,8 @@
       B = b;
       const ae = document.activeElement;
       const typing = ae && ae.closest && ae.closest(".jv-ask") && ae.value;
-      if (!typing) render(b);
+      const going = document.querySelector("#tab-ceo .go.going");  // ADR-255: a GO in progress
+      if (!typing && !going) render(b);
     } catch (e) {
       clear(box);
       box.appendChild(el("p", "quiet c44", `Couldn't load the board (${e.message}).`));

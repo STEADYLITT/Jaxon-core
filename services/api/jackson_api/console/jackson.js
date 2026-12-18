@@ -8,7 +8,7 @@
 
   function tabFromHash() {
     const h = (location.hash || "").replace("#", "").split("/")[0];
-    return TABS.includes(h) ? h : "ceo";  // ADR-240: the Jarvis board is the first screen
+    return TABS.includes(h) ? h : "galaxy";  // ADR-255: the Command board is the first screen (was "ceo", ADR-240)
   }
 
   function show(tab) {
