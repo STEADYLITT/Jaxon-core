@@ -89,6 +89,12 @@ texts, emails or pays anyone.
       plans (held), Make It build briefs (held), support answer drafts and site update
       drafts, all in Preview. With the Lead off it does nothing. Nothing is sent, granted
       or charged. Turn it on last, after you've pressed "Run once now" and looked.
+   8. `retention-run` (ADR-252): no account needed. Every day at 9 AM it tells Jackson a
+      new day started. Jackson runs the Retention team only if the Retention Lead is
+      switched on in Home > Retention team, and only the agents that are on: check-in,
+      review-ask and win-back email drafts into Preview, upsell picks onto Sales' CRM list,
+      and the churn list. With the Lead off it does nothing. Nothing is sent: you send the
+      emails yourself. Turn it on last, after you've pressed "Run once now" and looked.
 7. **Watch the log.** The n8n page in Jackson lists the last 15 calls with the reason for
    any refusal.
 

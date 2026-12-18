@@ -51,6 +51,7 @@ from .routes_re import router as re_router
 from .routes_realestate import router as realestate_router
 from .routes_reality import router as reality_router
 from .routes_research_web import router as web_research_router
+from .routes_retention_team import router as retention_team_router
 from .routes_runs import router as runs_router
 from .routes_safeguards import router as safeguards_router
 from .routes_sales_team import router as sales_team_router
@@ -131,6 +132,7 @@ app.include_router(simple_router)  # ADR-223
 app.include_router(team_router)  # ADR-224
 app.include_router(safeguards_router)  # ADR-243
 app.include_router(sales_team_router)  # ADR-248
+app.include_router(retention_team_router)  # ADR-252
 
 
 def _start_autopilot() -> None:
