@@ -1,5 +1,5 @@
 // ADR-254: talk to Jackson. A holographic Jackson stands up over the Command board, listens
-// (browser speech recognition, free), answers from POST /jarvis/ask (read-only, real rows)
+// (browser speech recognition, free), answers from POST /jarvis/ask (read-only; Claude + real rows, ADR-256)
 // and speaks the answer while his mouth and voice ring move with it.
 // Voice: the browser's own built-in voice by default ($0). ElevenLabs is offered only when
 // GET /jarvis/voice says it is already set up in Railway, and stays off until Steady ticks it.
@@ -24,6 +24,7 @@
     let open = false, loop = false, rec = null, mode = "idle", amp = 0, ampGoal = 0;
     let raf = 0, alive = true, speakTimer = 0, audio = null, actx = null, analyser = null;
     let voiceChecked = false, eleven = false, busy = false, token = 0;
+    const turns = []; // ADR-256: the last few turns, so Jackson can follow the conversation
 
     // ---- DOM ------------------------------------------------------------------------
     const wrap = el("div", "gx-holo");
@@ -141,7 +142,10 @@
       bubble("me", text);
       setMode("thinking");
       let r;
-      try { r = await api("/jarvis/ask", { method: "POST", body: JSON.stringify({ text }) }); } catch (e) {
+      try {
+        r = await api("/jarvis/ask", { method: "POST",
+          body: JSON.stringify({ text, history: turns.slice(-6) }) });
+      } catch (e) {
         busy = false;
         bubble("jackson", `I couldn't reach my data just now (${e.message}).`);
         setMode("idle", "Offline");
@@ -149,6 +153,9 @@
         return;
       }
       busy = false;
+      turns.push({ who: "me", text: text.slice(0, 1000) });
+      if (r.answer) turns.push({ who: "jackson", text: String(r.answer).slice(0, 1000) });
+      while (turns.length > 12) turns.shift();
       const b = bubble("jackson", r.answer || "I don't have an answer for that.", r.items || []);
       if (r.propose) {
         b.appendChild(el("p", "gx-dim", r.propose.action === "scan"
