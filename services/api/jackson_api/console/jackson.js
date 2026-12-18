@@ -141,6 +141,7 @@
       if (h.say) box.appendChild(sayCard(h.say));  // ADR-157
       if (h.pick) box.appendChild(topPickCard(h.pick));  // ADR-146
       if (h.marketing && window.salesTeamCard) box.appendChild(window.salesTeamCard());  // ADR-248
+      if (window.researchTeamCard) box.appendChild(window.researchTeamCard());  // ADR-249
       const m = card("msg", "Jackson");
       m.appendChild(el("p", "msg-found", h.message.found));
       m.appendChild(el("p", "msg-rec", h.message.recommend));

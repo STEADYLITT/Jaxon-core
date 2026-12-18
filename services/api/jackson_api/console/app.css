@@ -1548,6 +1548,21 @@ body.re-only #tabs, body.re-only .top-actions .btn, body.re-only #banner { displ
 #st248 .st-agent p { margin: .15rem 0 0; }
 #st248 .st-switch { margin-top: .35rem; }
 #st248 .st-say li { margin: .2rem 0; overflow-wrap: anywhere; }
+/* ADR-249: the Research team board */
+#rt249 h3 { font-size: .8rem; letter-spacing: .12em; color: #8fd8ff; margin: 0 0 .5rem; }
+#rt249 .rt-agents { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .5rem; }
+#rt249 .rt-agent { border: 1px solid rgba(143, 216, 255, .18); border-radius: 8px; padding: .5rem .6rem; overflow-wrap: anywhere; }
+#rt249 .rt-agent.rt-on { border-color: rgba(120, 255, 170, .55); box-shadow: 0 0 10px rgba(120, 255, 170, .18); }
+#rt249 .rt-top { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+#rt249 .rt-brain { font-size: .7rem; opacity: .7; }
+#rt249 .rt-state { margin-left: auto; font-size: .7rem; letter-spacing: .08em; }
+#rt249 .rt-state-on { color: #78ffaa; }
+#rt249 .rt-state-off { color: #ff9f8f; }
+#rt249 .rt-state-manual { color: #c9c9c9; }
+#rt249 .rt-agent p { margin: .15rem 0 0; }
+#rt249 .rt-switch { margin-top: .35rem; }
+#rt249 .rt-top3 li { margin: .2rem 0; overflow-wrap: anywhere; }
+#rt249 .rt-text { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; max-height: 24rem; overflow: auto; }
 
 /* ADR-246: Teach Jackson your history */
 .th246 .th-row { display: flex; gap: .5rem; margin: .6rem 0; flex-wrap: wrap; }
