@@ -11,6 +11,22 @@
   const COLORS = ["#5b9cf5", "#4cc38a", "#c58af9", "#f08c5a", "#5ee7ff", "#e5534b",
     "#e8b44a", "#7fd1ae", "#f5a3c7", "#a3b8f5", "#d6c26b", "#8fd8ff"];
   let timer = null, B = null, map = null, voiceOn = false, voiceLive = false;
+  // each scoreboard number opens the list it counts
+  const SCORE_TO = { sales: "#more/pay-h", posts: "#more/pv-h", emails: "#more/ap-h",
+    calls: "#re", booked: "#re", leads: "#re", deals: "#re" };
+  // every count opens its list (Steady, Dec 18: "can't click on that")
+  function tapTo(node, go, tip) {
+    node.dataset.go = "1";
+    node.setAttribute("role", "button");
+    node.tabIndex = 0;
+    if (tip) node.title = tip;
+    const f = () => {
+      if (typeof go === "function") return go();
+      if (/^#[a-z0-9/_-]*$/i.test(go)) location.hash = go;
+    };
+    node.addEventListener("click", f);
+    node.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f(); } });
+  }
   let panel = sessionStorage.getItem("jv.panel") || "today";
 
   const ago = (iso) => {
@@ -172,11 +188,15 @@
     const w = b.agents.reduce((a, x) => a + x.working, 0);
     const done = b.agents.reduce((a, x) => a + x.done, 0);
     const k = el("div", "jv-kpis");
-    [[w, "working"], [done, "done 24h"], [b.waiting_on_yes, "waiting on you"],
-      [b.active_launches, "launches live"]].forEach(([v, l]) => {
+    const toPanel = (p) => () => { panel = p; sessionStorage.setItem("jv.panel", p); render(B); };
+    [[w, "working", toPanel("agents"), "See what each agent is doing"],
+      [done, "done 24h", toPanel("agents"), "See what each agent did"],
+      [b.waiting_on_yes, "waiting on you", "#more/ap-h", "Open Approvals"],
+      [b.active_launches, "launches live", "#ops", "Open the live launches"]].forEach(([v, l, go, tip]) => {
       const x = el("span", "jv-kpi");
       x.appendChild(el("b", null, String(v)));
       x.appendChild(el("span", null, l));
+      tapTo(x, go, tip);
       k.appendChild(x);
     });
     bar.appendChild(k);
@@ -499,6 +519,8 @@
     b.score.forEach((s) => {
       const k = el("div", "jv-panel jv-tile");
       k.title = "From " + s.from;
+      const go = SCORE_TO[s.key];
+      if (go) tapTo(k, go, "From " + s.from + ". Tap to open the list.");
       k.appendChild(el("span", "jv-dim", s.label));
       k.appendChild(el("b", null, s.money ? usd(s.value) : String(s.value)));
       if (s.sub) k.appendChild(el("small", null, s.sub));
@@ -600,7 +622,9 @@
     const c = el("section", "jv-panel");
     const h = el("div", "jv-h");
     h.appendChild(el("span", null, "Memory"));
-    h.appendChild(el("span", "jv-dim", b.brain.total + " things remembered"));
+    const bn = el("span", "jv-dim", b.brain.total + " things remembered");
+    tapTo(bn, "#brain", "Open everything Jackson remembers");
+    h.appendChild(bn);
     c.appendChild(h);
     const chips = el("div", "jv-chips");
     Object.entries(b.brain.by_kind || {}).forEach(([k, n]) => chips.appendChild(el("span", "jv-chip", `${k.replace(/_/g, " ")} ${n}`)));
@@ -619,7 +643,9 @@
     const c = el("section", "jv-panel");
     const h = el("div", "jv-h");
     h.appendChild(el("span", null, "Connected"));
-    h.appendChild(el("span", "jv-dim", `${k.connected.length} ready · ${k.missing.length} missing`));
+    const kn = el("span", "jv-dim", `${k.connected.length} ready · ${k.missing.length} missing`);
+    tapTo(kn, "#more/cx-h", "Open Connections");
+    h.appendChild(kn);
     c.appendChild(h);
     const chips = el("div", "jv-chips");
     k.connected.forEach((n) => chips.appendChild(el("span", "jv-chip ok", n)));

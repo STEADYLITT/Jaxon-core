@@ -277,6 +277,7 @@ def plan_card(db, tenant_id, kit: dict) -> dict:
         money = " ".join(plan.get("builds") or [])[:300] or "Not written down in the plan."
     return {
         "id": kit["id"], "title": kit["title"], "status": kit.get("status"),
+        "launch_id": kit.get("launch_id"),  # GO links its plan's live steps
         "department": plan.get("department"), "thin": thin,
         "caps": {"daily_usd": st.get("daily_cap_usd"), "monthly_usd": st.get("monthly_cap_usd"),
                  "set_at": st.get("at"),

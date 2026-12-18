@@ -1981,3 +1981,15 @@ body.gx-holo-on { overflow: hidden; }
 .gx-up { margin-bottom: .8rem; }
 @media (max-width: 520px) { .go-stack { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .go-spin { animation: none; } }
+
+/* GO card: the plan's real steps, live (done, doing, your part, stopped) */
+.go-steps { list-style: none; margin: .5rem 0 0; padding: 0; display: grid; gap: .25rem; font-size: .8rem; }
+.go-st { display: flex; flex-wrap: wrap; gap: .3rem; align-items: baseline; color: #c9d6ea; }
+.go-st b { width: 1.1rem; display: inline-block; text-align: center; }
+.go-st small { flex-basis: 100%; padding-left: 1.4rem; color: #9fb0c8; }
+.go-st.st-done b, .go-st.st-skipped b { color: #5ee0a0; }
+.go-st.st-working b { color: #6fc3ff; }
+.go-st.st-waiting-on-you b, .go-st.st-waiting-on-you small { color: #ffd98a; }
+.go-st.st-failed b, .go-st.st-failed small { color: #ff8a8a; }
+.gx-kpis > [data-go], .jv-kpi[data-go], .jv-tile[data-go], [data-go] { cursor: pointer; }
+.gx-kpis > [data-go]:hover, .jv-kpi[data-go]:hover, .jv-tile[data-go]:hover { outline: 1px solid rgba(111, 195, 255, .6); outline-offset: 2px; }

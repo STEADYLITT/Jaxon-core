@@ -17,7 +17,7 @@ from .runs import CommandError, create_run
 
 router = APIRouter()
 Channel = Literal["instagram", "tiktok", "youtube_shorts", "x", "facebook", "email", "blog",
-                  "reddit", "discord", "telegram"]
+                  "reddit", "discord", "telegram", "linkedin"]
 assert set(Channel.__args__) == set(CHANNELS)
 
 

@@ -18,6 +18,7 @@ LIMITS = {  # characters (body + hashtags), hashtags
     "x": (280, 5), "instagram": (2200, 30), "tiktok": (2200, 30), "youtube_shorts": (5000, 15),
     "facebook": (63206, 30), "email": (100_000, 0), "blog": (200_000, 0),
     "reddit": (40_000, 0), "discord": (2000, 0), "telegram": (4096, 0),
+    "linkedin": (3000, 5),
 }
 AI_DISCLOSURES = ("ai-generated", "#ai", "ai persona", "virtual influencer", "ai character")
 AD_DISCLOSURES = ("#ad", "#sponsored", "paid partnership", "advertisement")
