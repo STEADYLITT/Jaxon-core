@@ -142,7 +142,7 @@ def test_the_command_board_draws_switches_views_and_talks(client, world, make_to
         assert page.is_visible("#tabs button[data-tab=galaxy]")
         page.evaluate("location.hash = 'galaxy'")
         page.wait_for_selector("#tab-galaxy .gx-tile")
-        page.wait_for_function("window.__gx && window.__gx.frames > 20")
+        page.wait_for_function("() => window.__gx && window.__gx.frames > 20")
         page.wait_for_selector("#gx-live.on")
         assert page.locator(".gx-tile").count() == 7
         assert page.text_content("#gx-kpis div:nth-child(6) b") == "2"  # runs this week
@@ -157,7 +157,7 @@ def test_the_command_board_draws_switches_views_and_talks(client, world, make_to
         shot(page, "command-desktop-marketing")
         # the Tiers view
         page.click("#gx-mode-tiers")
-        page.wait_for_function("window.__gx.mode === 'tiers'")
+        page.wait_for_function("() => window.__gx.mode === 'tiers'")
         page.click("#gx-leg .gx-x")
         page.wait_for_timeout(1200)
         shot(page, "command-desktop-tiers")
@@ -179,7 +179,7 @@ def test_the_command_board_fits_a_phone(client, world, make_token, owner_db):
     with console(client, world, make_token(world.alice), viewport=PHONE) as (page, errors):
         page.evaluate("location.hash = 'galaxy'")
         page.wait_for_selector("#tab-galaxy .gx-tile")
-        page.wait_for_function("window.__gx && window.__gx.frames > 10")
+        page.wait_for_function("() => window.__gx && window.__gx.frames > 10")
         page.wait_for_timeout(1500)
         assert overflow(page) <= 1
         shot(page, "command-phone")
@@ -199,5 +199,5 @@ def test_reduced_motion_still_draws_the_board(client, world, make_token):
                  reduced_motion="reduce") as (page, errors):
         page.evaluate("location.hash = 'galaxy'")
         page.wait_for_selector("#tab-galaxy .gx-tile")
-        page.wait_for_function("window.__gx && window.__gx.frames > 0")
+        page.wait_for_function("() => window.__gx && window.__gx.frames > 0")
         assert errors == []
