@@ -224,6 +224,7 @@ def test_console_check_then_store(client, world, make_token, owner_db, tmp_path)
     """ADR-245: Steady picks his export in the console, presses Check (nothing saved), then
     Store, and sees how many notes landed."""
     pytest.importorskip("playwright")
+    from playwright.sync_api import expect
     from test_console_ui import console
 
     f = tmp_path / "claude-memory.zip"
@@ -234,15 +235,13 @@ def test_console_check_then_store(client, world, make_token, owner_db, tmp_path)
         page.wait_for_selector("#th-check")
         page.set_input_files("#th-files", str(f))
         page.click("#th-check")
-        page.wait_for_function(
-            "document.getElementById('th-sum').textContent.includes('would learn')")
+        expect(page.locator("#th-sum")).to_contain_text("would learn", timeout=15000)
         assert "would learn 3 notes (1 private to you)" in page.text_content("#th-sum")
         assert owner_db.scalar(select(MemoryRecord.id).where(
             MemoryRecord.tenant_id == world.tenant_a,
             MemoryRecord.source_type == "import")) is None
         page.click("#th-store")
-        page.wait_for_function(
-            "document.getElementById('th-sum').textContent.startsWith('Stored')")
+        expect(page.locator("#th-sum")).to_contain_text("Stored", timeout=15000)
         assert "Stored 3 new notes" in page.text_content("#th-sum")
         assert errors == []
     owner_db.expire_all()

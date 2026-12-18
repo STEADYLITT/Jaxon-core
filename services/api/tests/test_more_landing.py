@@ -82,7 +82,8 @@ def test_more_opens_on_the_first_sale_page_with_links_to_the_rest(client, world,
         assert visible == ["more223", "ready44"]  # then the first-sale page
         links = page.eval_on_selector_all("#more-jump a", "els => els.map(e => e.textContent)")
         assert links == ["Preview before posting", "Approvals", "Connections", "Payments",
-                         "Whop webhook", "Proposed agents", "Global Stop"]
+                         "Whop webhook", "Proposed agents", "Global Stop",
+                         "Teach Jackson your history"]
         page.click("#more-jump a:has-text('Connections')")
         page.wait_for_timeout(1300)
         assert abs(page.locator("#cx-h").bounding_box()["y"]) < 200  # scrolled to it
