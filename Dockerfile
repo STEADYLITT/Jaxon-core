@@ -9,7 +9,7 @@ WORKDIR /app
 COPY services/api services/api
 COPY infra/deploy infra/deploy
 # libatomic1: needed by Playwright's own installer before it can add Chromium's libraries
-# poppler-utils: pdftotext, so a history archive sent as a PDF can be read (ADR-245)
+# poppler-utils: pdftotext, so a history archive sent as a PDF can be read (ADR-246)
 RUN apt-get update && apt-get install -y --no-install-recommends libatomic1 poppler-utils \
  && pip install -e ./services/api \
  && python -m playwright install --with-deps chromium \

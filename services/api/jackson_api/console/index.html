@@ -22,6 +22,7 @@
 <script src="/console/jobs.js" defer></script>
 <script src="/console/ceo.js" defer></script>
 <script src="/console/teach.js" defer></script>
+<script src="/console/brain.js" defer></script>
 </head>
 <body data-mode="2d">
 <div class="grid-bg" aria-hidden="true"></div>
@@ -71,6 +72,7 @@
     <div id="tab-ideas" class="v44" data-view="ideas"></div>
     <div id="tab-ops" class="v44" data-view="ops"></div>
     <div id="tab-spend" class="v44" data-view="spend"></div>
+    <div id="tab-brain" class="v44" data-view="brain"></div>
     <p id="banner" role="status"></p>
 
     <!-- ADR-223: under More, the rest of Jackson in four big buttons, then the full console -->
@@ -81,6 +83,7 @@
         <a class="btn44 ghost" href="#ideas">Ideas</a>
         <a class="btn44 ghost" href="#ops">Jobs &amp; runs</a>
         <a class="btn44 ghost" href="#spend">Spend</a>
+        <a class="btn44 ghost" href="#brain">Safeguards: limits and what needs your yes</a>
       </div>
       <p class="hint">Below: the full console, settings and every tool.</p>
     </section>
@@ -113,8 +116,8 @@
       </nav>
     </section>
 
-    <!-- ADR-245: Steady's ChatGPT / Claude history into Jackson's memory. Check first, then store. -->
-    <section id="teach245" class="panel th245" aria-labelledby="th-h">
+    <!-- ADR-246: Steady's ChatGPT / Claude history into Jackson's memory. Check first, then store. -->
+    <section id="teach246" class="panel th246" aria-labelledby="th-h">
       <h2 id="th-h">Teach Jackson your history</h2>
       <p class="hint">Pick your ChatGPT or Claude export (.zip, conversations.json, or a written
         archive as .pdf / .txt). Check shows what Jackson would learn. Nothing is saved until you

@@ -1,4 +1,4 @@
-// ADR-245: Teach Jackson your history. Sends each picked export file to the owner-only
+// ADR-246: Teach Jackson your history. Sends each picked export file to the owner-only
 // import endpoint: Check is a dry run (nothing written), Store writes it. Text only
 // (textContent), and the file goes as the raw request body, never through anything else.
 (function () {

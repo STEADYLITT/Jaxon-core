@@ -214,14 +214,14 @@ def test_bad_file_is_refused(client, world, alice):
 
 def test_console_serves_the_import_panel(client):
     page = client.get("/console")
-    assert 'id="teach245"' in page.text and "/console/teach.js" in page.text
+    assert 'id="teach246"' in page.text and "/console/teach.js" in page.text
     js = client.get("/console/teach.js")
     assert js.status_code == 200 and "memory/import" in js.text
     assert "innerHTML" not in js.text  # text only
 
 
 def test_console_check_then_store(client, world, make_token, owner_db, tmp_path):
-    """ADR-245: Steady picks his export in the console, presses Check (nothing saved), then
+    """ADR-246: Steady picks his export in the console, presses Check (nothing saved), then
     Store, and sees how many notes landed."""
     pytest.importorskip("playwright")
     from playwright.sync_api import expect

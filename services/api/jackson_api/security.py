@@ -12,6 +12,13 @@ from starlette.responses import JSONResponse
 
 PUBLIC_PREFIXES = ("/u/", "/portal/")  # unauthenticated pages that need rate limiting
 MAX_BODY_BYTES = int(os.environ.get("MAX_REQUEST_BYTES", str(5 * 2**20)))
+# ADR-244: the owner's history import (chat exports, a PDF archive) is the one route that
+# takes a bigger file. Every other route keeps the 5 MB limit.
+IMPORT_MAX_BYTES = int(os.environ.get("IMPORT_MAX_BYTES", str(50 * 2**20)))
+
+
+def body_limit(path: str) -> int:
+    return IMPORT_MAX_BYTES if path.endswith("/memory/import") else MAX_BODY_BYTES
 
 
 def is_production() -> bool:
@@ -57,7 +64,7 @@ class SecurityMiddleware:
         path = scope.get("path", "")
         headers = dict(scope.get("headers") or [])
         length = headers.get(b"content-length")
-        if length and length.isdigit() and int(length) > MAX_BODY_BYTES:
+        if length and length.isdigit() and int(length) > body_limit(path):
             return await JSONResponse({"detail": "request body too large"}, 413)(
                 scope, receive, send)
         if path.startswith(PUBLIC_PREFIXES):

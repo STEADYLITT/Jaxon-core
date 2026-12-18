@@ -1,4 +1,4 @@
-# ADR-245: Teach Jackson your history, from the console
+# ADR-246: Teach Jackson your history, from the console
 
 Status: accepted (2026-12-17)
 

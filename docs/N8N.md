@@ -46,12 +46,19 @@ texts, emails or pays anyone.
    5. `re-sheet-new-rows`: connect Google, pick the sheet and tab, then turn it on.
    6. `ops-gmail-to-ticket`: connect the Gmail inbox, then turn it on. Install it with
       `business` set to the business that inbox belongs to.
-   7. `sales-instantly-replies` (ADR-244): no account needed in n8n. Turn it on, copy its
-      production address, and in Instantly add it as a webhook (Settings > Webhooks) for
-      replies, unsubscribes, interested / not interested, meeting booked, out of office,
-      wrong person, auto replies and bounces. Replies land in the CRM; STOP and "not
-      interested" are opted out; interested leads and questions get a reply drafted in
-      Preview. You answer from Instantly's inbox.
+   7. Make It cold email replies (ADR-244, ADR-245). Install one of these, not both:
+      - `sales-instantly-poll`, for Instantly's Growth plan ($47/mo, no webhooks): in
+        Instantly, Settings > Integrations > API keys, make a key with the emails:read
+        scope. In n8n, Credentials > Add > Header Auth, name it Instantly, Name
+        `Authorization`, Value `Bearer ` and then the key. Open the workflow, pick that login
+        on "Read Instantly replies", then turn it on. It reads new replies every 15 minutes.
+      - `sales-instantly-replies`, for Hypergrowth and up (webhooks): no account needed in
+        n8n. Turn it on, copy its production address, and in Instantly add it as a webhook
+        (Settings > Webhooks) for replies, unsubscribes, interested / not interested,
+        meeting booked, out of office, wrong person, auto replies and bounces.
+      Either way, replies land in the CRM; STOP, "not interested" and bounces are opted
+      out; interested leads and questions get a reply drafted in Preview. You answer from
+      Instantly's inbox.
 7. **Watch the log.** The n8n page in Jackson lists the last 15 calls with the reason for
    any refusal.
 

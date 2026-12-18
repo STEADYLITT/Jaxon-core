@@ -232,7 +232,8 @@ def make_it_prepare(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
     return {"drafts_added": made,
             "message": "The Make It Command emails wait in Preview. Load them into Instantly "
                        "yourself; replies come back through the n8n workflow "
-                       "sales-instantly-replies."}
+                       "sales-instantly-poll (Instantly Growth) or "
+                       "sales-instantly-replies (Hypergrowth webhooks)."}
 
 
 @router.get("/tenants/{tenant_id}/app/marketing/objections.md")
