@@ -59,6 +59,12 @@ texts, emails or pays anyone.
       Either way, replies land in the CRM; STOP, "not interested" and bounces are opted
       out; interested leads and questions get a reply drafted in Preview. You answer from
       Instantly's inbox.
+   8. `delivery-run` (ADR-251): no account needed. Every 30 minutes it tells Jackson to
+      check delivery. Jackson acts only if the Delivery Lead is switched on in Home >
+      Delivery team, and then only the agents that are on: welcome email drafts, access
+      plans (held), Make It build briefs (held), support answer drafts and site update
+      drafts, all in Preview. With the Lead off it does nothing. Nothing is sent, granted
+      or charged. Turn it on last, after you've pressed "Run once now" and looked.
 7. **Watch the log.** The n8n page in Jackson lists the last 15 calls with the reason for
    any refusal.
 
