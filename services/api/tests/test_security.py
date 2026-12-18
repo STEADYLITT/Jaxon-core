@@ -206,3 +206,20 @@ def test_code_execution_is_off_in_production(monkeypatch):
     monkeypatch.setenv("APP_ENV", "production")
     with pytest.raises(NonRetryableError, match="disabled in production"):
         run_python(PythonIn(code="print(1)"), None)
+
+
+def test_history_import_takes_a_bigger_file_than_other_routes(client, monkeypatch):
+    # ADR-244: only the owner's history import gets the bigger limit
+    monkeypatch.setattr(security, "MAX_BODY_BYTES", 1000)
+    monkeypatch.setattr(security, "IMPORT_MAX_BYTES", 10_000)
+    assert security.body_limit("/tenants/x/memory/import") == 10_000
+    assert security.body_limit("/tenants/x/commands") == 1000
+    other = client.post("/tenants/x/commands", content=b"x" * 5000,
+                        headers={"content-type": "application/json"})
+    assert other.status_code == 413
+    ok = client.post("/tenants/x/memory/import", content=b"x" * 5000,
+                     headers={"content-type": "application/zip"})
+    assert ok.status_code != 413  # passes the size gate; refused later for no sign-in
+    big = client.post("/tenants/x/memory/import", content=b"x" * 20_000,
+                      headers={"content-type": "application/zip"})
+    assert big.status_code == 413

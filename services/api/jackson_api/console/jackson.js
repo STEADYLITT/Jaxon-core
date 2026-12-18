@@ -3,7 +3,7 @@
 // Ideas, Ops and Spend open from More. "More" is also the full classic console. Uses app.js helpers
 // ($, api, el, li, clear, money, ago).
 (function () {
-  const TABS = ["start", "ceo", "re", "home", "ideas", "ops", "spend", "more"];  // ADR-224: "re"; ADR-240: "ceo"
+  const TABS = ["start", "ceo", "re", "home", "ideas", "ops", "spend", "brain", "more"];  // ADR-244: "brain"  // ADR-224: "re"; ADR-240: "ceo"
   const loaders = {};
 
   function tabFromHash() {

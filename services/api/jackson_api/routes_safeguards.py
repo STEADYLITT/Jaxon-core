@@ -15,7 +15,7 @@ from .deps import DB, TenantMember
 from .governance import audit
 from .models_ai import jobs
 from .runs import CommandError
-from .security import MAX_BODY_BYTES
+from .security import IMPORT_MAX_BYTES
 
 router = APIRouter()
 
@@ -95,7 +95,7 @@ async def import_history(tenant_id: uuid.UUID, request: Request, member: TenantM
     blob = await request.body()
     if not blob:
         raise HTTPException(422, "send the export file as the request body")
-    if len(blob) > MAX_BODY_BYTES:
+    if len(blob) > IMPORT_MAX_BYTES:
         raise HTTPException(413, "file too big for one upload; split it or use the CLI")
     try:
         plan = history_import.plan({name: blob})

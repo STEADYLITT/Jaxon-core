@@ -428,7 +428,7 @@ body[data-tab]:not([data-tab="more"]) #dash > :not(.v44):not(#tabs):not(#banner.
 .v44 { display: none; max-width: 760px; margin: 0 auto; padding: 0 0 6rem; }
 body[data-tab="start"] #tab-start, body[data-tab="re"] #tab-re, body[data-tab="ceo"] #tab-ceo,
 body[data-tab="home"] #tab-home, body[data-tab="ideas"] #tab-ideas,
-body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend { display: block; }
+body[data-tab="ops"] #tab-ops, body[data-tab="spend"] #tab-spend, body[data-tab="brain"] #tab-brain { display: block; }
 .tabs44 { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: flex;
   background: rgba(6, 10, 18, .96); border-top: 1px solid rgba(143, 216, 255, .15);
   padding: .3rem .4rem calc(.3rem + env(safe-area-inset-bottom)); backdrop-filter: blur(8px); }
@@ -1534,3 +1534,10 @@ body.re-only #tabs, body.re-only .top-actions .btn, body.re-only #banner { displ
 @media (prefers-reduced-motion: reduce) {
   .jv-live.on i, .jv-job.running .jv-st { animation: none; }
 }
+
+/* ADR-244: Jackson's brain (import + safeguards) */
+.br-grid { display: grid; grid-template-columns: 1fr auto auto; gap: .35rem .75rem; align-items: center; }
+.br-row { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; margin: .4rem 0; }
+.br-row input[type=number] { width: 7rem; }
+.br-note { opacity: .75; font-size: .9em; }
+.br-log li { margin: .2rem 0; }
