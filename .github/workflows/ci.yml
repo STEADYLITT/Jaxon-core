@@ -44,6 +44,7 @@ jobs:
         working-directory: services/api
         env:
           SIMPLE_SHOTS: ${{ runner.temp }}/simple-shots
+          GALAXY_SHOTS: ${{ runner.temp }}/galaxy-shots
         run: pytest
       - name: Keep the simple Home phone screenshots (ADR-223)
         if: always()
@@ -51,6 +52,13 @@ jobs:
         with:
           name: simple-home-shots
           path: ${{ runner.temp }}/simple-shots
+          if-no-files-found: ignore
+      - name: Keep the Command board screenshots (ADR-254)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: command-board-shots
+          path: ${{ runner.temp }}/galaxy-shots
           if-no-files-found: ignore
       - name: Repo guardrail tests
         run: pytest tests

@@ -28,6 +28,8 @@
 <script src="/console/ceo.js" defer></script>
 <script src="/console/teach.js" defer></script>
 <script src="/console/brain.js" defer></script>
+<script src="/console/holo.js" defer></script>
+<script src="/console/galaxy.js" defer></script>
 <script src="/console/salesteam.js" defer></script>
 <script src="/console/researchteam.js" defer></script>
 </head>
@@ -65,6 +67,7 @@
   <div id="dash" hidden>
     <nav id="tabs" class="tabs44" aria-label="Jackson">
       <button type="button" data-tab="ceo">CEO</button>
+      <button type="button" data-tab="galaxy">Command</button>
       <button type="button" data-tab="start">Home</button>
       <button type="button" data-tab="re">Real estate</button>
       <button type="button" data-tab="more">More</button>
@@ -75,6 +78,8 @@
     <div id="tab-re" class="v44" data-view="re"></div>
     <!-- ADR-240: Jackson as CEO: pitches, hands, what he needs, businesses as workflows -->
     <div id="tab-ceo" class="v44" data-view="ceo" aria-live="polite"></div>
+    <!-- ADR-254: the Command board: Jackson, his 7 legs, 21 sub-legs and every agent as one web -->
+    <div id="tab-galaxy" class="v44" data-view="galaxy"></div>
     <div id="tab-home" class="v44" data-view="home" aria-live="polite"></div>
     <div id="tab-ideas" class="v44" data-view="ideas"></div>
     <div id="tab-ops" class="v44" data-view="ops"></div>
