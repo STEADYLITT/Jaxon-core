@@ -30,7 +30,8 @@ MIN_KEY = 24
 DAILY_CAP = 500  # events a tenant takes from n8n per day; more are refused and logged
 MAX_ROWS = 2000
 EVENTS = ("seller.lead", "property.list", "ticket.new", "contact.new", "sales.reply",
-          "marketing.week", "n8n.error", "jackson.test")
+          "marketing.week", "sales.run", "research.run", "offers.run", "delivery.run",
+          "retention.run", "data.run", "n8n.error", "jackson.test")
 
 
 class Refused(Exception):
@@ -172,6 +173,18 @@ def handle(db, tenant_id, kind: str, data: dict, source: str) -> dict:
         return _sales_reply(db, tenant_id, data, source)
     if kind == "marketing.week":
         return _marketing_week(db, tenant_id)
+    if kind == "sales.run":
+        return _sales_run(db, tenant_id)
+    if kind == "research.run":
+        return _research_run(db, tenant_id)
+    if kind == "offers.run":
+        return _offers_run(db, tenant_id)
+    if kind == "delivery.run":
+        return _delivery_run(db, tenant_id)
+    if kind == "retention.run":
+        return _retention_run(db, tenant_id)
+    if kind == "data.run":
+        return _data_run(db, tenant_id)
     if kind == "n8n.error":
         return _error(db, tenant_id, data)
     raise Refused(422, f"unknown event type '{_txt(kind, 64)}' (Jackson takes: "
@@ -306,6 +319,89 @@ def _marketing_week(db, tenant_id) -> dict:
 
     out = weekly(db, tenant_id)
     audit(db, tenant_id, None, "marketing_team.week", "Tenant", tenant_id,
+          recorded=out["recorded"])
+    db.commit()
+    return out
+
+
+def _sales_run(db, tenant_id) -> dict:
+    """ADR-248: the weekday Sales team run. Does nothing unless the Sales Manager is
+    switched on, then only the pieces whose agents are on. Drafts only; nothing is sent."""
+    from .governance import audit
+    from .sales_team import daily
+
+    out = daily(db, tenant_id)
+    audit(db, tenant_id, None, "sales_team.run", "Tenant", tenant_id,
+          recorded=out["recorded"])
+    db.commit()
+    return out
+
+
+def _research_run(db, tenant_id) -> dict:
+    """ADR-249: a new week for the Research team. Scores ideas and writes the top-three
+    report only if the Research Lead is switched on, and only the pieces whose agents are on.
+    Nothing is launched, scraped, posted or sent (a trend pull, if switched on, waits for
+    Steady's OK of its capped cost)."""
+    from .governance import audit
+    from .research_team import weekly
+
+    out = weekly(db, tenant_id)
+    audit(db, tenant_id, None, "research_team.week", "Tenant", tenant_id,
+          recorded=out["recorded"])
+    db.commit()
+    return out
+
+
+def _offers_run(db, tenant_id) -> dict:
+    """ADR-250: the Offers team's weekly check. Drafts only if the Offer Lead is switched
+    on, and only the pieces whose agents are on. Nothing goes public, no product or payment
+    link is created."""
+    from .governance import audit
+    from .offers_team import weekly
+
+    out = weekly(db, tenant_id)
+    audit(db, tenant_id, None, "offers_team.week", "Tenant", tenant_id,
+          recorded=out["recorded"])
+    db.commit()
+    return out
+
+
+def _delivery_run(db, tenant_id) -> dict:
+    """ADR-251: the Delivery team's check. Nothing unless the Delivery Lead is switched on,
+    then only the agents that are on. Drafts only: nothing is sent, granted or charged."""
+    from .delivery_team import run
+    from .governance import audit
+
+    out = run(db, tenant_id)
+    audit(db, tenant_id, None, "delivery_team.run", "Tenant", tenant_id,
+          recorded=out["recorded"])
+    db.commit()
+    return out
+
+
+def _retention_run(db, tenant_id) -> dict:
+    """ADR-252: the Retention team's daily run. Only if the Retention Lead is switched on,
+    and only the pieces whose agents are on: drafts in Preview and upsell picks on Sales'
+    CRM list. Nothing is sent, posted or charged."""
+    from .governance import audit
+    from .retention_team import daily
+
+    out = daily(db, tenant_id)
+    audit(db, tenant_id, None, "retention_team.daily", "Tenant", tenant_id,
+          recorded=out["recorded"])
+    db.commit()
+    return out
+
+
+def _data_run(db, tenant_id) -> dict:
+    """ADR-253: the Data team's morning run. Runs only if the Data Analyst is switched on,
+    and only the pieces whose agents are on. Reads rows; an alarm is an alert in Jackson,
+    never a text or email."""
+    from .data_team import morning
+    from .governance import audit
+
+    out = morning(db, tenant_id)
+    audit(db, tenant_id, None, "data_team.morning", "Tenant", tenant_id,
           recorded=out["recorded"])
     db.commit()
     return out

@@ -1,0 +1,110 @@
+{
+ "meta": {
+  "id": "data-run",
+  "name": "Data team, every morning \u2192 Jackson",
+  "business": null,
+  "line": "data",
+  "what": "Every morning at 7 AM n8n tells Jackson it's a new day. If the Data Analyst is switched on in the Data team card, Jackson counts the money (sales and refunds), the funnel (emails sent, cold-email replies, calls booked, deals won) and the ad numbers Meta or TikTok already reported, checks the alarms (sales drop, spend spike, complaints) and saves the morning report, only the pieces whose agents are on. If the Data Analyst is off, nothing happens. Jackson only reads its own rows: an alarm shows in Jackson's alerts and nobody is texted or emailed.",
+  "reaches_people": false,
+  "you_connect_in_n8n": [],
+  "event": "data.run"
+ },
+ "workflow": {
+  "name": "Jackson \u00b7 Data team, every morning \u2192 Jackson",
+  "nodes": [
+   {
+    "id": "trigger",
+    "name": "Every morning 7 AM",
+    "type": "n8n-nodes-base.scheduleTrigger",
+    "typeVersion": 1.2,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "rule": {
+      "interval": [
+       {
+        "field": "days",
+        "daysInterval": 1,
+        "triggerAtHour": 7,
+        "triggerAtMinute": 0
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "shape",
+    "name": "Shape for Jackson",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     220,
+     0
+    ],
+    "parameters": {
+     "mode": "runOnceForAllItems",
+     "language": "javaScript",
+     "jsCode": "// One event a day. Jackson decides what to run from its own switches.\nconst d = new Date();\nreturn [{ json: { type: 'data.run', source: 'n8n:data-run',\n  event_id: 'data-day-' + d.toISOString().slice(0, 10),\n  data: { at: d.toISOString() } } }];\n"
+    }
+   },
+   {
+    "id": "jackson-post",
+    "name": "Send to Jackson",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     440,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "__JACKSON_HOOK_URL__",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json) }}",
+     "options": {
+      "timeout": 20000
+     }
+    },
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "__JACKSON_CRED_ID__",
+      "name": "Jackson"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "Every morning 7 AM": {
+    "main": [
+     [
+      {
+       "node": "Shape for Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Shape for Jackson": {
+    "main": [
+     [
+      {
+       "node": "Send to Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1",
+   "saveDataSuccessExecution": "none"
+  }
+ }
+}

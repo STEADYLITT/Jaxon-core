@@ -27,6 +27,7 @@ from .routes_content import router as content_router
 from .routes_courses import router as courses_router
 from .routes_crm import router as crm_router
 from .routes_dashboard import router as dashboard_router
+from .routes_delivery_team import router as delivery_team_router
 from .routes_factory_repos import router as factory_repos_router
 from .routes_flip import router as flip_router
 from .routes_jackson import router as jackson_router
@@ -50,8 +51,10 @@ from .routes_re import router as re_router
 from .routes_realestate import router as realestate_router
 from .routes_reality import router as reality_router
 from .routes_research_web import router as web_research_router
+from .routes_retention_team import router as retention_team_router
 from .routes_runs import router as runs_router
 from .routes_safeguards import router as safeguards_router
+from .routes_sales_team import router as sales_team_router
 from .routes_shop import router as shop_router
 from .routes_signal import router as signal_router
 from .routes_simple import router as simple_router
@@ -102,6 +105,7 @@ app.include_router(launches_router)
 app.include_router(lines_router)
 app.include_router(courses_router)
 app.include_router(whop_router)
+app.include_router(delivery_team_router)  # ADR-251
 app.include_router(n8n_router)
 app.include_router(voice_router)
 app.include_router(web_research_router)
@@ -127,6 +131,8 @@ app.include_router(jobs_router)
 app.include_router(simple_router)  # ADR-223
 app.include_router(team_router)  # ADR-224
 app.include_router(safeguards_router)  # ADR-243
+app.include_router(sales_team_router)  # ADR-248
+app.include_router(retention_team_router)  # ADR-252
 
 
 def _start_autopilot() -> None:

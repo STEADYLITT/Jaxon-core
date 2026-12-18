@@ -64,6 +64,43 @@ texts, emails or pays anyone.
       Lead is switched on in Home > Marketing team, and only the pieces whose agents are on.
       With the Lead off it does nothing. Turn it on last, after you've looked at a sample
       week (the "Draft a sample week" button).
+   9. `sales-run` (ADR-248): no account needed. Every weekday at 9 AM (New York time) it
+      tells Jackson a new sales day started. Jackson runs the Sales team only if the Sales
+      Manager is switched on in Home > Sales team, and then only the workers that are on
+      (lead list, booking follow-ups, call briefs, payment-link emails: all drafts in
+      Preview). With the Sales Manager off it does nothing. Turn it on last, after you've
+      pressed "Run once now" and looked at the drafts.
+   10. `research-run` (ADR-249): no account needed. Every Monday at 7 AM it tells Jackson a
+      new research week started. Jackson scores the open ideas and saves a top-three ideas
+      report only if the Research Lead is switched on in Home > Research team, and only the
+      pieces whose agents are on. With the Lead off it does nothing. It never scrapes: the
+      "Weekly trend pull" switch (off by default) only files one capped Google Trends
+      request that waits for your OK. Turn it on after you've read a report from the "Run
+      research once now" button.
+   11. `offers-run` (ADR-250): no account needed. Every Monday at 9 AM it asks Jackson to
+      check the offers. Jackson reads the live offers (pages and checkouts) and drafts
+      offer sheets, page drafts and checkout plans into Preview, held, only if the Offer
+      Lead is switched on in Home > Offers team, and only the pieces whose agents are on.
+      With the Lead off it does nothing. Nothing goes public and no product or payment link
+      is made. Turn it on last, after you've looked at one run (the "Run once now" button).
+   12. `delivery-run` (ADR-251): no account needed. Every 30 minutes it tells Jackson to
+      check delivery. Jackson acts only if the Delivery Lead is switched on in Home >
+      Delivery team, and then only the agents that are on: welcome email drafts, access
+      plans (held), Make It build briefs (held), support answer drafts and site update
+      drafts, all in Preview. With the Lead off it does nothing. Nothing is sent, granted
+      or charged. Turn it on last, after you've pressed "Run once now" and looked.
+   13. `retention-run` (ADR-252): no account needed. Every day at 9 AM it tells Jackson a
+      new day started. Jackson runs the Retention team only if the Retention Lead is
+      switched on in Home > Retention team, and only the agents that are on: check-in,
+      review-ask and win-back email drafts into Preview, upsell picks onto Sales' CRM list,
+      and the churn list. With the Lead off it does nothing. Nothing is sent: you send the
+      emails yourself. Turn it on last, after you've pressed "Run once now" and looked.
+   14. `data-run` (ADR-253): no account needed. Every morning at 7 AM it tells Jackson a
+      new day started. Jackson counts the money, the funnel and the ad numbers already
+      reported, checks the alarms and saves the morning report, only if the Data Analyst is
+      switched on in Home > Data team, and only the pieces whose agents are on. With the
+      Data Analyst off it does nothing. An alarm shows in Jackson's alerts; nobody is texted
+      or emailed. Try "Run the numbers now" on the card first.
 7. **Watch the log.** The n8n page in Jackson lists the last 15 calls with the reason for
    any refusal.
 
