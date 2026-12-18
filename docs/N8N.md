@@ -59,6 +59,11 @@ texts, emails or pays anyone.
       Either way, replies land in the CRM; STOP, "not interested" and bounces are opted
       out; interested leads and questions get a reply drafted in Preview. You answer from
       Instantly's inbox.
+   8. `marketing-weekly` (ADR-247): no account needed. Every Monday at 8 AM it tells
+      Jackson a new week started. Jackson drafts the week into Preview only if the Marketing
+      Lead is switched on in Home > Marketing team, and only the pieces whose agents are on.
+      With the Lead off it does nothing. Turn it on last, after you've looked at a sample
+      week (the "Draft a sample week" button).
 7. **Watch the log.** The n8n page in Jackson lists the last 15 calls with the reason for
    any refusal.
 

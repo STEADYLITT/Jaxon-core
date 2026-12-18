@@ -310,3 +310,58 @@ def address_save(tenant_id: uuid.UUID, body: AddressIn, writer: TenantWriter, db
           tenant_id, filled=out["filled"])
     db.commit()
     return out
+
+
+# --- ADR-247: the Marketing team (the Marketing leg) ----------------------------------------
+
+@router.get("/tenants/{tenant_id}/app/marketing/leg")
+def leg(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """The Marketing team board: each agent, its switch, its keys (set or missing, never the
+    values), drafts waiting and posts out."""
+    from .marketing_team import board
+
+    return board(db, tenant_id)
+
+
+class SwitchIn(BaseModel):
+    on: bool
+
+
+@router.post("/tenants/{tenant_id}/app/marketing/leg/switch/{agent}")
+def leg_switch(tenant_id: uuid.UUID, agent: str, body: SwitchIn, writer: TenantWriter,
+               db: DB) -> dict:
+    """Only the owner turns an agent on or off. A switch decides what runs by itself each
+    week; it never posts, sends or spends."""
+    from . import marketing_team as mt
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner switches Marketing team agents")
+    try:
+        on = mt.set_switch(db, tenant_id, writer.user_id, agent[:40], body.on)
+    except mt.Refused as e:
+        raise HTTPException(422, {"code": "cant_switch", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "marketing_team.switch", "Tenant", tenant_id,
+          agent=agent[:40], on=on)
+    db.flush()
+    out = {"agent": agent, "on": on, "board": mt.board(db, tenant_id)}  # before commit:
+    db.commit()  # a new transaction no longer sees tenant rows
+    return out
+
+
+@router.post("/tenants/{tenant_id}/app/marketing/leg/draft-week")
+def leg_draft_week(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """The Marketing Lead, once, on Steady's press: this week's drafts for all three offers
+    into Preview (whatever the switches say). Nothing is posted, sent or spent."""
+    from .marketing_team import plan_week
+
+    out = plan_week(db, tenant_id)
+    audit(db, tenant_id, writer.user_id, "marketing_team.drafted", "Tenant", tenant_id,
+          week=out["week"], drafted=out["drafted"])
+    db.commit()
+    msg = (f"{out['drafted']} drafts for {out['week']} wait in Preview. Posts need your yes "
+           "and your press of Post; briefs, DM scripts and ad ideas are held (not posts); "
+           "the newsletter is yours to send." if out["drafted"] else
+           f"This week's drafts ({out['week']}) are already in Preview.")
+    if out["missing_businesses"]:
+        msg += " No business named " + ", ".join(out["missing_businesses"]) + " in Jackson."
+    return {**out, "message": msg}
