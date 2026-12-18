@@ -55,8 +55,9 @@ def test_tabs_open_home_and_more_shows_the_classic_console(client, world, make_t
         page.fill("#token", make_token(world.alice))
         page.fill("#tenant", str(world.tenant_a))
         page.click("#go")
-        page.wait_for_selector("#tab-ceo .jv-hero")  # ADR-240: opens on the CEO board
-        assert page.is_visible("#tabs button[data-tab=ceo][aria-current=page]")
+        page.wait_for_selector("#tab-galaxy .gx-tile")  # ADR-255: opens on the Command board
+        assert page.is_visible("#tabs button[data-tab=galaxy][aria-current=page]")
+        assert page.get_attribute("#tabs button >> nth=0", "data-tab") == "galaxy"
         page.evaluate("location.hash = 'start'")  # the simple Home is one tap away
         page.wait_for_selector("#tab-start #s44-find")
         # Home, CEO (ADR-240), Command (ADR-254), Real estate (ADR-224) and More

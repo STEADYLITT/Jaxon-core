@@ -162,7 +162,7 @@ def test_phone_opens_on_the_simple_home(client, world, make_token, counties, vp)
 
     with console(client, world, make_token(world.alice), viewport=vp) as (page, errors):
         page.evaluate("location.hash = 'ceo'")  # ADR-240: the CEO board, then Home one tap away
-        page.wait_for_selector("#tab-ceo .jv-hero canvas")
+        page.wait_for_selector("#tab-ceo .jv-hero .jv-up")  # ADR-255: GO cards lead the board
         page.wait_for_selector("#tab-ceo .jv-score .jv-tile")
         assert page.evaluate("document.documentElement.scrollWidth - window.innerWidth") <= 1
         if SHOTS:

@@ -98,6 +98,16 @@
     const kp = el("div", "gx-kpis"); kp.id = "gx-kpis";
     hud.appendChild(kp);
 
+    // ADR-255: "Up next": what Jackson wants to do, one line of why, GO (gocard.js)
+    const up = el("section", "gx-pn gx-up");
+    const uh = el("div", "gx-ph");
+    uh.appendChild(el("span", null, "Up next · Jackson wants to"));
+    uh.appendChild(el("span", "gx-dim", "tap GO and watch it happen"));
+    up.appendChild(uh);
+    const stack = el("div", "go-stack"); stack.id = "gx-go";
+    up.appendChild(stack);
+    hud.appendChild(up);
+
     const grid = el("div", "gx-grid");
     // left: the HUD stat panels
     const left = el("aside", "gx-hud");
@@ -426,10 +436,24 @@
     else fresh.reverse().forEach((f, i) => setTimeout(() => web.fire(f, true), i * 450));
   }
 
+  // ADR-255: the GO cards read the CEO board (GET /app/ceo), every 4th poll (about a minute)
+  let goTick = 0;
+  async function goCards(force) {
+    const box = $("gx-go");
+    if (!box || !window.goCards) return;
+    if (!force && goTick++ % 4) return;
+    try {
+      const b = await api("/app/ceo");
+      window.goCards.mount(box, b, { onDone: (k) => { if (k === "go") setTimeout(() => goCards(true), 4000); } });
+    } catch (e) {
+      if (!box.firstChild) box.appendChild(el("p", "go-none", `Couldn't load what's next (${e.message}).`));
+    }
+  }
+
   function poll() {
     clearTimeout(timer);
     timer = setTimeout(async () => {
-      if (document.body.dataset.tab === "galaxy" && !document.hidden) await refresh();
+      if (document.body.dataset.tab === "galaxy" && !document.hidden) { goCards(false); await refresh(); }
       if (document.body.dataset.tab === "galaxy") poll();
     }, POLL_MS);
   }
@@ -438,6 +462,7 @@
     const box = $("tab-galaxy");
     if (!box) return;
     if (!built || !box.firstChild) build(box);
+    goCards(true);
     await refresh();
     poll();
   }
