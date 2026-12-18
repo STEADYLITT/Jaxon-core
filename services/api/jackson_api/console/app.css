@@ -1534,6 +1534,11 @@ body.re-only #tabs, body.re-only .top-actions .btn, body.re-only #banner { displ
 @media (prefers-reduced-motion: reduce) {
   .jv-live.on i, .jv-job.running .jv-st { animation: none; }
 }
+/* ADR-246: Teach Jackson your history */
+.th246 .th-row { display: flex; gap: .5rem; margin: .6rem 0; flex-wrap: wrap; }
+.th246 .th-sum { font-weight: 600; margin: .3rem 0; }
+.th246 .th-list { margin: 0; padding-left: 1.1rem; font-size: .85rem; display: grid; gap: .25rem; }
+.th246 .th-list li.warn { color: #ffb020; }
 
 /* ADR-244: Jackson's brain (import + safeguards) */
 .br-grid { display: grid; grid-template-columns: 1fr auto auto; gap: .35rem .75rem; align-items: center; }

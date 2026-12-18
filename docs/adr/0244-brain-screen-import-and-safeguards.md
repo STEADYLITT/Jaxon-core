@@ -11,7 +11,7 @@ skipped, and the 5 MB body limit was too small for a full chat export.
 ## Decision
 - Console: More -> Safeguards (`#brain`, `console/brain.js`): Never / Always ask per
   category and the three dollar limits, the model router state, and the last 20 Safeguards
-  decisions. The import panel itself is ADR-245 (`teach.js`), which also adds `poppler-utils`.
+  decisions. The import panel itself is ADR-246 (`teach.js`), which also adds `poppler-utils`.
 - `IMPORT_MAX_BYTES` (default 50 MB) applies to `/memory/import` only; every other route
   keeps `MAX_REQUEST_BYTES` (5 MB).
 

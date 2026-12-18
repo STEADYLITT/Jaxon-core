@@ -21,6 +21,7 @@
 <script src="/console/launch.js" defer></script>
 <script src="/console/jobs.js" defer></script>
 <script src="/console/ceo.js" defer></script>
+<script src="/console/teach.js" defer></script>
 <script src="/console/brain.js" defer></script>
 </head>
 <body data-mode="2d">
@@ -111,7 +112,23 @@
         <a href="#more/wh">Whop webhook</a>
         <a href="#more/pa-h">Proposed agents</a>
         <a href="#more/safety">Global Stop</a>
+        <a href="#more/th-h">Teach Jackson your history</a>
       </nav>
+    </section>
+
+    <!-- ADR-246: Steady's ChatGPT / Claude history into Jackson's memory. Check first, then store. -->
+    <section id="teach246" class="panel th246" aria-labelledby="th-h">
+      <h2 id="th-h">Teach Jackson your history</h2>
+      <p class="hint">Pick your ChatGPT or Claude export (.zip, conversations.json, or a written
+        archive as .pdf / .txt). Check shows what Jackson would learn. Nothing is saved until you
+        press Store. Personal notes are kept private to you, and passwords and keys are skipped.</p>
+      <input id="th-files" type="file" multiple accept=".zip,.json,.pdf,.txt,.md">
+      <div class="th-row">
+        <button type="button" id="th-check" class="secondary">Check</button>
+        <button type="button" id="th-store" disabled>Store in Jackson</button>
+      </div>
+      <p id="th-sum" class="th-sum" role="status"></p>
+      <ol id="th-list" class="th-list"></ol>
     </section>
 
     <!-- ADR-161: every draft as it would go out; nothing posts without Steady's yes here -->
