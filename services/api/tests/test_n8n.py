@@ -150,7 +150,8 @@ def test_templates_are_safe_and_fill_cleanly():
     ts = B.templates()
     assert set(ts) == {"re-meta-lead-ads", "re-sheet-new-rows", "ops-gmail-to-ticket",
                        "stu-new-student", "bidyard-contractor-apply", "ops-errors-to-jackson",
-                       "sales-instantly-replies", "sales-instantly-poll", "marketing-weekly"}
+                       "sales-instantly-replies", "sales-instantly-poll", "marketing-weekly",
+                       "sales-run"}
     for tid, t in ts.items():
         assert t["meta"]["reaches_people"] is False
         wf = B.fill(t, hook="https://j.example.test/hooks/n8n/T", cred_id="c1",

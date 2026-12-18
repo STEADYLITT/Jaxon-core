@@ -1534,6 +1534,21 @@ body.re-only #tabs, body.re-only .top-actions .btn, body.re-only #banner { displ
 @media (prefers-reduced-motion: reduce) {
   .jv-live.on i, .jv-job.running .jv-st { animation: none; }
 }
+/* ADR-248: the Sales team board */
+#st248 h3 { font-size: .8rem; letter-spacing: .12em; color: #8fd8ff; margin: 0 0 .5rem; }
+#st248 .st-agents { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .5rem; }
+#st248 .st-agent { border: 1px solid rgba(143, 216, 255, .18); border-radius: 8px; padding: .5rem .6rem; overflow-wrap: anywhere; }
+#st248 .st-agent.st-on { border-color: rgba(120, 255, 170, .55); box-shadow: 0 0 10px rgba(120, 255, 170, .18); }
+#st248 .st-top { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+#st248 .st-brain { font-size: .7rem; opacity: .7; }
+#st248 .st-state { margin-left: auto; font-size: .7rem; letter-spacing: .08em; }
+#st248 .st-state-on { color: #78ffaa; }
+#st248 .st-state-off, #st248 .st-state-blocked { color: #ff9f8f; }
+#st248 .st-state-manual, #st248 .st-state-n8n { color: #c9c9c9; }
+#st248 .st-agent p { margin: .15rem 0 0; }
+#st248 .st-switch { margin-top: .35rem; }
+#st248 .st-say li { margin: .2rem 0; overflow-wrap: anywhere; }
+
 /* ADR-246: Teach Jackson your history */
 .th246 .th-row { display: flex; gap: .5rem; margin: .6rem 0; flex-wrap: wrap; }
 .th246 .th-sum { font-weight: 600; margin: .3rem 0; }
