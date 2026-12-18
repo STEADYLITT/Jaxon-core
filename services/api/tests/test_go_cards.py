@@ -106,7 +106,9 @@ def test_go_card_says_what_why_cost_then_live_line_then_link(client, world, make
         page.wait_for_selector(f"{card} .go-live.run")
         page.wait_for_selector(f"{card} .go-live:has-text('Working on: drafting the first')")
         shot(page, "go-cards-running")
-        page.wait_for_selector(f"{card} .go-live.ok:has-text('Done.') a.go-link[href='#ceo']",
+        # ADR-257: done says what finished and links to what it made (the launch plan)
+        page.wait_for_selector(f"{card} .go-live.ok:has-text('Done: Finished') "
+                               "a.go-link[href^='#ops']:has-text('See what it made')",
                                timeout=20_000)
         shot(page, "go-cards-done")
         assert calls["run"] == 1
