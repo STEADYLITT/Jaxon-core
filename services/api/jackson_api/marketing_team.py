@@ -30,7 +30,7 @@ import json
 import os
 from datetime import UTC, datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from .copywriting import ab_record, assemble
 from .house_rules import DISCLAIMER
@@ -39,6 +39,7 @@ from .models import AdCampaign, Business, ContentItem, MemoryRecord
 
 TAG = "ADR-247"
 PREFIX = "Marketing team"
+EXTRA_PREFIXES = ("Offer",)  # ADR-258: drafts for the offers Steady adds
 SWITCH = "marketing_team:switch:"
 OPT_OUT = "Reply STOP and I won't email you again."
 
@@ -175,6 +176,23 @@ AGENTS = [
      "auto": "Writes the week's newsletter draft.",
      "keys": ["RESEND_API_KEY", "RESEND_FROM"],
      "needs": ["your mailing address in the email", "you send it yourself"]},
+    # ADR-258: the offer pipeline (put an offer in, the team works it)
+    {"key": "offer_researcher", "name": "Offer Researcher", "brain": "Rules",
+     "job": "Starts every offer you add: who it's for, the angles to test, what Jackson "
+            "already saved on trends and competitors, and the searches to check by hand.",
+     "auto": None, "keys": [],
+     "needs": ["an offer added on the Marketing screen (it runs when you press Market it)"]},
+    {"key": "page_writer", "name": "Landing Page Writer", "brain": "Rules",
+     "job": "A landing page draft for each offer: headline, who it's for, what they get, "
+            "the price and the button. It's a draft in Preview; nothing is published.",
+     "auto": None, "keys": [],
+     "needs": ["an offer added on the Marketing screen"]},
+    {"key": "veo_video", "name": "Veo Video Maker", "brain": "AI",
+     "job": "Makes 8-second vertical videos with Google Veo 3.1 (top quality) from the "
+            "offer's video script. Capped at 2 videos and $15 a day, whichever comes first.",
+     "auto": None, "keys": ["GEMINI_API_KEY"],
+     "needs": ["a Gemini API key with billing on (aistudio.google.com) in Railway as "
+               "GEMINI_API_KEY", "your GO on each video until you say otherwise"]},
 ]
 BY_KEY = {a["key"]: a for a in AGENTS}
 PIECES = {"copywriter": "post", "video_maker": "video", "dm_setter": "dm",
@@ -459,7 +477,8 @@ def optimizer(db, tenant_id) -> list[dict]:
 def board(db, tenant_id) -> dict:
     on = switches(db, tenant_id)
     items = db.scalars(select(ContentItem).where(
-        ContentItem.tenant_id == tenant_id, ContentItem.title.like(f"{PREFIX} %"))).all()
+        ContentItem.tenant_id == tenant_id, or_(*(ContentItem.title.like(f"{p} %")
+                                                 for p in (PREFIX, *EXTRA_PREFIXES))))).all()
     waiting, approved, posted = {}, 0, 0
     for c in items:
         agent = (c.review or {}).get("agent")
@@ -471,7 +490,10 @@ def board(db, tenant_id) -> dict:
             posted += 1
     by_piece = {"copywriter": ["facebook post", "x post"], "video_maker": ["video brief"],
                 "dm_setter": ["DM script"], "ad_launcher": ["ad idea"],
-                "newsletter": ["newsletter"]}
+                "newsletter": ["newsletter", "email"],
+                "page_writer": ["landing page"], "veo_video": ["veo video"]}
+    by_piece["copywriter"] += ["instagram post", "linkedin post"]  # ADR-258 offer drafts
+    by_piece["video_maker"] += ["ugc script"]
     agents = []
     for a in AGENTS:
         ks = keys(a)

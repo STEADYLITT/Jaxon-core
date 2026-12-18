@@ -25,6 +25,10 @@ def run_kit(tenant_id: uuid.UUID, kid: uuid.UUID, writer: TenantWriter, db: DB) 
     """Run it: nothing on the board starts by itself (Dec 16); this tap is the start."""
     if writer.role != "owner":
         raise HTTPException(403, "only Steady (the owner) can run a launch")
+    from .mode import MESSAGE, marketing_only
+
+    if marketing_only():  # ADR-258: venture runs are parked
+        raise HTTPException(409, {"code": "parked", "message": MESSAGE})
     try:
         out = K.run_now(db, tenant_id, writer, str(kid))
     except Refused as e:

@@ -37,7 +37,7 @@ def test_every_switch_starts_off_and_keys_are_never_shown(client, world, make_to
     monkeypatch.delenv("META_ACCESS_TOKEN", raising=False)
     d = client.get(url(world), headers=auth(make_token, world.alice)).json()
     assert [a["key"] for a in d["agents"]] == [a["key"] for a in MT.AGENTS]
-    assert len(d["agents"]) == 9
+    assert len(d["agents"]) == 12
     assert not any(a["on"] for a in d["agents"])
     assert d["totals"]["on"] == 0
     vm = next(a for a in d["agents"] if a["key"] == "video_maker")

@@ -74,6 +74,9 @@ def research_leg_switch(tenant_id: uuid.UUID, agent: str, body: SwitchIn,
                         writer: TenantWriter, db: DB) -> dict:
     """Only the owner turns an agent (or the weekly trend pull) on or off. A switch decides
     what runs by itself each week; it never launches, posts, sends or spends."""
+    from .mode import refuse_parked
+
+    refuse_parked("research", body.on)  # ADR-258: marketing-only
     from . import research_team as rt
     from .governance import audit
 

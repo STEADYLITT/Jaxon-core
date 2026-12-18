@@ -233,6 +233,13 @@ def default_handlers() -> dict[str, Handler]:
             "stu_say_week": stu_say_week, "approval_apply": approval_apply}
 
 
+def _parked(ctx) -> "TaskResult":
+    """ADR-258: a job from a parked part of Jackson ends here without doing anything."""
+    from .mode import MESSAGE
+
+    return TaskResult(output={"parked": True, "summary": MESSAGE})
+
+
 class ModelBudgetExhausted(NonRetryableError):
     pass
 
@@ -451,6 +458,10 @@ class Worker:
                 artifacts=self.artifacts,
             )
         handler = self.handlers.get(ctx.kind)
+        from .mode import parked_kind
+
+        if parked_kind(ctx.kind):  # ADR-258: marketing-only; the job ends as parked
+            handler = _parked
         if self.isolate:
             self._run_isolated(task_id, ctx, handler)
         else:

@@ -26,6 +26,8 @@ from sqlalchemy import create_engine, select, text, update
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session, sessionmaker
 
+os.environ.setdefault("JACKSON_MODE", "full")  # ADR-258: older tests run full Jackson
+
 from jackson_api import deps
 from jackson_api.auth import AuthConfig, TokenVerifier
 from jackson_api.main import app
