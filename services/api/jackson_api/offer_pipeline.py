@@ -17,8 +17,9 @@ it; nothing here posts, sends, spends or publishes:
 - `run()` drafts every piece once per offer (running again only fills what's missing).
 - `pipeline()` is the live view: each node's state from the real rows (queued, draft
   waiting on you, approved, posted), with a link to where each piece is.
-- Veo: `veo_budget()` is the hard cap (2 videos and $15 a day, whichever comes first,
-  Steady's numbers on Dec 18). No video is generated in this ADR: the Veo node says what it
+- Veo: `veo_budget()` / `veo_check()` are the hard cap (2 videos and $15 a day, whichever
+  comes first, Steady's numbers on Dec 18). Videos run 8 to 20 seconds and the dollar cap
+  counts each video's whole cost. No video is generated in this ADR: the Veo node says what it
   needs (GEMINI_API_KEY) and waits for his GO.
 
 Copy is built from the offer's own words only: no results, income or win-rate claims.
@@ -54,13 +55,15 @@ PREVIEW = "#more/pv-h"
 # 1080p. 8 seconds = $3.20 a clip.
 VEO_MODEL = "veo-3.1-generate-preview"
 VEO_USD_PER_SECOND = 0.40
-VEO_SECONDS = 8
+VEO_SECONDS = 8          # one Veo clip; longer videos (up to 20 s) are made from clips
+VEO_MAX_SECONDS = 20     # Steady, Dec 18: "wiggle room to make 15-second or 20-second videos"
 VEO_MAX_PER_DAY = 2      # Steady, Dec 18: "2 videos a day"
 VEO_MAX_USD_PER_DAY = 15.0  # Steady, Dec 18: "$15 cap a day for videos"
 VEO_KEY = "GEMINI_API_KEY"
 VEO_SOURCE = {"title": "Google Gemini API pricing (Veo 3.1)",
               "url": "https://ai.google.dev/gemini-api/docs/pricing"}
-VEO_SPENT = "marketing_team:veo_spend:"  # one row per video made, per day (none yet)
+VEO_SPENT = "marketing_team:veo_spend:"  # one row per video made, per day (none yet);
+# its content is {"seconds": n, "usd": cost}: the whole video's cost, every clip counted
 
 
 class Refused(ValueError):
@@ -79,24 +82,72 @@ def veo_clip_usd() -> float:
     return round(VEO_USD_PER_SECOND * VEO_SECONDS, 2)
 
 
-def veo_budget(db, tenant_id, now: datetime | None = None) -> dict:
-    """Today's Veo room: the count cap and the dollar cap, whichever is hit first."""
-    day = _today(now)
-    made = db.scalar(select(func.count()).select_from(MemoryRecord).where(
+def veo_usd(seconds: int) -> float:
+    """The whole video's cost: every second Google bills, whatever clips make it up."""
+    return round(VEO_USD_PER_SECOND * seconds, 2)
+
+
+def _spent_rows(db, tenant_id, day: str) -> list[MemoryRecord]:
+    return db.scalars(select(MemoryRecord).where(
         MemoryRecord.tenant_id == tenant_id, MemoryRecord.key == f"{VEO_SPENT}{day}",
-        MemoryRecord.status == "active")) or 0
+        MemoryRecord.status == "active")).all()
+
+
+def _row_usd(r: MemoryRecord) -> float:
+    try:
+        d = json.loads(r.content or "{}")
+    except ValueError:
+        d = {}
+    usd = d.get("usd") if isinstance(d, dict) else None
+    # A row with no cost on it counts as the longest video: the cap never under-counts.
+    return float(usd) if isinstance(usd, (int, float)) else veo_usd(VEO_MAX_SECONDS)
+
+
+def veo_check(db, tenant_id, seconds: int = VEO_SECONDS,
+              now: datetime | None = None) -> dict:
+    """The gate any Veo generation has to pass first: a video of `seconds` fits today only
+    if it is one of the first 2 and its whole cost keeps the day at $15 or under."""
+    b = veo_budget(db, tenant_id, now)
+    if not isinstance(seconds, int) or seconds < 1:
+        return {"ok": False, "reason": "give the video a length in seconds", **b}
+    if seconds > VEO_MAX_SECONDS:
+        return {"ok": False, "reason": f"{VEO_MAX_SECONDS} seconds at most", **b}
+    cost = veo_usd(seconds)
+    if b["made"] >= VEO_MAX_PER_DAY:
+        return {"ok": False, "reason": f"{VEO_MAX_PER_DAY} videos already made today",
+                "cost_usd": cost, **b}
+    if b["spent_usd"] + cost > VEO_MAX_USD_PER_DAY + 1e-9:
+        return {"ok": False, "cost_usd": cost, **b,
+                "reason": (f"a {seconds}-second video costs ${cost:.2f}; only "
+                           f"${b['usd_left']:.2f} of today's ${VEO_MAX_USD_PER_DAY:.0f} "
+                           "is left")}
+    return {"ok": True, "cost_usd": cost, "reason": None, **b}
+
+
+def veo_budget(db, tenant_id, now: datetime | None = None) -> dict:
+    """Today's Veo room: 2 videos and $15 a day, whichever is hit first. Dollars count the
+    whole cost of each video, so a 20-second video uses $8.00 of the $15."""
+    day = _today(now)
+    rows = _spent_rows(db, tenant_id, day)
+    made = len(rows)
+    spent = round(sum(_row_usd(r) for r in rows), 2)
+    usd_left = round(max(0.0, VEO_MAX_USD_PER_DAY - spent), 2)
+    videos_left = max(0, VEO_MAX_PER_DAY - made)
+    longest = (min(VEO_MAX_SECONDS, int((usd_left + 1e-9) // VEO_USD_PER_SECOND))
+               if videos_left else 0)
+    left = videos_left if longest >= VEO_SECONDS else 0
     clip = veo_clip_usd()
-    spent = round(made * clip, 2)
-    by_count = VEO_MAX_PER_DAY - made
-    by_money = int((VEO_MAX_USD_PER_DAY - spent + 1e-9) // clip)
-    left = max(0, min(by_count, by_money))
-    return {"day": day, "made": made, "spent_usd": spent, "left": left,
-            "clip_usd": clip, "seconds": VEO_SECONDS, "model": VEO_MODEL,
+    return {"day": day, "made": made, "spent_usd": spent, "usd_left": usd_left,
+            "left": left, "longest_seconds_now": longest,
+            "clip_usd": clip, "seconds": VEO_SECONDS, "max_seconds": VEO_MAX_SECONDS,
+            "usd_per_second": VEO_USD_PER_SECOND, "model": VEO_MODEL,
             "max_per_day": VEO_MAX_PER_DAY, "max_usd_per_day": VEO_MAX_USD_PER_DAY,
+            "prices": {f"{n}s": veo_usd(n) for n in (8, 15, 20)},
             "key_set": bool(os.environ.get(VEO_KEY, "").strip()), "key": VEO_KEY,
             "source": VEO_SOURCE,
-            "line": (f"{left} of {VEO_MAX_PER_DAY} videos left today (${clip:.2f} each, "
-                     f"cap ${VEO_MAX_USD_PER_DAY:.0f}/day)")}
+            "line": (f"{left} of {VEO_MAX_PER_DAY} videos left today, ${usd_left:.2f} of "
+                     f"${VEO_MAX_USD_PER_DAY:.0f} left (8 s ${veo_usd(8):.2f}, 15 s "
+                     f"${veo_usd(15):.2f}, 20 s ${veo_usd(20):.2f})")}
 
 
 # --- the offers ---------------------------------------------------------------------------
@@ -212,12 +263,15 @@ def _ugc(o: dict) -> str:
 
 
 def _veo_prompt(o: dict) -> str:
-    return (f"VEO VIDEO PROMPT ({o['name']}, {VEO_SECONDS} seconds, 9:16, {VEO_MODEL})\n\n"
+    return (f"VEO VIDEO PROMPT ({o['name']}, {VEO_SECONDS} to {VEO_MAX_SECONDS} seconds, "
+            f"9:16, {VEO_MODEL})\n\n"
             f"Prompt: A clean, cinematic vertical ad shot for \"{o['name']}\". "
             f"{_what(o)} Show {_who(o)} in a real, everyday setting, natural light, "
             "smooth slow push-in, modern and premium look, no on-screen text, no logos.\n\n"
-            f"Cost: ${veo_clip_usd():.2f} per clip at Google's list price. Capped at "
-            f"{VEO_MAX_PER_DAY} videos and ${VEO_MAX_USD_PER_DAY:.0f} a day.")
+            f"Cost at Google's list price (${VEO_USD_PER_SECOND:.2f} a second): 8 s "
+            f"${veo_usd(8):.2f}, 15 s ${veo_usd(15):.2f}, 20 s ${veo_usd(20):.2f}. Capped "
+            f"at {VEO_MAX_PER_DAY} videos and ${VEO_MAX_USD_PER_DAY:.0f} a day, whole cost "
+            "counted, whichever hits first.")
 
 
 def _ad(o: dict) -> str:

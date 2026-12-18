@@ -3,6 +3,7 @@ runs and the six non-Marketing legs are parked behind JACKSON_MODE (not deleted)
 goes in and the Marketing team drafts research, ads, an email, a landing page and content
 into Preview. Nothing posts, sends or spends. Veo is capped at 2 videos and $15 a day."""
 
+import json
 import uuid
 from datetime import UTC, datetime
 
@@ -118,15 +119,30 @@ def test_offers_need_the_owner_and_an_https_link(client, world, make_token, mark
     assert r.status_code == 422
 
 
+def _made(owner_db, world, day, seconds):
+    owner_db.add(MemoryRecord(tenant_id=world.tenant_a, kind="tool_result",
+                              epistemic="fact", key=f"{op.VEO_SPENT}{day}", impact="low",
+                              source_type="run",
+                              content=json.dumps({"seconds": seconds,
+                                                  "usd": op.veo_usd(seconds)})))
+    owner_db.commit()
+
+
 def test_veo_stops_at_whichever_cap_hits_first(owner_db, world):
     now = datetime(2026, 12, 18, 15, tzinfo=UTC)
     b = op.veo_budget(owner_db, world.tenant_a, now)
     assert b["clip_usd"] == 3.2 and b["left"] == 2 and b["max_usd_per_day"] == 15.0
+    assert b["prices"] == {"8s": 3.2, "15s": 6.0, "20s": 8.0}
     assert b["source"]["url"].startswith("https://ai.google.dev/")
-    for _ in range(2):
-        owner_db.add(MemoryRecord(tenant_id=world.tenant_a, kind="tool_result",
-                                  epistemic="fact", key=f"{op.VEO_SPENT}{b['day']}",
-                                  impact="low", source_type="run", content="{}"))
-    owner_db.commit()
+    assert op.veo_check(owner_db, world.tenant_a, 21, now)["ok"] is False
+    assert op.veo_check(owner_db, world.tenant_a, 20, now)["ok"] is True
+    _made(owner_db, world, b["day"], 20)  # $8.00 of the $15
+    c = op.veo_check(owner_db, world.tenant_a, 20, now)
+    assert c["ok"] is False and "$8.00" in c["reason"]  # 8 + 8 = $16: over the $15 cap
+    assert op.veo_check(owner_db, world.tenant_a, 15, now)["ok"] is True  # 8 + 6 = $14
+    assert op.veo_budget(owner_db, world.tenant_a, now)["longest_seconds_now"] == 17
+    _made(owner_db, world, b["day"], 8)
     b = op.veo_budget(owner_db, world.tenant_a, now)
-    assert b["made"] == 2 and b["left"] == 0 and b["spent_usd"] == 6.4
+    assert b["made"] == 2 and b["left"] == 0 and b["spent_usd"] == 11.2
+    c = op.veo_check(owner_db, world.tenant_a, 8, now)
+    assert c["ok"] is False and "2 videos" in c["reason"]  # the count cap hits first

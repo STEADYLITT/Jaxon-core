@@ -36,6 +36,10 @@ He also said yes to Google Veo as the video maker: "2 videos a day", "top qualit
 - Veo budget: model `veo-3.1-generate-preview`, $0.40 per second, 8 s = $3.20 a clip
   (source: https://ai.google.dev/gemini-api/docs/pricing, read Dec 18 2026). Caps: 2 a day
   and $15 a day, whichever hits first; shown on the card before GO. Key: `GEMINI_API_KEY`.
+  Videos run 8 to 20 seconds (Steady: "wiggle room to make 15-second or 20-second videos").
+  The $15 counts each video's whole cost: 15 s = $6.00, 20 s = $8.00, so two 20-second
+  videos ($16) don't fit in one day but a 20 s and a 15 s ($14) do. `veo_check()` is the
+  gate any future generation call must pass first.
 
 ## Not done
 

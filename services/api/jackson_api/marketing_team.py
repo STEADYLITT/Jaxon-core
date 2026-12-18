@@ -189,7 +189,8 @@ AGENTS = [
      "needs": ["an offer added on the Marketing screen"]},
     {"key": "veo_video", "name": "Veo Video Maker", "brain": "AI",
      "job": "Makes 8-second vertical videos with Google Veo 3.1 (top quality) from the "
-            "offer's video script. Capped at 2 videos and $15 a day, whichever comes first.",
+            "offer's video script, 8 to 20 seconds. Capped at 2 videos and $15 a day "
+            "(each video's whole cost counted), whichever comes first.",
      "auto": None, "keys": ["GEMINI_API_KEY"],
      "needs": ["a Gemini API key with billing on (aistudio.google.com) in Railway as "
                "GEMINI_API_KEY", "your GO on each video until you say otherwise"]},
