@@ -10,6 +10,7 @@ from pydantic import BaseModel, Field, field_validator
 
 from . import offer_push as O
 from .deps import DB, TenantMember, TenantWriter
+from .governance import audit
 
 router = APIRouter(tags=["offers"])
 
@@ -152,3 +153,59 @@ def push(tenant_id: uuid.UUID, body: PushIn, w: TenantWriter, db: DB) -> dict:
     db.commit()
     return {"runs": [str(i) for i in ids], "facts": f, "drafts": list(O.DRAFTS),
             "sent": False}
+
+
+# --- ADR-250: the Offers team (the Offers leg) ----------------------------------------------
+
+@router.get("/tenants/{tenant_id}/app/offers/leg")
+def leg(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """The Offers team board: each agent, its switch, its keys (set or missing, never the
+    values), held drafts waiting and the live offers with their pages and checkouts."""
+    from .offers_team import board
+
+    return board(db, tenant_id)
+
+
+class SwitchIn(BaseModel):
+    on: bool
+
+
+@router.post("/tenants/{tenant_id}/app/offers/leg/switch/{agent}")
+def leg_switch(tenant_id: uuid.UUID, agent: str, body: SwitchIn, writer: TenantWriter,
+               db: DB) -> dict:
+    """Only the owner turns an agent on or off. A switch decides what runs by itself each
+    week; it never publishes, creates a product or a payment link, or approves anything."""
+    from . import offers_team as ot
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner switches Offers team agents")
+    try:
+        on = ot.set_switch(db, tenant_id, writer.user_id, agent[:40], body.on)
+    except ot.Refused as e:
+        raise HTTPException(422, {"code": "cant_switch", "message": str(e)}) from None
+    audit(db, tenant_id, writer.user_id, "offers_team.switch", "Tenant", tenant_id,
+          agent=agent[:40], on=on)
+    db.flush()
+    out = {"agent": agent, "on": on, "board": ot.board(db, tenant_id)}  # before commit:
+    db.commit()  # a new transaction no longer sees tenant rows
+    return out
+
+
+@router.post("/tenants/{tenant_id}/app/offers/leg/run")
+def leg_run(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
+    """The Offers team once, on Steady's press, whatever the switches say: the live offers
+    list, plus offer sheets, page drafts and checkout plans held in Preview. Nothing goes
+    public; no product or payment link is created."""
+    from .offers_team import run
+
+    out = run(db, tenant_id)
+    audit(db, tenant_id, writer.user_id, "offers_team.run", "Tenant", tenant_id,
+          week=out["week"], drafted=out["drafted"])
+    db.commit()
+    msg = (f"{out['drafted']} held drafts for {out['week']} wait in Preview (offer sheets, "
+           "page drafts, checkout plans). Nothing went live and nothing was created in Whop "
+           "or Shopify." if out["drafted"] else
+           f"This week's Offers drafts ({out['week']}) are already in Preview.")
+    if out["missing_businesses"]:
+        msg += " No business named " + ", ".join(out["missing_businesses"]) + " in Jackson."
+    return {**out, "message": msg}

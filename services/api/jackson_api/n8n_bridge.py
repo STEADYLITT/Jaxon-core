@@ -30,7 +30,8 @@ MIN_KEY = 24
 DAILY_CAP = 500  # events a tenant takes from n8n per day; more are refused and logged
 MAX_ROWS = 2000
 EVENTS = ("seller.lead", "property.list", "ticket.new", "contact.new", "sales.reply",
-          "marketing.week", "sales.run", "research.run", "n8n.error", "jackson.test")
+          "marketing.week", "sales.run", "research.run", "offers.run", "n8n.error",
+          "jackson.test")
 
 
 class Refused(Exception):
@@ -176,6 +177,8 @@ def handle(db, tenant_id, kind: str, data: dict, source: str) -> dict:
         return _sales_run(db, tenant_id)
     if kind == "research.run":
         return _research_run(db, tenant_id)
+    if kind == "offers.run":
+        return _offers_run(db, tenant_id)
     if kind == "n8n.error":
         return _error(db, tenant_id, data)
     raise Refused(422, f"unknown event type '{_txt(kind, 64)}' (Jackson takes: "
@@ -338,6 +341,20 @@ def _research_run(db, tenant_id) -> dict:
 
     out = weekly(db, tenant_id)
     audit(db, tenant_id, None, "research_team.week", "Tenant", tenant_id,
+          recorded=out["recorded"])
+    db.commit()
+    return out
+
+
+def _offers_run(db, tenant_id) -> dict:
+    """ADR-250: the Offers team's weekly check. Drafts only if the Offer Lead is switched
+    on, and only the pieces whose agents are on. Nothing goes public, no product or payment
+    link is created."""
+    from .governance import audit
+    from .offers_team import weekly
+
+    out = weekly(db, tenant_id)
+    audit(db, tenant_id, None, "offers_team.week", "Tenant", tenant_id,
           recorded=out["recorded"])
     db.commit()
     return out

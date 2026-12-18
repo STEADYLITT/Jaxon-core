@@ -1591,3 +1591,16 @@ body.re-only #tabs, body.re-only .top-actions .btn, body.re-only #banner { displ
 #mt247 .mt-agent p { margin: .15rem 0 0; }
 #mt247 .mt-switch { margin-top: .35rem; }
 #mt247 .mt-opt li { margin: .2rem 0; overflow-wrap: anywhere; }
+/* ADR-250: the Offers team board */
+#ot250 h3 { font-size: .8rem; letter-spacing: .12em; color: #8fd8ff; margin: 0 0 .5rem; }
+#ot250 .ot-agents, #ot250 .ot-offers { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .5rem; }
+#ot250 .ot-agent, #ot250 .ot-offer { border: 1px solid rgba(143, 216, 255, .18); border-radius: 8px; padding: .5rem .6rem; overflow-wrap: anywhere; }
+#ot250 .ot-agent.ot-on { border-color: rgba(120, 255, 170, .55); box-shadow: 0 0 10px rgba(120, 255, 170, .18); }
+#ot250 .ot-top { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+#ot250 .ot-brain { font-size: .7rem; opacity: .7; }
+#ot250 .ot-state { margin-left: auto; font-size: .7rem; letter-spacing: .08em; }
+#ot250 .ot-state-on { color: #78ffaa; }
+#ot250 .ot-state-off { color: #ff9f8f; }
+#ot250 .ot-state-manual { color: #c9c9c9; }
+#ot250 .ot-agent p, #ot250 .ot-offer p { margin: .15rem 0 0; }
+#ot250 .ot-switch { margin-top: .35rem; }

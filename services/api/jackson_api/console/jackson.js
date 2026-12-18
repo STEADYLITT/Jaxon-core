@@ -138,6 +138,7 @@
       if (h.marketing) box.appendChild(teamCard(h.marketing.team));
       if (h.pilot && window.kitCard) box.appendChild(window.kitCard(() => loaders.home()));  // ADR-175
       if (h.marketing && window.marketingTeamCard) box.appendChild(window.marketingTeamCard());  // ADR-247
+      if (window.offersTeamCard) box.appendChild(window.offersTeamCard());  // ADR-250
       if (h.say) box.appendChild(sayCard(h.say));  // ADR-157
       if (h.pick) box.appendChild(topPickCard(h.pick));  // ADR-146
       if (h.marketing && window.salesTeamCard) box.appendChild(window.salesTeamCard());  // ADR-248
