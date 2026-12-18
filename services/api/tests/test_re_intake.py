@@ -278,8 +278,9 @@ def test_intake_on_home(client, world, make_token, where):
         page.wait_for_selector("#intake206 .in-detail [data-k=mao] .v")
         assert page.inner_text("#intake206 [data-k=mao] .v").startswith("$")
         assert page.locator("#intake206 .in-clist li").count() == 3
-        page.wait_for_function("document.querySelector('#intake206 .in-file img')?.src"
-                               "?.startsWith('blob:')")
+        # A CSS wait runs in Playwright's own script, so the console's CSP
+        # (no 'unsafe-eval') can't turn a slow photo load into an EvalError.
+        page.wait_for_selector("#intake206 .in-file img[src^='blob:']")
         page.fill("#intake206 .in-addr", "9 Elm St, York, PA 17403")
         page.click("#intake206 .in-go")
         page.wait_for_selector("#intake206 .in-detail h4 >> text=9 Elm St")
