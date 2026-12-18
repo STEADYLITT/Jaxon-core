@@ -188,7 +188,7 @@ AGENTS = [
      "auto": None, "keys": [],
      "needs": ["an offer added on the Marketing screen"]},
     {"key": "veo_video", "name": "Veo Video Maker", "brain": "AI",
-     "job": "Makes 8-second vertical videos with Google Veo 3.1 (top quality) from the "
+     "job": "Makes vertical videos with Google Veo 3.1 (top quality) from the "
             "offer's video script, 8 to 20 seconds. Capped at 2 videos and $15 a day "
             "(each video's whole cost counted), whichever comes first.",
      "auto": None, "keys": ["GEMINI_API_KEY"],
