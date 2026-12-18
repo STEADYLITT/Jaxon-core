@@ -111,12 +111,69 @@ def _company(db, tenant_id, text: str) -> dict | None:
     return None
 
 
+_AGENTISH = re.compile(r"\b(legs?|sub-?legs?|agents?|team|keys?|missing|switched|"
+                       r"who'?s on|running|doing|working)\b")
+
+
+def _legs(db, tenant_id, text: str, owner: bool) -> dict | None:
+    """ADR-254: answers about Jackson's legs and agents, from the same rows the Command
+    board draws (galaxy.py). Names of Railway keys only, never their values."""
+    low = text.lower()
+    if not _AGENTISH.search(low):
+        return None
+    from .galaxy import galaxy
+
+    g = galaxy(db, tenant_id, owner=owner)
+    names = {leg["key"]: leg for leg in g["legs"]}
+    leg = None
+    for lg in g["legs"]:
+        words = {lg["key"], lg["name"].lower(), lg["key"].rstrip("s")}
+        if any(re.search(rf"\b{re.escape(w)}\b", low) for w in words):
+            leg = lg
+            break
+
+    def agents_of(lg):
+        return ([lg["lead"]] if lg.get("lead") else []) + [
+            a for s in lg["subs"] for a in s["agents"]]
+
+    if re.search(r"\b(keys?|missing)\b", low):
+        pool = agents_of(leg) if leg else [a for lg in g["legs"] for a in agents_of(lg)]
+        miss = sorted({k for a in pool for k in a["keys_missing"]})
+        where = f"{leg['name']} is" if leg else "Your agents are"
+        if not miss:
+            return {"answer": f"{where} not missing any keys in Railway.",
+                    "focus": {"kind": "leg", "key": leg["key"]} if leg else {"kind": "web"},
+                    "items": []}
+        return {"answer": f"{where} missing {len(miss)} key{'s' if len(miss) != 1 else ''} "
+                          "in Railway.",
+                "focus": {"kind": "leg", "key": leg["key"]} if leg else {"kind": "web"},
+                "items": miss[:12]}
+    if leg:
+        t = leg["totals"]
+        subs = ", ".join(f"{s['name']} ({len(s['agents'])})" for s in leg["subs"])
+        items = [f"{a['name']}: {a['state'].upper()}"
+                 + (f", {a['waiting']} waiting" if a["waiting"] else "")
+                 for a in agents_of(leg)]
+        return {"answer": f"{leg['name']}: {t['on']} of {t['agents']} agents on, "
+                          f"{t['waiting']} draft{'s' if t['waiting'] != 1 else ''} waiting. "
+                          f"Sub-legs: {subs}.",
+                "focus": {"kind": "leg", "key": leg["key"]}, "items": items[:12]}
+    t = g["totals"]
+    return {"answer": f"{t['legs']} legs, {t['agents']} agents, {t['on']} switched on, "
+                      f"{t['waiting']} draft{'s' if t['waiting'] != 1 else ''} waiting on you.",
+            "focus": {"kind": "web"},
+            "items": [f"{lg['name']}: {lg['totals']['on']}/{lg['totals']['agents']} on"
+                      for lg in names.values()]}
+
+
 @router.post("/tenants/{tenant_id}/jarvis/ask")
 def ask(tenant_id: uuid.UUID, body: AskIn, m: TenantMember, db: DB) -> dict:
     text = body.text.strip()
     low = text.lower()
-    out: dict | None = None
-    if re.search(r"\b(waiting|need(s)? me|my (yes|approval)|inbox|approve)\b", low):
+    out: dict | None = _legs(db, tenant_id, text, m.role == "owner")  # ADR-254
+    if out is not None:
+        pass
+    elif re.search(r"\b(waiting|need(s)? me|my (yes|approval)|inbox|approve)\b", low):
         out = _waiting(db, tenant_id)
     elif re.search(r"\b(revenue|sales|money|earn|income|profit)\b", low):
         out = _revenue(db, tenant_id)

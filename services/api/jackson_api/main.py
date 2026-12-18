@@ -30,6 +30,7 @@ from .routes_dashboard import router as dashboard_router
 from .routes_delivery_team import router as delivery_team_router
 from .routes_factory_repos import router as factory_repos_router
 from .routes_flip import router as flip_router
+from .routes_galaxy import router as galaxy_router
 from .routes_jackson import router as jackson_router
 from .routes_jarvis import router as jarvis_router
 from .routes_jobs import router as jobs_router
@@ -132,6 +133,7 @@ app.include_router(simple_router)  # ADR-223
 app.include_router(team_router)  # ADR-224
 app.include_router(safeguards_router)  # ADR-243
 app.include_router(sales_team_router)  # ADR-248
+app.include_router(galaxy_router)  # ADR-254
 app.include_router(retention_team_router)  # ADR-252
 
 

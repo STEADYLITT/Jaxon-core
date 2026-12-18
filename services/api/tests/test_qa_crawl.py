@@ -20,8 +20,9 @@ EXE = os.environ.get("BROWSER_EXECUTABLE") or None
 SHOTS = os.environ.get("QA_SHOTS")
 PANELS = ["jaxon", "ceo", "factory", "board", "readiness", "livedata", "activity", "safety",
           "brain"]
-TABS = ["start", "ceo", "home", "ideas", "ops", "spend", "more"]  # ADR-223, ADR-240
-NEW_CARDS = {"start": ("#s44-find",), "home": ("#night49", "#safe54"), "ideas": ("#review53",),
+TABS = ["start", "ceo", "galaxy", "home", "ideas", "ops", "spend", "more"]  # ADR-254
+NEW_CARDS = {"start": ("#s44-find",), "galaxy": (".gx-tile",),
+             "home": ("#night49", "#safe54"), "ideas": ("#review53",),
              "more": ("#rehearse-go", "#connections li[data-connector=social] .su51")}
 
 
