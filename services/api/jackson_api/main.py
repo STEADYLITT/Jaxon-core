@@ -27,6 +27,7 @@ from .routes_content import router as content_router
 from .routes_courses import router as courses_router
 from .routes_crm import router as crm_router
 from .routes_dashboard import router as dashboard_router
+from .routes_delivery_team import router as delivery_team_router
 from .routes_factory_repos import router as factory_repos_router
 from .routes_flip import router as flip_router
 from .routes_jackson import router as jackson_router
@@ -103,6 +104,7 @@ app.include_router(launches_router)
 app.include_router(lines_router)
 app.include_router(courses_router)
 app.include_router(whop_router)
+app.include_router(delivery_team_router)  # ADR-251
 app.include_router(n8n_router)
 app.include_router(voice_router)
 app.include_router(web_research_router)

@@ -1,0 +1,108 @@
+{
+ "meta": {
+  "id": "delivery-run",
+  "name": "Delivery team, every 30 minutes \u2192 Jackson",
+  "business": null,
+  "line": "delivery",
+  "what": "Every 30 minutes n8n tells Jackson to check delivery. If the Delivery Lead is switched on in the Delivery team card, Jackson looks at the paid Whop orders, flags any that isn't onboarded, and the agents that are on draft into Preview: welcome emails, access plans, Make It build briefs, support answers and site update emails. If the Lead is off, nothing happens. Nothing is sent, granted or charged: every email is yours to send and every access change is yours to make in Whop.",
+  "reaches_people": false,
+  "you_connect_in_n8n": [],
+  "event": "delivery.run"
+ },
+ "workflow": {
+  "name": "Jackson \u00b7 Delivery team, every 30 minutes \u2192 Jackson",
+  "nodes": [
+   {
+    "id": "trigger",
+    "name": "Every 30 minutes",
+    "type": "n8n-nodes-base.scheduleTrigger",
+    "typeVersion": 1.2,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "rule": {
+      "interval": [
+       {
+        "field": "minutes",
+        "minutesInterval": 30
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "shape",
+    "name": "Shape for Jackson",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     220,
+     0
+    ],
+    "parameters": {
+     "mode": "runOnceForAllItems",
+     "language": "javaScript",
+     "jsCode": "// One event per half hour. Jackson decides what to do from its own switches.\nconst d = new Date();\nconst slot = d.toISOString().slice(0, 13) + (d.getUTCMinutes() < 30 ? ':00' : ':30');\nreturn [{ json: { type: 'delivery.run', source: 'n8n:delivery-run',\n  event_id: 'delivery-' + slot,\n  data: { at: d.toISOString() } } }];\n"
+    }
+   },
+   {
+    "id": "jackson-post",
+    "name": "Send to Jackson",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     440,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "__JACKSON_HOOK_URL__",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json) }}",
+     "options": {
+      "timeout": 20000
+     }
+    },
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "__JACKSON_CRED_ID__",
+      "name": "Jackson"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "Every 30 minutes": {
+    "main": [
+     [
+      {
+       "node": "Shape for Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Shape for Jackson": {
+    "main": [
+     [
+      {
+       "node": "Send to Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1",
+   "saveDataSuccessExecution": "none"
+  }
+ }
+}
