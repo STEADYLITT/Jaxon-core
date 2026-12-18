@@ -1546,3 +1546,19 @@ body.re-only #tabs, body.re-only .top-actions .btn, body.re-only #banner { displ
 .br-row input[type=number] { width: 7rem; }
 .br-note { opacity: .75; font-size: .9em; }
 .br-log li { margin: .2rem 0; }
+
+/* ADR-253: the Data team board */
+#dt253 h3 { font-size: .8rem; letter-spacing: .12em; color: #8fd8ff; margin: 0 0 .5rem; }
+#dt253 .dt-agents { list-style: none; margin: .5rem 0; padding: 0; display: grid; gap: .5rem; }
+#dt253 .dt-agent { border: 1px solid rgba(143, 216, 255, .18); border-radius: 8px; padding: .5rem .6rem; overflow-wrap: anywhere; }
+#dt253 .dt-agent.dt-on { border-color: rgba(120, 255, 170, .55); box-shadow: 0 0 10px rgba(120, 255, 170, .18); }
+#dt253 .dt-top { display: flex; gap: .5rem; align-items: baseline; flex-wrap: wrap; }
+#dt253 .dt-brain { font-size: .7rem; opacity: .7; }
+#dt253 .dt-state { margin-left: auto; font-size: .7rem; letter-spacing: .08em; }
+#dt253 .dt-state-on { color: #78ffaa; }
+#dt253 .dt-state-off { color: #ff9f8f; }
+#dt253 .dt-state-manual { color: #c9c9c9; }
+#dt253 .dt-agent p { margin: .15rem 0 0; }
+#dt253 .dt-switch { margin-top: .35rem; }
+#dt253 .dt-alarms li { margin: .2rem 0; color: #ffcf8f; overflow-wrap: anywhere; }
+#dt253 .dt-report-text { white-space: pre-wrap; font-size: .8rem; overflow-wrap: anywhere; margin: .4rem 0 0; }
