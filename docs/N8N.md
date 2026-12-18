@@ -59,6 +59,13 @@ texts, emails or pays anyone.
       Either way, replies land in the CRM; STOP, "not interested" and bounces are opted
       out; interested leads and questions get a reply drafted in Preview. You answer from
       Instantly's inbox.
+   8. `research-run` (ADR-249): no account needed. Every Monday at 7 AM it tells Jackson a
+      new research week started. Jackson scores the open ideas and saves a top-three ideas
+      report only if the Research Lead is switched on in Home > Research team, and only the
+      pieces whose agents are on. With the Lead off it does nothing. It never scrapes: the
+      "Weekly trend pull" switch (off by default) only files one capped Google Trends
+      request that waits for your OK. Turn it on after you've read a report from the "Run
+      research once now" button.
 7. **Watch the log.** The n8n page in Jackson lists the last 15 calls with the reason for
    any refusal.
 
