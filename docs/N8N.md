@@ -59,6 +59,12 @@ texts, emails or pays anyone.
       Either way, replies land in the CRM; STOP, "not interested" and bounces are opted
       out; interested leads and questions get a reply drafted in Preview. You answer from
       Instantly's inbox.
+   9. `offers-run` (ADR-250): no account needed. Every Monday at 9 AM it asks Jackson to
+      check the offers. Jackson reads the live offers (pages and checkouts) and drafts
+      offer sheets, page drafts and checkout plans into Preview, held, only if the Offer
+      Lead is switched on in Home > Offers team, and only the pieces whose agents are on.
+      With the Lead off it does nothing. Nothing goes public and no product or payment link
+      is made. Turn it on last, after you've looked at one run (the "Run once now" button).
 7. **Watch the log.** The n8n page in Jackson lists the last 15 calls with the reason for
    any refusal.
 

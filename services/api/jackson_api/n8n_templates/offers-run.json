@@ -1,0 +1,113 @@
+{
+ "meta": {
+  "id": "offers-run",
+  "name": "Offers team, weekly check \u2192 Jackson",
+  "business": null,
+  "line": "offers",
+  "what": "Every Monday at 9 AM n8n asks Jackson to check the offers. If the Offer Lead is switched on in the Offers team card, Jackson reads the live offers (Make It Command, Steady Trades University, the Replay Trainer) with their pages and checkouts, and the workers that are on draft offer sheets, page drafts and checkout plans into Preview, held. If the Lead is off, nothing happens. Nothing goes public and no product or payment link is created: every draft waits for you.",
+  "reaches_people": false,
+  "you_connect_in_n8n": [],
+  "event": "offers.run"
+ },
+ "workflow": {
+  "name": "Jackson \u00b7 Offers team, weekly check \u2192 Jackson",
+  "nodes": [
+   {
+    "id": "trigger",
+    "name": "Every Monday 9 AM",
+    "type": "n8n-nodes-base.scheduleTrigger",
+    "typeVersion": 1.2,
+    "position": [
+     0,
+     0
+    ],
+    "parameters": {
+     "rule": {
+      "interval": [
+       {
+        "field": "weeks",
+        "weeksInterval": 1,
+        "triggerAtDay": [
+         1
+        ],
+        "triggerAtHour": 9,
+        "triggerAtMinute": 0
+       }
+      ]
+     }
+    }
+   },
+   {
+    "id": "shape",
+    "name": "Shape for Jackson",
+    "type": "n8n-nodes-base.code",
+    "typeVersion": 2,
+    "position": [
+     220,
+     0
+    ],
+    "parameters": {
+     "mode": "runOnceForAllItems",
+     "language": "javaScript",
+     "jsCode": "// One event a week. Jackson decides what to draft from its own switches.\nconst d = new Date();\nreturn [{ json: { type: 'offers.run', source: 'n8n:offers-run',\n  event_id: 'offers-week-' + d.toISOString().slice(0, 10),\n  data: { at: d.toISOString() } } }];\n"
+    }
+   },
+   {
+    "id": "jackson-post",
+    "name": "Send to Jackson",
+    "type": "n8n-nodes-base.httpRequest",
+    "typeVersion": 4.2,
+    "position": [
+     440,
+     0
+    ],
+    "parameters": {
+     "method": "POST",
+     "url": "__JACKSON_HOOK_URL__",
+     "authentication": "genericCredentialType",
+     "genericAuthType": "httpHeaderAuth",
+     "sendBody": true,
+     "specifyBody": "json",
+     "jsonBody": "={{ JSON.stringify($json) }}",
+     "options": {
+      "timeout": 20000
+     }
+    },
+    "credentials": {
+     "httpHeaderAuth": {
+      "id": "__JACKSON_CRED_ID__",
+      "name": "Jackson"
+     }
+    }
+   }
+  ],
+  "connections": {
+   "Every Monday 9 AM": {
+    "main": [
+     [
+      {
+       "node": "Shape for Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   },
+   "Shape for Jackson": {
+    "main": [
+     [
+      {
+       "node": "Send to Jackson",
+       "type": "main",
+       "index": 0
+      }
+     ]
+    ]
+   }
+  },
+  "settings": {
+   "executionOrder": "v1",
+   "saveDataSuccessExecution": "none"
+  }
+ }
+}
