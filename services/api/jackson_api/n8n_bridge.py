@@ -30,7 +30,7 @@ MIN_KEY = 24
 DAILY_CAP = 500  # events a tenant takes from n8n per day; more are refused and logged
 MAX_ROWS = 2000
 EVENTS = ("seller.lead", "property.list", "ticket.new", "contact.new", "sales.reply",
-          "n8n.error", "jackson.test")
+          "n8n.error", "jackson.test", "sales.run")
 
 
 class Refused(Exception):
@@ -170,6 +170,8 @@ def handle(db, tenant_id, kind: str, data: dict, source: str) -> dict:
         return _contact(db, tenant_id, data, source)
     if kind == "sales.reply":
         return _sales_reply(db, tenant_id, data, source)
+    if kind == "sales.run":
+        return _sales_run(db, tenant_id)
     if kind == "n8n.error":
         return _error(db, tenant_id, data)
     raise Refused(422, f"unknown event type '{_txt(kind, 64)}' (Jackson takes: "
@@ -294,6 +296,19 @@ def _sales_reply(db, tenant_id, data: dict, source: str) -> dict:
     except ValueError as e:  # no usable email, or a bad field
         db.rollback()
         raise Refused(422, _txt(e, 200)) from None
+
+
+def _sales_run(db, tenant_id) -> dict:
+    """ADR-248: the weekday Sales team run. Does nothing unless the Sales Manager is
+    switched on, then only the pieces whose agents are on. Drafts only; nothing is sent."""
+    from .governance import audit
+    from .sales_team import daily
+
+    out = daily(db, tenant_id)
+    audit(db, tenant_id, None, "sales_team.run", "Tenant", tenant_id,
+          recorded=out["recorded"])
+    db.commit()
+    return out
 
 
 def _error(db, tenant_id, data: dict) -> dict:

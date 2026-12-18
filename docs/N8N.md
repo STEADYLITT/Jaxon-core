@@ -59,6 +59,12 @@ texts, emails or pays anyone.
       Either way, replies land in the CRM; STOP, "not interested" and bounces are opted
       out; interested leads and questions get a reply drafted in Preview. You answer from
       Instantly's inbox.
+   8. `sales-run` (ADR-248): no account needed. Every weekday at 9 AM (New York time) it
+      tells Jackson a new sales day started. Jackson runs the Sales team only if the Sales
+      Manager is switched on in Home > Sales team, and then only the workers that are on
+      (lead list, booking follow-ups, call briefs, payment-link emails: all drafts in
+      Preview). With the Sales Manager off it does nothing. Turn it on last, after you've
+      pressed "Run once now" and looked at the drafts.
 7. **Watch the log.** The n8n page in Jackson lists the last 15 calls with the reason for
    any refusal.
 
