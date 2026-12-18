@@ -95,6 +95,12 @@ texts, emails or pays anyone.
       review-ask and win-back email drafts into Preview, upsell picks onto Sales' CRM list,
       and the churn list. With the Lead off it does nothing. Nothing is sent: you send the
       emails yourself. Turn it on last, after you've pressed "Run once now" and looked.
+   8. `data-run` (ADR-253): no account needed. Every morning at 7 AM it tells Jackson a
+      new day started. Jackson counts the money, the funnel and the ad numbers already
+      reported, checks the alarms and saves the morning report, only if the Data Analyst is
+      switched on in Home > Data team, and only the pieces whose agents are on. With the
+      Data Analyst off it does nothing. An alarm shows in Jackson's alerts; nobody is texted
+      or emailed. Try "Run the numbers now" on the card first.
 7. **Watch the log.** The n8n page in Jackson lists the last 15 calls with the reason for
    any refusal.
 

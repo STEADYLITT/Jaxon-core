@@ -31,7 +31,7 @@ DAILY_CAP = 500  # events a tenant takes from n8n per day; more are refused and 
 MAX_ROWS = 2000
 EVENTS = ("seller.lead", "property.list", "ticket.new", "contact.new", "sales.reply",
           "marketing.week", "sales.run", "research.run", "offers.run", "delivery.run",
-          "retention.run", "n8n.error", "jackson.test")
+          "retention.run", "data.run", "n8n.error", "jackson.test")
 
 
 class Refused(Exception):
@@ -183,6 +183,8 @@ def handle(db, tenant_id, kind: str, data: dict, source: str) -> dict:
         return _delivery_run(db, tenant_id)
     if kind == "retention.run":
         return _retention_run(db, tenant_id)
+    if kind == "data.run":
+        return _data_run(db, tenant_id)
     if kind == "n8n.error":
         return _error(db, tenant_id, data)
     raise Refused(422, f"unknown event type '{_txt(kind, 64)}' (Jackson takes: "
@@ -386,6 +388,20 @@ def _retention_run(db, tenant_id) -> dict:
 
     out = daily(db, tenant_id)
     audit(db, tenant_id, None, "retention_team.daily", "Tenant", tenant_id,
+          recorded=out["recorded"])
+    db.commit()
+    return out
+
+
+def _data_run(db, tenant_id) -> dict:
+    """ADR-253: the Data team's morning run. Runs only if the Data Analyst is switched on,
+    and only the pieces whose agents are on. Reads rows; an alarm is an alert in Jackson,
+    never a text or email."""
+    from .data_team import morning
+    from .governance import audit
+
+    out = morning(db, tenant_id)
+    audit(db, tenant_id, None, "data_team.morning", "Tenant", tenant_id,
           recorded=out["recorded"])
     db.commit()
     return out
