@@ -651,7 +651,8 @@ class ShopProduct(Base):
 # --- Phase 16: personas and content ----------------------------------------------------------
 
 CHANNELS = ("instagram", "tiktok", "youtube_shorts", "x", "facebook", "email", "blog",
-            "reddit", "discord", "telegram")  # ADR-165: community posts go through Preview
+            "reddit", "discord", "telegram",  # ADR-165: community posts go through Preview
+            "linkedin")
 CONTENT_STATUSES = ("draft", "in_review", "approved", "rejected", "scheduled", "published",
                     "failed")
 

@@ -3,7 +3,7 @@
 One plan per offer, in Steady's order:
 1. Steady Ventures (AI and web builds for local businesses, plus the AI sales coach);
 2. the Replay trainer, sold as a tool;
-3. stock trading classes and the free-class webinar.
+3. stock trading classes (no webinar: Steady, Dec 18, "I'm not doing a webinar").
 
 Every plan is a proposal for Steady's yes. Prices are marked ESTIMATE, and ad budgets are
 small tests that need his approval. No clients, results or testimonials are invented: the
@@ -57,7 +57,7 @@ S_COACH_PRICE = {"title": "Yoodli pricing (AI roleplay coach, per seat)",
 
 TRADING_RULES = [
     "No income, profit, win-rate or account-growth claims, anywhere (ads, posts, emails, "
-    "webinar slides).",
+    "lesson videos).",
     "Every trading post, email and page ends with: Education only, not financial advice. "
     "Trading involves risk of loss.",
     "Members are scored on execution, not profit. Results talk is about following the plan.",
@@ -302,14 +302,14 @@ REPLAY = {
 CLASSES = {
     "key": "stu-classes-webinar", "business": "Steady Trades University", "line": "courses",
     "order": 3,
-    "title": "Stock trading classes and the free-class webinar",
-    "goal": "Fill one free class a month and turn attendees into Self-Paced, Options or "
-            "One-on-One students, honestly.",
+    "title": "Stock trading classes",
+    "goal": "Turn people who try the free lesson into Self-Paced, Options or One-on-One "
+            "students, honestly. No webinar (Steady, Dec 18).",
     "audience": "Beginners and early traders who want a structured way to learn price "
                 "action and execution.",
     "offers": [
-        {"name": "Free live class (webinar)", "price": "free", "what": "45 minutes: one "
-         "price-action lesson and a live replay drill; Q&A.", "type": "lead magnet"},
+        {"name": "Free recorded lesson", "price": "free", "what": "One price-action lesson "
+         "and a replay drill to practise it, sent by email.", "type": "lead magnet"},
         {"name": "Self-Paced course", "price": "$249", "what": "Pre-recorded lessons plus AI "
          "coaching.", "type": "one-off"},
         {"name": "Options course", "price": "price to confirm with Steady", "what": "Options "
@@ -317,50 +317,48 @@ CLASSES = {
         {"name": "One-on-One", "price": "$1,499", "what": "Personal coaching with Steady.",
          "type": "one-off"},
     ],
-    "ladder": ["Free class", "Replay trainer ($19.99/mo)", "Self-Paced ($249)",
+    "ladder": ["Free lesson", "Replay trainer ($19.99/mo)", "Self-Paced ($249)",
                "Options course", "One-on-One ($1,499)"],
-    "funnel": "Posts and drill clips → free class sign-up page → reminder emails → live class "
-              "→ replay of the class for 48 hours (a real end time) → course offer.",
+    "funnel": "Posts and drill clips → free lesson sign-up page → the lesson and a replay "
+              "drill by email → 3 follow-up emails → course offer.",
     "channels": ["Organic posts and clips", "Email reminders", "STU community",
                  "Paid: only after a policy check"],
-    "calendar": ["Week 1: announce the class", "Week 2: one lesson clip a day",
-                 "Week 3: reminders, Q&A posts", "Week 4: the class; replay for 48 hours"],
+    "calendar": ["Week 1: post the free lesson", "Week 2: one lesson clip a day",
+                 "Week 3: replay-drill posts, Q&A posts", "Week 4: course offer emails"],
     "hooks": [
-        "Free class: how to read price action on one chart, live.",
+        "Free lesson: how to read price action on one chart.",
         "Bring one trade you got wrong. We'll replay it together.",
-        "Entries are easy. Exits are where plans fall apart. Free class on exits.",
+        "Entries are easy. Exits are where plans fall apart. Free lesson on exits.",
         "No signals, no hype: one lesson and a live replay drill.",
-        "What to look at before the open, in 45 minutes.",
-        "Learn the plan, then practise it. Free live class.",
-        "Questions about options? Free intro class, education only.",
+        "What to look at before the open, in one short lesson.",
+        "Learn the plan, then practise it. Free lesson.",
+        "Questions about options? Free intro lesson, education only.",
         "How we score practice: execution, not profit.",
         "One hour, one chart, one plan.",
         "Watch a plan get built on replay, step by step.",
     ],
     "funnels": [
-        {"name": "Webinar", "steps": "Sign-up page → 3 reminder emails → live class → 48-hour "
-         "replay → offer."},
-        {"name": "Mini-course", "steps": "3 free lesson emails → free class invite → offer."},
-        {"name": "Community", "steps": "Weekly live drill in the community → class → offer."},
+        {"name": "Free lesson", "steps": "Sign-up page → the lesson and a replay drill → 3 "
+         "follow-up emails → offer."},
+        {"name": "Mini-course", "steps": "3 free lesson emails → offer."},
+        {"name": "Community", "steps": "Weekly replay drill posted in the community → offer."},
     ],
     "ads": [
-        {"name": "Free-class sign-up test (after a policy check)", "budget": "$5 a day for 7 "
+        {"name": "Free-lesson sign-up test (after a policy check)", "budget": "$5 a day for 7 "
          "days ($35), only after your yes", "concept": "A plain invite to a free education "
-         "class, 18+, the risk line on the page. No returns or income language.",
-         "metric": "cost per sign-up and show-up rate"},
+         "lesson, 18+, the risk line on the page. No returns or income language.",
+         "metric": "cost per sign-up and lesson opens"},
     ],
-    "lead_magnets": ["Free live class", "Class replay (48 hours, a real end time)"],
+    "lead_magnets": ["Free recorded lesson", "Replay drill for that lesson"],
     "outreach": [],
-    "partners": ["Other educators co-hosting a class (split attendees, no income claims)"],
-    "scale": ["Monthly class rhythm", "Clip every class into a week of posts",
-              "Track sign-ups, show-ups, sales; not views"],
+    "partners": ["Other educators sharing a free lesson (no income claims)"],
+    "scale": ["A new free lesson each month", "Clip every lesson into a week of posts",
+              "Track sign-ups, lesson opens, sales; not views"],
     "compliance": TRADING_RULES,
     "sprint": None,
-    "cost": {"usd": 35, "what": "$35 optional ad test after a policy check and your yes; a "
-             "webinar tool if you don't have one (price to check)"},
-    "steps": [{"kind": "human", "title": "Pick the first class date and the webinar tool"},
-              {"kind": "social_post", "title": "Draft the class announcement posts",
-               "params": {"channel": "facebook", "brief": "Free STU class announcement"}}],
+    "cost": {"usd": 35, "what": "$35 optional ad test after a policy check and your yes"},
+    "steps": [{"kind": "social_post", "title": "Draft the free-lesson posts",
+               "params": {"channel": "facebook", "brief": "Free STU lesson and replay drill"}}],
     "sources": S_WOJO + [S_META_FIN, S_TIKTOK_FIN, S_GOOGLE_FIN, S_FTC_EARN],
 }
 

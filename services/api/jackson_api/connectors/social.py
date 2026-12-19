@@ -25,7 +25,7 @@ from ..worker_errors import NonRetryableError
 
 API = "https://api.upload-post.com/api"
 PLATFORM = {"instagram": "instagram", "tiktok": "tiktok", "youtube_shorts": "youtube",
-            "x": "x", "facebook": "facebook"}
+            "x": "x", "facebook": "facebook", "linkedin": "linkedin"}
 NEEDS_MEDIA = {"instagram", "tiktok", "youtube"}
 VIDEO_EXT = (".mp4", ".mov", ".m4v", ".webm")
 

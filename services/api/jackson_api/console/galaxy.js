@@ -19,6 +19,20 @@
     if (text != null) e.textContent = text;
     return e;
   }
+  // every count opens its list (Steady, Dec 18: "can't click on that")
+  function tapTo(node, go, tip) {
+    node.dataset.go = "1";
+    node.setAttribute("role", "button");
+    node.tabIndex = 0;
+    if (tip) node.title = tip;
+    const f = () => {
+      if (typeof go === "function") return go();
+      if (/^#[a-z0-9/_-]*$/i.test(go)) location.hash = go;
+    };
+    node.addEventListener("click", f);
+    node.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); f(); } });
+  }
+
   const $ = (id) => document.getElementById(id);
   const ago = (iso) => {
     if (!iso) return "never";
@@ -191,14 +205,21 @@
     else if (f.kind === "web") pick(null);
   }
 
+  const scrollTo_ = (id) => () => { const n = $(id); if (n) n.scrollIntoView({ behavior: "smooth", block: "center" }); };
   function kpis(t) {
     const kp = $("gx-kpis"); clear(kp);
+    const to = [scrollTo_("gx-tiles"), scrollTo_("gx-tiles"), scrollTo_("gx-tiles"),
+      scrollTo_("gx-h-on"), "#more/pv-h", scrollTo_("gx-h-runs"), scrollTo_("gx-h-runs")];
+    const tips = ["See every leg", "See every leg's sub-legs", "See every agent",
+      "See which agents are on, by leg", "Open the drafts waiting in Preview",
+      "See the runs, day by day", "See the runs, day by day"];
     [[t.legs, "legs"], [t.subs, "sub-legs"], [t.agents, "agents"], [t.on, "switched on"],
       [t.waiting, "drafts waiting"], [t.fires_week, "runs this week"],
       [t.last_fire ? ago(t.last_fire) : "none yet", "last run"]].forEach(([v, l], i) => {
       const d = el("div", i === 3 && t.on ? "ok" : i === 4 && t.waiting ? "warm" : null);
       d.appendChild(el("b", null, String(v)));
       d.appendChild(el("span", null, l));
+      tapTo(d, to[i], tips[i]);
       kp.appendChild(d);
     });
   }
@@ -260,16 +281,21 @@
     const b = el("div", missing.length ? "bad" : null); b.appendChild(el("b", null, String(missing.length))); b.appendChild(el("span", null, "missing"));
     nums.append(a, b);
     keys.appendChild(nums);
+    tapTo(a, "#more/cx-h", "Open Connections");
+    tapTo(b, "#more/cx-h", "Open Connections: what each missing key is for");
     if (missing.length) {
       const ul = el("div", "gx-keylist");
-      missing.slice(0, 6).forEach((k) => ul.appendChild(el("code", null, k)));
-      if (missing.length > 6) ul.appendChild(el("span", "gx-dim", `+${missing.length - 6} more`));
+      missing.forEach((k) => ul.appendChild(el("code", null, k)));  // every missing key, not 6
       keys.appendChild(ul);
     }
     // waiting on you
     const wait = $("gx-h-wait"); clear(wait);
     const legsWaiting = d.legs.filter((l) => l.totals.waiting);
-    if (!legsWaiting.length) wait.appendChild(el("p", "gx-dim", "Nothing waiting on your yes."));
+    if (!legsWaiting.length) {
+      const none = el("p", "gx-dim", "Nothing waiting on your yes. Open Approvals");
+      tapTo(none, "#more/ap-h", "Open Approvals");
+      wait.appendChild(none);
+    }
     legsWaiting.forEach((leg) => {
       const r = el("button", "gx-wrow"); r.type = "button";
       r.style.setProperty("--c", leg.color);

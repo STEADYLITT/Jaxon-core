@@ -62,9 +62,9 @@
         doing: "Starting it now",
         run: async () => {
           const r = await api(`/app/ceo/kits/${l.id}/run`, { method: "POST" });
-          return r && r.job;
+          return r ? { job: r.job, launch_id: r.launch_id || l.launch_id } : null;
         },
-        done: { label: "See what it's doing", href: "#ceo" },
+        done: { label: "Open the plan", href: l.launch_id ? "#ops/launch/" + l.launch_id : "#ops" },
       });
     });
     const idea = (b.pitches || []).find((p) => p.verdict === "BEST" || p.verdict === "GOOD");
@@ -153,38 +153,83 @@
     live.appendChild(a);
   }
 
+  // the plan's real steps, live: what is done, what it is doing, what waits on Steady
+  const MARK = { done: "\u2713", skipped: "\u2713", working: "\u25B6", "waiting on you": "\u23F8",
+    failed: "\u2715", queued: "\u25CB" };
+  async function steps(box, lid) {
+    if (!lid) return null;
+    let p;
+    try { p = await api(`/app/launches/${lid}/pipeline`); } catch (_) { return null; }
+    if (!p) return null;
+    let ol = box.querySelector(".go-steps");
+    if (!ol) { ol = el("ol", "go-steps"); box.appendChild(ol); }
+    while (ol.firstChild) ol.removeChild(ol.firstChild);
+    const rows = [];
+    (p.departments || []).forEach((d) => (d.steps || []).forEach((s) => rows.push(s)));
+    rows.sort((a, b) => a.seq - b.seq);
+    rows.slice(0, 10).forEach((s) => {
+      const li = el("li", "go-st st-" + String(s.state).replace(/\s+/g, "-"));
+      li.appendChild(el("b", null, (MARK[s.state] || "\u25CB") + " "));
+      li.appendChild(document.createTextNode(s.title));
+      if (s.state === "waiting on you" && s.ask) li.appendChild(el("small", null, "Your part: " + s.ask));
+      if (s.state === "failed" && s.error) li.appendChild(el("small", null, "Stopped: " + s.error));
+      ol.appendChild(li);
+    });
+    if (rows.length > 10) ol.appendChild(el("li", "go-st", `+${rows.length - 10} more in the plan`));
+    return rows;
+  }
+  const hasDrafts = (rows) => (rows || []).some((s) => s.state === "done" && /post|content|email|newsletter|dm|ad_/i.test(s.kind || ""));
+
   async function start(c, box, acts, live, onDone) {
     acts.querySelectorAll("button").forEach((b) => { b.disabled = true; });
     box.classList.add("going");
     say(live, c.doing + "…", "run");
-    let job;
-    try { job = await c.run(); } catch (e) {
+    let job, lid = null;
+    try {
+      const r = await c.run();
+      job = r && r.job; lid = (r && r.launch_id) || (job && job.launch_id) || null;
+    } catch (e) {
       say(live, "Didn't start: " + e.message, "bad");
       acts.querySelectorAll("button").forEach((b) => { b.disabled = false; });
       box.classList.remove("going");
       return;
     }
+    const plan = lid ? "#ops/launch/" + lid : c.done.href;
     if (!job || !job.run_id) {
-      say(live, "Started.", "ok"); linkTo(live, c.done.label, c.done.href);
+      say(live, "Started.", "ok"); linkTo(live, c.done.label, plan);
+      steps(box, lid);
       if (onDone) onDone("go");
       return;
     }
     const t0 = Date.now();
-    const show = (j) => {
-      if (j.state === "done") { say(live, "Done.", "ok"); linkTo(live, c.done.label, c.done.href); return true; }
-      if (j.state === "failed") { say(live, "Stopped: " + j.reason, "bad"); return true; }
-      if (j.state === "waiting") { say(live, "Needs your yes on one step.", "warn"); linkTo(live, "Open Approvals", "#more"); return true; }
+    const show = (j, rows) => {
+      lid = lid || j.launch_id || null;
+      const where = lid ? "#ops/launch/" + lid : plan;
+      if (j.state === "done" && j.needs_you) {
+        say(live, "Waiting on you: " + j.needs_you, "warn"); linkTo(live, "Open the plan", where);
+        return true;
+      }
+      if (j.state === "done") {
+        say(live, "Done: " + cap(j.reason), "ok"); linkTo(live, "See what it made", where);
+        if (hasDrafts(rows)) linkTo(live, "Drafts waiting in Preview", "#more/pv-h");
+        return true;
+      }
+      if (j.state === "failed") { say(live, "Stopped: " + j.reason, "bad"); linkTo(live, "Open the plan", where); return true; }
+      if (j.state === "waiting") { say(live, "Needs your yes on one step.", "warn"); linkTo(live, "Open Approvals", "#more/ap-h"); return true; }
       say(live, j.state === "running" ? cap(j.reason) : "Queued: it starts in a moment", "run");
       return false;
     };
-    if (show(job)) { if (onDone) onDone("go"); return; }
+    let rows = await steps(box, lid);
+    if (show(job, rows)) { if (onDone) onDone("go"); return; }
     const tick = async () => {
       let j = null;
       try { j = await api(`/jobs/${job.run_id}`); } catch (_) { /* keep the last line */ }
-      if (j && show(j)) { if (onDone) onDone("go"); return; }
+      if (j) lid = lid || j.launch_id || null;
+      rows = (await steps(box, lid)) || rows;
+      if (j && show(j, rows)) { if (onDone) onDone("go"); return; }
       if (Date.now() - t0 > MAX_MS) {
         say(live, "Still going. It keeps running without this page.", "run");
-        linkTo(live, c.done.label, c.done.href);
+        linkTo(live, "Open the plan", lid ? "#ops/launch/" + lid : plan);
         return;
       }
       setTimeout(tick, POLL_MS);

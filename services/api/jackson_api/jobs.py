@@ -85,7 +85,14 @@ def view(db, tenant_id, run_id) -> dict | None:
                                     or "finished")[:300]
     else:
         state, reason = "queued", "queued"
+    # A venture step that stops on Steady's part ends its task as succeeded; say so plainly
+    # so a GO card shows "Waiting on you: ..." and links the plan, never a bare "Done."
+    out = tasks[-1].output if tasks and isinstance(tasks[-1].output, dict) else {}
+    needs_you = out.get("waiting_on_steady") if state == "done" else None
     return {"run_id": str(rid), "state": state, "label": LABEL[state], "reason": reason,
+            "needs_you": str(needs_you)[:300] if needs_you else None,
+            "launch_id": str(out["launch_id"]) if out.get("launch_id") else None,
+            "step": str(out["step"])[:200] if out.get("step") else None,
             "kind": tasks[0].kind if tasks else None, "title": run.objective[:200],
             "updated_at": max([t.updated_at for t in tasks if t.updated_at] or
                               [run.created_at]).isoformat()}

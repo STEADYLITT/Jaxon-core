@@ -43,33 +43,45 @@ def brief(plan) -> str:
             f"Cost to execute: ${plan['cost']['usd']} ({plan['cost']['what']}).")
 
 
+def _fields(plan) -> dict:
+    return {"title": plan["title"], "category": plan["line"], "summary": brief(plan),
+            "scores": {"kind": "marketing_plan", "probability": None, "order": plan["order"],
+                       "reason": "no data yet: this plan makes the first numbers",
+                       "next_step": plan["steps"][0]["title"],
+                       "plan": {"steps": _steps(plan), "budget_usd": plan["cost"]["usd"],
+                                "days": (plan.get("sprint") or {}).get("days") or 14},
+                       "marketing": {k: plan[k] for k in (
+                           "goal", "audience", "offers", "ladder", "funnel", "channels",
+                           "calendar", "hooks", "funnels", "ads", "lead_magnets", "outreach",
+                           "partners", "scale", "compliance", "sprint", "cost")}},
+            "brief": brief(plan),
+            "sources": [{"fact": s["title"], "url": s["url"], "kind": "source"}
+                        for s in plan["sources"]]}
+
+
 def ensure(db, tenant_id) -> int:
-    """Each plan as a pending idea (once). Returns how many were added."""
+    """Each plan as a pending idea (once). A plan idea Steady hasn't executed yet follows
+    the plan as it is now (Dec 18: the webinar came out of the class plan). Returns how many
+    were added."""
     added = 0
     for plan in PLANS:
         key = f"idea:marketing:{plan['key']}"
-        if db.scalar(select(Opportunity.id).where(Opportunity.tenant_id == tenant_id,
-                                                  Opportunity.dedupe_key == key)):
+        f = _fields(plan)
+        have = db.scalar(select(Opportunity).where(Opportunity.tenant_id == tenant_id,
+                                                   Opportunity.dedupe_key == key))
+        if have is not None:
+            if have.status == "new" and (have.title != f["title"]
+                                         or have.summary != f["summary"]):
+                for k, v in f.items():
+                    setattr(have, k, v)
             continue
         b = _biz(db, tenant_id, plan["business"])
         if b is None:  # a plan belongs to a real business of Steady's; none here, no plan
             continue
         db.add(Opportunity(
-            tenant_id=tenant_id, business_id=b.id, title=plan["title"],
-            dedupe_key=key, category=plan["line"], summary=brief(plan),
-            scores={"kind": "marketing_plan", "probability": None, "order": plan["order"],
-                    "reason": "no data yet: this plan makes the first numbers",
-                    "next_step": plan["steps"][0]["title"],
-                    "plan": {"steps": _steps(plan), "budget_usd": plan["cost"]["usd"],
-                             "days": (plan.get("sprint") or {}).get("days") or 14},
-                    "marketing": {k: plan[k] for k in (
-                        "goal", "audience", "offers", "ladder", "funnel", "channels",
-                        "calendar", "hooks", "funnels", "ads", "lead_magnets", "outreach",
-                        "partners", "scale", "compliance", "sprint", "cost")}},
-            score=100 - plan["order"], uncertainty=1.0, brief=brief(plan),
-            sources=[{"fact": s["title"], "url": s["url"], "kind": "source"}
-                     for s in plan["sources"]],
-            economics=None, status="new", created_by="run", source_ref=DRAFT_TAG))
+            tenant_id=tenant_id, business_id=b.id, dedupe_key=key, **f,
+            score=100 - plan["order"], uncertainty=1.0, economics=None, status="new",
+            created_by="run", source_ref=DRAFT_TAG))
         added += 1
     if added:
         db.flush()
