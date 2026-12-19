@@ -66,6 +66,9 @@ def data_leg_switch(tenant_id: uuid.UUID, agent: str, body: DataSwitchIn, writer
                     db: DB) -> dict:
     """Only the owner turns an agent on or off. A switch decides what runs by itself each
     morning; Data only reads rows, raises alerts in Jackson and saves its report."""
+    from .mode import refuse_parked
+
+    refuse_parked("data", body.on)  # ADR-258: marketing-only
     from . import data_team as dt
     from .governance import audit
 

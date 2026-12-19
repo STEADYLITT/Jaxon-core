@@ -151,8 +151,9 @@ app.router.on_startup.append(_start_autopilot)
 def _start_kit_sweep() -> None:
     """ADR-240: Jackson checks the hands already connected on open launch kits."""
     from . import idea_launch
+    from .mode import marketing_only
 
-    if not STARTUP_PROBLEMS:
+    if not STARTUP_PROBLEMS and not marketing_only():  # ADR-258: kits are parked
         idea_launch.start_sweep()
 
 

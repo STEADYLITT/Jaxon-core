@@ -55,13 +55,15 @@ def test_tabs_open_home_and_more_shows_the_classic_console(client, world, make_t
         page.fill("#token", make_token(world.alice))
         page.fill("#tenant", str(world.tenant_a))
         page.click("#go")
-        page.wait_for_selector("#tab-galaxy .gx-tile")  # ADR-255: opens on the Command board
-        assert page.is_visible("#tabs button[data-tab=galaxy][aria-current=page]")
-        assert page.get_attribute("#tabs button >> nth=0", "data-tab") == "galaxy"
+        page.wait_for_selector("#tab-market .mk-form")  # ADR-258: opens on Marketing
+        assert page.is_visible("#tabs button[data-tab=market][aria-current=page]")
+        assert page.get_attribute("#tabs button >> nth=0", "data-tab") == "market"
+        page.evaluate("location.hash = 'galaxy'")  # the Command board is one tap away
+        page.wait_for_selector("#tab-galaxy .gx-tile")
         page.evaluate("location.hash = 'start'")  # the simple Home is one tap away
         page.wait_for_selector("#tab-start #s44-find")
-        # Home, CEO (ADR-240), Command (ADR-254), Real estate (ADR-224) and More
-        assert page.locator("#tabs button").count() == 5
+        # Marketing (ADR-258), Home, CEO, Command, Real estate and More
+        assert page.locator("#tabs button").count() == 6
         assert not page.is_visible("#jackson")  # the classic console waits under More
         page.evaluate("location.hash = 'home'")  # the old Home still opens, from More
         page.wait_for_selector("#tab-home .msg-rec")

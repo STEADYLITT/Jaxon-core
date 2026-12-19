@@ -3,19 +3,19 @@
 // Ideas, Ops and Spend open from More. "More" is also the full classic console. Uses app.js helpers
 // ($, api, el, li, clear, money, ago).
 (function () {
-  const TABS = ["start", "ceo", "galaxy", "re", "home", "ideas", "ops", "spend", "brain", "more"];  // ADR-254: "galaxy"  // ADR-244: "brain"  // ADR-224: "re"; ADR-240: "ceo"
+  const TABS = ["market", "start", "ceo", "galaxy", "re", "home", "ideas", "ops", "spend", "brain", "more"];  // ADR-254: "galaxy"  // ADR-244: "brain"  // ADR-224: "re"; ADR-240: "ceo"
   const loaders = {};
 
   function tabFromHash() {
     const h = (location.hash || "").replace("#", "").split("/")[0];
-    return TABS.includes(h) ? h : "galaxy";  // ADR-255: the Command board is the first screen (was "ceo", ADR-240)
+    return TABS.includes(h) ? h : "market";  // ADR-258: Marketing is the first screen (was "galaxy", ADR-255)
   }
 
   function show(tab) {
     document.body.dataset.tab = tab;
     document.querySelectorAll("#tabs button").forEach((b) => {
       // ADR-223: the bar has Home and More; the old Home, Ideas, Ops and Spend sit under More
-      const here = b.dataset.tab === tab || (b.dataset.tab === "more" && !["start", "re", "ceo", "galaxy"].includes(tab));
+      const here = b.dataset.tab === tab || (b.dataset.tab === "more" && !["market", "start", "re", "ceo", "galaxy"].includes(tab));
       b.setAttribute("aria-current", here ? "page" : "false");
     });
     const p = loaders[tab] ? loaders[tab]() : null;

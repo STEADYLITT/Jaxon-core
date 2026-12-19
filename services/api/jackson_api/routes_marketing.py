@@ -365,3 +365,103 @@ def leg_draft_week(tenant_id: uuid.UUID, writer: TenantWriter, db: DB) -> dict:
     if out["missing_businesses"]:
         msg += " No business named " + ", ".join(out["missing_businesses"]) + " in Jackson."
     return {**out, "message": msg}
+
+
+# --- ADR-258: put an offer in, the Marketing team markets it ----------------------------------
+
+class OfferIn(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    price: str = Field(default="", max_length=60)
+    link: str = Field(default="", max_length=500)
+    audience: str = Field(default="", max_length=300)
+    what: str = Field(default="", max_length=600)
+    trading: bool = False
+
+
+def _offers_view(db, tenant_id) -> dict:
+    from . import offer_pipeline as op
+    from .mode import view
+
+    rows = []
+    for o in op.offers(db, tenant_id):
+        p = op.pipeline(db, tenant_id, o["id"])
+        rows.append({**o, "nodes": p["nodes"], "waiting_on_you": p["waiting_on_you"]})
+    return {"mode": view(), "offers": rows, "veo": op.veo_budget(db, tenant_id),
+            "note": "Every piece is a draft in Preview. Nothing posts, sends, spends or "
+                    "publishes until you approve it."}
+
+
+@router.get("/tenants/{tenant_id}/app/marketing/offers")
+def offers_list(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
+    """Every offer Steady added, each with its pipeline's live state from real rows."""
+    return _offers_view(db, tenant_id)
+
+
+@router.post("/tenants/{tenant_id}/app/marketing/offers")
+def offers_add(tenant_id: uuid.UUID, body: OfferIn, writer: TenantWriter, db: DB) -> dict:
+    """Add an offer and have the Marketing team work it at once: research, then every
+    draft into Preview. Nothing is posted, sent or spent."""
+    from . import offer_pipeline as op
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner adds offers")
+    try:
+        o = op.add(db, tenant_id, writer.user_id, body.name, body.price, body.link,
+                   body.audience, body.what, body.trading)
+    except op.Refused as e:
+        raise HTTPException(422, {"code": "bad_offer", "message": str(e)}) from None
+    out = op.run(db, tenant_id, writer.user_id, o["id"])
+    audit(db, tenant_id, writer.user_id, "marketing.offer_added", "Tenant", tenant_id,
+          offer=o["id"], drafted=out["drafted"])
+    db.flush()
+    view = _offers_view(db, tenant_id)  # before commit: a new transaction can't see rows
+    db.commit()
+    return {"offer": o, "drafted": out["drafted"], "pipeline": out["pipeline"], **view,
+            "message": f"The Marketing team made {out['drafted']} drafts for {o['name']}. "
+                       "They wait in Preview for your yes."}
+
+
+@router.post("/tenants/{tenant_id}/app/marketing/offers/{oid}/run")
+def offers_run(tenant_id: uuid.UUID, oid: str, writer: TenantWriter, db: DB) -> dict:
+    """Run the pipeline again: fresh research, and any draft that's missing."""
+    from . import offer_pipeline as op
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner runs an offer")
+    try:
+        out = op.run(db, tenant_id, writer.user_id, oid[:20])
+    except LookupError:
+        raise HTTPException(404, "no such offer") from None
+    audit(db, tenant_id, writer.user_id, "marketing.offer_run", "Tenant", tenant_id,
+          offer=oid[:20], drafted=out["drafted"])
+    db.flush()
+    view = _offers_view(db, tenant_id)
+    db.commit()
+    return {"drafted": out["drafted"], "pipeline": out["pipeline"], **view}
+
+
+@router.get("/tenants/{tenant_id}/app/marketing/offers/{oid}")
+def offers_one(tenant_id: uuid.UUID, oid: str, member: TenantMember, db: DB) -> dict:
+    from . import offer_pipeline as op
+
+    try:
+        return op.pipeline(db, tenant_id, oid[:20])
+    except LookupError:
+        raise HTTPException(404, "no such offer") from None
+
+
+@router.delete("/tenants/{tenant_id}/app/marketing/offers/{oid}")
+def offers_remove(tenant_id: uuid.UUID, oid: str, writer: TenantWriter, db: DB) -> dict:
+    """Takes the offer off the list. Its drafts stay in Preview."""
+    from . import offer_pipeline as op
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner removes offers")
+    if not op.remove(db, tenant_id, oid[:20]):
+        raise HTTPException(404, "no such offer")
+    audit(db, tenant_id, writer.user_id, "marketing.offer_removed", "Tenant", tenant_id,
+          offer=oid[:20])
+    db.flush()
+    view = _offers_view(db, tenant_id)
+    db.commit()
+    return view

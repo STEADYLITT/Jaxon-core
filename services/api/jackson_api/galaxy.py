@@ -53,11 +53,15 @@ LEGS = [
     {"key": "marketing", "name": "Marketing", "module": "marketing_team", "adr": "ADR-247",
      "color": "#ff4fd8", "lead": "lead", "mission": "Gets attention: ads, emails and "
      "content for every offer.",
-     "subs": [
-         {"key": "ads", "name": "Ads", "agents": ["ad_launcher", "ad_optimizer"]},
+     "subs": [  # ADR-258: research comes first for every offer
+         {"key": "research", "name": "Research", "agents": ["offer_researcher"]},
+         {"key": "ads", "name": "Ads & landing page", "agents": ["ad_launcher",
+                                                                 "ad_optimizer",
+                                                                 "page_writer"]},
          {"key": "emails", "name": "Emails & DMs", "agents": ["newsletter", "dm_setter"]},
          {"key": "content", "name": "Content", "agents": ["copywriter", "video_maker",
-                                                          "clip_cutter", "social_poster"]},
+                                                          "veo_video", "clip_cutter",
+                                                          "social_poster"]},
      ]},
     {"key": "sales", "name": "Sales", "module": "sales_team", "adr": "ADR-248",
      "color": "#ffc85c", "lead": "lead", "mission": "Turns interest into booked calls and "
@@ -101,7 +105,11 @@ BY_LEG = {leg["key"]: leg for leg in LEGS}
 # own way; these mirror the legs' boards).
 MARKETING_PIECE = {"facebook post": "copywriter", "x post": "copywriter",
                    "video brief": "video_maker", "DM script": "dm_setter",
-                   "ad idea": "ad_launcher", "newsletter": "newsletter"}
+                   "ad idea": "ad_launcher", "newsletter": "newsletter",
+                   # ADR-258: the offer pipeline's pieces
+                   "email": "newsletter", "landing page": "page_writer",
+                   "instagram post": "copywriter", "linkedin post": "copywriter",
+                   "ugc script": "video_maker", "veo video": "veo_video"}
 SALES_PIECE = {"lead_list": "lead_list_builder", "nudge": "call_booker",
                "brief": "call_prep", "checkout": "checkout_sender"}
 OFFERS_PIECE = {"sheet": "offer_writer", "page": "page_builder",
@@ -149,11 +157,16 @@ def fires(db, tenant_id, now: datetime | None = None, cap: int | None = FIRE_CAP
     now = now or datetime.now(UTC)
     since = now - timedelta(days=FIRE_DAYS)
     out: list[dict] = []
+    from .mode import parked_leg
+
     for leg in LEGS:
+        if parked_leg(leg["key"]):  # ADR-258
+            continue
         mod = _module(leg["module"])
-        prefix = getattr(mod, "PREFIX", None)
+        first = getattr(mod, "PREFIX", None)
         try:
-            if prefix:
+            for prefix in ([first] if first else []) + list(getattr(mod, "EXTRA_PREFIXES",
+                                                                     ())):
                 rows = db.execute(select(ContentItem.title, ContentItem.review,
                                          ContentItem.created_at).where(
                     ContentItem.tenant_id == tenant_id,
@@ -215,8 +228,12 @@ def galaxy(db, tenant_id, owner: bool = True, now: datetime | None = None) -> di
     last: dict[tuple[str, str], str] = {}
     for f in week:
         last.setdefault((f["leg"], f["agent"]), f["at"])
+    from .mode import marketing_only, parked_leg
+
     legs = []
     for leg in LEGS:
+        if parked_leg(leg["key"]):  # ADR-258: marketing-only; parked legs stay in code
+            continue
         row = {"key": leg["key"], "name": leg["name"], "adr": leg["adr"],
                "color": leg["color"], "mission": leg["mission"], "lead": None, "subs": [],
                "totals": {"agents": 0, "on": 0, "waiting": 0}, "error": None}
@@ -246,9 +263,14 @@ def galaxy(db, tenant_id, owner: bool = True, now: datetime | None = None) -> di
     total_agents = sum(r["totals"]["agents"] for r in legs)
     return {
         "tag": TAG, "now": _iso(now),
-        "jackson": {"name": "Jackson", "role": "CEO brain",
-                    "line": "Comes up with business ideas and creates business "
-                            "opportunities. Every leg reports to him."},
+        "jackson": ({"name": "Jackson", "role": "Marketing agency",
+                     "line": "Put an offer in and his Marketing team works it: research, "
+                             "ads, emails, a landing page and content."}
+                    if marketing_only() else
+                    {"name": "Jackson", "role": "CEO brain",
+                     "line": "Comes up with business ideas and creates business "
+                             "opportunities. Every leg reports to him."}),
+        "mode": "marketing" if marketing_only() else "full",
         "legs": legs,
         "fires": fired,
         "week_at": [f["at"] for f in week if f["at"]],

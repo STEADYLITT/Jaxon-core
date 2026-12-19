@@ -180,7 +180,7 @@ def test_phone_opens_on_the_simple_home(client, world, make_token, counties, vp)
             page.click("#tab-ceo .jv-tabs button[data-panel=today]")
         page.evaluate("location.hash = 'start'")
         page.wait_for_selector("#tab-start #s44-find")
-        assert page.locator("#tabs button").count() == 5  # CEO, Command, Home, RE, More
+        assert page.locator("#tabs button").count() == 6  # Marketing, CEO, Command, Home, RE, More
         assert page.is_visible("#tabs button[data-tab=start][aria-current=page]")
         assert not page.is_visible("#jackson") and not page.is_visible("#tab-home")
         assert page.locator("#tab-start input, #tab-start textarea").count() == 0  # no typing

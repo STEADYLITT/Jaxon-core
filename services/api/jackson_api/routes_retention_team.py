@@ -29,6 +29,9 @@ def leg_switch(tenant_id: uuid.UUID, agent: str, body: SwitchIn, writer: TenantW
                db: DB) -> dict:
     """Only the owner turns an agent on or off. A switch decides what runs by itself each
     day; it never sends, posts or charges."""
+    from .mode import refuse_parked
+
+    refuse_parked("retention", body.on)  # ADR-258: marketing-only
     from . import retention_team as rt
 
     if writer.role != "owner":

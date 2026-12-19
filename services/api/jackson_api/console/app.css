@@ -1993,3 +1993,47 @@ body.gx-holo-on { overflow: hidden; }
 .go-st.st-failed b, .go-st.st-failed small { color: #ff8a8a; }
 .gx-kpis > [data-go], .jv-kpi[data-go], .jv-tile[data-go], [data-go] { cursor: pointer; }
 .gx-kpis > [data-go]:hover, .jv-kpi[data-go]:hover, .jv-tile[data-go]:hover { outline: 1px solid rgba(111, 195, 255, .6); outline-offset: 2px; }
+
+/* ADR-258: Jackson Marketing, the first screen (market.js) */
+body[data-tab="market"] #tab-market { display: block; max-width: 1180px; }
+.mk { padding: 0.5rem 0.9rem 2rem; color: var(--text); }
+.mk-title { font-size: 1.5rem; letter-spacing: 0.04em; color: var(--cyan); margin: 0.6rem 0; }
+.mk-form { background: var(--glass); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 1rem; display: grid; gap: 0.6rem; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.mk-form .mk-h, .mk-form .mk-sub, .mk-form .mk-check, .mk-form .mk-go,
+.mk-form .mk-field:has(textarea) { grid-column: 1 / -1; }
+.mk-h { margin: 0; font-size: 1.1rem; }
+.mk-sub, .mk-note, .mk-empty { color: var(--muted); margin: 0.2rem 0; font-size: 0.9rem; }
+.mk-field { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--muted); }
+.mk-field input, .mk-field textarea { background: var(--bg2); color: var(--text);
+  border: 1px solid var(--line); border-radius: 10px; padding: 0.55rem 0.7rem; font: inherit; }
+.mk-field textarea { min-height: 3.4rem; resize: vertical; }
+.mk-check { display: flex; gap: 0.5rem; align-items: center; font-size: 0.9rem; color: var(--muted); }
+.mk-go { font-size: 1.05rem; padding: 0.75rem; }
+.mk-offer { margin-top: 1rem; background: var(--glass); border: 1px solid var(--line);
+  border-radius: var(--radius); padding: 0.9rem; }
+.mk-otop { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: baseline; }
+.mk-otop h3 { margin: 0; font-size: 1.15rem; }
+.mk-facts { color: var(--muted); font-size: 0.85rem; }
+.mk-wait { margin-left: auto; color: var(--gold); font-weight: 600; font-size: 0.85rem; }
+.mk-flow { display: flex; gap: 0.5rem; align-items: stretch; overflow-x: auto; padding: 0.7rem 0; }
+.mk-col { display: grid; gap: 0.5rem; align-content: start; min-width: 200px; flex: 1; }
+.mk-marketing { flex: 2; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.mk-arrow { align-self: center; color: var(--cyan); font-size: 1.4rem; text-shadow: 0 0 10px var(--cyan); }
+.mk-node { border: 1px solid var(--line); border-left: 3px solid var(--muted); border-radius: 10px;
+  padding: 0.55rem 0.65rem; background: rgba(5, 11, 20, 0.55); font-size: 0.85rem; }
+.mk-node.mk-done, .mk-node.mk-posted { border-left-color: var(--green); }
+.mk-node.mk-waiting-on-you { border-left-color: var(--gold); box-shadow: 0 0 14px rgba(255, 200, 92, 0.18); }
+.mk-node.mk-approved { border-left-color: var(--cyan); }
+.mk-node.mk-rejected { border-left-color: var(--red); }
+.mk-ntop { display: flex; justify-content: space-between; gap: 0.4rem; align-items: center; }
+.mk-chip { font-size: 0.7rem; letter-spacing: 0.06em; padding: 0.1rem 0.4rem; border-radius: 6px;
+  border: 1px solid var(--line); color: var(--muted); }
+.mk-waiting-on-you .mk-chip { color: var(--gold); border-color: var(--gold); }
+.mk-done .mk-chip, .mk-posted .mk-chip { color: var(--green); border-color: var(--green); }
+.mk-items { margin: 0.35rem 0 0; padding-left: 1rem; color: var(--muted); }
+.mk-line { margin: 0.35rem 0 0; color: var(--muted); }
+.mk-veo { color: var(--text); }
+.mk-link { display: inline-block; margin-top: 0.4rem; color: var(--cyan); }
+.mk-brief summary { cursor: pointer; color: var(--cyan); margin-top: 0.35rem; }
+.mk-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }

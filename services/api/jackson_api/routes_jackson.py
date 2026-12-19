@@ -197,8 +197,9 @@ def app_ideas(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     from .app44 import ideas as f
     from .marketing import ensure as marketing_plans
     from .marketing import ensure_drafts
+    from .mode import marketing_only
 
-    if member.role in ("owner", "admin"):  # ADR-162: the plans and their first drafts, once
+    if member.role in ("owner", "admin") and not marketing_only():  # ADR-162 (ADR-258: parked)
         if marketing_plans(db, tenant_id) + ensure_drafts(db, tenant_id):
             db.commit()
             from .db import bind_tenant
@@ -240,6 +241,10 @@ def app_execute(tenant_id: uuid.UUID, opp_id: uuid.UUID, body: ExecuteIn,
 
     if writer.role != "owner":
         raise HTTPException(403, "only the owner executes an idea")
+    from .mode import MESSAGE, marketing_only
+
+    if marketing_only():  # ADR-258: the ideas engine is parked
+        raise HTTPException(409, {"code": "parked", "message": MESSAGE})
     o = db.get(Opportunity, opp_id)
     if o is None or o.tenant_id != tenant_id:
         raise HTTPException(404, "idea not found")

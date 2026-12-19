@@ -29,7 +29,7 @@ def test_every_agent_of_every_leg_sits_in_exactly_one_place():
         real = [a["key"] for a in mod.AGENTS]
         placed = [leg["lead"]] + [k for s in leg["subs"] for k in s["agents"]]
         assert sorted(placed) == sorted(real), leg["key"]  # nobody missing, nobody twice
-        assert len(leg["subs"]) == 3, leg["key"]
+        assert len(leg["subs"]) == (4 if leg["key"] == "marketing" else 3), leg["key"]
         assert all(s["agents"] for s in leg["subs"]), leg["key"]
 
 
@@ -38,7 +38,7 @@ def test_the_board_reads_real_agents_all_off_and_keys_as_names_only(client, worl
     monkeypatch.setenv("WHOP_API_KEY", "secret-whop-value")
     d = client.get(url(world), headers=auth(make_token, world.alice)).json()
     t = d["totals"]
-    assert (t["legs"], t["subs"], t["on"], t["fires_week"]) == (7, 21, 0, 0)
+    assert (t["legs"], t["subs"], t["on"], t["fires_week"]) == (7, 22, 0, 0)
     assert t["agents"] == sum(len(G._module(leg["module"]).AGENTS) for leg in G.LEGS)
     assert all(leg["error"] is None for leg in d["legs"])
     assert d["fires"] == [] and d["week_at"] == []
@@ -153,7 +153,7 @@ def test_the_command_board_draws_switches_views_and_talks(client, world, make_to
         # open a leg from its tile
         page.click(".gx-tile:has-text('Marketing')")
         page.wait_for_selector("#gx-leg .gx-subblk")
-        assert page.locator("#gx-leg .gx-subblk").count() == 3
+        assert page.locator("#gx-leg .gx-subblk").count() == 4
         shot(page, "command-desktop-marketing")
         # the Tiers view
         page.click("#gx-mode-tiers")

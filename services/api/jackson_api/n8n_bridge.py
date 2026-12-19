@@ -173,6 +173,15 @@ def handle(db, tenant_id, kind: str, data: dict, source: str) -> dict:
         return _sales_reply(db, tenant_id, data, source)
     if kind == "marketing.week":
         return _marketing_week(db, tenant_id)
+    leg = {"sales.run": "sales", "research.run": "research", "offers.run": "offers",
+           "delivery.run": "delivery", "retention.run": "retention",
+           "data.run": "data"}.get(kind)
+    if leg:
+        from .mode import parked_leg
+
+        if parked_leg(leg):  # ADR-258: marketing-only; nothing of that leg runs
+            return {"ok": True, "recorded": f"{leg} leg is parked (Jackson is "
+                                            "marketing-only): nothing ran"}
     if kind == "sales.run":
         return _sales_run(db, tenant_id)
     if kind == "research.run":
