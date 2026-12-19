@@ -161,6 +161,7 @@
     clear(box);
     const wrap = el("div", "mk");
     wrap.appendChild(el("h1", "mk-title", "Jackson Marketing"));
+    wrap.appendChild(link("#org", "See the whole team: Jackson's org chart, every agent and its job"));  // ADR-259
     if (d.mode && d.mode.mode === "marketing") {
       document.querySelectorAll('#tabs button[data-tab="ceo"], #tabs button[data-tab="start"]')
         .forEach((b) => { b.hidden = true; });
