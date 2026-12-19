@@ -1,4 +1,4 @@
-"""Jarvis in the City (ADR-073): Steady types or speaks to Jackson from inside the City.
+"""Jarvis in the City (ADR-073, ADR-256): Steady types or speaks to Jackson from the City.
 
 Jarvis only READS and PROPOSES. It answers from real rows (Rule Zero), tells the City where
 to fly the camera, and offers next steps. It never spends, sends, publishes or launches:
@@ -10,9 +10,12 @@ Spoken replies use ElevenLabs only when Steady switches voice on (JARVIS_VOICE_I
 is short and audited with its character count and estimated cost.
 """
 
+import logging
+import os
 import re
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
@@ -22,11 +25,19 @@ from sqlalchemy import func, select
 from .deps import DB, TenantMember
 
 router = APIRouter(tags=["jarvis"])
+log = logging.getLogger(__name__)
 MAX_SPOKEN = 320
+
+
+class Turn(BaseModel):
+    who: Literal["me", "jackson"]
+    text: str = Field(min_length=1, max_length=1000)
 
 
 class AskIn(BaseModel):
     text: str = Field(min_length=1, max_length=500)
+    # ADR-256: the last few turns of this conversation, so Jackson can follow along.
+    history: list[Turn] = Field(default_factory=list, max_length=12)
 
 
 def _money(c) -> str:
@@ -166,31 +177,172 @@ def _legs(db, tenant_id, text: str, owner: bool) -> dict | None:
                       for lg in names.values()]}
 
 
+def _lookup(db, tenant_id, text: str, owner: bool) -> dict | None:
+    """The fixed answers (ADR-073/254): one real-data lookup picked by keywords, or None."""
+    low = text.lower()
+    out: dict | None = _legs(db, tenant_id, text, owner)  # ADR-254
+    if out is not None:
+        return out
+    if re.search(r"\b(waiting|need(s)? me|my (yes|approval)|inbox|approve)\b", low):
+        return _waiting(db, tenant_id)
+    if re.search(r"\b(revenue|sales|money|earn|income|profit)\b", low):
+        return _revenue(db, tenant_id)
+    if re.search(r"\b(scan|opportunit|ideas?)\b", low):
+        return {"answer": "I can run an opportunity scan now. Paid searches inside it still "
+                          "wait for your approval.",
+                "focus": {"kind": "board"}, "items": [],
+                "propose": {"action": "scan", "label": "Run the scan"}}
+    return _company(db, tenant_id, text)
+
+
+# ---- ADR-256: Jackson thinks ---------------------------------------------------------------
+# Before this, /jarvis/ask was keyword matching only. Anything that didn't hit a keyword got
+# the same fixed sentence, and anything with "doing", "working", "team" or "running" in it got
+# the same agent count, so talking to him returned the same line again and again. Now every
+# question goes to Claude with the real numbers below and the last few turns, and Jackson
+# answers that question. He still only reads and suggests: no tools, nothing sent or started.
+
+def make_router():
+    from .models_ai.router import ModelRouter
+
+    return ModelRouter()
+
+
+THINK_SYSTEM = """You are Jackson, Steady's AI CEO. Steady runs Steady Ventures (Make It \
+Command websites and apps, Steady University trading courses, and more). You run his business \
+system: seven legs (Research, Offers, Marketing, Sales, Delivery, Retention, Data), each a \
+lead agent with three sub-legs of agents.
+
+You are talking out loud with Steady. Answer the exact thing he just said, like a sharp \
+chief of staff: 1 to 3 short spoken sentences, plain words, no lists, no markdown, no emoji. \
+Use only the numbers and names in FACTS; if FACTS doesn't have it, say you don't know yet \
+rather than guess. Never invent revenue, leads, prices or dates.
+
+You can only read and suggest here. You cannot send, post, spend, switch agents on or start \
+anything from this chat. If he asks you to do something, say what you'd do and that he can \
+tap GO on its card or send it as a command, which goes through his approvals."""
+
+
+def _facts(db, tenant_id, owner: bool, direct: dict | None) -> str:
+    """The real numbers Jackson may use, as short lines. Each part fails on its own."""
+    lines: list[str] = []
+    try:
+        from .galaxy import galaxy
+
+        g = galaxy(db, tenant_id, owner=owner)
+        t = g["totals"]
+        lines.append(f"Agents: {t['agents']} across {t['legs']} legs, {t['on']} switched on, "
+                     f"{t['waiting']} drafts waiting for Steady.")
+        for lg in g["legs"]:
+            every = ([lg["lead"]] if lg.get("lead") else []) + [
+                a for s in lg["subs"] for a in s["agents"]]
+            miss = sorted({k for a in every for k in a["keys_missing"]})
+            subs = ", ".join(s["name"] for s in lg["subs"])
+            lines.append(f"- {lg['name']} leg ({subs}): {lg['totals']['on']} of "
+                         f"{lg['totals']['agents']} agents on, {lg['totals']['waiting']} drafts "
+                         f"waiting" + (f"; missing Railway keys: {', '.join(miss[:6])}"
+                                       if miss else ""))
+    except Exception:  # noqa: BLE001 - a broken board never stops him talking
+        log.exception("jarvis: couldn't read the legs")
+        db.rollback()
+    for name, fn in (("Waiting on Steady", _waiting), ("Revenue", _revenue)):
+        try:
+            r = fn(db, tenant_id)
+            lines.append(f"{name}: {r['answer']}"
+                         + (" " + "; ".join(r["items"][:6]) if r.get("items") else ""))
+        except Exception:  # noqa: BLE001
+            log.exception("jarvis: couldn't read %s", name)
+            db.rollback()
+    try:
+        from .models import Business
+
+        names = [b.name for b in db.scalars(select(Business).where(
+            Business.tenant_id == tenant_id, Business.status == "active").limit(12))]
+        if names:
+            lines.append("Companies: " + ", ".join(names))
+    except Exception:  # noqa: BLE001
+        db.rollback()
+    if direct:
+        lines.append("Looked up for this question: " + direct["answer"]
+                     + (" " + "; ".join(str(x) for x in direct.get("items") or [])[:600]
+                        if direct.get("items") else ""))
+    return "\n".join(lines)
+
+
+def _daily_limit() -> int:
+    try:
+        return max(0, int(os.environ.get("JARVIS_DAILY_ASKS", "200")))
+    except ValueError:
+        return 200
+
+
+def _think(db, tenant_id, user_id, text: str, history: list[Turn], facts: str) -> dict:
+    """One short spoken answer from Claude. Returns {"answer"} or {"why_not"}."""
+    from .governance import audit
+    from .models import AuditEvent, ModelUsage
+    from .models_ai.base import ModelRequest
+    from .safeguards import ai_cap_micros
+
+    today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
+    asked = int(db.scalar(select(func.count()).select_from(AuditEvent).where(
+        AuditEvent.tenant_id == tenant_id, AuditEvent.action == "jarvis.thought",
+        AuditEvent.created_at >= today)) or 0)
+    if asked >= _daily_limit():
+        return {"why_not": "I've hit today's limit for thinking answers (JARVIS_DAILY_ASKS)."}
+    month = int(db.scalar(select(func.coalesce(func.sum(ModelUsage.cost_usd_micros), 0)).where(
+        ModelUsage.tenant_id == tenant_id,
+        ModelUsage.created_at >= func.date_trunc("month", func.now()))) or 0)
+    env_cap = int(float(os.environ.get("MODEL_MONTHLY_BUDGET_USD", "20")) * 1_000_000)
+    if month >= ai_cap_micros(db, tenant_id, env_cap):
+        return {"why_not": "This month's AI budget is used up, so I can only give set answers."}
+    route = make_router().select("fast")
+    if route.provider.name == "mock":
+        return {"why_not": "My thinking model isn't connected (ANTHROPIC_API_KEY in Railway), "
+                           "so I can only give set answers."}
+    convo = "\n".join(f"{'Steady' if t.who == 'me' else 'Jackson'}: {t.text[:400]}"
+                      for t in history[-6:])
+    user = (f"FACTS (real, read just now):\n{facts}\n\n"
+            + (f"CONVERSATION SO FAR:\n{convo}\n\n" if convo else "")
+            + f"Steady just said: {text}")
+    try:
+        resp = route.provider.complete(
+            ModelRequest(system=THINK_SYSTEM, user=user, max_tokens=4000, effort=route.effort),
+            route.model)
+    except Exception as e:  # noqa: BLE001 - say it plainly, keep the set answer
+        log.warning("jarvis: model call failed: %s", type(e).__name__)
+        return {"why_not": f"My thinking model didn't answer just now ({type(e).__name__})."}
+    answer = re.sub(r"\s+", " ", (resp.text or "")).strip()
+    audit(db, tenant_id, user_id, "jarvis.thought", "jarvis", None, provider=resp.provider,
+          model=resp.model, mode=resp.mode, input_tokens=resp.input_tokens,
+          output_tokens=resp.output_tokens, usd=round(resp.cost_usd_micros / 1e6, 6))
+    db.commit()
+    if not answer:
+        return {"why_not": "My thinking model came back empty."}
+    return {"answer": answer[:900], "model": resp.model}
+
+
 @router.post("/tenants/{tenant_id}/jarvis/ask")
 def ask(tenant_id: uuid.UUID, body: AskIn, m: TenantMember, db: DB) -> dict:
     text = body.text.strip()
-    low = text.lower()
-    out: dict | None = _legs(db, tenant_id, text, m.role == "owner")  # ADR-254
-    if out is not None:
-        pass
-    elif re.search(r"\b(waiting|need(s)? me|my (yes|approval)|inbox|approve)\b", low):
-        out = _waiting(db, tenant_id)
-    elif re.search(r"\b(revenue|sales|money|earn|income|profit)\b", low):
-        out = _revenue(db, tenant_id)
-    elif re.search(r"\b(scan|opportunit|ideas?)\b", low):
-        out = {"answer": "I can run an opportunity scan now. Paid searches inside it still "
-                         "wait for your approval.",
-               "focus": {"kind": "board"}, "items": [],
-               "propose": {"action": "scan", "label": "Run the scan"}}
-    elif re.search(r"\b(show|go to|open|fly|take me)\b", low):
-        out = _company(db, tenant_id, text)
-    if out is None:
-        out = _company(db, tenant_id, text)
-    if out is None:
-        out = {"answer": "I answer from real data: what's waiting on you, revenue, any "
-                         "company or department, or an opportunity scan. I can send this "
-                         "to my planners as a command instead; it goes through approvals.",
+    owner = m.role == "owner"
+    direct = _lookup(db, tenant_id, text, owner)
+    thought = _think(db, tenant_id, m.user_id, text, body.history,
+                     _facts(db, tenant_id, owner, direct))
+    if "answer" in thought:
+        out = dict(direct or {"focus": None, "items": []})
+        out["answer"] = thought["answer"]
+        out["thinking"] = {"live": True, "model": thought["model"]}
+        if direct is None:
+            out["propose"] = {"action": "command", "label": "Send as a command", "text": text}
+    elif direct is not None:
+        out = dict(direct)
+        out["thinking"] = {"live": False, "why": thought["why_not"]}
+    else:
+        out = {"answer": f"{thought['why_not']} Ask me what's waiting on you, revenue, a leg "
+                         "or company, or an opportunity scan. I can also send this to my "
+                         "planners as a command; it goes through approvals.",
                "focus": None, "items": [],
+               "thinking": {"live": False, "why": thought["why_not"]},
                "propose": {"action": "command", "label": "Send as a command",
                            "text": text}}
     out["read_only"] = True
