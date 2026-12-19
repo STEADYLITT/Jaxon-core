@@ -127,6 +127,7 @@ def test_jackson_thinks_about_each_question_with_real_facts(client, world, alice
     assert a["propose"]["action"] == "command" and a["read_only"] is True
     # the prompt carries real numbers and the conversation, not just the question
     assert "7 legs" in seen[0].user and "Waiting on Steady:" in seen[0].user
+    assert "Org chart: Jackson (CEO)" in seen[0].user  # ADR-259
     assert "CONVERSATION SO FAR" not in seen[0].user
     assert "CONVERSATION SO FAR" in seen[1].user and "Steady: hey Jackson" in seen[1].user
     assert "cannot send, post, spend" in seen[0].system

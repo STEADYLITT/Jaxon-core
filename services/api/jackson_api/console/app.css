@@ -2037,3 +2037,42 @@ body[data-tab="market"] #tab-market { display: block; max-width: 1180px; }
 .mk-link { display: inline-block; margin-top: 0.4rem; color: var(--cyan); }
 .mk-brief summary { cursor: pointer; color: var(--cyan); margin-top: 0.35rem; }
 .mk-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+/* ADR-259: Jackson's org chart (org.js) */
+body[data-tab="org"] #tab-org { display: block; max-width: 1180px; }
+.og { padding: 0.5rem 0.9rem 2rem; color: var(--text); }
+.og-counts { color: var(--cyan); margin: 0.2rem 0 0.4rem; }
+.og-pick { display: block; margin: 0.6rem 0; }
+.og-pick select { margin-left: 0.4rem; max-width: 100%; }
+.og-loop { color: var(--muted); }
+.og-leg { border-left: 3px solid var(--line); padding: 0.2rem 0 0.2rem 0.8rem; margin: 1rem 0; }
+.og-legh { margin: 0.2rem 0; }
+.og-parked { color: var(--muted); font-size: 0.8rem; letter-spacing: 0.05em; }
+.og-mission { color: var(--muted); margin: 0.2rem 0 0.4rem; }
+.og-dept { background: var(--glass); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 0.5rem 0.7rem; margin: 0.5rem 0; }
+.og-dept summary { cursor: pointer; }
+.og-count { color: var(--muted); }
+.og-chips { margin: 0.25rem 0; display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; }
+.og-chip { border: 1px solid var(--line); border-radius: 999px; padding: 0.05rem 0.5rem;
+  font-size: 0.85rem; }
+.og-row { display: flex; flex-wrap: wrap; gap: 0.3rem; align-items: center; margin: 0.5rem 0; }
+.og-step { background: rgba(0, 229, 255, 0.12); border-radius: 6px; padding: 0.1rem 0.45rem;
+  font-size: 0.8rem; letter-spacing: 0.04em; }
+.og-then { background: rgba(255, 79, 216, 0.15); }
+.og-arrow { color: var(--muted); }
+.og-team { margin: 0.4rem 0 0.4rem 0.3rem; }
+.og-lead { margin: 0.5rem 0 0.2rem; color: var(--cyan); }
+.og-w { border-top: 1px solid var(--line); padding: 0.45rem 0; }
+.og-wtop { display: flex; gap: 0.5rem; align-items: baseline; flex-wrap: wrap; }
+.og-stage { font-size: 0.72rem; letter-spacing: 0.06em; color: var(--cyan); min-width: 4.5rem; }
+.og-built { font-size: 0.75rem; color: var(--muted); }
+.og-appr .og-stage { color: #4dffa6; }
+.og-live .og-wname::after { content: " · live"; color: #ffc85c; font-weight: normal; }
+.og-job, .og-flow, .og-yes, .og-keys { margin: 0.15rem 0; }
+.og-flow { color: var(--muted); font-size: 0.9rem; }
+.og-yes { color: #ffc85c; font-size: 0.9rem; }
+.og-keys { color: #ff8a8a; font-size: 0.85rem; }
+.og-text { white-space: pre-wrap; font-size: 0.85rem; max-height: 22rem; overflow: auto; }
+.og-run { margin-top: 0.3rem; }
+.og-rundept { margin-top: 0.6rem; }

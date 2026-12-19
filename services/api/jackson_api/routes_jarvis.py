@@ -245,6 +245,19 @@ def _facts(db, tenant_id, owner: bool, direct: dict | None) -> str:
     except Exception:  # noqa: BLE001 - a broken board never stops him talking
         log.exception("jarvis: couldn't read the legs")
         db.rollback()
+    try:  # ADR-259: the org chart, so Jackson can say who does what
+        from .org_chart import LEGS, counts
+
+        c = counts()
+        lines.append(f"Org chart: Jackson (CEO), {c['leg_managers']} leg heads, "
+                     f"{c['dept_managers']} department managers, {c['team_leads']} team leads, "
+                     f"{c['workers']} one-job workers ({c['total']} agents). Drafts only; live "
+                     "actions pass the Compliance gate and wait for Steady's first yes.")
+        for lg in LEGS:
+            lines.append(f"- {lg['manager']}: " + ", ".join(
+                f"{d['manager']} ({len(d['workers'])})" for d in lg["depts"]))
+    except Exception:  # noqa: BLE001
+        log.exception("jarvis: couldn't read the org chart")
     for name, fn in (("Waiting on Steady", _waiting), ("Revenue", _revenue)):
         try:
             r = fn(db, tenant_id)

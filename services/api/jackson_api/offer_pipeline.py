@@ -57,6 +57,7 @@ VEO_MODEL = "veo-3.1-generate-preview"
 VEO_USD_PER_SECOND = 0.40
 VEO_SECONDS = 8          # one Veo clip; longer videos (up to 20 s) are made from clips
 VEO_MAX_SECONDS = 20     # Steady, Dec 18: "wiggle room to make 15-second or 20-second videos"
+VEO_DEFAULT_SECONDS = 15  # two 15 s videos = $12 fit the $15 cap; two 20 s = $16 don't
 VEO_MAX_PER_DAY = 2      # Steady, Dec 18: "2 videos a day"
 VEO_MAX_USD_PER_DAY = 15.0  # Steady, Dec 18: "$15 cap a day for videos"
 VEO_KEY = "GEMINI_API_KEY"
@@ -103,7 +104,7 @@ def _row_usd(r: MemoryRecord) -> float:
     return float(usd) if isinstance(usd, (int, float)) else veo_usd(VEO_MAX_SECONDS)
 
 
-def veo_check(db, tenant_id, seconds: int = VEO_SECONDS,
+def veo_check(db, tenant_id, seconds: int = VEO_DEFAULT_SECONDS,
               now: datetime | None = None) -> dict:
     """The gate any Veo generation has to pass first: a video of `seconds` fits today only
     if it is one of the first 2 and its whole cost keeps the day at $15 or under."""
@@ -263,7 +264,8 @@ def _ugc(o: dict) -> str:
 
 
 def _veo_prompt(o: dict) -> str:
-    return (f"VEO VIDEO PROMPT ({o['name']}, {VEO_SECONDS} to {VEO_MAX_SECONDS} seconds, "
+    return (f"VEO VIDEO PROMPT ({o['name']}, {VEO_DEFAULT_SECONDS} seconds; {VEO_SECONDS} to "
+            f"{VEO_MAX_SECONDS} allowed, "
             f"9:16, {VEO_MODEL})\n\n"
             f"Prompt: A clean, cinematic vertical ad shot for \"{o['name']}\". "
             f"{_what(o)} Show {_who(o)} in a real, everyday setting, natural light, "

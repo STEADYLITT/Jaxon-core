@@ -43,6 +43,7 @@ from .routes_memory import router as memory_router
 from .routes_n8n import router as n8n_router
 from .routes_offers import router as offers_router
 from .routes_opportunities import router as opportunities_router
+from .routes_org import router as org_router
 from .routes_payouts import router as payouts_router
 from .routes_pilot import router as pilot_router
 from .routes_policy import router as policy_router
@@ -134,6 +135,7 @@ app.include_router(team_router)  # ADR-224
 app.include_router(safeguards_router)  # ADR-243
 app.include_router(sales_team_router)  # ADR-248
 app.include_router(galaxy_router)  # ADR-254
+app.include_router(org_router)  # ADR-259
 app.include_router(retention_team_router)  # ADR-252
 
 
