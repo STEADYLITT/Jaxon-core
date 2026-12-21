@@ -66,7 +66,7 @@ from .routes_tools import router as tools_router
 from .routes_voice import router as voice_router
 from .routes_whop import router as whop_router
 from .security import SecurityMiddleware, is_production
-from .settings import load_settings
+from .settings import cors_origins, load_settings
 
 # ADR-086: crash-safe start-up. An unsafe production config still serves no tenant data
 # (fail closed), but the app starts and every route says exactly which variable to fix.
@@ -84,6 +84,12 @@ app = FastAPI(title="Jackson OS API", version=__version__,
               **({"docs_url": None, "redoc_url": None, "openapi_url": None}
                  if is_production() else {}))
 app.add_middleware(SecurityMiddleware)
+if cors_origins():  # ADR-260: Jackson's Lovable board reads this API; bearer tokens, no cookies
+    from fastapi.middleware.cors import CORSMiddleware
+
+    app.add_middleware(CORSMiddleware, allow_origins=cors_origins(), allow_credentials=False,
+                       allow_methods=["GET", "POST"],
+                       allow_headers=["Authorization", "Content-Type"], max_age=600)
 app.include_router(router)
 app.include_router(runs_router)
 app.include_router(policy_router)
