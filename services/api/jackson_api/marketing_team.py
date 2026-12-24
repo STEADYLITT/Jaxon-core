@@ -194,6 +194,13 @@ AGENTS = [
      "auto": None, "keys": ["GEMINI_API_KEY"],
      "needs": ["a Gemini API key with billing on (aistudio.google.com) in Railway as "
                "GEMINI_API_KEY", "your GO on each video until you say otherwise"]},
+    # ADR-261: HyperFrames (open source), on Jackson's own server
+    {"key": "motion_maker", "name": "Motion Video Maker", "brain": "AI",
+     "job": "Makes one 15-second vertical motion video for each offer you add: Claude writes "
+            "the words, HyperFrames draws it on Jackson's own server. No price per video. It "
+            "lands in Preview for you to watch and download; Jackson never posts it.",
+     "auto": None, "keys": [],
+     "needs": ["an offer added on the Marketing screen"]},
 ]
 BY_KEY = {a["key"]: a for a in AGENTS}
 PIECES = {"copywriter": "post", "video_maker": "video", "dm_setter": "dm",
@@ -492,7 +499,8 @@ def board(db, tenant_id) -> dict:
     by_piece = {"copywriter": ["facebook post", "x post"], "video_maker": ["video brief"],
                 "dm_setter": ["DM script"], "ad_launcher": ["ad idea"],
                 "newsletter": ["newsletter", "email"],
-                "page_writer": ["landing page"], "veo_video": ["veo video"]}
+                "page_writer": ["landing page"], "veo_video": ["veo video"],
+                "motion_maker": ["motion video"]}
     by_piece["copywriter"] += ["instagram post", "linkedin post"]  # ADR-258 offer drafts
     by_piece["video_maker"] += ["ugc script"]
     agents = []

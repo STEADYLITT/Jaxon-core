@@ -111,6 +111,8 @@ BUILT_IN = {
     "repo_push": ("factory", "build", "Repo Keeper",
                   "puts approved builds in private GitHub repos"),
     "content_video": ("influencers", "studio", "Video Producer", "makes short clips (fal.ai)"),
+    "motion_video": ("influencers", "studio", "Motion Video Maker",
+                     "makes motion videos on Jackson's own server (HyperFrames)"),
     "marketplace_research": ("ecommerce", "reselling", "Marketplace Researcher",
                              "Amazon/eBay prices, ranks, FBA fees and margins (cited)"),
     "store_build": ("ecommerce", "store", "Store Builder", "builds Shopify drafts"),

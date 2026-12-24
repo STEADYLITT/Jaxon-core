@@ -39,10 +39,50 @@
     return a;
   }
 
+  // A video Jackson made and keeps (ADR-261): same sign-in rule, plus a Download button.
+  // The list redraws itself, so each video's box is kept and moved into the new card: a
+  // video that is loading or loaded never turns back into the button.
+  const stored = new Map();
+  function storedVideo(id, item) {
+    const kept = stored.get(id);
+    if (kept) {
+      if (kept.dataset.watched) item.dataset.watched = "1";
+      return kept;
+    }
+    const w = mk("div", "pv-stored");
+    stored.set(id, w);
+    const load = btn("Load the video", "ghost");
+    load.addEventListener("click", async () => {
+      load.disabled = true; load.textContent = "Loading...";
+      try {
+        const r = await fetch(`/tenants/${encodeURIComponent(state.tenant)}/artifacts/${encodeURIComponent(id)}`,
+          { headers: { Authorization: `Bearer ${await bearer()}` } });
+        if (!r.ok) throw new Error(String(r.status));
+        const src = URL.createObjectURL(await r.blob());
+        const v = mk("video", "pv-video");
+        v.controls = true; v.playsInline = true; v.src = src;
+        v.addEventListener("ended", () => {
+          w.dataset.watched = "1";
+          const card = w.closest("[data-preview]");
+          if (card) card.dataset.watched = "1";
+        });
+        const d = mk("a", "btn44", "Download the video");
+        d.href = src; d.download = "jackson-motion-video.mp4";
+        clear(w); w.appendChild(v); w.appendChild(d);
+      } catch (e) {
+        load.disabled = false; load.textContent = `Couldn't load it (${e.message}). Try again`;
+      }
+    });
+    w.appendChild(load);
+    return w;
+  }
+
   function media(x, item) {
     const wrap = mk("div", "pv-media");
     x.forEach((m) => {
-      if (m.kind === "video") {
+      if (m.kind === "video" && m.artifact_id) {
+        wrap.appendChild(storedVideo(m.artifact_id, item));
+      } else if (m.kind === "video") {
         if (!m.url || !/^https:\/\//.test(m.url)) {
           wrap.appendChild(mk("p", "chip mock", "MOCK clip: nothing was made (no fal.ai key), nothing to play"));
           return;

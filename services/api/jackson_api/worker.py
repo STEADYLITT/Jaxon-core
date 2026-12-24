@@ -165,6 +165,7 @@ def default_handlers() -> dict[str, Handler]:
     from .jobs import apply_handler as approval_apply
     from .marketplace_research import research_handler as marketplace_research
     from .money import post_handler as day_post
+    from .motion_video import motion_handler as motion_video
     from .offer_push import draft_handler as offer_draft
     from .payouts import import_handler as payouts_import
     from .planner import plan_handler  # lazy: planner imports TaskResult from here
@@ -206,6 +207,7 @@ def default_handlers() -> dict[str, Handler]:
             "reality_stu_week": reality_stu_week, "reality_sales": reality_sales,
             "content_generate": content_generate, "content_publish": content_publish,
             "content_video": content_video, "preview_improve": preview_improve,
+            "motion_video": motion_video,
             "re_photo_scope": re_photo_scope,
             "site_build": site_build, "site_launch": site_launch,
             "outreach_prepare": outreach_prepare, "outreach_send": outreach_send,

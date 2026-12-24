@@ -21,7 +21,8 @@ THRESHOLD = 0.8
 # Exploring / creating work that can wait a few days; never money, customers or Steady's asks.
 NON_ESSENTIAL = frozenset({
     "idea_scan", "opportunity_research", "marketplace_research", "web_research",
-    "clip_scout", "content_generate", "content_video", "voice_generate", "ad_creative",
+    "clip_scout", "content_generate", "content_video", "motion_video",
+    "voice_generate", "ad_creative",
     "ad_draft", "weekly_plan", "agent_factory", "agent_eval", "course_build", "store_build",
     "site_build", "offer_draft", "follower_snapshot", "growth_track",
 })
