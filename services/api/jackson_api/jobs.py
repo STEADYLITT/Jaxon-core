@@ -199,7 +199,8 @@ APPLY = {"week": _week, "agent": _agent, "pivot": _pivot, "say": _say, "note": _
 
 
 KIND_WORDS = {"content_publish": "posts published", "content_generate": "draft batches written",
-              "content_video": "clips made", "venture_step": "launch steps",
+              "content_video": "clips made",
+              "motion_video": "motion videos made", "venture_step": "launch steps",
               "approval_apply": "approvals carried out", "outreach_send": "outreach sends",
               "agent_eval": "agent tests", "idea_scan": "idea scans"}
 

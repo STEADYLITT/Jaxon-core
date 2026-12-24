@@ -241,6 +241,10 @@ LEGS = [
                  "default (8 to 20 allowed), inside 2 a day and $15 a day.", "a video",
                  keys=["GEMINI_API_KEY"], live="spend on a Veo video",
                  uses="marketing_team.veo_video"),
+               w("motion_maker", "Motion Video Maker", CREATE,
+                 "Makes a 15-second motion video from the offer's words on Jackson's own "
+                 "server (HyperFrames): no key and no price per video.", "a video",
+                 uses="marketing_team.motion_maker"),
                w("ugc_maker", "UGC Video Maker", CREATE,
                  "Makes the UGC-style talking video (AI voice and avatar).", "a video",
                  keys=["FAL_KEY", "ELEVENLABS_API_KEY"], live="spend on a video",
@@ -282,7 +286,8 @@ LEGS = [
               "research.ideas", "Two great videos a day and posts that bring clicks.",
               teams=[("Scripts", "Script Lead", ["content_planner", "script_writer",
                                                  "caption_writer", "script_approver"]),
-                     ("Create", "Video Lead", ["veo_video", "ugc_maker", "image_maker",
+                     ("Create", "Video Lead", ["veo_video", "motion_maker", "ugc_maker",
+                                               "image_maker",
                                                "carousel_builder", "clip_cutter",
                                                "video_approver"]),
                      ("Post and results", "Posting Lead", [

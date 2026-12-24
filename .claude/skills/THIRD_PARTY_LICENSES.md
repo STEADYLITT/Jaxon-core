@@ -79,3 +79,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+# In the app (ADR-261)
+
+- Marketing Skills by Corey Haines (MIT): shortened copies in `services/api/jackson_api/playbooks/`, licence in `LICENSE.md` there.
+- HyperFrames by HeyGen (Apache 2.0): installed unchanged from npm by `infra/motion/package-lock.json`.

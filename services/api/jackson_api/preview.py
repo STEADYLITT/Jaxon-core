@@ -121,6 +121,9 @@ def rules(text: str, trading: bool, channel: str, assets: list) -> list[dict]:
 
 
 def _clip(a: dict, arts: dict) -> dict | None:
+    if a.get("kind") == "video" and a.get("artifact_id"):  # ADR-261: a file Jackson keeps
+        return {"kind": "video", "url": None, "artifact_id": a["artifact_id"], "mock": False,
+                "proof": a.get("proof"), "rights": a.get("rights")}
     if a.get("kind") == "video" or str(a.get("url", "")).split("?")[0].lower().endswith(
             (".mp4", ".mov", ".m4v", ".webm")):
         return {"kind": "video", "url": a.get("url"), "mock": bool(a.get("mock")),
@@ -207,8 +210,9 @@ def clips(db, tenant_id) -> list[dict]:
         for a in c.assets or []:
             if a.get("kind") == "video":
                 out.append({"kind": "video", "content_id": str(c.id), "title": c.title,
-                            "url": a.get("url"), "mock": bool(a.get("mock")),
-                            "status": c.status, "approved": approved(c),
+                            "url": a.get("url"), "artifact_id": a.get("artifact_id"),
+                            "mock": bool(a.get("mock")), "status": c.status,
+                            "approved": approved(c),
                             "watched": bool(((c.review or {}).get("preview") or {})
                                             .get("watched")) and approved(c),
                             "platform": LOOK.get(c.channel, (c.channel,))[0],

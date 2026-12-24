@@ -126,6 +126,19 @@ jobs:
           test "$(curl -s -o /dev/null -w '%{http_code}' localhost:8000/docs)" = "404"
           docker logs jackson 2>&1 | grep -q "10/10 checks passed"
           docker logs jackson 2>&1 | grep -q "owner: ready"
+      - name: The image can really make a motion video (ADR-261)
+        run: |
+          docker exec jackson python -m jackson_api.motion_video /tmp/motion.mp4
+          docker cp jackson:/tmp/motion.mp4 motion.mp4
+          docker exec jackson ffprobe -v error -show_entries \
+            stream=codec_name,width,height -of csv=p=0 /tmp/motion.mp4 | grep -q 'h264,1080,1920'
+      - name: Keep the motion video to look at
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: motion-video
+          path: motion.mp4
+          if-no-files-found: ignore
       - name: Restart is safe (idempotent setup, same secrets)
         run: |
           docker restart jackson
