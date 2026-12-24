@@ -170,6 +170,11 @@ def test_an_offer_gets_one_held_video_in_preview(client, world, alice, owner_db,
     pipe = client.get(t(world, f"/app/marketing/offers/{oid}"), headers=alice).json()
     create = next(n for n in pipe["nodes"] if n["key"] == "create")
     assert "motion video" in [i["title"] for i in create["items"]]
+    # its own agent gets the credit on the Marketing page and on the Command board
+    team = client.get(t(world, "/app/marketing/leg"), headers=alice).json()["agents"]
+    assert next(a for a in team if a["key"] == "motion_maker")["waiting"] == 1
+    fires = client.get(t(world, "/app/galaxy"), headers=alice).json()["fires"]
+    assert ("marketing", "motion_maker") in [(f["leg"], f["agent"]) for f in fires]
     again = client.post(t(world, f"/app/marketing/offers/{oid}/run"), headers=alice).json()
     assert again["motion_video"] == "there"
 
@@ -195,6 +200,10 @@ def test_steady_can_load_and_download_it_in_preview(client, world, alice, owner_
         link = page.locator(f"{card} .pv-stored a")
         assert link.get_attribute("href").startswith("blob:")
         assert link.get_attribute("download").endswith(".mp4")
+        # Preview redraws itself (tab open + a refresh, or approving another draft): a video
+        # that is loading or loaded has to stay, not turn back into the button.
+        page.evaluate("window.renderPreview()")
+        assert page.locator(f"{card} video.pv-video").count() == 1
         assert errors == [], errors
 
 

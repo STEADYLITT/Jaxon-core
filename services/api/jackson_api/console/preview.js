@@ -40,8 +40,17 @@
   }
 
   // A video Jackson made and keeps (ADR-261): same sign-in rule, plus a Download button.
+  // The list redraws itself, so each video's box is kept and moved into the new card: a
+  // video that is loading or loaded never turns back into the button.
+  const stored = new Map();
   function storedVideo(id, item) {
+    const kept = stored.get(id);
+    if (kept) {
+      if (kept.dataset.watched) item.dataset.watched = "1";
+      return kept;
+    }
     const w = mk("div", "pv-stored");
+    stored.set(id, w);
     const load = btn("Load the video", "ghost");
     load.addEventListener("click", async () => {
       load.disabled = true; load.textContent = "Loading...";
@@ -52,7 +61,11 @@
         const src = URL.createObjectURL(await r.blob());
         const v = mk("video", "pv-video");
         v.controls = true; v.playsInline = true; v.src = src;
-        v.addEventListener("ended", () => { item.dataset.watched = "1"; });
+        v.addEventListener("ended", () => {
+          w.dataset.watched = "1";
+          const card = w.closest("[data-preview]");
+          if (card) card.dataset.watched = "1";
+        });
         const d = mk("a", "btn44", "Download the video");
         d.href = src; d.download = "jackson-motion-video.mp4";
         clear(w); w.appendChild(v); w.appendChild(d);

@@ -499,7 +499,8 @@ def board(db, tenant_id) -> dict:
     by_piece = {"copywriter": ["facebook post", "x post"], "video_maker": ["video brief"],
                 "dm_setter": ["DM script"], "ad_launcher": ["ad idea"],
                 "newsletter": ["newsletter", "email"],
-                "page_writer": ["landing page"], "veo_video": ["veo video"]}
+                "page_writer": ["landing page"], "veo_video": ["veo video"],
+                "motion_maker": ["motion video"]}
     by_piece["copywriter"] += ["instagram post", "linkedin post"]  # ADR-258 offer drafts
     by_piece["video_maker"] += ["ugc script"]
     agents = []
