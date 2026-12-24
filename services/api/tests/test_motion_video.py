@@ -174,6 +174,30 @@ def test_an_offer_gets_one_held_video_in_preview(client, world, alice, owner_db,
     assert again["motion_video"] == "there"
 
 
+def test_steady_can_load_and_download_it_in_preview(client, world, alice, owner_db, maker,
+                                                    make_token, monkeypatch, tmp_path):
+    from test_console_ui import console
+
+    sv(owner_db, world)
+    monkeypatch.setattr(mv, "installed", lambda: True)
+    monkeypatch.setattr(mv, "render", lambda _page, **_k: MP4)
+    monkeypatch.setenv("ARTIFACT_DIR", str(tmp_path / "art"))
+    oid = _add(client, world, alice)["offer"]["id"]
+    Worker(maker, retry_base_seconds=0).run_once()
+    cid = owner_db.scalar(select(ContentItem.id).where(
+        ContentItem.tenant_id == world.tenant_a, ContentItem.title.like(f"Offer {oid} %"),
+        ContentItem.kind == "video"))
+    with console(client, world, make_token(world.alice)) as (page, errors):
+        page.evaluate("location.hash = 'more/pv-h'")
+        card = f"[data-preview='{cid}']"
+        page.click(f"{card} .pv-stored button")
+        page.wait_for_selector(f"{card} video.pv-video", state="attached")
+        link = page.locator(f"{card} .pv-stored a")
+        assert link.get_attribute("href").startswith("blob:")
+        assert link.get_attribute("download").endswith(".mp4")
+        assert errors == [], errors
+
+
 def test_a_failed_video_can_be_asked_for_again(client, world, alice, owner_db, maker,
                                                monkeypatch):
     sv(owner_db, world)
