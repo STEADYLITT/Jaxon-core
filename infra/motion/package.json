@@ -1,0 +1,9 @@
+{
+  "name": "jackson-motion",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HyperFrames (Apache 2.0, github.com/heygen-com/hyperframes), pinned for Jackson's motion videos (ADR-261). Keep in step with VERSION in jackson_api/motion_video.py.",
+  "dependencies": {
+    "hyperframes": "0.10.55"
+  }
+}

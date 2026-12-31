@@ -372,6 +372,7 @@ PIECES = [
      "the 2-a-day, $15-a-day cap"),
 ]
 PIECE_AGENT = {p[0]: p[1] for p in PIECES}
+MOTION = "motion video"  # ADR-261: made by a worker job, not drafted here
 
 
 def title(o: dict, piece: str) -> str:
@@ -468,7 +469,8 @@ def pipeline(db, tenant_id, oid: str) -> dict:
     by = {}
     for i in rows:
         piece = i.title.split(" · ")[-1]
-        node = next((p[2] for p in PIECES if p[0] == piece), None)
+        node = ("create" if piece == MOTION
+                else next((p[2] for p in PIECES if p[0] == piece), None))
         by.setdefault(node, []).append(i)
     r = db.scalar(select(MemoryRecord).where(
         MemoryRecord.tenant_id == tenant_id, MemoryRecord.key == f"{RESEARCH}{oid}",
@@ -491,8 +493,9 @@ def pipeline(db, tenant_id, oid: str) -> dict:
         _node("ads", "Ads", ["ad_launcher", "ad_optimizer"], by.get("ads", [])),
         _node("email", "Email", ["newsletter"], by.get("email", [])),
         _node("page", "Landing page", ["page_writer"], by.get("page", [])),
-        _node("create", "Content: create", ["copywriter", "video_maker", "veo_video"],
-              create, extra={"veo": veo}),
+        _node("create", "Content: create",
+              ["copywriter", "video_maker", "veo_video", "motion_maker"], create,
+              extra={"veo": veo}),
         {"key": "publish", "name": "Content: publish", "agents": ["social_poster"],
          "state": ("posted" if posted else "waiting on you" if publish_ready
                    else "queued"),

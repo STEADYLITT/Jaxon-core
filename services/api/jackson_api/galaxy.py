@@ -60,8 +60,8 @@ LEGS = [
                                                                  "page_writer"]},
          {"key": "emails", "name": "Emails & DMs", "agents": ["newsletter", "dm_setter"]},
          {"key": "content", "name": "Content", "agents": ["copywriter", "video_maker",
-                                                          "veo_video", "clip_cutter",
-                                                          "social_poster"]},
+                                                          "veo_video", "motion_maker",
+                                                          "clip_cutter", "social_poster"]},
      ]},
     {"key": "sales", "name": "Sales", "module": "sales_team", "adr": "ADR-248",
      "color": "#ffc85c", "lead": "lead", "mission": "Turns interest into booked calls and "
@@ -109,7 +109,8 @@ MARKETING_PIECE = {"facebook post": "copywriter", "x post": "copywriter",
                    # ADR-258: the offer pipeline's pieces
                    "email": "newsletter", "landing page": "page_writer",
                    "instagram post": "copywriter", "linkedin post": "copywriter",
-                   "ugc script": "video_maker", "veo video": "veo_video"}
+                   "ugc script": "video_maker", "veo video": "veo_video",
+                   "motion video": "motion_maker"}  # ADR-261
 SALES_PIECE = {"lead_list": "lead_list_builder", "nudge": "call_booker",
                "brief": "call_prep", "checkout": "checkout_sender"}
 OFFERS_PIECE = {"sheet": "offer_writer", "page": "page_builder",

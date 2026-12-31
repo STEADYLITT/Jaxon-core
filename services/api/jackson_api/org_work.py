@@ -99,6 +99,22 @@ def _offer_lines(o: dict) -> str:
         "\ntrading education: yes (the risk line is required)" if o.get("trading") else "")
 
 
+# ADR-261: what every other department should know about the offer and its buyer (the
+# "product marketing context" of Marketing Skills), once these workers have run.
+CONTEXT = ("offer_writer", "buyer_profile_writer", "desire_miner", "objection_builder",
+           "voice_collector")
+
+
+def _context(db, tenant_id, offer_id: str, d: dict) -> str:
+    mine = {x["key"] for x in d["workers"]}
+    out = []
+    for k in CONTEXT:
+        got = None if k in mine else work(db, tenant_id, offer_id, k)
+        if got and got.get("source") == "model":  # a template says nothing about the buyer
+            out.append(f"[{got['agent_name']}]\n{got['text'][:900]}")
+    return "\n\n".join(out)
+
+
 def _template(o: dict, lg: dict, d: dict, x: dict, earlier: list[dict]) -> str:
     prev = earlier[-1]["text"][:600] if earlier else "(nothing yet)"
     lines = [f"{x['name'].upper()} for {o['name']}",
@@ -135,17 +151,24 @@ def _model(db, tenant_id, user_id, o, lg, d, x, earlier) -> tuple[str | None, st
     route = make_router().select("fast")
     if route.provider.name == "mock":
         return None, "the thinking model isn't connected (ANTHROPIC_API_KEY)"
+    from .playbooks import for_worker
+
+    context = _context(db, tenant_id, o["id"], d)
+    playbook = for_worker(x["key"], f"{lg['key']}.{d['key']}")
+    system = f"{SYSTEM}\n\n{playbook}" if playbook else SYSTEM
     before = "\n\n".join(f"[{e['agent_name']}]\n{e['text'][:1500]}" for e in earlier[-4:])
     user = (f"YOUR JOB: {x['name']} ({lg['name']} > {d['name']}). {x['job']}\n"
             f"YOU MAKE: {x['makes']}\n"
             f"WHERE: {', '.join(d['where'])}\nHOW: {', '.join(d['how'])}\n"
             f"WHAT: {', '.join(d['what'])}\n\nTHE OFFER:\n{_offer_lines(o)}\n\n"
+            + (f"WHAT WE KNOW ABOUT THE OFFER AND ITS BUYER (drafts, not proof):\n{context}"
+               "\n\n" if context else "")
             + (f"EARLIER WORK IN THIS DEPARTMENT:\n{before}\n\n" if before else "")
             + ("THIS IS A LIVE ACTION (" + x["live"] + "): write exactly what would go out, "
                "ready for Steady's yes. Do not claim it went out.\n" if x["live"] else "")
             + "Write your piece now.")
     try:
-        resp = route.provider.complete(ModelRequest(system=SYSTEM, user=user,
+        resp = route.provider.complete(ModelRequest(system=system, user=user,
                                                     max_tokens=3000, effort=route.effort),
                                        route.model)
     except Exception as e:  # noqa: BLE001 - fall back to the template, say why
@@ -283,6 +306,8 @@ def run_dept(db, tenant_id, user_id, dept_key: str, offer_id: str,
 def view(db, tenant_id, offer_id: str | None = None) -> dict:
     """The whole chart for the screen, with each worker's keys and (for an offer) its
     latest piece."""
+    from .playbooks import name_for
+
     legs = []
     for lg in oc.LEGS:
         depts = []
@@ -294,7 +319,9 @@ def view(db, tenant_id, offer_id: str | None = None) -> dict:
                                        "uses", "approved_by", "approved_by_name",
                                        "hands_to", "approver", "gate")}
                 r.update(keys=x["keys"], keys_missing=miss,
-                         built="existing agent" if x["uses"] else "drafts agent")
+                         built="existing agent" if x["uses"] else "drafts agent",
+                         playbook=None if x["approver"] else name_for(
+                             x["key"], f"{lg['key']}.{d['key']}"))
                 if offer_id:
                     got = work(db, tenant_id, offer_id, x["key"])
                     r["work"] = ({k: got.get(k) for k in (

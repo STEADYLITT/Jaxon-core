@@ -391,6 +391,21 @@ def _offers_view(db, tenant_id) -> dict:
                     "publishes until you approve it."}
 
 
+def _motion(db, tenant_id, user_id, oid: str) -> str:
+    """ADR-261: queue the offer's motion video. It never gets in the way of the drafts."""
+    import logging
+
+    from . import motion_video as mv
+    from . import offer_pipeline as op
+
+    try:
+        with db.begin_nested():
+            return mv.request(db, tenant_id, user_id, op.get(db, tenant_id, oid))
+    except Exception as e:  # noqa: BLE001 - e.g. global stop is on
+        logging.getLogger(__name__).warning("motion video not queued: %s", type(e).__name__)
+        return "off"
+
+
 @router.get("/tenants/{tenant_id}/app/marketing/offers")
 def offers_list(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     """Every offer Steady added, each with its pipeline's live state from real rows."""
@@ -411,14 +426,17 @@ def offers_add(tenant_id: uuid.UUID, body: OfferIn, writer: TenantWriter, db: DB
     except op.Refused as e:
         raise HTTPException(422, {"code": "bad_offer", "message": str(e)}) from None
     out = op.run(db, tenant_id, writer.user_id, o["id"])
+    motion = _motion(db, tenant_id, writer.user_id, o["id"])
     audit(db, tenant_id, writer.user_id, "marketing.offer_added", "Tenant", tenant_id,
           offer=o["id"], drafted=out["drafted"])
     db.flush()
     view = _offers_view(db, tenant_id)  # before commit: a new transaction can't see rows
     db.commit()
     return {"offer": o, "drafted": out["drafted"], "pipeline": out["pipeline"], **view,
+            "motion_video": motion,
             "message": f"The Marketing team made {out['drafted']} drafts for {o['name']}. "
-                       "They wait in Preview for your yes."}
+                       "They wait in Preview for your yes."
+                       + (" A motion video is being made too." if motion == "queued" else "")}
 
 
 @router.post("/tenants/{tenant_id}/app/marketing/offers/{oid}/run")
@@ -432,12 +450,14 @@ def offers_run(tenant_id: uuid.UUID, oid: str, writer: TenantWriter, db: DB) -> 
         out = op.run(db, tenant_id, writer.user_id, oid[:20])
     except LookupError:
         raise HTTPException(404, "no such offer") from None
+    motion = _motion(db, tenant_id, writer.user_id, oid[:20])
     audit(db, tenant_id, writer.user_id, "marketing.offer_run", "Tenant", tenant_id,
           offer=oid[:20], drafted=out["drafted"])
     db.flush()
     view = _offers_view(db, tenant_id)
     db.commit()
-    return {"drafted": out["drafted"], "pipeline": out["pipeline"], **view}
+    return {"drafted": out["drafted"], "pipeline": out["pipeline"], **view,
+            "motion_video": motion}
 
 
 @router.get("/tenants/{tenant_id}/app/marketing/offers/{oid}")
