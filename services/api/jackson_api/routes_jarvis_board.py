@@ -249,6 +249,7 @@ def say(tenant_id: uuid.UUID, body: SayIn, m: TenantMember, db: DB) -> dict:
         out.update(_answer(db, m, here, body))
     else:
         out["answer"] = {"hush": "", "sleep": "Okay. I'm here when you need me.",
+                         "wake": "I'm up. What are we working on?",
                          "back": "", "agents": "Here are Jackson's agents.",
                          "browsers": "Here are the browsers.",
                          "film": "Names are hidden." if mv.on else "Names are showing."

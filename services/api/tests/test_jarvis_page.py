@@ -7,9 +7,11 @@ from conftest import auth
 from test_console_ui import EXE
 from test_jarvis_launch import lane, out  # noqa: F401 - fixtures
 
+GL = ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
+
 
 @contextmanager
-def jarvis(client, world, token, w=1920, h=1080, film=False):
+def jarvis(client, world, token, w=1920, h=1080, film=False, keep=None, **more):
     from playwright.sync_api import sync_playwright
 
     def proxy(route, request):
@@ -22,19 +24,22 @@ def jarvis(client, world, token, w=1920, h=1080, film=False):
                       headers={k: v for k, v in r.headers.items() if k.lower() in keep})
 
     with sync_playwright() as pw:
-        b = pw.chromium.launch(executable_path=EXE, args=["--no-sandbox"] if EXE else [])
-        page = b.new_page(viewport={"width": w, "height": h})
+        b = pw.chromium.launch(executable_path=EXE, args=[
+            *(["--no-sandbox"] if EXE else []), *(GL if keep else [])])
+        page = b.new_page(viewport={"width": w, "height": h}, **more)
         errors = []
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
         page.route("**/*", proxy)
         if film:
             page.add_init_script("localStorage.setItem('jarvis.film', '1')")
+        for k, v in (keep or {}).items():
+            page.add_init_script(f"localStorage.setItem('jarvis.{k}', '{v}')")
         page.goto("http://console.test/jarvis")
         page.fill("#token", token)
         page.fill("#tenant", str(world.tenant_a))
         page.click("#manual button")
-        page.wait_for_selector("#groups .g")
+        page.wait_for_selector("#groups .g", state="attached")
         try:
             yield page, errors
         finally:
@@ -213,3 +218,50 @@ def test_the_page_may_really_play_the_voice(client, world, make_token):
             v.usePremium(true); await v.say('Good morning.'); return states; }""",
                             base64.b64encode(b.getvalue()).decode())
         assert "speaking" in got and not any("free one" in s for s in got), (got, errors)
+
+
+# --- the 3D world (ADR-266) --------------------------------------------------------------------
+
+STEP = "s => { for (let i = 0; i < s * 20; i += 1) jarvisWorld.sim(0.05); jarvisWorld.step(0.001) }"
+
+
+def test_the_world_wakes_follows_the_work_and_steps_aside(client, world, loaded):
+    keep = {"look": "force", "clock": "1", "opening": "always"}
+    with jarvis(client, world, loaded, 1366, 768, film=True, keep=keep) as (page, errors):
+        page.wait_for_function("window.jarvisWorld && board.groups.length")
+        assert page.evaluate("jarvisWorld.waking && document.body.classList.contains('waking')")
+        page.keyboard.press("a")  # any key ends the opening, and types nothing
+        assert not page.evaluate("jarvisWorld.waking || document.body.classList.contains('waking')")
+        assert page.input_value("#say") == ""
+        page.evaluate(STEP, 2)
+        # what the screens are painted from is already without names while filming
+        assert "Jo Sample" not in page.evaluate("JSON.stringify(board)")
+        r = client.post(f"/tenants/{world.tenant_a}/jarvis/work", json={"source": "test", "items": [
+            {"key": "k1", "title": "Site for Jo Sample", "work": "builds", "state": "finished"},
+            {"key": "k9", "title": "New lesson", "work": "builds", "state": "building"}]},
+            headers={"Authorization": f"Bearer {loaded}"})
+        assert r.status_code == 200, r.text
+        page.evaluate("refresh()")
+        page.wait_for_function("jarvisWorld.events.includes('finished') && "
+                               "jarvisWorld.events.includes('started')")
+        page.evaluate(STEP, 2)
+        say(page, "wake up")
+        assert page.evaluate("jarvisWorld.waking")
+        page.evaluate(STEP, 8)
+        page.wait_for_selector("#a:has-text('What are we working on')")
+        say(page, "open builds")  # flies to that screen, then the group opens
+        page.evaluate(STEP, 1)
+        page.wait_for_selector("#group .cols h3")
+        assert page.evaluate("document.getElementById('sky').hidden")
+        assert errors == []
+
+
+@pytest.mark.parametrize("more, why", [
+    ({}, "no graphics card"), ({"reduced_motion": "reduce"}, "less motion")])
+def test_a_computer_that_should_not_run_it_gets_the_plain_one(client, world, loaded, more, why):
+    with jarvis(client, world, loaded, **more) as (page, errors):
+        page.click("#srcb")
+        page.wait_for_selector(f"#rows:has-text('{why}')")
+        assert page.evaluate("document.getElementById('cv').offsetParent !== null && "
+                             "!document.body.classList.contains('world')")
+        assert errors == []

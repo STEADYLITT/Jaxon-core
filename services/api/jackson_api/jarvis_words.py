@@ -125,6 +125,9 @@ def understand(text: str, places, here: str | None = None, filing: bool = False)
     if re.fullmatch(r"(?:go |take me )?(?:back|home|go home|(?:the )?main (?:screen|board)|"
                     r"close (?:it|that|this))", s):
         return Move("back")
+    if re.fullmatch(r"wake up(?: jarvis)?|(?:play|show(?: me)?|run) (?:the |your )?"
+                    r"(?:opening|intro)(?: again)?", s):
+        return Move("wake")
     if re.fullmatch(r"good (?:morning|afternoon|evening)", s) or re.search(
             r"\b(?:rundown|run down|catch me up|start my day|what did i miss|morning brief)\b", s):
         return Move("rundown")

@@ -11,6 +11,8 @@
 <script src="/jarvis/jarvis.js" defer></script>
 </head>
 <body>
+<canvas id="sky" hidden aria-hidden="true"></canvas>
+<div id="hello" hidden><p></p><span>Press any key to skip</span></div>
 <section id="signin">
   <h2>Jarvis</h2>
   <div id="clerk"></div>
@@ -70,6 +72,10 @@
   <dl id="rows"></dl>
   <label for="voice">Jarvis's voice</label>
   <select id="voice"><option value="free">This browser's voice, free</option></select>
+  <label for="look">Jarvis's look</label>
+  <select id="look"><option value="full">Full 3D</option><option value="simple">Simple</option></select>
+  <label for="opening">Play the opening</label>
+  <select id="opening"><option value="away">When I've been away a few hours</option><option value="always">Every time I open Jarvis</option><option value="ask">Only when I say wake up</option></select>
   <form id="spend" autocomplete="off">
     <h3>Spending by voice</h3>
     <p id="spendnow"></p>

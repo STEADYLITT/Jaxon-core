@@ -3,16 +3,30 @@
 // While Jarvis talks, only "stop" is listened to, so he never answers himself.
 "use strict";
 
-window.JarvisVoice = function ({ onHeard, onState, fetchAudio }) {
+window.JarvisVoice = function ({ onHeard, onState, fetchAudio, onLevel = null }) {
   const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null, on = false, talking = false, deafUntil = 0, audio = null, turn = 0, premium = false;
   const state = (s, why) => onState(s, why);
-  const rest = () => state(on ? "listening" : "idle");
+  // How loud it is right now, for the picture only. The sound is measured here and goes nowhere.
+  let ears = null, ctx = null, mic = null;
+  function meter(stream) {
+    ctx ||= new AudioContext(); ctx.resume?.();
+    const src = ctx.createMediaStreamSource(stream), an = ctx.createAnalyser(), d = new Float32Array(512); an.fftSize = 512; src.connect(an); let go = true;
+    const tick = () => { if (!go) return; an.getFloatTimeDomainData(d); let q = 0; for (const x of d) q += x * x; onLevel(Math.min(1, Math.sqrt(q / d.length) * 7)); requestAnimationFrame(tick); }; tick();
+    return () => { go = false; src.disconnect(); onLevel(null); };
+  }
+  async function hear(yes) {
+    if (!onLevel) return;
+    if (!yes) { ears?.(); ears = null; mic?.getTracks().forEach((t) => t.stop()); mic = null; return; }
+    if (mic) return;
+    try { mic = await navigator.mediaDevices.getUserMedia({ audio: true }); if (!on) { hear(false); return; } if (!talking) ears = meter(mic); } catch (_) { mic = null; }
+  }
+  const rest = () => { if (mic && !ears && !talking) ears = meter(mic); state(on ? "listening" : "idle"); };
 
   function start() {
     if (!Rec) { state("idle", "This browser can't listen. Use Chrome on your computer."); return; }
     if (on) return;
-    on = true; listen();
+    on = true; listen(); hear(true);
   }
   function listen() {
     if (!on || rec) return;
@@ -38,10 +52,10 @@ window.JarvisVoice = function ({ onHeard, onState, fetchAudio }) {
     r.onend = () => { rec = null; if (on) setTimeout(listen, 250); };  // Chrome ends it every minute or so
     try { r.start(); rest(); } catch (_) { rec = null; setTimeout(listen, 800); }
   }
-  function stop() { on = false; if (rec) { try { rec.abort(); } catch (_) { /* gone */ } } rec = null; rest(); }
+  function stop() { on = false; hear(false); if (rec) { try { rec.abort(); } catch (_) { /* gone */ } } rec = null; rest(); }
 
   function hush() {
-    turn += 1; talking = false;
+    turn += 1; talking = false; onLevel?.(null);
     try { window.speechSynthesis?.cancel(); } catch (_) { /* none */ }
     if (audio) { audio.pause(); URL.revokeObjectURL(audio.src); audio = null; }
     rest();
@@ -55,6 +69,7 @@ window.JarvisVoice = function ({ onHeard, onState, fetchAudio }) {
   const free = (text) => new Promise((ok) => {
     if (!window.speechSynthesis) { ok(); return; }
     const u = new SpeechSynthesisUtterance(text); u.voice = pick(); u.rate = 1.04;
+    if (onLevel) { onLevel(0.4); u.onboundary = () => { onLevel(0.95); setTimeout(() => talking && onLevel(0.3), 110); }; }
     u.onend = u.onerror = ok;
     window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
     setTimeout(ok, 2500 + text.length * 95);  // some browsers never say when they're done
@@ -70,16 +85,16 @@ window.JarvisVoice = function ({ onHeard, onState, fetchAudio }) {
     return out.flatMap((p) => (p.trim().length <= 300 ? [p.trim()] : p.trim().match(/.{1,300}(?:\s|$)|.{1,300}/g).map((x) => x.trim()))).filter(Boolean);
   }
   async function paid(blob) {
-    const url = URL.createObjectURL(await blob);
+    const url = URL.createObjectURL(await blob); let quiet = null;
     await new Promise((ok, no) => {
       audio = new Audio(url); audio.onended = ok; audio.onerror = () => no(new Error("no sound"));
-      audio.play().catch(no);
-    }).finally(() => { URL.revokeObjectURL(url); audio = null; });
+      audio.play().then(() => { if (onLevel && audio?.captureStream) { try { quiet = meter(audio.captureStream()); } catch (_) { /* moves on its own */ } } }).catch(no);
+    }).finally(() => { quiet?.(); URL.revokeObjectURL(url); audio = null; });
   }
   async function say(text) {
     hush();
     if (!text) return;
-    const mine = turn; talking = true; state("speaking");
+    const mine = turn; talking = true; ears?.(); ears = null; state("speaking");
     try {
       if (premium) {
         const ps = parts(text);
@@ -94,7 +109,7 @@ window.JarvisVoice = function ({ onHeard, onState, fetchAudio }) {
         }
       } else await free(text);
     } finally {
-      if (mine === turn) { talking = false; deafUntil = Date.now() + 350; rest(); }
+      if (mine === turn) { talking = false; onLevel?.(null); deafUntil = Date.now() + 350; rest(); }
     }
   }
   return { start, stop, say, hush, toggle: () => (on ? stop() : start()), get on() { return on; },

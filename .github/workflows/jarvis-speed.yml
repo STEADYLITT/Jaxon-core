@@ -1,0 +1,29 @@
+name: Jarvis speed
+
+# Runs Jarvis's 3D world (ADR-266) in Chrome on a machine with a real graphics driver, and says
+# how many pictures a second it draws. Test machines have no monitor and a shared graphics chip,
+# so the number is a floor for comparing versions, not a promise about any one computer.
+on:
+  push:
+    paths: ["services/api/jackson_api/jarvis_page/world.js", "services/api/tests/jarvis_speed.py",
+            ".github/workflows/jarvis-speed.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install playwright
+      - run: python services/api/tests/jarvis_speed.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-speed
+          path: speed-*.png

@@ -47,7 +47,7 @@ window.Core = function (cv, onPick, onGroup) {
   cv.addEventListener("pointerleave", () => (over = null));
   cv.addEventListener("click", (e) => { const s = at(e); if (s?.i) onPick(s.i); else if (s?.k) onGroup(s.k); });
   function loop(now) {
-    const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; if (!document.hidden) { t += calm ? 0 : dt; const to = mood === "speaking" ? 0.55 + 0.45 * Math.abs(Math.sin(t * 5.3) * Math.sin(t * 2.1)) : mood === "listening" ? 0.35 : mood === "thinking" ? 0.2 : 0.08; lvl += (to - lvl) * 0.12; paint(); }
+    const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; if (!document.hidden && cv.offsetParent) { t += calm ? 0 : dt; const to = mood === "speaking" ? 0.55 + 0.45 * Math.abs(Math.sin(t * 5.3) * Math.sin(t * 2.1)) : mood === "listening" ? 0.35 : mood === "thinking" ? 0.2 : 0.08; lvl += (to - lvl) * 0.12; paint(); }
     requestAnimationFrame(loop);
   }
   const ro = new ResizeObserver(size); ro.observe(cv.parentElement); size(); requestAnimationFrame(loop);

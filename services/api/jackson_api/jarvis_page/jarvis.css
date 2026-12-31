@@ -145,3 +145,12 @@ form{flex:1 1 0;display:flex}
 #oops{color:var(--am);max-width:34rem;text-align:center}
 .w.ask{padding-bottom:.7rem}.w.ask .acts{padding-top:.5rem}.w.ask:hover{background:var(--pan)}
 .b.sm{min-height:max(2rem,36px);font-size:.95rem;padding:0 .8rem}
+/* Jarvis's world (ADR-266): the scene fills the glass, and the panels float over it */
+#sky{position:fixed;inset:0;width:100%;height:100%;display:block}
+.world #app{position:relative;z-index:1;transition:opacity .9s}.waking #app{opacity:0;pointer-events:none;transition:none}
+.world.home #rail{background:linear-gradient(90deg,#03131bf2,#03131bcc);border-color:#1d465599}.world.home #side{background:linear-gradient(270deg,#03131bf2,#03131bcc);border-color:#1d465599}
+.world.home #talk{background:linear-gradient(0deg,#03131bf2,#03131bb8);border-color:#1d465599}.world.home .w{background:#07202be0}
+.world.home #big canvas{display:none}.world.home #home>div:last-child{position:relative;background:radial-gradient(closest-side,#020c11d9,#020c1100);padding:0 2rem}
+#hello{position:fixed;inset:auto 0 13vh;z-index:3;text-align:center;pointer-events:none}#hello p{font:600 3.4rem/1.1 "Saira Semi Condensed","Segoe UI",sans-serif;opacity:0;transition:opacity .8s}#hello.on p{opacity:1}
+#hello span{position:fixed;right:1.6rem;bottom:1.2rem;color:var(--mut);font-size:.98rem}
+@media(max-width:1000px){#sky{display:none}}

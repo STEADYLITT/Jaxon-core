@@ -23,7 +23,7 @@ const auth = { token: "", tenant: "", clerk: null };
 let board = { groups: [], work: [], asks: [] }, page = null, view = { k: "home" }, trail = [];
 const HINT = $("hint") ? $("hint").textContent : 'Try "good morning" or "open marketing".';
 let lane = null, reading = null, clock = 0;  // the launch line: its boxes, and the okay that would count
-let film = false, busy = false, core = null, voice = null;
+let film = false, busy = false, core = null, voice = null, world = null, flat = "";  // flat: why it isn't 3D
 
 // ---- the API -------------------------------------------------------------------------------
 const bearer = async () => (auth.clerk && auth.clerk.session ? auth.clerk.session.getToken() : auth.token);
@@ -101,7 +101,7 @@ function draw() {
   $("outb").hidden = !(view.k === "launch" || (view.k === "group" && groupBy(view.key)?.kind === "company"));
   $("outb").textContent = view.k === "launch" ? "Read it out" : "What's going out";
   core.move(view.k === "home" ? $("big") : view.k === "launch" ? $("mini") : $("small"), view.k !== "home"); core.pick(view.k === "item" ? view.id : null);
-  if (view.k === "home") lists(); else if (view.k !== "launch") log();
+  scene(); if (view.k === "home") lists(); else if (view.k !== "launch") log();
   if (view.k === "launch") boxes();
   if (view.k === "agents") desks();
   if (view.k === "browsers") web4();
@@ -312,6 +312,48 @@ function startClock() {
 }
 function stopClock() { clearInterval(clock); $("clock").hidden = true; }
 
+// ---- his world (ADR-266) -----------------------------------------------------------------------
+const keep = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ""; localStorage.setItem(k, v); } catch (_) { /* this visit only */ } return ""; };
+const mood = (m) => { core.mood(m); world?.mood(m); };
+let settled = null;  // what to do once the opening has landed
+function scene() {
+  const at = view.k === "home"; document.body.classList.toggle("home", at);
+  if (!world) return;
+  world.board(board); world.rest(!at); world.easy(!!web?.on); $("sky").hidden = !at;
+}
+function card3() {  // is there a real graphics card? Asked before the 3D code is even fetched
+  const g = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true }); if (!g) return false;
+  const d = g.getExtension("WEBGL_debug_renderer_info"), n = d ? g.getParameter(d.UNMASKED_RENDERER_WEBGL) : ""; g.getExtension("WEBGL_lose_context")?.loseContext();
+  return !/swiftshader|llvmpipe|softpipe|basic render|software/i.test(n);
+}
+async function build(play) {
+  const look = keep("jarvis.look"), calm = matchMedia("(prefers-reduced-motion: reduce)").matches, sky = $("sky");
+  $("look").value = look === "simple" || (calm && !look) ? "simple" : "full";
+  if ($("look").value === "simple" || innerWidth <= 1000) { flat = calm && !look ? "Simple, because this computer asks for less motion" : "Simple"; return; }
+  if (look !== "force" && !card3()) { plain("this computer has no graphics card for it"); return; }
+  if (play) document.body.classList.add("world", "waking");
+  try {
+    const [{ make }] = await Promise.all([import("/jarvis/world.js"), ...[500, 600, 700].map((w) => document.fonts.load(`${w} 20px 'Saira Semi Condensed'`))]);
+    sky.hidden = false;
+    world = make(sky, { force: look === "force", clock: look === "force" && !!keep("jarvis.clock"), onPick: (id) => go({ k: "item", id }), onGroup: (key) => go({ k: "group", key }), onSettle: landed, onFail: (why) => plain(why) });
+    if (keep("jarvis.clock")) window.jarvisWorld = world;
+    new ResizeObserver(() => { const b = $("big").getBoundingClientRect(); if (b.width) world?.hole({ x: b.left, y: b.top, w: b.width, h: b.height }); }).observe($("big"));
+    document.body.classList.add("world"); if (play) wake(); else world.skip();
+  } catch (e) { plain("it wouldn't start here"); }
+}
+function plain(why) { flat = `Simple, because ${why}`; world = null; const old = $("sky"), c = old.cloneNode(); c.hidden = true; old.replaceWith(c); document.body.classList.remove("world"); landed(); if (core) { draw(); look3(); } }
+function wake() {
+  if (!world) return; const h = new Date().getHours(), hi = $("hello");
+  keep("jarvis.woke", String(Date.now())); document.body.classList.add("waking"); hi.hidden = false; hi.classList.remove("on");
+  hi.firstElementChild.textContent = h < 5 ? "Good evening." : h < 12 ? "Good morning." : h < 18 ? "Good afternoon." : "Good evening.";
+  world.rest(false); world.wake(); clearTimeout(wake.t); wake.t = setTimeout(() => hi.classList.add("on"), 4700);
+}
+function landed() { document.body.classList.remove("waking"); clearTimeout(wake.t); $("hello").classList.remove("on"); $("hello").hidden = true; const f = settled; settled = null; f?.(); }
+const skip = () => { if (!world?.waking) return false; world.skip(); landed(); return true; };
+const awake = () => new Promise((ok) => { if (world?.waking) settled = ok; else ok(); });
+const away = () => Date.now() - Number(keep("jarvis.woke") || 0);
+function look3() { const r = $("rows"); r.querySelectorAll(".l3").forEach((x) => x.remove()); r.append(el("dt", "l3", "Look"), el("dd", "l3", world ? `Full 3D${world.stats.fps ? `, ${world.stats.fps} pictures a second` : ""}` : flat || "Simple")); }
+
 // ---- moving around --------------------------------------------------------------------------
 async function refresh() {
   try {
@@ -341,10 +383,10 @@ const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b
 // ---- talking --------------------------------------------------------------------------------
 async function say(text) {
   if (busy) return;
-  busy = true; core.mood("thinking");
+  skip(); busy = true; mood("thinking");
   if (view.k === "launch") {  // your phrase may be in it: shown nowhere, kept nowhere
     const d = await launch("/heard", { text, reading: reading && reading.id });
-    if (!d || d.kind !== "other") { busy = false; core.mood(voice.on ? "listening" : "idle"); return; }
+    if (!d || d.kind !== "other") { busy = false; mood(voice.on ? "listening" : "idle"); return; }
   }
   $("q").textContent = film ? "" : text;
   if (["group", "item"].includes(view.k)) { $("log").append(el("p", "me", film ? "..." : text)); $("log").scrollTop = 1e6; }
@@ -354,14 +396,16 @@ async function say(text) {
     if (m.kind === "hush") voice.hush();
     else if (m.kind === "sleep") voice.stop();
     else if (m.kind === "back") back();
-    else if (m.kind === "open") go({ k: "group", key: m.key });
+    else if (m.kind === "open") { if (view.k !== "home" || !world?.to("group", m.key)) go({ k: "group", key: m.key }); }
+    else if (m.kind === "wake") { if (view.k !== "home") home(); if (world) { wake(); await awake(); } }
+    else if (m.kind === "rundown" && world && view.k === "home" && away() > 6e5) { wake(); await awake(); }
     else if (m.kind === "agents") { team = null; go({ k: "agents" }); }
     else if (["browsers", "go", "halt"].includes(m.kind)) { if (m.film) filming(); if (view.k !== "browsers") go({ k: "browsers" }); }
     else if (m.kind === "launch" && m.key) go({ k: "launch", key: m.key });
     else if (m.kind === "film") setFilm(m.on);
     if (r.answer) { tell(r.answer); voice.say(r.answer); }
     if (!["back", "open", "hush"].includes(m.kind) && view.k !== "launch") await refresh();
-  } catch (e) { tell(e.message); voice.say(e.message); } finally { busy = false; if (!$("a").textContent) core.mood("idle"); }
+  } catch (e) { tell(e.message); voice.say(e.message); } finally { busy = false; if (!$("a").textContent) mood("idle"); }
 }
 
 // ---- starting -------------------------------------------------------------------------------
@@ -374,7 +418,7 @@ async function settings() {
   voice.usePremium(sel.value === "premium");
   sel.onchange = () => { voice.usePremium(sel.value === "premium"); try { localStorage.setItem("jarvis.voice", sel.value); } catch (_) { /* this visit only */ } };
   try { spendLine(await call("/spend")); } catch (_) { /* shown as is */ }
-  $("rows").replaceChildren(el("dt", "", "Voice"), el("dd", "", v.line), el("dt", "", "Mic"), el("dd", "", voice.can ? "Your browser listens, free" : "This browser can't listen. Use Chrome."));
+  $("rows").replaceChildren(el("dt", "", "Voice"), el("dd", "", v.line), el("dt", "", "Mic"), el("dd", "", voice.can ? "Your browser listens, free" : "This browser can't listen. Use Chrome.")); look3();
 }
 const usd = (c) => (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: c % 100 ? 2 : 0 });
 function spendLine(s) {
@@ -393,15 +437,20 @@ async function open() {
   $("signin").hidden = true; $("app").hidden = false;
   try { film = !!localStorage.getItem("jarvis.film"); } catch (_) { /* names show */ }
   core = window.Core($("cv"), (w) => go({ k: "item", id: w.id }), (key) => go({ k: "group", key }));
-  voice = window.JarvisVoice({ onHeard: say, fetchAudio: (text) => call("/speak", { text }, true),
-    onState: (s, why) => { core.mood(s); $("mic").classList.toggle("on", s === "listening"); $("mic").lastElementChild.textContent = voice && voice.on ? "Listening" : "Start talking"; if (why) $("hint").textContent = why; } });
+  voice = window.JarvisVoice({ onHeard: say, fetchAudio: (text) => call("/speak", { text }, true), onLevel: (v) => world?.level(v),
+    onState: (s, why) => { mood(s); $("mic").classList.toggle("on", s === "listening"); $("mic").lastElementChild.textContent = voice && voice.on ? "Listening" : "Start talking"; if (why) $("hint").textContent = why; } });
   $("mic").onclick = () => voice.toggle();
   $("f").onsubmit = (e) => { e.preventDefault(); const t = $("say").value.trim(); if (t) { $("say").value = ""; say(t); } };
   $("back").onclick = back; $("film").onclick = () => { setFilm(!film); refresh(); };
   $("outb").onclick = () => (view.k === "launch" ? launch("/read", {}) : go({ k: "launch", key: view.key }));
   $("spend").onsubmit = saveSpend; $("bset").onsubmit = saveWeb; $("bgo").onclick = () => web && goStop();
   $("webb").onclick = () => go({ k: "browsers" }); $("bsetb").onclick = () => { if (!web) return; setting = !setting; if (setting) setUp(); web4(); };
-  $("srcb").onclick = () => { $("src").hidden = !$("src").hidden; $("srcb").setAttribute("aria-expanded", !$("src").hidden); };
+  $("look").onchange = () => { keep("jarvis.look", $("look").value); location.reload(); };
+  $("opening").value = keep("jarvis.opening") || "away"; $("opening").onchange = () => keep("jarvis.opening", $("opening").value);
+  addEventListener("keydown", (e) => { if (!["Shift", "Control", "Alt", "Meta"].includes(e.key) && skip()) e.preventDefault(); });
+  addEventListener("click", (e) => { if (!skip()) world?.press(e); });
+  const opening = $("opening").value; await build(opening === "always" || (opening === "away" && away() > 3 * 36e5));
+  $("srcb").onclick = () => { look3(); $("src").hidden = !$("src").hidden; $("srcb").setAttribute("aria-expanded", !$("src").hidden); };
   $("srcx").onclick = () => { $("src").hidden = true; };
   await refresh(); settings(); setInterval(() => { if (!document.hidden && !busy && !["launch", "browsers"].includes(view.k)) refresh(); }, 20000);
   setInterval(() => { if (!document.hidden && !busy && view.k === "browsers") refresh(); }, 2000);
