@@ -56,7 +56,7 @@ class Jackson:
             raise ValueError("Jackson's address has to start with https://")
         self.url = url.rstrip("/")
         self.c = client or httpx.Client(timeout=30)
-        self.h = {"Authorization": f"Bearer {key}"}
+        self.h = {"Authorization": f"Bearer {key}"} if key else {}  # "Bearer " alone is refused
 
     def post(self, path: str, body: dict) -> dict:
         r = self.c.post(f"{self.url}{path}", json=body, headers=self.h)

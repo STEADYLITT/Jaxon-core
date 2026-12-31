@@ -340,6 +340,7 @@ def test_the_real_helper_against_the_real_server(client, pc, monkeypatch, tmp_pa
 
     class Net:
         def post(self, url, json, headers):
+            assert all(v == v.strip() for v in headers.values())  # real HTTP refuses these
             return client.post(url.removeprefix("https://jackson.test"), json=json,
                                headers=headers)
     code = pc.post("/link", 201)["code"]
