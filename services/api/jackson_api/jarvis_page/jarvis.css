@@ -60,20 +60,35 @@ h1{font-size:2.1rem;font-weight:700;padding:0 .6rem}
 #item dl{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:.75rem 1.2rem;font-size:1.25rem;padding:1.1rem 0;max-width:54rem}
 #item dt{color:var(--mut)}#item dd.am{color:var(--am);font-weight:600}
 .acts{display:flex;flex-wrap:wrap;gap:.6rem}
-/* going out, one line from box to box */
-.chain{overflow:auto;scrollbar-width:none;max-width:52rem;padding-bottom:1rem}
-.box{background:var(--pan);border-radius:.4rem;padding:.85rem 1.2rem;position:relative}
-.box+.box{margin-top:2.1rem}
-.box+.box::before{content:"";position:absolute;left:2.2rem;top:-2.1rem;height:2.1rem;width:.18rem;background:var(--c,#2f7389)}
-.box h4{font-size:1.45rem;font-weight:600}.box p{font-size:1.15rem}.box .am{color:var(--am)}.box .em{color:var(--mut)}
-.box.q{--c:var(--am)}
-/* Jackson's agents */
-.dep{overflow:auto;scrollbar-width:none;padding-bottom:1rem}
-.dep h4{font-size:1.25rem;font-weight:600;padding:.7rem 0 .4rem}.dep h4 span{color:var(--mut);font-weight:500}
-.ag{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.5rem}
-.ag div{background:var(--pan);border-radius:.3rem .3rem 0 0;border-bottom:.22rem solid #2f7389;padding:.5rem .7rem .55rem}
-.ag b{display:block;font:600 1.06rem/1.15 "Saira Semi Condensed","Segoe UI",sans-serif}.ag p{color:var(--mut);font-size:.92rem;line-height:1.25;padding-top:.15rem}
-.ag p.k{color:var(--li);overflow-wrap:anywhere;font-size:.86rem}
+/* going out today: one line running through every box */
+.wide #main{grid-column:2/4}
+#launch{display:grid;grid-template-rows:minmax(0,1fr) auto;overflow:hidden;padding-top:.7rem}
+#lane{overflow:auto;overflow-x:hidden;scrollbar-width:none;display:grid;align-content:center;gap:1.2rem;padding:.4rem 0}
+#line{--gap:2rem;display:grid;grid-template-columns:repeat(var(--n,4),minmax(0,1fr));gap:1.6rem var(--gap);overflow:hidden}
+#offs{color:var(--mut);font-size:1.15rem}
+.lb{--c:#2f7389;position:relative;background:var(--pan);border:.14rem solid var(--c);border-radius:.5rem;padding:1rem 1.1rem;min-height:14rem;text-align:left;display:flex;flex-direction:column;gap:.3rem}
+.lb::before{content:"";position:absolute;right:calc(100% + .14rem);top:2.1rem;width:var(--gap);height:.2rem;background:linear-gradient(90deg,var(--c),#bff3ff,var(--c)) 0 0/300% 100%}
+.lb h4{font-size:1.6rem;font-weight:700}.lb em{font-style:normal;font-weight:600;font-size:1.08rem;color:var(--c)}.lb p{font-size:1.08rem;line-height:1.3;flex:1;overflow-wrap:anywhere}
+.lb.ready,.lb.going{--c:var(--cy)}.lb.out{--c:var(--gr)}.lb.stopped{--c:#ff8a7a}.lb.waiting{--c:var(--am)}.lb.held,.lb.blocked{--c:var(--am)}.lb.held{border-style:dashed}
+.lb.empty{--c:#3f7f93;background:transparent}.lb.empty p,.lb.empty em{color:var(--mut)}
+.lb.ready::before,.lb.going::before{animation:run 2.2s linear infinite}
+@keyframes run{from{background-position:150% 0}to{background-position:0 0}}
+#read{display:grid;grid-template-columns:9.5rem minmax(0,1fr) 9.5rem;align-items:center;text-align:center;min-height:11rem}#read .core{height:9.5rem}#la{max-width:38em}
+#clock{position:relative;margin:.1rem auto .8rem;width:min(34rem,100%);height:2.7rem;border:.12rem solid var(--gr);border-radius:1.35rem;overflow:hidden;display:grid;place-content:center}
+#clock i{position:absolute;inset:0;background:#0f5a43;transform-origin:left}#clock b{position:relative;font:700 1.3rem/1 "Saira Semi Condensed","Segoe UI",sans-serif}
+#spend{display:block;border-top:1px solid var(--line);margin-top:1rem;padding-top:.8rem}#spend label{display:block;margin-top:.5rem}
+#spend input{width:100%;height:max(2.4rem,44px);border-radius:.3rem;border:1px solid #2f7389;background:#041720;padding:0 .7rem}#spendnow,#spendsaid{color:var(--mut);padding:.2rem 0}
+@media(prefers-reduced-motion:reduce){.lb::before{animation:none!important}}
+/* Jackson's agents, each one a screen on a stand */
+#agents{overflow:hidden;display:grid;padding-top:.4rem}
+.dep{overflow:auto;scrollbar-width:thin;scrollbar-color:#2f7389 transparent;padding:0 .6rem 1rem 0}
+.dep h4{font-size:1.35rem;font-weight:600;padding:.6rem 0 .5rem}
+.ag{display:grid;grid-template-columns:repeat(auto-fill,minmax(17rem,1fr));gap:1.3rem 1.1rem;padding-bottom:1.1rem}
+.desk{--c:#3f7f93;position:relative;background:linear-gradient(#0a2b38,#06202b);border:.16rem solid var(--c);border-radius:.45rem;padding:.7rem .9rem .8rem}
+.desk::after{content:"";position:absolute;left:50%;top:calc(100% + .16rem);width:3.6rem;height:.62rem;transform:translateX(-50%);background:linear-gradient(var(--c),var(--c)) center top/.9rem .45rem no-repeat,linear-gradient(var(--c),var(--c)) center bottom/3.6rem .17rem no-repeat}
+.desk.on{--c:var(--cy)}.desk.miss{--c:var(--am)}
+.desk b{display:block;font:600 1.3rem/1.15 "Saira Semi Condensed","Segoe UI",sans-serif}.desk em{font-style:normal;color:var(--c);font-weight:600;font-size:1.02rem}
+.desk p{color:var(--ink);font-size:1rem;line-height:1.28;padding-top:.2rem}.desk p.k{color:var(--mut);overflow-wrap:anywhere;font-size:.92rem}.desk p.no{color:var(--am)}
 /* right side */
 #side{grid-column:3;grid-row:1;border-left:1px solid var(--line);padding:1.1rem 1rem 0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
 #lists{overflow:auto;scrollbar-width:none;grid-column:1;grid-row:1/3}
@@ -102,7 +117,7 @@ form{flex:1 1 0;display:flex}
 @media(max-width:1000px){body{overflow:auto}html,body{height:auto;min-height:100%}
 #app{height:auto;display:block}#rail{border:0;border-bottom:1px solid var(--line);padding:.8rem 16px}#rail h2{display:none}#groups{display:flex;overflow-x:auto;gap:.3rem}.g{width:auto;flex:none;gap:.5rem;min-height:44px}
 #main{grid-column:2;grid-row:1;display:block;padding:.8rem 16px;overflow:visible}#home{display:block}.core{height:62vw;max-height:420px}.top{flex-wrap:wrap}.top h2{flex:1 0 100%}
-#group,#item{display:block;overflow:visible}.cols{grid-template-columns:minmax(0,1fr);overflow:visible}.ag{grid-template-columns:repeat(2,minmax(0,1fr))}#item dl{grid-template-columns:minmax(0,1fr);gap:.2rem}#item dd{padding-bottom:.6rem}
+#group,#item,#launch{display:block;overflow:visible}#line{grid-template-columns:minmax(0,1fr)}#read{grid-template-columns:minmax(0,1fr)}#read .core{display:none}.cols{grid-template-columns:minmax(0,1fr);overflow:visible}#item dl{grid-template-columns:minmax(0,1fr);gap:.2rem}#item dd{padding-bottom:.6rem}
 #side{grid-column:3;grid-row:1;border:0;display:block;padding:.8rem 16px 9rem}#chat{display:block}#chat .core{height:9.5rem}
 #talk{position:fixed;left:0;right:0;bottom:0;background:#041720;padding:.7rem 16px;flex-wrap:wrap}#hint{display:none}}
 /* sign in */

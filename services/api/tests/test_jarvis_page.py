@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import pytest
 from conftest import auth
 from test_console_ui import EXE
+from test_jarvis_launch import lane, out  # noqa: F401 - fixtures
 
 
 @contextmanager
@@ -92,6 +93,44 @@ def test_filming_hides_names_and_nothing_spills(client, world, loaded, w, h):
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && "
                              "document.documentElement.scrollHeight <= innerHeight")
         assert errors == []
+
+
+@pytest.mark.parametrize("w, h", [(3840, 2160), (1920, 1080), (1366, 768)])
+def test_the_launch_line_reads_back_then_goes_on_okay(client, world, make_token, owner_db, maker,
+                                                      drain, lane, w, h):  # noqa: F811
+    lane.limits()
+    lane.ad()
+    lane.email()
+    for ch in ("x", "facebook", "linkedin"):
+        lane.post_item(ch)
+    fits = ("document.documentElement.scrollHeight <= innerHeight && ['lane','read'].every(i => {"
+            "const e = document.getElementById(i); return e.scrollHeight <= e.clientHeight + 2})")
+    with jarvis(client, world, make_token(world.alice), w, h) as (page, errors):
+        page.click("#groups .g:has-text('A biz')")
+        page.click("#outb")
+        page.wait_for_selector("#clock:not([hidden])", timeout=45000)
+        assert "Say okay and your phrase" in page.inner_text("#clock")
+        assert len(page.query_selector_all(".lb.ready")) == 5 and page.evaluate(fits)
+        page.fill("#say", "hold the ads")
+        page.press("#say", "Enter")
+        page.wait_for_selector(".lb.held:has-text('Google ads')")
+        page.wait_for_selector("#clock:not([hidden])", timeout=45000)
+        page.fill("#say", "okay")
+        page.press("#say", "Enter")
+        page.wait_for_selector(".lb.going:has-text('Email')")
+        assert "Going out now: Email, X, Facebook and LinkedIn." in page.inner_text("#la")
+        lane.work()
+        page.wait_for_selector(".lb.out:has-text('LinkedIn')")
+        assert not lane.w.to("googleads.googleapis.com") and errors == []
+
+
+def test_agents_screen_names_keys_never_values(client, world, make_token, monkeypatch):
+    monkeypatch.setenv("INSTANTLY_API_KEY", "sk-never-show-this-1234567890")
+    with jarvis(client, world, make_token(world.alice)) as (page, errors):
+        say(page, "show me Jackson's agents")
+        page.wait_for_selector(".desk")
+        assert "sk-never-show" not in page.content()
+        assert page.query_selector(".desk.miss p.no") and errors == []
 
 
 def test_page_is_static_and_only_it_may_listen(client):

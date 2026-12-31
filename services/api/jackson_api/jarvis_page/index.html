@@ -29,6 +29,7 @@
   <main id="main">
     <div class="top">
       <h2 id="name"></h2>
+      <button class="b" id="outb" hidden>What's going out</button>
       <button class="b" id="back" hidden>Go back</button>
       <button class="b" id="film" aria-pressed="false">Names showing</button>
       <button class="b" id="srcb" aria-expanded="false">Settings</button>
@@ -39,6 +40,12 @@
     </section>
     <section id="group" hidden></section>
     <section id="item" hidden></section>
+    <section id="agents" hidden></section>
+    <section id="launch" hidden>
+      <div id="lane"><div id="line" aria-label="What goes out today"></div><p id="offs"></p></div>
+      <div id="read"><div class="core" id="mini"></div>
+        <div><p class="say" id="la" aria-live="assertive"></p><div id="clock" hidden><i></i><b></b></div></div></div>
+    </section>
   </main>
   <aside id="side">
     <div id="lists"></div>
@@ -55,6 +62,16 @@
   <dl id="rows"></dl>
   <label for="voice">Jarvis's voice</label>
   <select id="voice"><option value="free">This browser's voice, free</option></select>
+  <form id="spend" autocomplete="off">
+    <h3>Spending by voice</h3>
+    <p id="spendnow"></p>
+    <label for="sday">Most in one day, dollars</label><input id="sday" inputmode="decimal">
+    <label for="stot">Most in all, dollars</label><input id="stot" inputmode="decimal">
+    <label for="sold">Your phrase now</label><input id="sold" type="password" autocomplete="off">
+    <label for="snew">New phrase, 2 to 6 words</label><input id="snew" type="password" autocomplete="off">
+    <button class="b">Save these</button>
+    <p id="spendsaid" role="status"></p>
+  </form>
   <button class="b" id="srcx">Close</button>
 </section>
 </body>

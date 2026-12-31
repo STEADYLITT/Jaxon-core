@@ -74,6 +74,14 @@ def tiktok_configured() -> bool:
     return bool(os.environ.get("TIKTOK_ACCESS_TOKEN") and os.environ.get("TIKTOK_ADVERTISER_ID"))
 
 
+def connected(platform: str) -> bool:
+    if platform == "google":
+        from .google_ads import configured
+
+        return configured()
+    return {"meta": meta_configured, "tiktok": tiktok_configured}[platform]()
+
+
 def _act() -> str:
     a = os.environ["META_AD_ACCOUNT_ID"].strip()
     return a if a.startswith("act_") else f"act_{a}"
@@ -337,4 +345,8 @@ def backend(platform: str):
     if platform == "tiktok":
         return (TikTokAds(os.environ["TIKTOK_ACCESS_TOKEN"], os.environ["TIKTOK_ADVERTISER_ID"])
                 if tiktok_configured() else MockAds("tiktok"))
-    raise NonRetryableError("platform must be meta or tiktok")
+    if platform == "google":  # ADR-264
+        from . import google_ads as G
+
+        return G.GoogleAds() if G.configured() else MockAds("google")
+    raise NonRetryableError("platform must be meta, tiktok or google")

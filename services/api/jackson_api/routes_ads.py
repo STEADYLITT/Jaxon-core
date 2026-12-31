@@ -32,7 +32,7 @@ def list_ads(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     rows = db.scalars(select(AdCampaign).where(AdCampaign.tenant_id == tenant_id)
                       .order_by(AdCampaign.created_at.desc()).limit(200)).all()
     return {"meta_connected": A.meta_configured(), "tiktok_connected": A.tiktok_configured(),
-            "campaigns": [_row(c) for c in rows]}
+            "google_connected": A.connected("google"), "campaigns": [_row(c) for c in rows]}
 
 
 def _start(db, tenant_id, writer, kind, title, inp, key, business_id=None, launch_id=None):
@@ -51,7 +51,7 @@ def _start(db, tenant_id, writer, kind, title, inp, key, business_id=None, launc
 
 
 class DraftIn(BaseModel):
-    platform: Literal["meta", "tiktok"]
+    platform: Literal["meta", "tiktok", "google"]
     name: str = Field(min_length=3, max_length=200)
     objective: str = Field(default="OUTCOME_TRAFFIC", max_length=40)
     daily_budget_cents: int = Field(ge=100, le=1_000_000)
@@ -65,7 +65,7 @@ class DraftIn(BaseModel):
 @router.post("/tenants/{tenant_id}/ads/drafts", status_code=202)
 def draft(tenant_id: uuid.UUID, body: DraftIn, writer: TenantWriter, db: DB) -> dict:
     """A paused draft: spends nothing. TikTok objectives: TRAFFIC, REACH, VIDEO_VIEWS,
-    ENGAGEMENT; Meta: OUTCOME_TRAFFIC, OUTCOME_LEADS, OUTCOME_SALES, ..."""
+    ENGAGEMENT; Meta: OUTCOME_TRAFFIC, OUTCOME_LEADS, OUTCOME_SALES, ...; Google: SEARCH."""
     inp = body.model_dump(exclude={"idempotency_key", "business_id"})
     return _start(db, tenant_id, writer, "ad_draft", f"Draft {body.platform} ad: {body.name}",
                   inp, body.idempotency_key, business_id=body.business_id)
@@ -121,6 +121,10 @@ class CreativeIn(OneIn):
     video_url: str | None = Field(default=None, pattern=r"^https://", max_length=1000)
     thumbnail_url: str | None = Field(default=None, pattern=r"^https://", max_length=1000)
     content_id: uuid.UUID | None = None
+    # Google search ads: 3-15 headlines (30 characters), 2-4 descriptions (90), keywords
+    headlines: list[str] = Field(default_factory=list, max_length=15)
+    descriptions: list[str] = Field(default_factory=list, max_length=4)
+    keywords: list[str] = Field(default_factory=list, max_length=50)
     cta: Literal["LEARN_MORE", "SHOP_NOW", "SIGN_UP", "ORDER_NOW"] = "LEARN_MORE"
 
 

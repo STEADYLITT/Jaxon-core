@@ -20,6 +20,8 @@ one real, harmless call (ADR-038).
     BatchData   no free endpoint: checks the token and price are set (no call, no charge)
     Meta ads    GET act_{id}?fields=name,account_status,currency,amount_spent
     TikTok ads  GET advertiser/info/ (the advertiser account)
+    Google ads  token + the account's name, currency and time zone (read-only)
+    Instantly   GET /api/v2/campaigns (lists the ones not started; starts nothing)
     GitHub      GET /user (who the token is)
     YouTube     GET /youtube/v3/videos?part=id (1 quota unit)
     Twitch      app token + GET /helix/games/top?first=1
@@ -46,6 +48,8 @@ SECRET_VARS = ("ANTHROPIC_API_KEY", "SHOPIFY_CLIENT_SECRET", "SHOPIFY_ADMIN_API_
                "DISCORD_BOT_TOKEN", "TELEGRAM_BOT_TOKEN",
                "NETLIFY_AUTH_TOKEN", "BATCHDATA_API_TOKEN", "TELEGRAM_WEBHOOK_SECRET",
                "META_ACCESS_TOKEN", "TIKTOK_ACCESS_TOKEN",
+               "GOOGLE_ADS_DEVELOPER_TOKEN", "GOOGLE_ADS_CLIENT_SECRET",
+               "GOOGLE_ADS_REFRESH_TOKEN", "INSTANTLY_API_KEY",
                "GITHUB_APP_TOKEN", "YOUTUBE_API_KEY", "TWITCH_CLIENT_SECRET",
                "AMAZON_SP_CLIENT_SECRET", "AMAZON_SP_REFRESH_TOKEN", "EBAY_CLIENT_SECRET",
                "CLIP_PAYOUTS_TOKEN",
@@ -614,6 +618,26 @@ def test_tiktok_ads(ctx: dict) -> dict:
     return {**a, "access": "drafts are disabled; ads only switch on inside an approved Launch"}
 
 
+def test_google_ads(ctx: dict) -> dict:
+    from .connectors.google_ads import GoogleAds
+
+    try:
+        a = GoogleAds(client=_new_client()).account()
+    except Exception as e:  # noqa: BLE001
+        raise TestFailed(str(e)) from None
+    return {**a, "access": "drafts are paused; ads only switch on inside an approved Launch"}
+
+
+def test_instantly(ctx: dict) -> dict:
+    from .connectors.instantly import Instantly
+
+    try:
+        n = len(Instantly(client=_new_client()).list())
+    except Exception as e:  # noqa: BLE001
+        raise TestFailed(str(e)) from None
+    return {"campaigns_not_started": n, "access": "a campaign only starts on your okay"}
+
+
 def test_github(ctx: dict) -> dict:
     from .connectors.github_repos import GitHub
 
@@ -837,6 +861,14 @@ CONNECTORS = [
     Connector("tiktok_ads", "Ads: TikTok", ["TIKTOK_ACCESS_TOKEN", "TIKTOK_ADVERTISER_ID"],
               optional=["TIKTOK_IDENTITY_ID", "TIKTOK_IDENTITY_TYPE"], test=test_tiktok_ads,
               without='no TikTok ad drafts or ad numbers'),
+    Connector("google_ads", "Ads: Google (Search)",
+              ["GOOGLE_ADS_DEVELOPER_TOKEN", "GOOGLE_ADS_CLIENT_ID", "GOOGLE_ADS_CLIENT_SECRET",
+               "GOOGLE_ADS_REFRESH_TOKEN", "GOOGLE_ADS_CUSTOMER_ID"],
+              optional=["GOOGLE_ADS_LOGIN_CUSTOMER_ID"], test=test_google_ads,
+              without='no Google ad drafts or ad numbers'),
+    Connector("instantly", "Cold email (Instantly)", ["INSTANTLY_API_KEY"],
+              test=test_instantly,
+              without="email campaigns can't start from Jarvis's launch line"),
     Connector("github", "GitHub repos (App Factory)", ["GITHUB_APP_TOKEN", "GITHUB_OWNER"],
               optional=["GITHUB_REPO_PREFIX"], test=test_github,
               without="the App Factory can't create code repos"),

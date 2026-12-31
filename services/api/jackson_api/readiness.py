@@ -33,6 +33,11 @@ WHERE = {
                 "note your ad account ID (act_…)",
     "tiktok_ads": "In TikTok for Business developers create an app and access token; note "
                   "your advertiser ID from TikTok Ads Manager",
+    "google_ads": "In your Google Ads manager account open API Center and copy the developer "
+                  "token; in Google Cloud create an OAuth client and a refresh token for the "
+                  "adwords scope; note your 10-digit customer ID",
+    "instantly": "In Instantly open Settings, Integrations and create an API v2 key that can "
+                 "read and update campaigns",
     "github": "In GitHub open Settings, Developer settings and create a token with repo "
               "access; note your user or organisation name",
     "youtube": "In Google Cloud enable the YouTube Data API v3 and create an API key",

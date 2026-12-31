@@ -1323,12 +1323,13 @@ class LaunchStep(Base):
 
 
 class AdCampaign(Base):
-    """A paid-ads campaign Jackson drafted on Meta or TikTok (ADR-048). Created paused; it
-    can only be switched on inside an active Launch, and is paused when that Launch stops."""
+    """A paid-ads campaign Jackson drafted on Meta, TikTok or Google (ADR-048, ADR-264).
+    Created paused; it can only be switched on inside an active Launch, and is paused when
+    that Launch stops."""
 
     __tablename__ = "ad_campaigns"
     __table_args__ = (
-        CheckConstraint("platform IN ('meta','tiktok')", name="ck_ad_platform"),
+        CheckConstraint("platform IN ('meta','tiktok','google')", name="ck_ad_platform"),
         CheckConstraint("status IN ('mock','draft','active','paused')", name="ck_ad_status"),
         CheckConstraint("daily_budget_cents >= 100", name="ck_ad_budget"),
     )
@@ -1685,5 +1686,86 @@ class JarvisSettings(Base):
     __tablename__ = "jarvis_settings"
     tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
     names: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    updated_at: Mapped[datetime] = _updated()
+
+
+class JarvisEmail(Base):
+    """An Instantly campaign Steady lined up for one company's launch line (ADR-263). `seen`
+    is the fingerprint of the words, senders and people he lined up; a changed one waits."""
+
+    __tablename__ = "jarvis_emails"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "campaign_id", name="uq_jarvis_email_campaign"),
+        CheckConstraint("status IN ('ready','started','paused','removed')",
+                        name="ck_jarvis_email_status"),
+    )
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    business_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id"), nullable=False)
+    campaign_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    people: Mapped[int] = mapped_column(Integer, nullable=False)
+    daily_limit: Mapped[int | None] = mapped_column(Integer)
+    words: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    seen: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(8), nullable=False, default="ready")
+    added_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()
+
+
+class JarvisHold(Base):
+    """One box Steady told Jarvis to hold. It stays held until he lets it go."""
+
+    __tablename__ = "jarvis_holds"
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    business_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id"),
+                                                   primary_key=True)
+    box: Mapped[str] = mapped_column(String(40), primary_key=True)
+    held_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    created_at: Mapped[datetime] = _created()
+
+
+class JarvisReadback(Base):
+    """What Jarvis read out before an okay: exactly which items, and what they can spend. An
+    okay works once, for these items only, until it runs out (ADR-263)."""
+
+    __tablename__ = "jarvis_readbacks"
+    __table_args__ = (
+        CheckConstraint("status IN ('open','used','stopped')", name="ck_jarvis_readback_status"),
+        Index("ix_jarvis_readbacks_open", "tenant_id", "business_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    business_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("businesses.id"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    items: Mapped[list] = mapped_column(JSONB, nullable=False)
+    seen: Mapped[str] = mapped_column(String(64), nullable=False)
+    spoken: Mapped[str] = mapped_column(Text, nullable=False)
+    day_cents: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    max_cents: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    status: Mapped[str] = mapped_column(String(8), nullable=False, default="open")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    results: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    created_at: Mapped[datetime] = _created()
+
+
+class JarvisSpend(Base):
+    """Steady's spending limits by voice, and his private phrase as a salted hash. No row, or
+    no limits, or no phrase: Jarvis starts nothing that spends."""
+
+    __tablename__ = "jarvis_spend"
+    __table_args__ = (CheckConstraint("day_cents >= 0 AND total_cents >= day_cents",
+                                      name="ck_jarvis_spend_limits"),)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    day_cents: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    total_cents: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    phrase_salt: Mapped[str | None] = mapped_column(String(64))
+    phrase_hash: Mapped[str | None] = mapped_column(String(128))
+    phrase_words: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    tries: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     updated_at: Mapped[datetime] = _updated()

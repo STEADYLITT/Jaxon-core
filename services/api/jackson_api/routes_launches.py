@@ -30,7 +30,7 @@ class Channels(BaseModel):
     email_lists: list[str] = Field(default_factory=list, max_length=20,
                                    description="campaign list names (audience.list)")
     ads: bool = False
-    ad_platforms: list[Literal["meta", "tiktok"]] = Field(
+    ad_platforms: list[Literal["meta", "tiktok", "google"]] = Field(
         default_factory=list, description="which ad platforms may spend (needs ads=true)")
     community_admin: bool = Field(default=False, description="Jackson may set up channels, "
                                   "roles and a welcome in Steady's community (ADR-064)")

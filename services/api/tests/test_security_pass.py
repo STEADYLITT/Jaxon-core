@@ -185,7 +185,7 @@ def test_global_stop_drill_for_newer_features(client, world, alice, maker, owner
 def test_backup_check_passes_at_the_new_head(client, world, alice):
     from jackson_api.verify_restore import head_revision
 
-    assert head_revision() == "0047_jarvis_groups"
+    assert head_revision() == "0048_jarvis_launch"
     r = client.get(f"/tenants/{world.tenant_a}/safety", headers=alice)
     assert r.status_code == 200, r.text
     b = r.json()["backup"]

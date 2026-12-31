@@ -184,6 +184,12 @@ def say(tenant_id: uuid.UUID, body: SayIn, m: TenantMember, db: DB) -> dict:
         return {"answer": "That sounded like a password, key or card number, so I didn't save "
                           "it. Put keys in Railway, not in here.", "move": {"kind": "ask"},
                 "saved": False}
+    from .jarvis_spend import holds_phrase
+    from .jarvis_spend import row as spend_row
+
+    if holds_phrase(spend_row(db, tenant_id), text):  # ADR-263: never in the saved chat
+        return {"answer": "I only use that phrase on the launch line, right after I read it "
+                          "back. I didn't save it.", "move": {"kind": "ask"}, "saved": False}
     waiting = B.last_open_ask(db, tenant_id, m.user_id, unfiled=True)
     mv = understand(text, places, body.group, filing=waiting is not None)
     gid = here.id if here else None
@@ -225,8 +231,12 @@ def say(tenant_id: uuid.UUID, body: SayIn, m: TenantMember, db: DB) -> dict:
                          f"{n['not_started']} not started." if rows else
                          f"{g.name} is open. Nothing is listed in it yet.")
     elif mv.kind == "launch":
-        out["answer"] = (f"Here's what's going out for {by_key[mv.key].name}." if mv.key else
-                         "Here's what's going out.")
+        g = by_key.get(mv.key) or (here if here and here.kind == "company" else None)
+        ready = [x for x in groups if x.kind == "company" and x.business_id]
+        if g is None and len(ready) == 1:
+            g = ready[0]
+        out["move"]["key"] = g.key if g else None
+        out["answer"] = "" if g else "Which company?"
     elif mv.kind == "ask":
         db.commit()  # the turn is kept even if the model is slow or down
         bind_tenant(db, tenant_id)

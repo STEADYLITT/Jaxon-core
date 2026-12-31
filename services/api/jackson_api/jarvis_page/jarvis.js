@@ -21,12 +21,14 @@ window.JSTATE = {
 };
 const auth = { token: "", tenant: "", clerk: null };
 let board = { groups: [], work: [], asks: [] }, page = null, view = { k: "home" }, trail = [];
+const HINT = $("hint") ? $("hint").textContent : 'Try "good morning" or "open marketing".';
+let lane = null, reading = null, clock = 0;  // the launch line: its boxes, and the okay that would count
 let film = false, busy = false, core = null, voice = null;
 
 // ---- the API -------------------------------------------------------------------------------
 const bearer = async () => (auth.clerk && auth.clerk.session ? auth.clerk.session.getToken() : auth.token);
-async function call(path, body, raw) {
-  const r = await fetch(`/tenants/${encodeURIComponent(auth.tenant)}/jarvis${path}`, {
+async function call(path, body, raw, at = "jarvis") {
+  const r = await fetch(`/tenants/${encodeURIComponent(auth.tenant)}/${at}${path}`, {
     method: body ? "POST" : "GET", body: body ? JSON.stringify(body) : undefined,
     headers: { Authorization: `Bearer ${await bearer()}`, "Content-Type": "application/json" } });
   if (!r.ok) {
@@ -47,7 +49,7 @@ const ago = (iso) => {
   return h < 36 ? `${h} hr ago` : `${Math.round(h / 24)} days ago`;
 };
 const groupBy = (key) => board.groups.find((g) => g.key === key);
-const here = () => (view.k === "group" ? view.key : view.k === "item" ? view.from : null);
+const here = () => (["group", "launch"].includes(view.k) ? view.key : view.k === "item" ? view.from : null);
 
 function bar([d, n]) {
   const b = el("div", "bar"); b.setAttribute("role", "img"); b.setAttribute("aria-label", `${d} of ${n} steps done`);
@@ -90,12 +92,17 @@ function draw() {
   const of = (kind) => board.groups.filter((g) => g.kind === kind).map((g) => mk(g.name, g.key, g.waiting));
   $("groups").replaceChildren(mk("Everything", null, 0), el("h2", "", "By kind"), ...of("work"), el("h2", "", "By company"), ...of("company"));
   $("stamp").textContent = board.work_checked_at ? `Work list updated ${ago(board.work_checked_at)}` : "No work list yet";
-  for (const k of ["home", "group", "item"]) $(k).hidden = view.k !== k;
-  $("back").hidden = view.k === "home"; $("lists").hidden = view.k !== "home"; $("chat").hidden = view.k === "home";
+  for (const k of ["home", "group", "item", "launch", "agents"]) $(k).hidden = view.k !== k;
+  $("back").hidden = view.k === "home"; $("lists").hidden = view.k !== "home"; $("chat").hidden = view.k === "home"; const wide = ["launch", "agents"].includes(view.k); $("side").hidden = wide; $("app").classList.toggle("wide", wide);
+  $("hint").textContent = view.k === "launch" ? 'Say "okay", "hold the ads" or "read it back".' : view.k === "agents" ? 'Say "go back" when you\'re done.' : HINT;
   $("film").textContent = film ? "Filming: names hidden" : "Names showing"; $("film").setAttribute("aria-pressed", film);
-  $("name").textContent = view.k === "group" ? groupBy(view.key)?.name || "" : "";
-  core.move(view.k === "home" ? $("big") : $("small"), view.k !== "home"); core.pick(view.k === "item" ? view.id : null);
-  if (view.k === "home") lists(); else log();
+  $("name").textContent = ["group", "launch"].includes(view.k) ? groupBy(view.key)?.name || "" : view.k === "agents" ? "Jackson's agents" : "";
+  $("outb").hidden = !(view.k === "launch" || (view.k === "group" && groupBy(view.key)?.kind === "company"));
+  $("outb").textContent = view.k === "launch" ? "Read it out" : "What's going out";
+  core.move(view.k === "home" ? $("big") : view.k === "launch" ? $("mini") : $("small"), view.k !== "home"); core.pick(view.k === "item" ? view.id : null);
+  if (view.k === "home") lists(); else if (view.k !== "launch") log();
+  if (view.k === "launch") boxes();
+  if (view.k === "agents") desks();
   if (view.k === "group") group();
   if (view.k === "item") item();
 }
@@ -147,27 +154,123 @@ function log() {
   $("log").scrollTop = 1e6;
 }
 
+// ---- Jackson's agents, each at a screen -------------------------------------------------------
+let team = null;
+function desk(a) {
+  const missing = a.keys_missing.length, d = el("div", `desk ${missing ? "miss" : a.on ? "on" : ""}`);
+  const doing = missing ? "Waiting for a key" : !a.on ? "Switched off" : a.waiting ? `${a.waiting} ${a.waiting === 1 ? "draft waits" : "drafts wait"} on you`
+    : a.last_fired ? `Last wrote ${ago(a.last_fired)}` : "On, nothing written yet";
+  d.append(el("b", "", a.name), el("em", "", doing), el("p", "", a.job));
+  const have = a.keys.filter((k) => !a.keys_missing.includes(k));
+  if (have.length) d.append(el("p", "k", `Hooked up: ${have.join(", ")}`));
+  if (missing) d.append(el("p", "k no", `Missing: ${a.keys_missing.join(", ")}`));
+  return d;
+}
+async function desks() {
+  if (!team) {
+    $("agents").replaceChildren(el("p", "none", "Looking in on the agents"));
+    try { team = await call("/galaxy", null, false, "app"); } catch (e) { $("agents").replaceChildren(el("p", "none", e.message)); return; }
+    if (view.k !== "agents") return;
+  }
+  const box = el("div", "dep");
+  for (const leg of team.legs) {
+    const all = [["Lead", leg.lead ? [leg.lead] : []], ...leg.subs.map((s) => [s.name, s.agents])];
+    for (const [name, list_] of all) {
+      if (!list_.length) continue;
+      const h = el("h4", "", team.legs.length > 1 ? `${leg.name}, ${name}` : name), g = el("div", "ag"); g.append(...list_.map(desk)); box.append(h, g);
+    }
+  }
+  $("agents").replaceChildren(box);
+}
+
+// ---- the launch line (ADR-263) ---------------------------------------------------------------
+const LOOK = { ready: "Ready", held: "On hold", blocked: "Needs something", going: "Going out now", empty: "Nothing lined up", out: "Out", stopped: "Didn't go", waiting: "Waiting on your yes" };
+function boxes() {
+  if (!lane) { $("line").replaceChildren(el("p", "none", "Looking at what's lined up")); return; }
+  const off = lane.boxes.filter((b) => b.state === "off").map((b) => b.name), on = lane.boxes.filter((b) => b.state !== "off");
+  $("offs").textContent = off.length ? `Not connected: ${off.join(", ")}.` : "";
+  $("line").style.setProperty("--n", Math.min(6, Math.max(3, on.length)));
+  $("line").replaceChildren(...on.map((b) => {
+    const d = el("div", `lb ${b.state}`), acts = el("div", "acts");
+    const put = (label, fn) => { const x = el("button", "b sm", label); x.onclick = fn; acts.append(x); };
+    d.append(el("h4", "", b.name), el("em", "", LOOK[b.state]), el("p", "", b.line));
+    if (b.state === "held") put("Let it go", () => launch("/hold", { box: b.key, on: false }));
+    else if (b.state === "ready" || b.running) put("Hold it", () => launch("/hold", { box: b.key, on: true }));
+    if (b.key === "email" && ["empty", "blocked"].includes(b.state)) put("Pick a campaign", pick);
+    if (acts.children.length) d.append(acts);
+    return d;
+  }));
+}
+async function pick() {
+  try {
+    const { campaigns } = await call(`/launch/${encodeURIComponent(view.key)}/emails`);
+    tell(campaigns.length ? "Which one goes in the email box? Picking it sends nothing." : "Every campaign there is already running or finished.");
+    if (campaigns.length) $("line").replaceChildren(...campaigns.slice(0, 12).map((c, i) => {
+      const b = el("button", "lb ready"); b.append(el("h4", "", film ? `Campaign ${i + 1}` : c.name), el("em", "", c.status === "paused" ? "Paused" : "Draft"));
+      b.onclick = () => launch("/emails", { campaign_id: c.id }); return b;
+    }));
+  } catch (e) { tell(e.message); }
+}
+function show(d) {
+  lane = { boxes: d.boxes, went: d.went }; draw();
+}
+// Every move on the line answers out loud; a reading then waits for the okay.
+async function launch(path, body) {
+  if (view.k !== "launch") return null;
+  const key = view.key; stopClock();
+  try {
+    const d = await call(`/launch/${encodeURIComponent(key)}${path}`, { film, ...body });
+    if (view.k !== "launch" || view.key !== key || d.kind === "other") return d;
+    if (d.kind === "reading" || "reading" in d) reading = d.reading;
+    else if (d.kind !== "waiting") reading = null;
+    show(d);
+    if (d.answer) { tell(d.answer); await voice.say(d.answer); if (reading) startClock(); }
+    return d;
+  } catch (e) { reading = null; tell(e.message); voice.say(e.message); return null; }
+}
+function startClock() {
+  const until = Date.now() + reading.after_s * 1000, mine = reading.id; stopClock();
+  $("clock").hidden = false; $("clock").lastElementChild.textContent = reading.needs_phrase ? "Say okay and your phrase" : "Say okay";
+  clock = setInterval(() => {
+    const left = (until - Date.now()) / (reading ? reading.after_s * 1000 : 1);
+    if (left <= 0 || !reading || reading.id !== mine) { stopClock(); if (reading && reading.id === mine) { reading = null; tell("Time's up, so nothing went out. Say read it back when you're ready."); } return; }
+    $("clock").firstElementChild.style.transform = `scaleX(${left})`;
+  }, 100);
+}
+function stopClock() { clearInterval(clock); $("clock").hidden = true; }
+
 // ---- moving around --------------------------------------------------------------------------
 async function refresh() {
   try {
+    if (view.k === "launch") {
+      const at = view.key, d = await call(`/launch/${encodeURIComponent(at)}?film=${film}`);
+      if (view.k === "launch" && view.key === at) show(d);
+      return;
+    }
     const key = here(), [b, p] = await Promise.all([call(`/board?film=${film}`), key ? call(`/groups/${encodeURIComponent(key)}?film=${film}`) : null]);
     board = b; if (key === here()) page = p;
     draw();
   } catch (e) { tell(e.message); }
 }
-function go(v) { trail.push(view); if (trail.length > 20) trail.shift(); if (v.k === "item") v.from = here() || board.work.find((w) => w.id === v.id)?.work_group; if ((v.key || v.from) !== here()) page = null; view = v; draw(); if (!page) refresh(); }
-function back() { view = trail.pop() || { k: "home" }; page = null; refresh(); }
-function home() { trail = []; view = { k: "home" }; page = null; refresh(); }
+function go(v) { trail.push(view); if (trail.length > 20) trail.shift(); if (v.k === "item") v.from = here() || board.work.find((w) => w.id === v.id)?.work_group; if ((v.key || v.from) !== here() || v.k === "launch" || view.k === "launch") page = null; view = v; off(); draw(); if (v.k === "launch") launch("/read", {}); else if (!page) refresh(); }
+function off() { lane = null; reading = null; stopClock(); if (view.k === "launch") $("la").textContent = ""; }
+function back() { view = trail.pop() || { k: "home" }; if (view.k === "launch") view = { k: "group", key: view.key }; page = null; off(); refresh(); }
+function home() { trail = []; view = { k: "home" }; page = null; off(); refresh(); }
 function setFilm(on) { film = on; try { localStorage.setItem("jarvis.film", on ? "1" : ""); } catch (_) { /* this visit only */ } }
-const tell = (t) => { if (t) $("a").textContent = t; };
+const tell = (t) => { if (t) $(view.k === "launch" ? "la" : "a").textContent = t; };
 
 const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 // ---- talking --------------------------------------------------------------------------------
 async function say(text) {
   if (busy) return;
-  busy = true; $("q").textContent = film ? "" : text; core.mood("thinking");
-  if (view.k !== "home") { $("log").append(el("p", "me", film ? "..." : text)); $("log").scrollTop = 1e6; }
+  busy = true; core.mood("thinking");
+  if (view.k === "launch") {  // your phrase may be in it: shown nowhere, kept nowhere
+    const d = await launch("/heard", { text, reading: reading && reading.id });
+    if (!d || d.kind !== "other") { busy = false; core.mood(voice.on ? "listening" : "idle"); return; }
+  }
+  $("q").textContent = film ? "" : text;
+  if (["group", "item"].includes(view.k)) { $("log").append(el("p", "me", film ? "..." : text)); $("log").scrollTop = 1e6; }
   try {
     const r = await call("/say", { text, group: here(), film, client_id: newId() });
     const m = r.move || {};
@@ -175,9 +278,11 @@ async function say(text) {
     else if (m.kind === "sleep") voice.stop();
     else if (m.kind === "back") back();
     else if (m.kind === "open") go({ k: "group", key: m.key });
+    else if (m.kind === "agents") { team = null; go({ k: "agents" }); }
+    else if (m.kind === "launch" && m.key) go({ k: "launch", key: m.key });
     else if (m.kind === "film") setFilm(m.on);
     if (r.answer) { tell(r.answer); voice.say(r.answer); }
-    if (!["back", "open", "hush"].includes(m.kind)) await refresh();
+    if (!["back", "open", "hush"].includes(m.kind) && view.k !== "launch") await refresh();
   } catch (e) { tell(e.message); voice.say(e.message); } finally { busy = false; if (!$("a").textContent) core.mood("idle"); }
 }
 
@@ -190,7 +295,21 @@ async function settings() {
   try { if (v.mode === "LIVE" && localStorage.getItem("jarvis.voice") === "premium") sel.value = "premium"; } catch (_) { /* fine */ }
   voice.usePremium(sel.value === "premium");
   sel.onchange = () => { voice.usePremium(sel.value === "premium"); try { localStorage.setItem("jarvis.voice", sel.value); } catch (_) { /* this visit only */ } };
+  try { spendLine(await call("/spend")); } catch (_) { /* shown as is */ }
   $("rows").replaceChildren(el("dt", "", "Voice"), el("dd", "", v.line), el("dt", "", "Mic"), el("dd", "", voice.can ? "Your browser listens, free" : "This browser can't listen. Use Chrome."));
+}
+const usd = (c) => (c / 100).toLocaleString("en-US", { style: "currency", currency: "USD", minimumFractionDigits: c % 100 ? 2 : 0 });
+function spendLine(s) {
+  $("spendnow").textContent = !s.day_cents || !s.phrase_set ? "Off. Set both limits and a phrase, and ads can start by voice."
+    : `Up to ${usd(s.day_cents)} a day and ${usd(s.total_cents)} in all.${s.locked_for ? ` Locked for ${s.locked_for}.` : ""}`;
+}
+async function saveSpend(e) {
+  e.preventDefault();
+  const cents = (id) => { const v = $(id).value.replace(/[$,\s]/g, ""); return v === "" ? null : Math.round(Number(v) * 100); };
+  const body = { day_cents: cents("sday"), total_cents: cents("stot"), phrase: $("snew").value.trim() || null, old_phrase: $("sold").value.trim() || null };
+  if ([body.day_cents, body.total_cents].some((n) => n !== null && !Number.isFinite(n))) { $("spendsaid").textContent = "Use plain dollar amounts, like 40."; return; }
+  try { const s = await call("/spend", body); spendLine(s); $("spendsaid").textContent = s.answer; $("sold").value = $("snew").value = ""; }
+  catch (x) { $("spendsaid").textContent = x.message; }
 }
 async function open() {
   $("signin").hidden = true; $("app").hidden = false;
@@ -201,9 +320,12 @@ async function open() {
   $("mic").onclick = () => voice.toggle();
   $("f").onsubmit = (e) => { e.preventDefault(); const t = $("say").value.trim(); if (t) { $("say").value = ""; say(t); } };
   $("back").onclick = back; $("film").onclick = () => { setFilm(!film); refresh(); };
+  $("outb").onclick = () => (view.k === "launch" ? launch("/read", {}) : go({ k: "launch", key: view.key }));
+  $("spend").onsubmit = saveSpend;
   $("srcb").onclick = () => { $("src").hidden = !$("src").hidden; $("srcb").setAttribute("aria-expanded", !$("src").hidden); };
   $("srcx").onclick = () => { $("src").hidden = true; };
-  await refresh(); settings(); setInterval(() => { if (!document.hidden && !busy) refresh(); }, 20000);
+  await refresh(); settings(); setInterval(() => { if (!document.hidden && !busy && view.k !== "launch") refresh(); }, 20000);
+  setInterval(() => { if (!document.hidden && !busy && !reading && view.k === "launch" && lane && lane.went.some((w) => w.state === "going")) refresh(); }, 3000);
   // Already allowed the mic here before? Then nothing needs a press.
   try { if ((await navigator.permissions.query({ name: "microphone" })).state === "granted") voice.start(); } catch (_) { /* press it */ }
 }

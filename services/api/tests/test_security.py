@@ -24,6 +24,8 @@ PUBLIC = {
     "/console/{name}": "static assets",
     "/console/config.json": "public Clerk publishable key (designed to be public)",
     "/console/vendor/{name}": "pinned three.js files for the 3D core (allow-listed names)",
+    "/jarvis": "static page, no data (ADR-262); it calls the authenticated API",
+    "/jarvis/{name}": "static assets (js, css, fonts)",
     "/u/{token}": "unsubscribe page; the HMAC-signed token is the credential",
     "/city": "static City page, no data; it calls the authenticated API",
     "/city/assets/{name}": "static City bundle (hashed js/css only)",

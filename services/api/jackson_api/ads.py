@@ -118,6 +118,8 @@ def activate_handler(ctx):
     be = A.backend(platform)
     if platform == "meta" and len(ids) > 1:
         be.set_end_time(ids[1], ends)
+    elif platform == "google":
+        be.set_end_time(ids[0], ends)
     be.set_status(ids, True)
     with ctx.db_session() as db:
         c = db.get(AdCampaign, cid)
@@ -230,12 +232,17 @@ def creative_handler(ctx):
         raise NonRetryableError("an ad needs the https link it sends people to")
     if cr["cta"] not in A.CTAS:
         raise NonRetryableError(f"call to action must be one of {A.CTAS}")
-    if not (cr["image_url"] or cr["video_url"]):
+    if platform == "google":  # ADR-264: words and keywords, no picture
+        cr = {k: cr[k] for k in ("link", "headline", "text", "description", "cta")} | {
+            k: [str(x).strip()[:200] for x in inp.get(k) or []][:50]
+            for k in ("headlines", "descriptions", "keywords")}
+    elif not (cr["image_url"] or cr["video_url"]):
         raise NonRetryableError("give an image_url or a video (video_url / an approved "
                                 "content draft with a video)")
-    if cr["video_url"] and not cr["thumbnail_url"]:
+    if cr.get("video_url") and not cr.get("thumbnail_url"):
         raise NonRetryableError("a video ad needs a thumbnail_url (its cover image)")
-    problems = check_claims(f"{cr['headline']}\n{cr['text']}\n{cr['description']}")
+    problems = check_claims("\n".join([cr["headline"], cr["text"], cr["description"],
+                                       *cr.get("headlines", []), *cr.get("descriptions", [])]))
     if problems:
         raise NonRetryableError("the ad fails the claims check: " + "; ".join(problems))
     ctx.authorize(Action(Category.DRAFT, f"add the ad to {platform} campaign '{name[:80]}' "
