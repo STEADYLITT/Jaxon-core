@@ -406,6 +406,23 @@ def _motion(db, tenant_id, user_id, oid: str) -> str:
         return "off"
 
 
+def _copy(db, tenant_id, user_id, oid: str) -> str:
+    """ADR-262: have Claude write the missing drafts. "off" means the templates are used."""
+    import logging
+
+    from . import offer_copy as oc
+    from . import offer_pipeline as op
+
+    try:
+        with db.begin_nested():
+            return oc.request(db, tenant_id, user_id, op.get(db, tenant_id, oid))
+    except LookupError:
+        raise
+    except Exception as e:  # noqa: BLE001 - e.g. global stop is on
+        logging.getLogger(__name__).warning("offer copy not queued: %s", type(e).__name__)
+        return "off"
+
+
 @router.get("/tenants/{tenant_id}/app/marketing/offers")
 def offers_list(tenant_id: uuid.UUID, member: TenantMember, db: DB) -> dict:
     """Every offer Steady added, each with its pipeline's live state from real rows."""
@@ -425,7 +442,8 @@ def offers_add(tenant_id: uuid.UUID, body: OfferIn, writer: TenantWriter, db: DB
                    body.audience, body.what, body.trading)
     except op.Refused as e:
         raise HTTPException(422, {"code": "bad_offer", "message": str(e)}) from None
-    out = op.run(db, tenant_id, writer.user_id, o["id"])
+    copy = _copy(db, tenant_id, writer.user_id, o["id"])
+    out = op.run(db, tenant_id, writer.user_id, o["id"], templates=copy == "off")
     motion = _motion(db, tenant_id, writer.user_id, o["id"])
     audit(db, tenant_id, writer.user_id, "marketing.offer_added", "Tenant", tenant_id,
           offer=o["id"], drafted=out["drafted"])
@@ -433,9 +451,12 @@ def offers_add(tenant_id: uuid.UUID, body: OfferIn, writer: TenantWriter, db: DB
     view = _offers_view(db, tenant_id)  # before commit: a new transaction can't see rows
     db.commit()
     return {"offer": o, "drafted": out["drafted"], "pipeline": out["pipeline"], **view,
-            "motion_video": motion,
-            "message": f"The Marketing team made {out['drafted']} drafts for {o['name']}. "
-                       "They wait in Preview for your yes."
+            "motion_video": motion, "copy": copy,
+            "message": (f"Claude is reading {o['name']}'s page and writing its "
+                        f"{len(op.PIECES)} drafts. They land in Preview for your yes."
+                        if copy == "queued" else
+                        f"The Marketing team made {out['drafted']} drafts for {o['name']}. "
+                        "They wait in Preview for your yes.")
                        + (" A motion video is being made too." if motion == "queued" else "")}
 
 
@@ -447,7 +468,8 @@ def offers_run(tenant_id: uuid.UUID, oid: str, writer: TenantWriter, db: DB) -> 
     if writer.role != "owner":
         raise HTTPException(403, "only the owner runs an offer")
     try:
-        out = op.run(db, tenant_id, writer.user_id, oid[:20])
+        copy = _copy(db, tenant_id, writer.user_id, oid[:20])
+        out = op.run(db, tenant_id, writer.user_id, oid[:20], templates=copy == "off")
     except LookupError:
         raise HTTPException(404, "no such offer") from None
     motion = _motion(db, tenant_id, writer.user_id, oid[:20])
@@ -457,7 +479,28 @@ def offers_run(tenant_id: uuid.UUID, oid: str, writer: TenantWriter, db: DB) -> 
     view = _offers_view(db, tenant_id)
     db.commit()
     return {"drafted": out["drafted"], "pipeline": out["pipeline"], **view,
-            "motion_video": motion}
+            "motion_video": motion, "copy": copy}
+
+
+@router.post("/tenants/{tenant_id}/app/marketing/offers/{oid}/rewrite")
+def offers_rewrite(tenant_id: uuid.UUID, oid: str, writer: TenantWriter, db: DB) -> dict:
+    """ADR-262: set aside the drafts that aren't approved and have them written again."""
+    from . import offer_pipeline as op
+
+    if writer.role != "owner":
+        raise HTTPException(403, "only the owner has drafts written again")
+    try:
+        aside = op.rewrite(db, tenant_id, oid[:20])
+        copy = _copy(db, tenant_id, writer.user_id, oid[:20])
+        out = op.run(db, tenant_id, writer.user_id, oid[:20], templates=copy == "off")
+    except LookupError:
+        raise HTTPException(404, "no such offer") from None
+    audit(db, tenant_id, writer.user_id, "marketing.offer_rewritten", "Tenant", tenant_id,
+          offer=oid[:20], set_aside=aside, copy=copy)
+    db.flush()
+    view = _offers_view(db, tenant_id)
+    db.commit()
+    return {"set_aside": aside, "drafted": out["drafted"], "copy": copy, **view}
 
 
 @router.get("/tenants/{tenant_id}/app/marketing/offers/{oid}")
