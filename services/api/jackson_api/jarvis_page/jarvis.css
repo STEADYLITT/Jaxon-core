@@ -123,7 +123,7 @@ h1{font-size:2.1rem;font-weight:700;padding:0 .6rem}
 #talk{grid-column:2/4;grid-row:2;border-top:1px solid var(--line);padding:.8rem 1.5rem .95rem;display:flex;gap:.8rem;align-items:center}
 #mic{display:flex;align-items:center;gap:.7rem;height:3.6rem;padding:0 1.5rem 0 1.1rem;border-radius:1.8rem;background:var(--cy);color:#01222c;font:700 1.35rem/1 "Saira Semi Condensed","Segoe UI",sans-serif;white-space:nowrap}
 #mic svg{width:1.7rem;height:1.7rem;flex:none}#mic.on{background:var(--gr)}
-form{flex:1 1 0;display:flex}
+#talk form{flex:1 1 0;display:flex}
 #say{flex:1;height:3rem;border-radius:.3rem;border:1px solid #2f7389;background:#041720;padding:0 1rem;font-size:max(1.05rem,16px)}
 #say::placeholder{color:#8db4c2}
 #hint{flex:0 1 21rem;color:var(--mut);font-size:.98rem;max-width:21rem;line-height:1.25}
@@ -141,8 +141,8 @@ form{flex:1 1 0;display:flex}
 @media(max-width:1000px){#browsers{display:block;overflow:visible}#desks4{grid-template-columns:minmax(0,1fr)}.pair{aspect-ratio:auto;grid-template-columns:minmax(0,1fr)}}
 /* sign in */
 #signin{position:fixed;inset:0;background:var(--bg);display:grid;place-content:center;justify-items:center;gap:1rem;z-index:20;padding:16px}
-#signin h2{font-size:2.6rem}#signin form{display:grid;gap:.5rem;width:min(24rem,90vw)}
-#signin input{height:3rem;border-radius:.3rem;border:1px solid #2f7389;background:#041720;padding:0 1rem}
+#signin h2{font-size:2.6rem}#manual{display:grid;gap:.5rem;width:min(24rem,90vw)}
+#manual input{height:3rem;border-radius:.3rem;border:1px solid #2f7389;background:#041720;padding:0 1rem}
 #oops{color:var(--am);max-width:34rem;text-align:center}
 .w.ask{padding-bottom:.7rem}.w.ask .acts{padding-top:.5rem}.w.ask:hover{background:var(--pan)}
 .b.sm{min-height:max(2rem,36px);font-size:.95rem;padding:0 .8rem}
