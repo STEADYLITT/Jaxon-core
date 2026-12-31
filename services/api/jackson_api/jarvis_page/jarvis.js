@@ -433,6 +433,15 @@ async function saveSpend(e) {
   try { const s = await call("/spend", body); spendLine(s); $("spendsaid").textContent = s.answer; $("sold").value = $("snew").value = ""; }
   catch (x) { $("spendsaid").textContent = x.message; }
 }
+async function bring(e) {  // a work list as text: { source, items, names }. The API checks every line
+  e.preventDefault(); const said = $("bringsaid"); let d;
+  try { d = JSON.parse($("worklist").value); } catch (_) { said.textContent = "That isn't a work list. Paste the whole thing."; return; }
+  try {
+    if (d.names) await call("/names", { names: d.names });
+    const r = await call("/work", { source: d.source, items: d.items }); $("worklist").value = "";
+    said.textContent = `Added ${r.added}, updated ${r.updated}.`; refresh();
+  } catch (x) { said.textContent = x.message; }
+}
 async function open() {
   $("signin").hidden = true; $("app").hidden = false;
   try { film = !!localStorage.getItem("jarvis.film"); } catch (_) { /* names show */ }
@@ -443,7 +452,7 @@ async function open() {
   $("f").onsubmit = (e) => { e.preventDefault(); const t = $("say").value.trim(); if (t) { $("say").value = ""; say(t); } };
   $("back").onclick = back; $("film").onclick = () => { setFilm(!film); refresh(); };
   $("outb").onclick = () => (view.k === "launch" ? launch("/read", {}) : go({ k: "launch", key: view.key }));
-  $("spend").onsubmit = saveSpend; $("bset").onsubmit = saveWeb; $("bgo").onclick = () => web && goStop();
+  $("spend").onsubmit = saveSpend; $("bring").onsubmit = bring; $("bset").onsubmit = saveWeb; $("bgo").onclick = () => web && goStop();
   $("webb").onclick = () => go({ k: "browsers" }); $("bsetb").onclick = () => { if (!web) return; setting = !setting; if (setting) setUp(); web4(); };
   $("look").onchange = () => { keep("jarvis.look", $("look").value); location.reload(); };
   $("opening").value = keep("jarvis.opening") || "away"; $("opening").onchange = () => keep("jarvis.opening", $("opening").value);

@@ -265,3 +265,18 @@ def test_a_computer_that_should_not_run_it_gets_the_plain_one(client, world, loa
         assert page.evaluate("document.getElementById('cv').offsetParent !== null && "
                              "!document.body.classList.contains('world')")
         assert errors == []
+
+
+def test_a_pasted_work_list_lands_on_the_board(client, world, make_token):
+    with jarvis(client, world, make_token(world.alice)) as (page, errors):
+        page.click("#srcb")
+        page.fill("#worklist", "not a list")
+        page.click("#bring button")
+        page.wait_for_selector("#bringsaid:has-text('whole thing')")
+        page.fill("#worklist", '{"source": "Claude", "names": [{"match": ["Jo Sample"], "say": '
+                  '"a client"}], "items": [{"key": "a1", "title": "Site for Jo Sample", '
+                  '"work": "builds", "state": "waiting"}]}')
+        page.click("#bring button")
+        page.wait_for_selector("#bringsaid:has-text('Added 1, updated 0.')")
+        page.wait_for_selector("#lists .w:has-text('Site for Jo Sample')")
+        assert errors == []
