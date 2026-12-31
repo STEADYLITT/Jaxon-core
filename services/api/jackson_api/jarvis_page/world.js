@@ -299,11 +299,14 @@ export function make(canvas, { onPick, onGroup, onSettle, onFail, force = false,
   function open(s) { over = null; document.documentElement.style.cursor = ""; s.heat = 1; fly = { s, t: 0, for: 0.62, then: () => (s.kind === "group" ? onGroup(s.key) : onPick(s.key)) }; }
   function to(kind, key) { const s = screens.find((q) => q.kind === kind && q.key === key); if (!s || fly || resting || T0 < HOME || !s.at.visible) return false; open(s); return true; }
   const ro = new ResizeObserver(() => size()); ro.observe(canvas); size();
+  // Everything is drawn once, unseen, before the opening: a first look at each material would stutter.
+  let warmed = false;
+  function warm() { if (warmed) return; warmed = true; const hid = []; scene.traverse((o) => { if (!o.visible) { hid.push(o); o.visible = true; } if (o.isMesh || o.isPoints || o.isLine) { o.userData.fc = o.frustumCulled; o.frustumCulled = false; } }); const f = pOut.uniforms.fade; f.value = 1; picture(); for (const o of hid) o.visible = false; scene.traverse((o) => { if ("fc" in o.userData) o.frustumCulled = o.userData.fc; }); }
   if (!clock) raf = requestAnimationFrame(loop);
 
   return {
     board, press, to, stats, events, sim: step, step(dt) { step(dt); picture(); },
-    wake() { T0 = 0; settled = false; first = first && true; dim = 0; },
+    wake() { warm(); T0 = 0; settled = false; first = first && true; dim = 0; },
     skip() { if (T0 >= HOME) return false; T0 = HOME; dim = 0.9; return true; },
     get gpu() { return gpu; }, get waking() { return T0 < 6.2; },
     mood(m) { mood = m; }, level(v) { real = v; }, hole(b) { hole = b; frame(); },
