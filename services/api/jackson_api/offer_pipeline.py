@@ -398,8 +398,55 @@ def _body(o: dict, piece: str) -> str:
             "ugc script": lambda: _ugc(o), "veo video": lambda: _veo_prompt(o)}[piece]()
 
 
-def run(db, tenant_id, user_id, oid: str) -> dict:
-    """Research, then every draft once. Running again fills only what's missing."""
+def replaced(c: ContentItem) -> bool:
+    """A draft Steady had written again: it's kept, but it no longer counts (ADR-262)."""
+    return bool((c.review or {}).get("replaced"))
+
+
+def _rows_of(db, tenant_id, oid: str) -> list[ContentItem]:
+    return [c for c in db.scalars(select(ContentItem).where(
+        ContentItem.tenant_id == tenant_id,
+        ContentItem.title.like(f"{PREFIX} {oid} %"))).all() if not replaced(c)]
+
+
+def missing(db, tenant_id, o: dict) -> list[str]:
+    """The pieces this offer has no draft of."""
+    have = {c.title for c in _rows_of(db, tenant_id, o["id"])}
+    return [p[0] for p in PIECES if title(o, p[0]) not in have]
+
+
+def item(tenant_id, business_id, o: dict, spec: tuple, text: str, note: str,
+         template: bool, tag: str, run_id=None) -> ContentItem:
+    """One piece as a draft waiting in Preview."""
+    piece, _agent, _node, channel, kind, held = spec
+    review = {"passed": held is None, "template": template, "team": "marketing",
+              "agent": piece, "offer": o["id"], "tag": tag, "note": note}
+    if held:
+        review["held"] = held
+    return ContentItem(tenant_id=tenant_id, business_id=business_id, run_id=run_id,
+                       channel=channel, kind=kind, title=title(o, piece), body=text,
+                       hashtags=[], assets=[], status="in_review", review=review)
+
+
+def rewrite(db, tenant_id, oid: str) -> int:
+    """ADR-262: set aside the drafts Steady hasn't approved, so they're written again. An
+    approved, scheduled or posted one stays, and so does the motion video."""
+    o = get(db, tenant_id, oid)
+    mine = {title(o, p[0]) for p in PIECES}
+    n = 0
+    for c in _rows_of(db, tenant_id, oid):
+        if c.title in mine and c.status in ("draft", "in_review", "rejected"):
+            c.status = "rejected"
+            c.review = {**(c.review or {}), "replaced": True,
+                        "rejected_why": "written again"}
+            n += 1
+    db.flush()
+    return n
+
+
+def run(db, tenant_id, user_id, oid: str, templates: bool = True) -> dict:
+    """Research, then every draft once. Running again fills only what's missing. With
+    `templates` off the drafts are left to Claude (ADR-262)."""
     o = get(db, tenant_id, oid)
     old = db.scalar(select(MemoryRecord).where(
         MemoryRecord.tenant_id == tenant_id, MemoryRecord.key == f"{RESEARCH}{oid}",
@@ -411,25 +458,13 @@ def run(db, tenant_id, user_id, oid: str) -> dict:
                         key=f"{RESEARCH}{oid}", impact="low", source_type="run",
                         created_by_user=user_id, content=json.dumps(brief),
                         supersedes_id=old.id if old is not None else None))
-    have = set(db.scalars(select(ContentItem.title).where(
-        ContentItem.tenant_id == tenant_id,
-        ContentItem.title.like(f"{PREFIX} {oid} %"))).all())
+    made = missing(db, tenant_id, o) if templates else []
     b = _business(db, tenant_id, o)
-    made = []
-    for piece, _agent, _node, channel, kind, held in PIECES:
-        t = title(o, piece)
-        if t in have:
-            continue
-        review = {"passed": held is None, "template": True, "team": "marketing",
-                  "agent": piece, "offer": oid, "tag": TAG,
-                  "note": "Marketing team draft for your offer: nothing goes out until you "
-                          "approve it and press Post"}
-        if held:
-            review["held"] = held
-        db.add(ContentItem(tenant_id=tenant_id, business_id=b.id if b else None,
-                           channel=channel, kind=kind, title=t, body=_body(o, piece),
-                           hashtags=[], assets=[], status="in_review", review=review))
-        made.append(piece)
+    for spec in PIECES:
+        if spec[0] in made:
+            db.add(item(tenant_id, b.id if b else None, o, spec, _body(o, spec[0]),
+                        "Marketing team draft for your offer: nothing goes out until you "
+                        "approve it and press Post", template=True, tag=TAG))
     db.flush()
     return {"offer": o, "drafted": len(made), "pieces": made,
             "pipeline": pipeline(db, tenant_id, oid)}
@@ -463,9 +498,7 @@ def _node(key, name, agents, items, link=PREVIEW, extra=None) -> dict:
 
 def pipeline(db, tenant_id, oid: str) -> dict:
     o = get(db, tenant_id, oid)
-    rows = db.scalars(select(ContentItem).where(
-        ContentItem.tenant_id == tenant_id,
-        ContentItem.title.like(f"{PREFIX} {oid} %"))).all()
+    rows = _rows_of(db, tenant_id, oid)
     by = {}
     for i in rows:
         piece = i.title.split(" · ")[-1]

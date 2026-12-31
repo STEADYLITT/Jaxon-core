@@ -145,11 +145,21 @@
     again.addEventListener("click", async () => {
       again.disabled = true;
       try { const r = await api(`/app/marketing/offers/${encodeURIComponent(o.id)}/run`, { method: "POST" });
-        window.toast44(r.drafted ? `${r.drafted} new drafts in Preview.` : "Research refreshed; every draft was already there."); redraw(r); }
+        window.toast44(r.copy === "queued" ? "Claude is writing the missing drafts." : r.drafted ? `${r.drafted} new drafts in Preview.` : "Research refreshed; every draft was already there."); redraw(r); }
       catch (e) { window.toast44(`Couldn't run it: ${e.message}`, "err"); }
       finally { again.disabled = false; }
     });
     row.appendChild(again);
+    // ADR-262: drafts you haven't approved are set aside and Claude writes new ones
+    const re = el("button", "btn44 ghost", "Write them again");
+    re.addEventListener("click", async () => {
+      re.disabled = true;
+      try { const r = await api(`/app/marketing/offers/${encodeURIComponent(o.id)}/rewrite`, { method: "POST" });
+        window.toast44(r.copy === "queued" ? "Claude is writing new drafts. They land in Preview." : `${r.drafted} new drafts in Preview.`); redraw(r); }
+      catch (e) { window.toast44(`Couldn't write them again: ${e.message}`, "err"); }
+      finally { re.disabled = false; }
+    });
+    row.appendChild(re);
     const prev = el("button", "btn44", "Open Preview");
     prev.addEventListener("click", () => { location.hash = "more/pv-h"; });
     row.appendChild(prev);
