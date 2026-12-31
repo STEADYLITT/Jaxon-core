@@ -1592,3 +1592,98 @@ class Safeguards(Base):
     ai_monthly_cap_cents: Mapped[int | None] = mapped_column(Integer)
     updated_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     updated_at: Mapped[datetime] = _updated()
+
+
+# --- ADR-262: Jarvis remembers (groups, saved talk, asks, pieces of work) ------------------
+
+class JarvisGroup(Base):
+    """A place on Jarvis's board: a kind of work (Builds, Apps, ...) or one company."""
+
+    __tablename__ = "jarvis_groups"
+    __table_args__ = (UniqueConstraint("tenant_id", "key", name="uq_jarvis_group_key"),
+                      CheckConstraint("kind IN ('work','company')", name="ck_jarvis_group_kind"))
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    key: Mapped[str] = mapped_column(String(40), nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    kind: Mapped[str] = mapped_column(String(8), nullable=False)
+    business_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("businesses.id"))
+    words: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    sort: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _created()
+
+
+class JarvisAsk(Base):
+    """Something Steady told Jarvis to do. `saved` means exactly that: filed, not started."""
+
+    __tablename__ = "jarvis_asks"
+    __table_args__ = (
+        CheckConstraint("status IN ('saved','started','done','dropped')",
+                        name="ck_jarvis_ask_status"),
+        CheckConstraint("status <> 'started' OR run_id IS NOT NULL",
+                        name="ck_jarvis_ask_started"),
+        Index("ix_jarvis_asks_tenant", "tenant_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    work_group_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jarvis_groups.id"))
+    company_group_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jarvis_groups.id"))
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(8), nullable=False, default="saved")
+    run_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("workflow_runs.id"))
+    created_at: Mapped[datetime] = _created()
+    updated_at: Mapped[datetime] = _updated()
+
+
+class JarvisMessage(Base):
+    """One turn of the saved conversation. group_id NULL is the main conversation."""
+
+    __tablename__ = "jarvis_messages"
+    __table_args__ = (
+        CheckConstraint("who IN ('me','jarvis')", name="ck_jarvis_message_who"),
+        UniqueConstraint("tenant_id", "user_id", "client_id", "who",
+                         name="uq_jarvis_message_client"),
+        Index("ix_jarvis_messages_place", "tenant_id", "user_id", "group_id", "id"),
+    )
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    group_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jarvis_groups.id"))
+    who: Mapped[str] = mapped_column(String(8), nullable=False)
+    text: Mapped[str] = mapped_column(Text, nullable=False)
+    meta: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    client_id: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = _created()
+
+
+class JarvisWork(Base):
+    """One real piece of work on the board. Steps are only shown when they were recorded."""
+
+    __tablename__ = "jarvis_work"
+    __table_args__ = (UniqueConstraint("tenant_id", "external_key", name="uq_jarvis_work_key"),)
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    work_group_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jarvis_groups.id"))
+    company_group_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("jarvis_groups.id"))
+    external_key: Mapped[str] = mapped_column(String(120), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    film_title: Mapped[str | None] = mapped_column(String(200))
+    state: Mapped[str] = mapped_column(String(12), nullable=False)
+    steps_done: Mapped[int | None] = mapped_column(Integer)
+    steps_total: Mapped[int | None] = mapped_column(Integer)
+    about: Mapped[str | None] = mapped_column(Text)
+    needs: Mapped[str | None] = mapped_column(Text)
+    link: Mapped[str | None] = mapped_column(String(500))
+    source: Mapped[str] = mapped_column(String(80), nullable=False)
+    last_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    checked_at: Mapped[datetime] = _created()
+
+
+class JarvisSettings(Base):
+    __tablename__ = "jarvis_settings"
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    names: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    updated_at: Mapped[datetime] = _updated()

@@ -1,0 +1,103 @@
+"""ADR-262: the Jarvis screen. Real Chromium against the real API, on a TV and a laptop."""
+
+from contextlib import contextmanager
+
+import pytest
+from conftest import auth
+from test_console_ui import EXE
+
+
+@contextmanager
+def jarvis(client, world, token, w=1920, h=1080, film=False):
+    from playwright.sync_api import sync_playwright
+
+    def proxy(route, request):
+        r = client.request(request.method, request.url.removeprefix("http://console.test"),
+                           content=request.post_data_buffer,
+                           headers={k: v for k, v in request.headers.items()
+                                    if k.lower() in ("authorization", "content-type")})
+        keep = ("content-type", "content-security-policy", "permissions-policy")
+        route.fulfill(status=r.status_code, body=r.content,
+                      headers={k: v for k, v in r.headers.items() if k.lower() in keep})
+
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(executable_path=EXE, args=["--no-sandbox"] if EXE else [])
+        page = b.new_page(viewport={"width": w, "height": h})
+        errors = []
+        page.on("pageerror", lambda e: errors.append(str(e)))
+        page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
+        page.route("**/*", proxy)
+        if film:
+            page.add_init_script("localStorage.setItem('jarvis.film', '1')")
+        page.goto("http://console.test/jarvis")
+        page.fill("#token", token)
+        page.fill("#tenant", str(world.tenant_a))
+        page.click("#manual button")
+        page.wait_for_selector("#groups .g")
+        try:
+            yield page, errors
+        finally:
+            b.close()
+
+
+def say(page, text):
+    with page.expect_response("**/jarvis/say"):
+        page.fill("#say", text)
+        page.press("#say", "Enter")
+    page.wait_for_timeout(300)
+
+
+@pytest.fixture()
+def loaded(client, world, make_token):
+    h = auth(make_token, world.alice)
+    base = f"/tenants/{world.tenant_a}/jarvis"
+    client.get(f"{base}/board", headers=h)
+    client.post(f"{base}/names", headers=h, json={"names": [
+        {"match": ["Jo Sample"], "say": "a client"}]})
+    r = client.post(f"{base}/work", headers=h, json={"source": "test", "items": [
+        {"key": "k1", "title": "Site for Jo Sample", "work": "builds", "state": "building",
+         "steps": [3, 8]},
+        {"key": "k2", "title": "<b>Shop</b> page", "film_title": "Shop page", "work": "builds",
+         "state": "waiting", "needs": "pick a color"},
+        {"key": "k3", "title": "Old site", "work": "builds", "state": "finished"}]})
+    assert r.status_code == 200, r.text
+    return make_token(world.alice)
+
+
+def test_talk_moves_the_board(client, world, loaded):
+    with jarvis(client, world, loaded) as (page, errors):
+        assert page.evaluate("document.featurePolicy.allowsFeature('microphone')")
+        say(page, "open builds")
+        page.wait_for_selector("#group .cols h3")
+        assert [h.inner_text().split("\n")[0] for h in page.query_selector_all(".cols h3")] == [
+            "Finished", "Being built", "Not started"]
+        assert "<b>Shop</b> page" in page.inner_text("#group")  # text, never markup
+        say(page, "fix the booking page")
+        page.wait_for_selector(".w.ask")
+        assert "Saved, not started" in page.inner_text(".w.ask")
+        assert "Saved in Builds" in page.inner_text("#log")
+        page.click(".w.ask button:has-text('Start it')")
+        page.wait_for_selector(".w.ask:has-text('Started, waiting its turn')")
+        say(page, "go back")
+        page.wait_for_selector("#home:not([hidden])")
+        assert errors == []
+
+
+@pytest.mark.parametrize("w, h", [(3840, 2160), (1366, 768)])
+def test_filming_hides_names_and_nothing_spills(client, world, loaded, w, h):
+    with jarvis(client, world, loaded, w, h, film=True) as (page, errors):
+        say(page, "good morning")
+        assert "Shop page: pick a color" in page.inner_text("#a")
+        assert "Jo Sample" not in page.content()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && "
+                             "document.documentElement.scrollHeight <= innerHeight")
+        assert errors == []
+
+
+def test_page_is_static_and_only_it_may_listen(client):
+    r = client.get("/jarvis")
+    assert "microphone=(self)" in r.headers["permissions-policy"]
+    assert "script-src 'self'" in r.headers["content-security-policy"]
+    assert "microphone=()" in client.get("/console").headers["permissions-policy"]
+    for bad in ("..%2Fmodels.py", "saira-OFL.txt", "nope.js"):
+        assert client.get(f"/jarvis/{bad}").status_code == 404

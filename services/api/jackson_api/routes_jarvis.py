@@ -289,7 +289,8 @@ def _daily_limit() -> int:
         return 200
 
 
-def _think(db, tenant_id, user_id, text: str, history: list[Turn], facts: str) -> dict:
+def _think(db, tenant_id, user_id, text: str, history: list[Turn], facts: str,
+           system: str = THINK_SYSTEM) -> dict:
     """One short spoken answer from Claude. Returns {"answer"} or {"why_not"}."""
     from .governance import audit
     from .models import AuditEvent, ModelUsage
@@ -319,7 +320,7 @@ def _think(db, tenant_id, user_id, text: str, history: list[Turn], facts: str) -
             + f"Steady just said: {text}")
     try:
         resp = route.provider.complete(
-            ModelRequest(system=THINK_SYSTEM, user=user, max_tokens=4000, effort=route.effort),
+            ModelRequest(system=system, user=user, max_tokens=4000, effort=route.effort),
             route.model)
     except Exception as e:  # noqa: BLE001 - say it plainly, keep the set answer
         log.warning("jarvis: model call failed: %s", type(e).__name__)
