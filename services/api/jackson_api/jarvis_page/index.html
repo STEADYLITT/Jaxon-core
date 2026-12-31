@@ -30,8 +30,11 @@
     <div class="top">
       <h2 id="name"></h2>
       <button class="b" id="outb" hidden>What's going out</button>
+      <button class="b" id="bgo" hidden>Go</button>
+      <button class="b" id="bsetb" hidden aria-expanded="false">Set up</button>
       <button class="b" id="back" hidden>Go back</button>
       <button class="b" id="film" aria-pressed="false">Names showing</button>
+      <button class="b" id="webb">Browsers</button>
       <button class="b" id="srcb" aria-expanded="false">Settings</button>
     </div>
     <section id="home">
@@ -41,6 +44,11 @@
     <section id="group" hidden></section>
     <section id="item" hidden></section>
     <section id="agents" hidden></section>
+    <section id="browsers" hidden>
+      <div id="bsay"><p class="say" id="ba" aria-live="polite"></p><p id="bnote" role="status"></p></div>
+      <div id="desks4"></div>
+      <form id="bset" autocomplete="off" hidden></form>
+    </section>
     <section id="launch" hidden>
       <div id="lane"><div id="line" aria-label="What goes out today"></div><p id="offs"></p></div>
       <div id="read"><div class="core" id="mini"></div>

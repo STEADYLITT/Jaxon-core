@@ -289,13 +289,28 @@ def _daily_limit() -> int:
         return 200
 
 
+def budget_used(db, tenant_id) -> bool:
+    """Has this month's AI budget gone? Jarvis's own answers and browser steps have no run, so
+    they're in the audit log, not model_usage; ADR-265 counts both against the one limit."""
+    from .models import AuditEvent, ModelUsage
+    from .safeguards import ai_cap_micros
+
+    month = func.date_trunc("month", func.now())
+    runs = int(db.scalar(select(func.coalesce(func.sum(ModelUsage.cost_usd_micros), 0)).where(
+        ModelUsage.tenant_id == tenant_id, ModelUsage.created_at >= month)) or 0)
+    mine = float(db.scalar(select(func.sum(AuditEvent.data["usd"].as_float())).where(
+        AuditEvent.tenant_id == tenant_id, AuditEvent.created_at >= month,
+        AuditEvent.action.in_(("jarvis.thought", "jarvis.browsed")))) or 0)
+    env_cap = int(float(os.environ.get("MODEL_MONTHLY_BUDGET_USD", "20")) * 1_000_000)
+    return runs + int(mine * 1_000_000) >= ai_cap_micros(db, tenant_id, env_cap)
+
+
 def _think(db, tenant_id, user_id, text: str, history: list[Turn], facts: str,
            system: str = THINK_SYSTEM) -> dict:
     """One short spoken answer from Claude. Returns {"answer"} or {"why_not"}."""
     from .governance import audit
-    from .models import AuditEvent, ModelUsage
+    from .models import AuditEvent
     from .models_ai.base import ModelRequest
-    from .safeguards import ai_cap_micros
 
     today = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
     asked = int(db.scalar(select(func.count()).select_from(AuditEvent).where(
@@ -303,11 +318,7 @@ def _think(db, tenant_id, user_id, text: str, history: list[Turn], facts: str,
         AuditEvent.created_at >= today)) or 0)
     if asked >= _daily_limit():
         return {"why_not": "I've hit today's limit for thinking answers (JARVIS_DAILY_ASKS)."}
-    month = int(db.scalar(select(func.coalesce(func.sum(ModelUsage.cost_usd_micros), 0)).where(
-        ModelUsage.tenant_id == tenant_id,
-        ModelUsage.created_at >= func.date_trunc("month", func.now()))) or 0)
-    env_cap = int(float(os.environ.get("MODEL_MONTHLY_BUDGET_USD", "20")) * 1_000_000)
-    if month >= ai_cap_micros(db, tenant_id, env_cap):
+    if budget_used(db, tenant_id):
         return {"why_not": "This month's AI budget is used up, so I can only give set answers."}
     route = make_router().select("fast")
     if route.provider.name == "mock":

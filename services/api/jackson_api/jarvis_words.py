@@ -2,8 +2,8 @@
 no model, no network, so every spoken move works even when the thinking model is off.
 
 `understand()` turns one sentence into one move:
-  hush | sleep | back | rundown | film | open | launch | agents | remember | file | start |
-  drop | do (something to get done) | ask (a question for the model)
+  hush | sleep | back | rundown | film | open | launch | agents | browsers | go | halt |
+  remember | file | start | drop | do (something to get done) | ask (a question for the model)
 """
 
 from __future__ import annotations
@@ -51,6 +51,10 @@ _DO = re.compile(
     r"put|move the|work on|run)\b")
 _QUESTION = re.compile(r"^(?:who|what|whats|when|where|why|how|which|is|are|was|were|do|does|did|"
                        r"am|should|have we|has|any|tell me|give me|show me how|explain)\b")
+
+
+_ALL = r"(?:the |your |my |all |all the |jackson's )?(?:four |4 )?(?:browsers|windows)"
+_BROWSE = r"(?:start|go) browsing"
 
 
 def clean(text: str) -> str:
@@ -133,6 +137,17 @@ def understand(text: str, places, here: str | None = None, filing: bool = False)
         raw = re.sub(r"(?i)^.*?\b(?:remember|note|don['’]?t forget)\b(?: that| this)?[\s:,]+", "",
                      text.strip(), count=1)
         return Move("remember", text=raw)
+    m = re.fullmatch(rf"(?:go|roll|{_BROWSE}|(?:start|open|run|fire up|launch) {_ALL})"
+                     r"(?: and record| (?:with|without) recording)?", s)
+    if m:
+        rec = False if "without" in s else True if "record" in s else None
+        return Move("go", on=rec)
+    if re.fullmatch(rf"(?:stop|close|shut|kill|end)(?: down)? (?:{_ALL}|recording|"
+                    r"the recording|filming)|cut|that's a wrap|thats a wrap", s):
+        return Move("halt")
+    if re.fullmatch(rf"(?:show(?: me)?|open up|go to|pull up|bring up|check)? ?{_ALL}"
+                    r"(?: screen| page)?", s):
+        return Move("browsers")
     if re.fullmatch(r"(?:start|do|run|kick off) (?:it|that|that one|this one)|start(?: it)? now|"
                     r"go ahead", s):
         return Move("start")

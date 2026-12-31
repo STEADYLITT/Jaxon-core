@@ -1769,3 +1769,40 @@ class JarvisSpend(Base):
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     updated_at: Mapped[datetime] = _updated()
+
+
+class JarvisDevice(Base):
+    """The one computer linked to open Jackson's browsers (ADR-265). Only hashes of its link
+    code and key are kept."""
+
+    __tablename__ = "jarvis_devices"
+    __table_args__ = (Index("ix_jarvis_devices_tenant", "tenant_id", "created_at"),)
+    id: Mapped[uuid.UUID] = _pk()
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), nullable=False)
+    name: Mapped[str | None] = mapped_column(String(60))
+    code_hash: Mapped[str | None] = mapped_column(String(64))
+    code_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    key_hash: Mapped[str | None] = mapped_column(String(64))
+    last_seen: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    info: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    state: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    created_at: Mapped[datetime] = _created()
+
+
+class JarvisBrowsers(Base):
+    """What the four windows do, which sites are safe on camera, and whether they run now."""
+
+    __tablename__ = "jarvis_browsers"
+    tenant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    sites: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    windows: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
+    tv: Mapped[int | None] = mapped_column(Integer)
+    record: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    show_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    show_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    show_records: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    signin: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    updated_by: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    updated_at: Mapped[datetime] = _updated()

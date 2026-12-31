@@ -34,6 +34,7 @@ from .routes_galaxy import router as galaxy_router
 from .routes_jackson import router as jackson_router
 from .routes_jarvis import router as jarvis_router
 from .routes_jarvis_board import router as jarvis_board_router
+from .routes_jarvis_browsers import router as jarvis_browsers_router
 from .routes_jarvis_launch import router as jarvis_launch_router
 from .routes_jobs import router as jobs_router
 from .routes_launches import router as launches_router
@@ -126,6 +127,7 @@ app.include_router(analytics_router)
 app.include_router(jackson_router)
 app.include_router(jarvis_router)
 app.include_router(jarvis_launch_router)  # ADR-263
+app.include_router(jarvis_browsers_router)  # ADR-265
 app.include_router(jarvis_board_router)  # ADR-262
 app.include_router(offers_router)
 app.include_router(company_router)

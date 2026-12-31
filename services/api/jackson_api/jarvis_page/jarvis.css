@@ -89,6 +89,23 @@ h1{font-size:2.1rem;font-weight:700;padding:0 .6rem}
 .desk.on{--c:var(--cy)}.desk.miss{--c:var(--am)}
 .desk b{display:block;font:600 1.3rem/1.15 "Saira Semi Condensed","Segoe UI",sans-serif}.desk em{font-style:normal;color:var(--c);font-weight:600;font-size:1.02rem}
 .desk p{color:var(--ink);font-size:1rem;line-height:1.28;padding-top:.2rem}.desk p.k{color:var(--mut);overflow-wrap:anywhere;font-size:.92rem}.desk p.no{color:var(--am)}
+/* four browsers, drawn where they really are: two on each monitor */
+#browsers{overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr);padding-top:.5rem}
+#bsay{text-align:center}#bsay .say{min-height:1.4em}#bnote{color:var(--mut);font-size:1.15rem;padding-bottom:.8rem}#bnote.bad{color:var(--am)}#bnote.rec{color:#ff8a7a;font-weight:600}
+#bnote.rec::before{content:"";display:inline-block;width:.8rem;height:.8rem;border-radius:50%;background:#ff5a4a;margin-right:.5rem;animation:rec 1.4s ease-in-out infinite}@keyframes rec{50%{opacity:.25}}
+#desks4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2rem;align-content:center;padding:0 .4rem 1rem;overflow:auto;scrollbar-width:none}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;background:#041720;border:.3rem solid #1d4655;border-radius:.7rem;padding:.6rem;aspect-ratio:16/9}
+#desks4 h3{text-align:center;font-size:1.25rem;font-weight:600;color:var(--mut);padding-top:.6rem}
+.web{--c:#3f7f93;background:linear-gradient(#0a2b38,#06202b);border:.14rem solid var(--c);border-radius:.4rem;padding:.8rem .9rem;overflow:hidden}
+.web b{display:block;font:600 1.5rem/1.12 "Saira Semi Condensed","Segoe UI",sans-serif;overflow-wrap:anywhere}.web em{font-style:normal;font-weight:600;color:var(--c);font-size:1.08rem}.web p{font-size:1.08rem;line-height:1.28;padding-top:.4rem;overflow-wrap:anywhere}.web p.k{color:var(--mut)}
+.web.working,.web.opening,.web.starting{--c:var(--cy)}.web.done{--c:var(--gr)}.web.covered{--c:var(--am)}.web.stopped{--c:#ff8a7a}.web.empty{border-style:dashed}
+#bset{display:block;overflow:auto;scrollbar-width:thin;scrollbar-color:#2f7389 transparent;padding:0 .6rem 1rem 0}
+.wins{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(24rem,100%),1fr));gap:1rem;margin-bottom:1rem}
+#bset fieldset{border:1px solid var(--line);border-radius:.4rem;padding:.6rem 1rem 1rem;margin:0}#bset legend{font:600 1.25rem/1.2 "Saira Semi Condensed","Segoe UI",sans-serif;padding:0 .4rem}
+#bset label{display:block;color:var(--mut);padding:.5rem 0 .2rem}#bset .tick{color:var(--ink)}#bset input:not([type=checkbox]),#bset textarea,#bset select{width:100%;min-height:max(2.4rem,44px);border-radius:.3rem;border:1px solid #2f7389;background:#041720;padding:.4rem .7rem;font:inherit;color:inherit}
+#bset .b{margin-top:.7rem}#bset .code{font:.95rem/1.4 Consolas,monospace;overflow-wrap:anywhere;user-select:all;padding-top:.6rem;color:var(--cy)}
+.b:disabled{opacity:.5;cursor:default}
+@media(prefers-reduced-motion:reduce){#bnote.rec::before{animation:none}}
 /* right side */
 #side{grid-column:3;grid-row:1;border-left:1px solid var(--line);padding:1.1rem 1rem 0;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
 #lists{overflow:auto;scrollbar-width:none;grid-column:1;grid-row:1/3}
@@ -120,6 +137,7 @@ form{flex:1 1 0;display:flex}
 #group,#item,#launch{display:block;overflow:visible}#line{grid-template-columns:minmax(0,1fr)}#read{grid-template-columns:minmax(0,1fr)}#read .core{display:none}.cols{grid-template-columns:minmax(0,1fr);overflow:visible}#item dl{grid-template-columns:minmax(0,1fr);gap:.2rem}#item dd{padding-bottom:.6rem}
 #side{grid-column:3;grid-row:1;border:0;display:block;padding:.8rem 16px 9rem}#chat{display:block}#chat .core{height:9.5rem}
 #talk{position:fixed;left:0;right:0;bottom:0;background:#041720;padding:.7rem 16px;flex-wrap:wrap}#hint{display:none}}
+@media(max-width:1000px){#browsers{display:block;overflow:visible}#desks4{grid-template-columns:minmax(0,1fr)}.pair{aspect-ratio:auto;grid-template-columns:minmax(0,1fr)}}
 /* sign in */
 #signin{position:fixed;inset:0;background:var(--bg);display:grid;place-content:center;justify-items:center;gap:1rem;z-index:20;padding:16px}
 #signin h2{font-size:2.6rem}#signin form{display:grid;gap:.5rem;width:min(24rem,90vw)}

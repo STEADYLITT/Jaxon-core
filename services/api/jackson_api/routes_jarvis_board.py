@@ -237,6 +237,12 @@ def say(tenant_id: uuid.UUID, body: SayIn, m: TenantMember, db: DB) -> dict:
             g = ready[0]
         out["move"]["key"] = g.key if g else None
         out["answer"] = "" if g else "Which company?"
+    elif mv.kind in ("go", "halt"):  # ADR-265: the browsers on his own computer
+        from .routes_jarvis_browsers import move
+
+        out["answer"] = (r := move(db, m, "go" if mv.kind == "go" else "stop", mv.on))["answer"]
+        # while the screens are recorded, names are hidden here too
+        out["move"]["film"] = bool(r["ok"] and mv.kind == "go" and r["records"])
     elif mv.kind == "ask":
         db.commit()  # the turn is kept even if the model is slow or down
         bind_tenant(db, tenant_id)
@@ -244,6 +250,7 @@ def say(tenant_id: uuid.UUID, body: SayIn, m: TenantMember, db: DB) -> dict:
     else:
         out["answer"] = {"hush": "", "sleep": "Okay. I'm here when you need me.",
                          "back": "", "agents": "Here are Jackson's agents.",
+                         "browsers": "Here are the browsers.",
                          "film": "Names are hidden." if mv.on else "Names are showing."
                          }[mv.kind]
     if body.film:

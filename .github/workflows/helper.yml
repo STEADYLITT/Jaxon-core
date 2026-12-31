@@ -1,0 +1,40 @@
+name: Helper
+
+# The program that opens Jackson's browsers on Steady's Windows computer (ADR-265): tested on
+# real Windows, with real windows, then packed into one file. Nothing is published or released.
+on:
+  push:
+    paths: ["services/helper/**", ".github/workflows/helper.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: services/helper
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev,build]"
+      - run: python -m playwright install chromium
+      - run: ruff check .
+      - run: python -m pytest -q -s
+      - name: Pack it into one file
+        run: >
+          pyinstaller --onefile --name jackson-helper --collect-data jackson_helper
+          jackson_helper/__main__.py
+      - name: The packed file starts and sees the screens
+        run: |
+          ./dist/jackson-helper.exe --version
+          ./dist/jackson-helper.exe screens
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jackson-helper-windows
+          path: services/helper/dist/jackson-helper.exe

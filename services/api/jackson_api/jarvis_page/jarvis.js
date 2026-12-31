@@ -92,17 +92,19 @@ function draw() {
   const of = (kind) => board.groups.filter((g) => g.kind === kind).map((g) => mk(g.name, g.key, g.waiting));
   $("groups").replaceChildren(mk("Everything", null, 0), el("h2", "", "By kind"), ...of("work"), el("h2", "", "By company"), ...of("company"));
   $("stamp").textContent = board.work_checked_at ? `Work list updated ${ago(board.work_checked_at)}` : "No work list yet";
-  for (const k of ["home", "group", "item", "launch", "agents"]) $(k).hidden = view.k !== k;
-  $("back").hidden = view.k === "home"; $("lists").hidden = view.k !== "home"; $("chat").hidden = view.k === "home"; const wide = ["launch", "agents"].includes(view.k); $("side").hidden = wide; $("app").classList.toggle("wide", wide);
-  $("hint").textContent = view.k === "launch" ? 'Say "okay", "hold the ads" or "read it back".' : view.k === "agents" ? 'Say "go back" when you\'re done.' : HINT;
+  for (const k of ["home", "group", "item", "launch", "agents", "browsers"]) $(k).hidden = view.k !== k;
+  $("back").hidden = view.k === "home"; $("lists").hidden = view.k !== "home"; $("chat").hidden = view.k === "home"; const wide = ["launch", "agents", "browsers"].includes(view.k); $("side").hidden = wide; $("app").classList.toggle("wide", wide);
+  $("hint").textContent = view.k === "launch" ? 'Say "okay", "hold the ads" or "read it back".' : view.k === "agents" ? 'Say "go back" when you\'re done.' : view.k === "browsers" ? 'Say "go", "go without recording" or "stop the browsers".' : HINT;
   $("film").textContent = film ? "Filming: names hidden" : "Names showing"; $("film").setAttribute("aria-pressed", film);
-  $("name").textContent = ["group", "launch"].includes(view.k) ? groupBy(view.key)?.name || "" : view.k === "agents" ? "Jackson's agents" : "";
+  $("name").textContent = ["group", "launch"].includes(view.k) ? groupBy(view.key)?.name || "" : view.k === "agents" ? "Jackson's agents" : view.k === "browsers" ? "Jackson's browsers" : "";
+  $("webb").hidden = view.k !== "home"; for (const k of ["bgo", "bsetb"]) $(k).hidden = view.k !== "browsers";
   $("outb").hidden = !(view.k === "launch" || (view.k === "group" && groupBy(view.key)?.kind === "company"));
   $("outb").textContent = view.k === "launch" ? "Read it out" : "What's going out";
   core.move(view.k === "home" ? $("big") : view.k === "launch" ? $("mini") : $("small"), view.k !== "home"); core.pick(view.k === "item" ? view.id : null);
   if (view.k === "home") lists(); else if (view.k !== "launch") log();
   if (view.k === "launch") boxes();
   if (view.k === "agents") desks();
+  if (view.k === "browsers") web4();
   if (view.k === "group") group();
   if (view.k === "item") item();
 }
@@ -183,6 +185,77 @@ async function desks() {
   $("agents").replaceChildren(box);
 }
 
+// ---- four browsers on his own computer (ADR-265) -------------------------------------------------
+let web = null, setting = false;
+const WEB = { empty: "Nothing set", ready: "Ready", starting: "Opening", opening: "Opening", working: "Browsing", done: "Finished", covered: "Covered", stopped: "Stopped", closed: "Closed" };
+function tile(w) {
+  const d = el("div", `web ${w.state}`), on = web.on && !["empty", "closed"].includes(w.state);
+  d.append(el("b", "", w.name || `Window ${w.n}`), el("em", "", WEB[w.state] || w.state));
+  d.append(el("p", "", on ? w.doing || "Starting up" : w.state === "empty" ? "Give it a page to open in Set up." : w.own ? "Runs its own saved steps." : w.goal || `Reads ${w.url.replace(/^https:\/\//, "").replace(/\/$/, "")}`));
+  if (on && w.site) d.append(el("p", "k", w.site));
+  return d;
+}
+function web4() {
+  if (!web) { $("desks4").replaceChildren(el("p", "none", "Looking at your computer")); return; }
+  const c = web.computer;
+  $("bgo").textContent = web.on ? "Stop" : "Go"; $("bgo").classList.toggle("on", !web.on);
+  $("bsetb").disabled = web.on; $("bsetb").setAttribute("aria-expanded", setting); $("bsetb").textContent = setting ? "Close set up" : "Set up";
+  $("bnote").textContent = web.note || (web.recording ? "All screens are recording." : !c.linked ? "No computer is linked yet." : c.online ? `${film ? "Your computer" : c.name} is on and linked.` : "Your computer isn't answering.");
+  $("bnote").classList.toggle("rec", web.recording); $("bnote").classList.toggle("bad", !!web.note);
+  if (!$("ba").textContent) $("ba").textContent = web.on ? "Four browsers, two on each monitor." : c.online ? "Say go when you're ready." : c.linked ? "Turn your computer on and open the helper." : "Link your computer first, in Set up.";
+  const deskOf = (name, a, b) => { const s = el("section"), g = el("div", "pair"); g.append(...web.windows.slice(a, b).map(tile)); s.append(g, el("h3", "", name)); return s; };
+  $("desks4").hidden = setting; $("bset").hidden = !setting;
+  $("desks4").replaceChildren(deskOf("Left monitor", 0, 2), deskOf("Right monitor", 2, 4));
+}
+function field(label, value, id, big) {
+  const l = el("label", "", label), i = el(big ? "textarea" : "input"); l.htmlFor = i.id = id; i.value = value || ""; if (big) i.rows = 3; return [l, i];
+}
+function setUp() {
+  const f = $("bset"), c = web.computer, one = el("fieldset"), two = el("fieldset"), wins = el("div", "wins");
+  one.append(el("legend", "", "Your computer"));
+  if (c.linked) one.append(el("p", "", `${film ? "A computer" : c.name} is linked${c.online ? " and on" : ", but not answering"}. It has ${c.screens.length} ${c.screens.length === 1 ? "screen" : "screens"}. Recording is ${c.can_record ? "set up" : "not set up"}.`));
+  const link = el("button", "b sm", c.linked ? "Unlink it" : "Get a link code"), code = el("p", "code"); link.type = "button";
+  link.onclick = async () => {
+    try {
+      if (c.linked) { web = await call("/browsers/unlink", {}); tell(web.answer); setUp(); web4(); return; }
+      const r = await call("/browsers/link", {});
+      code.textContent = `jackson-helper pair ${r.code} --url ${location.origin}`; link.textContent = "Get a new one"; tell(`Run that line on your computer in the next ${r.minutes} minutes.`);
+    } catch (e) { tell(e.message); }
+  };
+  one.append(link, code);
+  two.append(el("legend", "", "Safe on camera"), ...field("Only these sites ever open, one on each line", web.sites.join("\n"), "bsites", true));
+  const rec = el("input"), rl = el("label", "tick"); rec.type = "checkbox"; rec.id = "brec"; rec.checked = web.record; rl.append(rec, " Record all three screens when I say go"); two.append(rl);
+  if (c.screens.length > 1) {
+    const l = el("label", "", "Which screen is the TV"), s = el("select"); l.htmlFor = s.id = "btv";
+    s.append(...[["-1", `Work it out${c.tv === null ? "" : ` (screen ${c.tv + 1})`}`], ...c.screens.map((x, i) => [String(i), `Screen ${i + 1}, ${x.w} by ${x.h}`])].map(([v, t]) => { const o = el("option", "", t); o.value = v; return o; }));
+    s.value = String(web.tv ?? -1); two.append(l, s);
+  }
+  for (const w of web.windows) {
+    const box = el("fieldset"); box.append(el("legend", "", `Window ${w.n}, ${w.n < 3 ? "left" : "right"} monitor`));
+    if (w.own) box.append(el("p", "", "This one runs its own saved steps. An address here replaces them."));
+    box.append(...field("Name", w.name, `bn${w.n}`), ...field("Page to open", w.url, `bu${w.n}`), ...field("What to look at. Empty: just reads the page, free", w.goal, `bg${w.n}`));
+    if (w.url) {
+      const s = el("button", "b sm", web.signing_in === w.n ? "Done signing in" : "Sign in there yourself"); s.type = "button";
+      s.onclick = async () => { try { web = await call("/browsers/signin", { n: w.n, url: web.signing_in === w.n ? "" : w.url }); tell(web.answer); setUp(); web4(); } catch (e) { tell(e.message); } };
+      box.append(s);
+    }
+    wins.append(box);
+  }
+  const top = el("div", "wins"); top.append(one, two); f.replaceChildren(top, wins, el("button", "b on", "Save these"));
+}
+async function saveWeb(e) {
+  e.preventDefault();
+  const body = { sites: $("bsites").value.split(/[\n,]+/).filter((s) => s.trim()), record: $("brec").checked, windows: web.windows.map((w) => ({ n: w.n, name: $(`bn${w.n}`).value, url: $(`bu${w.n}`).value, goal: $(`bg${w.n}`).value })) };
+  if ($("btv")) body.tv = Number($("btv").value);
+  try { web = await call("/browsers", body); setting = false; tell(web.answer); web4(); } catch (x) { tell(x.message); }
+}
+function filming() { if (!film) { setFilm(true); draw(); } }
+async function goStop() {
+  $("bgo").disabled = true;
+  try { const was = web.on; web = await call("/browsers/move", { action: was ? "stop" : "go" }); if (web.ok && !was && web.records) filming(); tell(web.answer); voice.say(web.answer); draw(); }
+  catch (e) { tell(e.message); } finally { $("bgo").disabled = false; }
+}
+
 // ---- the launch line (ADR-263) ---------------------------------------------------------------
 const LOOK = { ready: "Ready", held: "On hold", blocked: "Needs something", going: "Going out now", empty: "Nothing lined up", out: "Out", stopped: "Didn't go", waiting: "Waiting on your yes" };
 function boxes() {
@@ -247,17 +320,21 @@ async function refresh() {
       if (view.k === "launch" && view.key === at) show(d);
       return;
     }
+    if (view.k === "browsers") {
+      const w = await call("/browsers"); if (view.k !== "browsers") return;
+      const first = !web; web = w; if (setting && first) setUp(); web4(); return;
+    }
     const key = here(), [b, p] = await Promise.all([call(`/board?film=${film}`), key ? call(`/groups/${encodeURIComponent(key)}?film=${film}`) : null]);
     board = b; if (key === here()) page = p;
     draw();
   } catch (e) { tell(e.message); }
 }
-function go(v) { trail.push(view); if (trail.length > 20) trail.shift(); if (v.k === "item") v.from = here() || board.work.find((w) => w.id === v.id)?.work_group; if ((v.key || v.from) !== here() || v.k === "launch" || view.k === "launch") page = null; view = v; off(); draw(); if (v.k === "launch") launch("/read", {}); else if (!page) refresh(); }
+function go(v) { trail.push(view); if (trail.length > 20) trail.shift(); if (v.k === "item") v.from = here() || board.work.find((w) => w.id === v.id)?.work_group; if ((v.key || v.from) !== here() || v.k === "launch" || view.k === "launch") page = null; if (v.k === "browsers") { web = null; setting = false; $("ba").textContent = ""; } view = v; off(); draw(); if (v.k === "launch") launch("/read", {}); else if (!page) refresh(); }
 function off() { lane = null; reading = null; stopClock(); if (view.k === "launch") $("la").textContent = ""; }
 function back() { view = trail.pop() || { k: "home" }; if (view.k === "launch") view = { k: "group", key: view.key }; page = null; off(); refresh(); }
 function home() { trail = []; view = { k: "home" }; page = null; off(); refresh(); }
 function setFilm(on) { film = on; try { localStorage.setItem("jarvis.film", on ? "1" : ""); } catch (_) { /* this visit only */ } }
-const tell = (t) => { if (t) $(view.k === "launch" ? "la" : "a").textContent = t; };
+const tell = (t) => { if (t) $(view.k === "launch" ? "la" : view.k === "browsers" ? "ba" : "a").textContent = t; };
 
 const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, "0")).join("");
 
@@ -279,6 +356,7 @@ async function say(text) {
     else if (m.kind === "back") back();
     else if (m.kind === "open") go({ k: "group", key: m.key });
     else if (m.kind === "agents") { team = null; go({ k: "agents" }); }
+    else if (["browsers", "go", "halt"].includes(m.kind)) { if (m.film) filming(); if (view.k !== "browsers") go({ k: "browsers" }); }
     else if (m.kind === "launch" && m.key) go({ k: "launch", key: m.key });
     else if (m.kind === "film") setFilm(m.on);
     if (r.answer) { tell(r.answer); voice.say(r.answer); }
@@ -321,10 +399,12 @@ async function open() {
   $("f").onsubmit = (e) => { e.preventDefault(); const t = $("say").value.trim(); if (t) { $("say").value = ""; say(t); } };
   $("back").onclick = back; $("film").onclick = () => { setFilm(!film); refresh(); };
   $("outb").onclick = () => (view.k === "launch" ? launch("/read", {}) : go({ k: "launch", key: view.key }));
-  $("spend").onsubmit = saveSpend;
+  $("spend").onsubmit = saveSpend; $("bset").onsubmit = saveWeb; $("bgo").onclick = () => web && goStop();
+  $("webb").onclick = () => go({ k: "browsers" }); $("bsetb").onclick = () => { if (!web) return; setting = !setting; if (setting) setUp(); web4(); };
   $("srcb").onclick = () => { $("src").hidden = !$("src").hidden; $("srcb").setAttribute("aria-expanded", !$("src").hidden); };
   $("srcx").onclick = () => { $("src").hidden = true; };
-  await refresh(); settings(); setInterval(() => { if (!document.hidden && !busy && view.k !== "launch") refresh(); }, 20000);
+  await refresh(); settings(); setInterval(() => { if (!document.hidden && !busy && !["launch", "browsers"].includes(view.k)) refresh(); }, 20000);
+  setInterval(() => { if (!document.hidden && !busy && view.k === "browsers") refresh(); }, 2000);
   setInterval(() => { if (!document.hidden && !busy && !reading && view.k === "launch" && lane && lane.went.some((w) => w.state === "going")) refresh(); }, 3000);
   // Already allowed the mic here before? Then nothing needs a press.
   try { if ((await navigator.permissions.query({ name: "microphone" })).state === "granted") voice.start(); } catch (_) { /* press it */ }
