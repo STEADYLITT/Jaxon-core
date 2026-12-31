@@ -125,11 +125,11 @@ def test_the_launch_line_reads_back_then_goes_on_okay(client, world, make_token,
 
 
 def test_agents_screen_names_keys_never_values(client, world, make_token, monkeypatch):
-    monkeypatch.setenv("INSTANTLY_API_KEY", "sk-never-show-this-1234567890")
+    monkeypatch.setenv("INSTANTLY_API_KEY", "never-show-this-1234567890")
     with jarvis(client, world, make_token(world.alice)) as (page, errors):
         say(page, "show me Jackson's agents")
         page.wait_for_selector(".desk")
-        assert "sk-never-show" not in page.content()
+        assert "never-show" not in page.content()
         assert page.query_selector(".desk.miss p.no") and errors == []
 
 
