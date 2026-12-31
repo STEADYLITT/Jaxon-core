@@ -10,6 +10,7 @@ import pytest
 from conftest import auth
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import ProgrammingError
+from test_console_ui import EXE
 from test_jarvis_page import jarvis, say
 
 from jackson_api import jarvis_browsers as W
@@ -300,3 +301,71 @@ def test_setting_up_on_the_screen(client, world, make_token, pc):
         assert "bank.test" in page.inner_text("#ba") and page.is_visible("#bset")
         assert not any("pageerror" in e for e in errors)
     assert pc.see()["windows"][0]["url"] == "https://whop.test/numbers"
+
+
+def test_the_real_helper_against_the_real_server(client, pc, monkeypatch, tmp_path):
+    """Both halves together: "go" opens real windows on made-up pages, "stop" closes them."""
+    import sys
+    import time
+    from pathlib import Path
+
+    monkeypatch.syspath_prepend(str(Path(__file__).parents[2] / "helper"))
+    pytest.importorskip("websocket")
+    from jackson_helper import app
+    from jackson_helper.windows import Window
+
+    monkeypatch.setenv("JACKSON_HELPER_HOME", str(tmp_path))
+    real = Window.__init__
+
+    def made(self, *a, **k):
+        real(self, *a, **k)
+        self.ctx.unroute("**/*")
+        self.ctx.route("**/*", lambda r: r.fulfill(
+            content_type="text/html", body="<title>T</title><h1>Sales</h1><div style='height:"
+                                           "3000px'>words</div>"))
+    monkeypatch.setattr(Window, "__init__", made)
+
+    class Tape:  # stands in for OBS
+        on = False
+
+        def __init__(self, ports, password):
+            pass
+
+        def start(self):
+            self.on = True
+
+        def stop(self):
+            self.on = False
+            return ["C:/clips/tv.mkv"]
+
+    class Net:
+        def post(self, url, json, headers):
+            return client.post(url.removeprefix("https://jackson.test"), json=json,
+                               headers=headers)
+    code = pc.post("/link", 201)["code"]
+    cfg = app.pair("https://jackson.test", code, Net())
+    assert pc.see()["computer"]["linked"] and cfg["key"] in (tmp_path / "link.json").read_text()
+    cfg["obs"] = {"ports": [4455], "password": "x"}
+    h = app.Helper(cfg, app.Jackson(cfg["url"], cfg["key"], Net()), EXE, True, 0.05, Tape)
+
+    def until(want):
+        end = time.monotonic() + 40
+        while time.monotonic() < end:
+            h.once()
+            if want(v := pc.see()):
+                return v
+            time.sleep(0.1)
+        raise AssertionError(pc.see())
+    try:
+        h.once()
+        pc.post(sites=["safe.test"], windows=[{"n": n, "name": f"W{n}", "url": "safe.test/s"}
+                                              for n in (1, 2, 3, 4)])
+        assert pc.say("go")["answer"] == "Opening 4 browsers, with recording on."
+        v = until(lambda v: all(w["state"] == "working" and w["site"] for w in v["windows"]))
+        assert v["recording"] and {w["site"] for w in v["windows"]} == {"safe.test"}
+        pc.say("stop the browsers")
+        v = until(lambda v: v["files"])
+        assert not v["on"] and not v["recording"] and v["files"] == ["C:/clips/tv.mkv"]
+    finally:
+        h.shut()
+        sys.modules.pop("jackson_helper", None)

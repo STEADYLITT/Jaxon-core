@@ -140,3 +140,76 @@ def test_page_is_static_and_only_it_may_listen(client):
     assert "microphone=()" in client.get("/console").headers["permissions-policy"]
     for bad in ("..%2Fmodels.py", "saira-OFL.txt", "nope.js"):
         assert client.get(f"/jarvis/{bad}").status_code == 404
+
+
+EARS = """() => { window.said = []; window.played = []; const blobs = {};
+  const make = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = b => { const u = make(b); blobs[u] = b; return u; };
+  const speak = u => { said.push(u.text); setTimeout(() => u.onend && u.onend(), 5); };
+  Object.defineProperty(window, 'speechSynthesis',
+    {value: {speak, cancel() {}, getVoices: () => []}});
+  window.SpeechSynthesisUtterance = function (t) { this.text = t; };
+  window.Audio = function (url) { this.pause = () => {}; this.play = async () => {
+    played.push(await blobs[url].text()); setTimeout(() => this.onended(), 5); }; }; }"""
+
+
+@pytest.mark.parametrize("fails_at", [None, 0, 2])
+def test_premium_voice_says_every_word_and_falls_back_free(client, world, make_token,
+                                                           fails_at):
+    text = " ".join(f"Box {i} sends forty emails today to people who asked about a new site."
+                    for i in range(1, 13))
+    with jarvis(client, world, make_token(world.alice)) as (page, errors):
+        page.evaluate(EARS)
+        got = page.evaluate("""async ([text, failsAt]) => { const asked = [], states = [];
+            const v = JarvisVoice({onHeard() {}, onState: (s, why) => states.push(why || s),
+                fetchAudio: async t => { asked.push(t); if (asked.length - 1 === failsAt)
+                    throw new Error('409'); return new Blob([t]); }});
+            v.usePremium(true); await v.say(text);
+            return {asked, states, said, played}; }""", [text, fails_at])
+        assert max(len(a) for a in got["asked"]) <= 300 and errors == []
+        assert " ".join(got["played"] + got["said"]) == text
+        assert bool(got["said"]) is (fails_at is not None)
+        assert any("free one" in s for s in got["states"]) is (fails_at is not None)
+        assert got["states"][-1] == "idle"
+
+
+def test_picking_the_premium_voice(client, world, make_token, monkeypatch):
+    from jackson_api.connectors import voice as V
+
+    class Fake:
+        def speak(self, vid, text):
+            assert vid == "voice-1"
+            return b"ID3" + text.encode()
+    monkeypatch.setenv("ELEVENLABS_API_KEY", "k-never-shown")
+    monkeypatch.setenv("JARVIS_VOICE_ID", "voice-1")
+    monkeypatch.setattr(V, "voice_backend", Fake)
+    with jarvis(client, world, make_token(world.alice)) as (page, _):
+        page.evaluate(EARS)
+        page.click("#srcb")
+        page.select_option("#voice", "premium")
+        say(page, "stop the browsers")
+        page.wait_for_timeout(500)
+        assert page.evaluate("played") == ["ID3The browsers aren't running."]
+        assert page.evaluate("said") == [] and "k-never-shown" not in page.content()
+
+
+def test_the_page_may_really_play_the_voice(client, world, make_token):
+    """A real sound through the real page rules: a blob the policy blocks would never start."""
+    import base64
+    import io
+    import wave
+
+    b = io.BytesIO()
+    with wave.open(b, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(8000)
+        w.writeframes(b"\0\0" * 800)
+    with jarvis(client, world, make_token(world.alice)) as (page, errors):
+        got = page.evaluate("""async b64 => { const states = [];
+            const raw = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+            const v = JarvisVoice({onHeard() {}, onState: (s, why) => states.push(why || s),
+                fetchAudio: async () => new Blob([raw], {type: 'audio/wav'})});
+            v.usePremium(true); await v.say('Good morning.'); return states; }""",
+                            base64.b64encode(b.getvalue()).decode())
+        assert "speaking" in got and not any("free one" in s for s in got), (got, errors)

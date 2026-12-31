@@ -59,8 +59,18 @@ window.JarvisVoice = function ({ onHeard, onState, fetchAudio }) {
     window.speechSynthesis.cancel(); window.speechSynthesis.speak(u);
     setTimeout(ok, 2500 + text.length * 95);  // some browsers never say when they're done
   });
-  async function paid(text) {
-    const url = URL.createObjectURL(await fetchAudio(text));
+  // Jackson speaks at most 320 characters a call, so a long reading goes in parts: every word is
+  // said, and an okay only ever follows the whole thing.
+  function parts(text) {
+    const out = [];
+    for (const s of text.match(/[^.!?]+[.!?]*\s*/g) || [text]) {
+      if (out.length && (out[out.length - 1] + s).trim().length <= 300) out[out.length - 1] += s;
+      else out.push(s);
+    }
+    return out.flatMap((p) => (p.trim().length <= 300 ? [p.trim()] : p.trim().match(/.{1,300}(?:\s|$)|.{1,300}/g).map((x) => x.trim()))).filter(Boolean);
+  }
+  async function paid(blob) {
+    const url = URL.createObjectURL(await blob);
     await new Promise((ok, no) => {
       audio = new Audio(url); audio.onended = ok; audio.onerror = () => no(new Error("no sound"));
       audio.play().catch(no);
@@ -72,8 +82,16 @@ window.JarvisVoice = function ({ onHeard, onState, fetchAudio }) {
     const mine = turn; talking = true; state("speaking");
     try {
       if (premium) {
-        try { await paid(text); }
-        catch (e) { if (mine === turn) { state("speaking", "Premium voice didn't answer, so this is the free one."); await free(text); } }
+        const ps = parts(text);
+        let next = fetchAudio(ps[0]), i = 0;
+        try {
+          for (; i < ps.length && mine === turn; i += 1) {
+            const now = next; next = i + 1 < ps.length ? fetchAudio(ps[i + 1]) : null; next?.catch(() => {});
+            await paid(now);
+          }
+        } catch (e) {
+          if (mine === turn) { state("speaking", "Premium voice didn't answer, so this is the free one."); await free(ps.slice(i).join(" ")); }
+        }
       } else await free(text);
     } finally {
       if (mine === turn) { talking = false; deafUntil = Date.now() + 350; rest(); }
